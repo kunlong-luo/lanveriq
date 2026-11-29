@@ -23,7 +23,7 @@
 | **MVP-07** | 浏览器显示真实 Pop!_OS/CPU/内存及拒绝态 | MVP-06 | **DONE（限定本机 MVP）**：os_version 修复；本机真实列表/详情、刷新、断网、停止/恢复后端、登出及安全收尾 PASS；功能 SHA 七项 CI SUCCESS |
 
 | **MVP-08** | GPUI 原生客户端替代验证、工作区与功能等价 | MVP-07 | **DONE（限定本机 MVP）**：KDE/X11 12/12、迁移后本机启动、唯一 GPUI 源码、原生 4/4 及受影响 CI 修复通过；发行审批独立 |
-| **MVP-09** | 服务器配置草稿及显式连接检测 | MVP-08 | **DONE（限定本机 MVP）**：维护者批准分层验收；GUI mTLS、错 pin、收尾 PASS；CI 11/11，本机隔离断开/超时 PASS，基线已保存，最终比较 NOT RUN |
+| **MVP-09** | 服务器配置草稿及显式连接检测 | MVP-08 | **DONE（限定本机 MVP）**：维护者批准分层验收；GUI mTLS、错 pin、收尾 PASS；CI 11/11，本机隔离断开/超时及指定数据库/配置/服务前后比较 PASS |
 | **MVP-10** | 可视化设备注册及凭据准备 | MVP-09 限定本机 DONE | **BLOCKED**：离线开发获批，合成 CSR 演练源码待 CI；真实注册未授权 |
 | **MVP-11** | 签名 Agent/受限 Polkit 安装及 systemd 生命周期 | MVP-10、独立 G-05 前提 | **TODO** |
 | **MVP-12** | 客户端诊断、安装包与本机窗口验收 | MVP-11 | **TODO** |
@@ -414,7 +414,9 @@
 
 - **2026-11-28 正式本机结项 DONE**：迁移 SHA `190d5615` 的 [原生全量 #46138003740](https://github.com/kunlong-luo/lanveriq/actions/runs/46138003740) completed/success、四 jobs SUCCESS；实际日志 job 140957516239 确认七导航、主题、resize、Ctrl+Q、96 canonical SVG 原字节观察/12 retained 未观察、Release ELF SHA256 `4b4c29168b5232ff5d81c2f709694347d4f2080107d62fb1bcc21eef873f4b4a`、临时 GUI-only Debian 归档、clean Ubuntu OCI 92 base/9 planned/0 removals/五直接 ABI floor/dpkg unchanged、六次 X11 和合成 Weston xdg-shell PASS；job 140960229425 实际许可证据关联 PASS，artifact 15260856321（元数据/日志核实，未独立解包）。该迁移 SHA 其余17项 CI SUCCESS、3项原失败已由 `db7014b8` 的 Debian #46138179640 / 示例 #46138179639 及 `0df20d1e` [selected icon #46138844130](https://github.com/kunlong-luo/lanveriq/actions/runs/46138844130) 成功替代；后者原历史测试2/2与新选择测试及96/12源级检查 PASS，同 SHA docs #46138844084、RD2 #46138844067 SUCCESS。compare 190d5615..0df20d1e 仅7个工具/工作流/账本文件，无 Rust 产品源码或锁变动；不把不同 SHA 的结果伪称同一运行。用户此前12/12 owner报告及迁移后新版窗口启动确认满足限定本机验收。MVP-08 DONE，8/16；工程71/100不变，Gate0/10。独立L3、COSMIC实机、物理GPU/DPI、Windows/macOS、正式权属/许可（22缺项）、签名安装、发行均未批准。下一唯一任务 MVP-09，先离线草稿；实际连接需独立批准目的地及可信CA。此次只结项，不执行MVP09。
 
-### MVP-09 · 服务器配置与连接检测（DONE：限定本机 MVP，维护者批准分层证据）
+### MVP-09 · 服务器配置与连接检测（DONE：限定本机 MVP，专项补验完成）
+
+- **2026-11-29 专项补验最终 PASS（维护者本机终端及截图，非独立 L3）**：继既有本机隔离网络断开与 5.01s TLS 超时 PASS、三测试叶续期、持久化 before 后，维护者显式批准仅本机指定既有设备 GET epoch，临时 Spring heartbeat/epoch 两开关 true，443/8443 均 loopback；Caddy 精确方法/设备路由并剥离外来身份断言，原配置备份、validate/USR1 PASS。GPUI 截图显示“本次 mTLS 身份观察通过 · 非在线证明”，单次按钮禁用；本轮未回传最终 Agent 进程 PASS，180s 会话限时可能触发，退出码未提供，不将截图冒充终端成功（此前本机真实终端 PASS 仍有效）。自动恢复原 Caddy、GET/POST 503 和关闭入口 PASS；重启 Spring 后 `snapshot.sh` 两安全开关 false PASS。after 初次仅保存临时文件，按与 before 相同的五项摘要格式、两开关、容器运行、systemd 两组记录及 loopback 端口完整性校验后保存。维护者终端最终逐项 `PASS: PostgreSQL`、两份 SQLite、Configuration and PKI、Caddy configuration、Services and safety states、Complete comparison、MVP-09 supplementary acceptance completed。指定逻辑数据库/文件内容与权限摘要/记录的服务状态前后一致；不等于完整主机审计、无瞬时写入证明或独立发行 L3。原始摘要不入 Git，保留 owner-only `acceptance/before` 与 `after`；不重复采集、不重开入口。共享后端实际停机、GPUI 独立网络负例、Console 过期叶及独立 CA 审批原记录仍未验证/未提供；既有 EGL 与格式警告保留。截图上方离线草稿“未连接”与下方成功观察同时存在，需后续优化语义，不伪造持续在线，本次仅写入设计规范。基线文档 `d4762829` 四项 SUCCESS：[docs #46223241699](https://github.com/kunlong-luo/lanveriq/actions/runs/46223241699)、RD2 #46223241702、Next #46223241698、preview #46223241714。两项专项补验完成，MVP-09 DONE、71/100、9/16、G-01～10 OPEN；本次不进入 MVP-10。
 
 - **2026-11-29 专项补验续期与基线（维护者本机终端证据）**：在三独立原测试 CA 的匹配签发密钥/有效期核实后，维护者明确批准仅续期 Edge、Proxy、Backend 三张短期测试叶（48 小时），复用各自原密钥/CA，离线验证用途、链、域名及 PKCS12、新 Proxy 指纹；先暂存再核对旧文件摘要、备份、部署、Caddy validate/USR1 重载及重启本项目 Spring。用户报告全部 PASS：Spring mTLS Health UP、Edge mTLS 默认 503、443/8443 仅 loopback；无新设备注册或信任根变更。Console 过期叶和 Caddy 格式警告保留，不在本次范围；不是生产签发许可。维护者要求采用按职责命名的持久化验收目录 `$XDG_STATE_HOME/lanveriq/acceptance/`（默认 `$HOME/.local/state`），目录 0700、脚本 0700、记录 0600，不迁移/删除旧临时目录，不提交私有摘要或数据。续期后以 `pg_dump` 只读逻辑流 SHA256、两份 SQLite `-readonly` 逻辑 dump SHA256、指定配置/PKI 内容与权限摘要、Caddy 容器配置文件摘要、Spring 两安全开关 false、Docker/systemd 状态及监听端口建立基线。外层初次未生成最终 before，后续核对 `before.tmp` 五项摘要格式、两安全开关、两容器运行、systemd 两组记录及 loopback 端口后保存 `before`，762 字节、0600，维护者回传完整性 PASS；不假定外层首次脚本成功。基线采集 PASS，真实正向重测、收尾后同范围摘要比较仍 NOT RUN；当前不得以基线代替无副作用结论。仅继续本机专项补验，临时入口须另行显式受控操作、固定测试设备 GET、完成后恢复，不开放生产、不进入 MVP-10。基线仅覆盖指定逻辑数据/配置/服务，不是全主机审计或独立 L3。前一文档 `90b7ce9a` 四项 SUCCESS：[docs #46221842011](https://github.com/kunlong-luo/lanveriq/actions/runs/46221842011)、RD2 #46221842031、Next #46221842056、preview #46221842018。
 
@@ -486,12 +488,12 @@
 | 字段 | 当前内容 |
 | --- | --- |
 | 基线 | MVP-08 结项 a8b2b1c0；MVP-09 离线功能 [d2306128](https://github.com/kunlong-luo/lanveriq/commit/d2306128488040c8c5ffa050c154a4854ebdc3cc)，唯一 apps/desktop GPUI。 |
-| 本轮 | MVP-09 限定 DONE 保留；专项补验本机隔离断开/超时 PASS（5.01s），测试叶续期、双段 mTLS 与持久化基线 PASS，最终比较待验；不进入 MVP-10。 |
-| CI | 功能 8997c8a0 11/11 SUCCESS，原生 #46218702853 四 jobs；addc01e5 五项、c8ee0b60 四项 CI SUCCESS；结项 1ce23ae1 四项 SUCCESS；90b7ce9a 四项 SUCCESS；本次基线文档 CI 待验。 |
+| 本轮 | MVP-09 限定 DONE 保留；专项补验本机隔离断开/超时（5.01s）及数据库/配置/服务前后比较全部 PASS；不进入 MVP-10。 |
+| CI | 功能 8997c8a0 11/11 SUCCESS，原生 #46218702853 四 jobs；addc01e5 五项、c8ee0b60 四项 CI SUCCESS；结项 1ce23ae1 四项 SUCCESS；90b7ce9a 四项 SUCCESS；d4762829 四项 SUCCESS；最终补验文档 CI 待验。 |
 | 锁/风险 | 747f0bf406a772c1253f7ffd67452c8d9cc5ac7cdd9c584541c5110ad1eed887 不变；22 registry许可缺项与正式发行审批OPEN。 |
-| 本机 | MVP-08 KDE/X11 12/12 owner PASS 保留；MVP-09 本机 CLI/GUI mTLS PASS、七页无崩溃、单次结果清除及 Caddy 503 PASS；错误 pin 与两 JVM 开关恢复 PASS；本机隔离断开/超时 PASS，443/8443 loopback 与 PG 保持运行 PASS；续期双段 mTLS、持久化 before 完整性 PASS；共享后端停机/GUI 负例及最终前后比较 NOT RUN；非独立 L3。 |
+| 本机 | MVP-08 KDE/X11 12/12 owner PASS 保留；MVP-09 本机 CLI/GUI mTLS PASS、七页无崩溃、单次结果清除及 Caddy 503 PASS；错误 pin 与两 JVM 开关恢复 PASS；本机隔离断开/超时 PASS，443/8443 loopback 与 PG 保持运行 PASS；续期双段 mTLS、GPUI 正向截图、Caddy 恢复、两 JVM false、before/after 六类比较 PASS；本轮 Agent 退出结果未回传，共享后端停机/GUI 负例 NOT RUN；非独立 L3。 |
 | 评分/上线 | **71/100；9/16；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | MVP-09 专项补验：保留已保存 before，不重复续期或采集基线；仅获批本机固定设备 GET 正向探测，恢复 Caddy/Spring 默认拒绝后采集 after 并比较；不动注册身份，不开放生产，不进入 MVP-10。 |
+| **下次唯一任务** | MVP-10：下一新会话核对既有合成 CSR 演练源码/CI、离线交互和清理/取消负例；真实注册须独立批准，身份/证书匹配与拒绝未验仍 BLOCKED。MVP-09 专项补验已完成，不重开入口；后续 UI 区分离线草稿、单次观察、服务运行及在线，不自动启动 Agent/心跳。 |
 | 约束 | main only；唯一 GPUI；保留通用安全实验与Git回退；不安装、签发、启动Agent或开放生产。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
