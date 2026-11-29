@@ -23,6 +23,20 @@
   --bc-radius: 16px;
   --bc-shadow: 0 3px 16px rgba(21,34,51,.035);
   --lan-editorial-surface: #fff;
+  /* WEB-UI-01: shared operational presentation tokens (no state authority). */
+  --lv-surface: var(--card);
+  --lv-canvas: var(--background);
+  --lv-ink: var(--foreground);
+  --lv-secondary: #526174;
+  --lv-line: var(--border);
+  --lv-hover: #f0f3f8;
+  --lv-focus: #4d5fc9;
+  --lv-control-radius: 8px;
+  --lv-panel-radius: 12px;
+  --lv-space-2: 8px;
+  --lv-space-3: 12px;
+  --lv-space-4: 16px;
+  --lv-space-6: 24px;
 }
 body { background: var(--background); }
 ::selection { color: #132b43; background: #dce6f9; }
@@ -812,3 +826,198 @@ body { background: var(--background); }
 .bc-mobile-sheet .sidebar-notice small { color: #79899d; }
 .bc-mobile-sheet .bc-sidebar-signoff { color: #9ca8b9; }
 
+/* WEB-UI-01 — shared visual adapters for existing markup. Keep the actual
+ * Base UI behavior, auth form semantics, table projection and route gates.
+ * The selectors here are deliberately presentational; no content is inferred. */
+.bc-login-screen {
+  background: var(--lv-canvas);
+}
+.bc-login-frame {
+  max-width: 1000px;
+  min-height: 540px;
+  border: 1px solid var(--lv-line);
+  border-radius: var(--lv-panel-radius);
+  background: var(--lv-surface);
+  box-shadow: 0 8px 28px rgba(23,34,53,.05);
+}
+.bc-login-intro {
+  padding: 32px;
+  background: var(--lv-canvas);
+  border-inline-end: 1px solid var(--lv-line);
+}
+.bc-login-intro::after { background: none; border-color: var(--lv-line); }
+.bc-login-intro .brand-mark {
+  background: var(--lv-ink);
+  border-radius: var(--lv-control-radius);
+}
+.bc-login-intro .login-brand strong,
+.bc-login-intro-copy h2,
+.bc-login-form h1 { color: var(--lv-ink); }
+.bc-login-intro-copy { margin-top: 36px; }
+.bc-login-intro-copy h2 {
+  font-size: clamp(25px,3vw,34px);
+  letter-spacing: -.035em;
+  line-height: 1.3;
+}
+.bc-login-intro-copy p,
+.bc-login-bottom,
+.bc-login-intro .login-brand small { color: var(--lv-secondary); }
+.bc-login-orbit {
+  border-color: var(--lv-line);
+  box-shadow: none;
+}
+.bc-login-display {
+  border-color: var(--lv-ink);
+  border-radius: var(--lv-panel-radius);
+  background: var(--lv-ink);
+  box-shadow: none;
+}
+.bc-login-shield {
+  color: var(--lv-ink);
+  background: var(--lv-surface);
+  border: 1px solid var(--lv-line);
+  border-radius: var(--lv-panel-radius);
+  box-shadow: none;
+}
+.bc-login-form { padding: clamp(24px,4vw,48px); }
+.bc-login-form .login-icon {
+  background: var(--lv-hover);
+  color: var(--lv-ink);
+  border-radius: var(--lv-control-radius);
+}
+.bc-login-form .eyebrow,
+.bc-login-form .login-intro,
+.bc-login-form .login-footnote { color: var(--lv-secondary); }
+.bc-login-form h1 { font-size: 28px; letter-spacing: -.035em; }
+.bc-login-form .login-fields label { color: var(--lv-ink); font-size: 13px; }
+.bc-login-form .login-fields input {
+  min-height: 44px;
+  background: var(--lv-surface);
+  border-color: var(--lv-line);
+  color: var(--lv-ink);
+  border-radius: var(--lv-control-radius);
+}
+.bc-login-form .login-fields input:disabled { background: var(--lv-canvas); }
+.bc-login-form .login-fields button { min-height: 44px; border-radius: var(--lv-control-radius); }
+.bc-login-form .login-fields button:not(:disabled):not([aria-disabled="true"]):not([data-disabled]) {
+  background: var(--lv-ink);
+  border-color: var(--lv-ink);
+  color: white;
+}
+.bc-login-form .login-fields input:focus-visible,
+.bc-login-form .login-fields button:focus-visible {
+  outline: 2px solid var(--lv-focus);
+  outline-offset: 2px;
+}
+.bc-login-explore {
+  border-color: var(--lv-line);
+  color: var(--lv-ink);
+  border-radius: var(--lv-control-radius);
+  min-height: 44px;
+}
+.bc-login-explore:hover { background: var(--lv-hover); }
+
+/* Shared desktop/mobile navigation geometry. Selected state remains explicit. */
+.bc-console .sidebar { padding: 20px 12px 16px; }
+.bc-console .brand { padding-bottom: 24px; }
+.bc-console .nav-item,
+.bc-mobile-sheet .nav-item { border-radius: var(--lv-control-radius); }
+.bc-console .nav-item:not(.selected),
+.bc-mobile-sheet .nav-item:not(.selected) { color: var(--lv-secondary); }
+.bc-console .nav-item.selected,
+.bc-mobile-sheet .nav-item.selected { box-shadow: none; }
+.bc-console .nav-label,
+.bc-mobile-sheet .nav-label { color: var(--lv-secondary); }
+.bc-console .sidebar-notice,
+.bc-mobile-sheet .sidebar-notice { border-radius: var(--lv-panel-radius); }
+.bc-console .topbar {
+  height: 60px;
+  min-height: 60px;
+  background: var(--lv-surface);
+  border-color: var(--lv-line);
+  backdrop-filter: none;
+}
+.bc-console .breadcrumb,
+.bc-console .footer { color: var(--lv-secondary); }
+.bc-console .main-content { padding-top: var(--lv-space-6); }
+.bc-console .page { gap: var(--lv-space-4); }
+.bc-console .page .section-heading h1 { font-size: 26px; line-height: 1.3; }
+.bc-console .page .section-description { color: var(--lv-secondary); }
+.bc-console [data-slot="card"],
+.bc-console .bc-module-hero,
+.bc-console .bc-assets-workspace-head,
+.bc-console .page:not(.overview-page) > .section-heading {
+  border-color: var(--lv-line);
+  border-radius: var(--lv-panel-radius);
+  box-shadow: none;
+}
+.bc-console .primary-action,
+.bc-console .secondary-action,
+.bc-console .icon-button,
+.bc-console .bc-global-search { border-radius: var(--lv-control-radius); }
+.bc-overview .overview-hero {
+  background: var(--lv-surface);
+  border-color: var(--lv-line);
+  border-radius: var(--lv-panel-radius);
+  box-shadow: none;
+  min-height: 0;
+}
+.bc-overview .overview-hero::before,
+.bc-overview .overview-hero::after { display: none; }
+.bc-overview .overview-hero-content { min-height: 0; padding: 28px; }
+.bc-overview .overview-hero .section-heading h1 { font-size: clamp(26px,3vw,34px); }
+.bc-overview .hero-actions { padding-top: 20px; }
+
+/* Preserve native table semantics, authorized columns and local scrolling. */
+.bc-console .directory-toolbar [data-slot="card-description"],
+.bc-console .directory-feedback p,
+.bc-console .directory-foot { color: var(--lv-secondary); }
+.bc-console .directory-search {
+  border-color: var(--lv-line);
+  background: var(--lv-surface);
+  border-radius: var(--lv-control-radius);
+}
+.bc-console .directory-search input { color: var(--lv-ink); }
+.bc-console .directory-search:focus-within { outline-color: var(--lv-focus); }
+.bc-console .directory-select .lv-select-trigger,
+.bc-console .directory-sort .lv-select-trigger,
+.lv-select-item { border-radius: var(--lv-control-radius); }
+.lv-select-popup, .bc-command-dialog { border-radius: var(--lv-panel-radius); }
+.bc-console .directory-table-wrap { min-width: 0; max-width: 100%; }
+.bc-console .directory-table-wrap [data-slot="table-container"] {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.bc-console .device-table th {
+  background: var(--lv-canvas);
+  color: var(--lv-secondary);
+  font-size: 12px;
+}
+.bc-console .device-table td {
+  color: var(--lv-secondary);
+  border-color: var(--lv-line);
+}
+.bc-console .device-table td strong,
+.bc-console .device-table tbody th.device-row-heading { color: var(--lv-ink); }
+.bc-console .device-table td small { color: var(--lv-secondary); }
+.bc-console .device-table tbody tr:hover { background: var(--lv-hover); }
+.bc-console .directory-foot { background: var(--lv-surface); border-color: var(--lv-line); }
+.lv-evidence-description { color: var(--lv-secondary); }
+.lv-evidence-icon { border-radius: var(--lv-control-radius); }
+.lv-evidence-notice--chart { border-radius: var(--lv-panel-radius); }
+
+@media (max-width: 750px) {
+  .bc-login-frame { min-height: 0; }
+  .bc-login-intro {
+    padding: 20px;
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--lv-line);
+  }
+  .bc-login-intro-copy { margin-top: 16px; }
+  .bc-login-form { padding: 24px 20px; }
+  .bc-console .main-content { padding-top: var(--lv-space-4); }
+  .bc-console .nav-item, .bc-mobile-sheet .nav-item { min-height: 44px; }
+  .bc-overview .overview-hero-content { padding: 20px; }
+  .bc-console .page .section-heading h1 { font-size: 24px; }
+  .bc-console .directory-search { min-height: 44px; }
+}
