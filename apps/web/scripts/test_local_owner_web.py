@@ -26,6 +26,24 @@ SNIPPET = "/tmp/lanveriq-owner-web-" + "a" * 32 + ".caddy"
 
 
 class OwnerTests(unittest.TestCase):
+    def test_private_profile_roundtrip_and_no_overwrite(self):
+        import os
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "private" / "connection.json"
+            old = os.umask(0o077)
+            try:
+                owner.save_profile(path, Path("/test/Caddyfile"), "caddy", None, True)
+                self.assertEqual(owner.read_profile(path), {
+                    "caddyfile": "/test/Caddyfile", "container": "caddy",
+                    "ca": None, "allow_online_install": True})
+                with self.assertRaises(RuntimeError):
+                    owner.save_profile(path, Path("/other"), "caddy", None, False)
+                path.chmod(0o644)
+                with self.assertRaises(RuntimeError):
+                    owner.read_profile(path)
+            finally:
+                os.umask(old)
+
     def test_exact_routes(self):
         out = owner.render(BASE, SNIPPET).decode()
         self.assertEqual(out.split("agent.lanveriq.internal")[1],

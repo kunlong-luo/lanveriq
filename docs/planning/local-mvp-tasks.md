@@ -557,6 +557,8 @@
 
 - **2026-11-29 所有人本机部分证据及流程简化**：维护者回传 ab45a4b8 源码、Next 3100/Caddy 443/Spring 8443 loopback、无及伪造 proof 的 /login、/devices 均 HTTP 404；offline pnpm 缓存缺失，经允许在线 frozen 安装后启动。主机无 curl，改用 Python。手工 Caddy 备份成功，但容器证书目录写临时 snippet 失败（实际原因未证实），未获得真实登录或收尾证据；保留旧备份。维护者批准优化流程。新增 [统一 helper](../../apps/web/scripts/local-owner-web.py)（3e86a0bf）：显式非 root/非 CI、主机特定精确关闭配置、既有可信 CA、启动 Next、容器 /tmp 私有凭证、方法白名单、匿名负测、摘要保护恢复及所有人脱敏报告；初版 [单元 #46245929950](https://github.com/kunlong-luo/lanveriq/actions/runs/46245929950) SUCCESS，RD-2 #46245929931 SUCCESS。IDEA 仍由所有人操作，真实登录、跨组/失联/登出、实际恢复未验；不降低退出条件。后续本机验收优先统一工具，保留手工执行卡作为备用；无新产品依赖、无生产门禁变化。
 
+- **三入口日常开发改进（维护者要求）**：统一 helper 新增一次性私有 XDG 连接参数 configure、免问卷 serve，Web `pnpm dev:local` / `pnpm accept:local` 分离日常启动与正式报告；IDEA 使用单独本机运行配置，正常默认 OFF，原生桌面仍 Cargo Run。复用原启动、负测和恢复，不引入新依赖或生产权限。4a2d1c27 前一轮七项 CI 已查 SUCCESS（helper #46246105550 含实际 Caddy adapter）；新增模式 CI 及主机尚待验，仍 MVP-13 BLOCKED。更新执行卡及工程规范，后续避免要求重复手工 CI 操作。
+
 ### MVP-14 · Web 设备详情与搜索筛选（TODO）
 
 - 复用已有组范围查询、分页和白名单，禁止跨组、敏感字段、假库存与伪造状态；验收分页、空/错/拒绝态、键盘/窄屏。

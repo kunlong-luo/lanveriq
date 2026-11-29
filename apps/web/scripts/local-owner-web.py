@@ -252,17 +252,61 @@ def recover(config, container, state, context):
     print("PASS: Original Caddyfile, HTTPS 503 and private snippet cleanup")
 
 
+def profile_location():
+    root = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config")))
+    require(root.is_absolute(), "Invalid XDG config root")
+    return root / "lanveriq/web-local/connection.json"
+
+
+def save_profile(path, config, container, ca, online):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    private_dir(path.parent)
+    require(not path.exists() and not path.is_symlink(),
+            "Profile already exists; review it manually before replacement")
+    with path.open("x") as stream:
+        json.dump({"caddyfile": str(config), "container": container,
+                   "ca": str(ca) if ca else None, "allow_online_install": online},
+                  stream, indent=2)
+        stream.write("\n")
+
+
+def read_profile(path):
+    private_dir(path.parent)
+    require(path.is_file() and not path.is_symlink()
+            and path.stat().st_uid == os.getuid() and not path.stat().st_mode & 0o077,
+            "Expected private connection profile")
+    value = json.loads(path.read_text())
+    require(type(value) is dict and set(value) == {
+        "caddyfile", "container", "ca", "allow_online_install"
+    } and type(value["caddyfile"]) is str and Path(value["caddyfile"]).is_absolute()
+        and type(value["container"]) is str
+        and (value["ca"] is None or type(value["ca"]) is str and Path(value["ca"]).is_absolute())
+        and type(value["allow_online_install"]) is bool, "Invalid connection profile")
+    return value
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("run", "recover"))
-    parser.add_argument("--caddyfile", required=True, type=Path)
-    parser.add_argument("--container", required=True)
+    parser.add_argument("action", choices=("configure", "serve", "run", "recover"))
+    parser.add_argument("--caddyfile", type=Path)
+    parser.add_argument("--container")
     parser.add_argument("--ca", type=Path, help="Existing trusted Console CA, if not in system trust")
     parser.add_argument("--allow-online-install", action="store_true")
     args = parser.parse_args()
     require(os.getuid() != 0 and not os.environ.get("CI") and
             os.environ.get("GITHUB_ACTIONS") != "true", "Explicit non-root local owner only")
     os.umask(0o077)
+    profile = profile_location()
+    if args.caddyfile is None and args.container is None and args.action != "configure":
+        require(args.ca is None, "Use both explicit connection arguments or the saved profile")
+        require(profile.is_file(), "No saved connection profile; run configure once")
+        settings = read_profile(profile)
+        args.caddyfile = Path(settings["caddyfile"])
+        args.container = settings["container"]
+        args.ca = Path(settings["ca"]) if settings["ca"] else None
+        args.allow_online_install = args.allow_online_install or settings["allow_online_install"]
+    require(args.caddyfile is not None and args.container is not None,
+            "Both --caddyfile and --container required for explicit connection")
     config = args.caddyfile.resolve(strict=True)
     require(config.is_file(), "Expected existing Caddyfile")
     require(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", args.container), "Invalid container name")
@@ -270,6 +314,15 @@ def main():
     state_root = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state")))
     require(state_root.is_absolute(), "Invalid XDG state root")
     state = state_root / "lanveriq/acceptance/mvp13-web-session"
+    if args.action == "configure":
+        require(not state.exists(), "Existing session; use recover first")
+        mounted(config, args.container)
+        render(config.read_bytes(), "/tmp/lanveriq-owner-web-" + "0" * 32 + ".caddy")
+        if args.ca:
+            args.ca = args.ca.resolve(strict=True)
+        save_profile(profile, config, args.container, args.ca, args.allow_online_install)
+        print("PASS: Local connection profile saved; no service or Caddyfile changed")
+        return
     if args.action == "recover":
         recover(config, args.container, state, context)
         print("NEXT: Stop any surviving owner Next.js; restore IDEA flags to false")
@@ -344,16 +397,26 @@ def main():
         print("PASS: HTTPS login shell, anonymous/forged/unsupported route denials")
         print("Open a private browser: https://" + HOST + "/login")
         print("Use the existing authorized test account; never enter it here.")
-        print("Report observations only; p=PASS, f=FAIL, n=NOT RUN.")
-        for key, label in (
-            ("LOGIN_DEVICE_LIST", "Login redirects to authorized real device list"),
-            ("REFRESH", "Manual refresh"),
-            ("OFFLINE_CLEAR", "Offline clears inventory; reconnect does not restore automatically"),
-            ("LOGOUT_DENY", "Logout clears list and denies session/list/devices"),
-            ("LOCAL_CROSS_GROUP", "Real pre-existing cross-group denial (otherwise n)"),
-        ):
-            answer = input(label + " [p/f/n]: ").strip().lower()
-            observations[key] = {"p": "OWNER_REPORTED_PASS", "f": "FAIL"}.get(answer, "NOT_RUN")
+        if args.action == "serve":
+            print("Development session: no manual questionnaire. Ctrl+C closes the temporary edge.",
+                  flush=True)
+            try:
+                proc.wait()
+            except KeyboardInterrupt:
+                pass
+            else:
+                raise RuntimeError("Next.js stopped unexpectedly")
+        else:
+            print("Report observations only; p=PASS, f=FAIL, n=NOT RUN.")
+            for key, label in (
+                ("LOGIN_DEVICE_LIST", "Login redirects to authorized real device list"),
+                ("REFRESH", "Manual refresh"),
+                ("OFFLINE_CLEAR", "Offline clears inventory; reconnect does not restore automatically"),
+                ("LOGOUT_DENY", "Logout clears list and denies session/list/devices"),
+                ("LOCAL_CROSS_GROUP", "Real pre-existing cross-group denial (otherwise n)"),
+            ):
+                answer = input(label + " [p/f/n]: ").strip().lower()
+                observations[key] = {"p": "OWNER_REPORTED_PASS", "f": "FAIL"}.get(answer, "NOT_RUN")
     finally:
         try:
             if opened:
@@ -368,6 +431,10 @@ def main():
                     proc.wait()
             wait_for(lambda: ports(3100, False) and not work.exists(),
                      "Next.js cleanup not verified")
+    if args.action == "serve":
+        print("PASS: Development edge and Next.js closed; no owner acceptance claim")
+        print("NEXT: Stop the dedicated IDEA local Web backend; leave normal configuration OFF")
+        return
     print("MVP13_SOURCE=" + sha)
     print("DIRECT_3100_NEGATIVE=PASS\nANONYMOUS_EDGE=PASS\nCADDY_NEXT_CLEANUP=PASS")
     for key, value in observations.items():

@@ -2,6 +2,25 @@
 
 **仅授权本机开发验收；非生产部署。** 已通过精确功能 [b85a8a92](https://github.com/kunlong-luo/lanveriq/commit/b85a8a9237e60c473697bc8075d35dcd9dd30c34) 的 [真实隔离 HTTPS/PG18/Chromium CI #46241576797](https://github.com/kunlong-luo/lanveriq/actions/runs/46241576797)。本机 NOT RUN；受影响 [Server #46241786231](https://github.com/kunlong-luo/lanveriq/actions/runs/46241786231)、[Linux #46241576744](https://github.com/kunlong-luo/lanveriq/actions/runs/46241576744) 及文档提交 e90ff3fd 四项 CI 已核实 SUCCESS，可进入明确批准的本机测试窗口。既有个人 PG18、已授权测试账号及既有可信 TLS/mTLS 证书必须有效，不签发新证书、不注册设备、不重采/重发、不写库存、不修改权限。所有其他业务和生产开关保持 OFF。
 
+## 日常三入口（仅授权本机，不是部署）
+
+维护者要求日常只启动前端、后端、桌面端；真实联调不再要求逐项填验收问卷。首次以普通用户保存既有连接参数（不保存密码、私钥或 proof，不修改 Caddyfile）：
+
+```bash
+python3 apps/web/scripts/local-owner-web.py configure \
+  --container YOUR_CADDY_CONTAINER \
+  --caddyfile /absolute/path/to/the/actual/Caddyfile \
+  --allow-online-install
+```
+
+如系统信任库缺少既有 Console CA，可在首次配置时添加 `--ca /absolute/path/to/approved-ca.crt`。保存位置为 `$XDG_CONFIG_HOME/lanveriq/web-local/connection.json`（默认 ~/.config，目录 0700/文件 0600，拒绝覆盖）；仅路径、容器名及在线 frozen 依赖许可。未配置时拒绝启动。无固定个人路径进入仓库。
+
+1. IDEA 复制已验收运行配置，命名 Lanveriq Local Web，仅此配置三项 Console/directory flags true，其余 OFF；默认运行配置始终 false。启动该专用配置，不修改默认值。
+2. `cd apps/web && pnpm dev:local`，自动启动 committed archive、校验并临时接通真实 HTTPS，浏览器正常操作，无问卷；Ctrl+C 自动收尾。普通 `pnpm dev` 仍断开真实数据。
+3. `cd apps/desktop && cargo +1.100.0 run --locked --offline`，现有 GPUI 窗口；不代表 Agent 自动联网或注册。
+
+退出先 Ctrl+C Web，再停止专用 IDEA 后端与桌面端；普通 IDEA 配置保持 false。不得将停止进程等同于已完成正式验收，正式结项使用 `pnpm accept:local`（同一连接配置，仍需所有人报告及恢复 false 的有效运行证据）。异常恢复从项目根执行 `python3 apps/web/scripts/local-owner-web.py recover`，不猜测现存配置。仅在明确授权本机范围运行；无生产批准。此日常入口为复用已验收 helper 的新增模式，实际主机仍待验。
+
 ## 推荐：统一交互式验收（本机专用，非部署）
 
 复用已经准备的 IDEA 测试配置（下面第 2 节），先启动 Spring；停止之前手工启动的 Next.js（Ctrl+C），不要自动删除残留目录或旧失败备份。普通用户从 main 仓库根运行：
