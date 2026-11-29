@@ -26,6 +26,57 @@ FORMATTED = BASE.replace(b"    bind 127.0.0.1", b"\t# Existing loopback\n\n\tbin
     b"        protocols tls1.3", b"\t\tprotocols  tls1.3").replace(
     b'    respond "Console not enabled" 503', b'\n\trespond  "Console not enabled"\t503 # closed').replace(
     b"console.lanveriq.internal {", b"https://console.lanveriq.internal  {").replace(b"\n", b"\r\n")
+HARDENED = b'''{
+    admin off
+    auto_https disable_redirects
+    servers {
+        protocols h1 h2
+        strict_sni_host on
+    }
+}
+# Closed owner Console
+console.lanveriq.internal {
+    bind 127.0.0.1
+
+    tls /etc/caddy/tls/lanveriq/console.crt /etc/caddy/tls/lanveriq/console.key {
+        protocols tls1.3
+    }
+
+    header {
+        Cache-Control "no-store"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "no-referrer"
+    }
+
+    respond "Console not enabled" 503
+}
+agent.lanveriq.internal {
+    bind 127.0.0.1
+    tls /etc/caddy/tls/lanveriq/edge.crt /etc/caddy/tls/lanveriq/edge.key {
+        protocols tls1.3
+        client_auth {
+            mode require_and_verify
+            trust_pool file /etc/caddy/tls/lanveriq/agent-ca.crt
+        }
+    }
+    header {
+        Cache-Control "no-store"
+        X-Content-Type-Options "nosniff"
+    }
+    respond "Agent not enabled" 503
+}
+enroll.lanveriq.internal {
+    bind 127.0.0.1
+    tls internal {
+        protocols tls1.3
+    }
+    header {
+        Cache-Control "no-store"
+        X-Content-Type-Options "nosniff"
+    }
+    respond "Enrollment not enabled" 503
+}
+'''
 SNIPPET = "/tmp/lanveriq-owner-web-" + "a" * 32 + ".caddy"
 
 
@@ -69,6 +120,22 @@ class OwnerTests(unittest.TestCase):
         self.assertEqual(out.count(b"import " + SNIPPET.encode()), 2)
         self.assertIn(b"protocols  tls1.3", out)
         self.assertIn(b"agent.lanveriq.internal", out)
+
+    def test_preserve_hardened_owner_configuration(self):
+        start, end = owner.response_span(HARDENED.decode())
+        out = owner.render(HARDENED, SNIPPET)
+        self.assertTrue(out.startswith(HARDENED[:start]))
+        self.assertTrue(out.endswith(HARDENED[end:]))
+        self.assertIn(b'Referrer-Policy "no-referrer"', out)
+        self.assertEqual(out.count(b"import " + SNIPPET.encode()), 2)
+        for bad in (
+            HARDENED.replace(b'Referrer-Policy "no-referrer"', b'Referrer-Policy "unsafe-url"'),
+            HARDENED.replace(b'X-Content-Type-Options "nosniff"', b'Access-Control-Allow-Origin "*"', 1),
+            HARDENED.replace(b'Cache-Control "no-store"', b'Cache-Control "public"', 1),
+            HARDENED.replace(b'Referrer-Policy "no-referrer"', b'Referrer-Policy "no-referrer"\n        Location https://example.com'),
+        ):
+            with self.assertRaises(RuntimeError):
+                owner.render(bad, SNIPPET)
 
     def test_refuse_changed_baseline(self):
         for bad in (BASE.replace(b"127.0.0.1", b"0.0.0.0"),

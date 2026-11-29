@@ -65,16 +65,30 @@ def response_span(source):
         ("closed HTTP 503 response", r'respond[ \t]+"Console not enabled"[ \t]+503'),
         ("Console site end", r"\}"),
     )
+    # The owner baseline may include this exact, strengthening response
+    # header block. Accept it only once, in the known location, and retain
+    # every byte. No generic header/import/route permissions are granted.
+    security_headers = (
+        ("security header block", r"header[ \t]+\{"),
+        ("no-store header", r'Cache-Control[ \t]+"no-store"'),
+        ("nosniff header", r'X-Content-Type-Options[ \t]+"nosniff"'),
+        ("no-referrer header", r'Referrer-Policy[ \t]+"no-referrer"'),
+        ("security header block end", r"\}"),
+    )
     offset = sum(len(line) for line in lines[:sites[0]+1])
     step = 0
+    header_seen = False
     span = None
     for line in lines[sites[0]+1:]:
         stripped = line.strip()
         if stripped and not stripped.startswith("#"):
+            if step == 4 and not header_seen and matches(line, security_headers[0][1]):
+                expected = expected[:step] + security_headers + expected[step:]
+                header_seen = True
             label, pattern = expected[step]
             require(matches(line, pattern),
                     "Console baseline differs at " + label + "; no changes made")
-            if step == 4:
+            if label == "closed HTTP 503 response":
                 span = (offset, offset + len(line))
             step += 1
             if step == len(expected):
