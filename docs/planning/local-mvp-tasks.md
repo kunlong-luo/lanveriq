@@ -543,6 +543,8 @@
 - **精确功能 CI 首次查询**：[Next fast #46240174019](https://github.com/kunlong-luo/lanveriq/actions/runs/46240174019)、[Chromium preview #46240174036](https://github.com/kunlong-luo/lanveriq/actions/runs/46240174036)、[Pages #46240174050](https://github.com/kunlong-luo/lanveriq/actions/runs/46240174050) IN_PROGRESS；[RD-2 #46240174032](https://github.com/kunlong-luo/lanveriq/actions/runs/46240174032) SUCCESS。本轮无工作区/本机执行通道；正式页面实际认证/跨组/失联/收尾 NOT RUN，不将普通 preview 或旧 probe 当作正式页面验收。
 - **下一退出条件**：复用既有 Spring session/CSRF/RBAC 和设备投影，设计明确本机 opt-in、非 root、loopback 和规范 HTTPS Caddy 临时入口（沿用一次性 edge proof、no-store、匿名/伪造 proof 拒绝）；只在受控本机模式接入真实 /login、/devices，普通及 Pages 保持断开；不需要手输设备 UUID 才能列出授权组清单。不引入新 auth 框架，不开放 monitoring/详情/分页新功能、不修改生产默认值。必须运行精确 SHA 单测/typecheck/build、默认/静态守卫和真实隔离 Chromium + Spring/PG18 两组 RBAC 负测，再由所有人实际验证登录、匿名拒绝、登出后拒绝、失联清空和入口收尾。缺验收则 BLOCKED；不进入 MVP-14，71/100、12/16、G-01～10 OPEN。
 
+- **2026-11-29 CI 复核**：功能 `4b341c7f` Next fast #46240174019、RD-2 #46240174032、Chromium preview #46240174036、Pages #46240174050 全 SUCCESS；普通预览并非正式认证。文档 `2fdbea4e` [docs #46240269994 FAIL](https://github.com/kunlong-luo/lanveriq/actions/runs/46240269994)、[Next #46240270043 FAIL](https://github.com/kunlong-luo/lanveriq/actions/runs/46240270043)，原始日志均为 CURRENT_STATUS 超 8000 字节；RD-2 #46240270004、源码预览 #46240270012 SUCCESS。精简 LIVE 状态，不放宽守卫，保留失败；修复 CI 待查。
+
 ### MVP-14 · Web 设备详情与搜索筛选（TODO）
 
 - 复用已有组范围查询、分页和白名单，禁止跨组、敏感字段、假库存与伪造状态；验收分页、空/错/拒绝态、键盘/窄屏。
@@ -561,7 +563,7 @@
 | --- | --- |
 | 基线/功能 | 0c9c1fad / 4b341c7f；MVP-12 结项 CI 四项 SUCCESS。 |
 | 本轮 | MVP-13 源码核查及候选 offline/session 中断锁定修复；正式 /login 和 /devices 仍未挂载。 |
-| CI | #46240174032 RD-2 SUCCESS；#46240174019 Next、#46240174036 Chromium、#46240174050 Pages IN_PROGRESS（首次查询）；本轮 L2 真实认证 NOT RUN。 |
+| CI | 4b341c7f 四项 SUCCESS；2fdbea4e docs/Next FAIL（状态文档超长），RD-2/preview SUCCESS；修复 CI 待查；正式 L2 NOT RUN。 |
 | 锁/风险 | 无新依赖、锁、后端、数据库或生产开关；未放宽普通运行时隔离。 |
 | 本机 | 无执行通道，正式页面登录/匿名/跨组/断网/登出/收尾 NOT RUN；不要重跑旧探针冒充。 |
 | 评分/上线 | **71/100；12/16（75%）；MVP-13 BLOCKED；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |

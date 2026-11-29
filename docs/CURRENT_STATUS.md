@@ -45,7 +45,7 @@
 
 ## 下一项退出目标（不等于批准上线）
 
-**MVP-12：DONE（方案 A，限定本机）。** KDE/X11 所有人 12/12、诊断前后 PASS；功能 `25681686` 八项 CI SUCCESS；修复 `874c6ce` [原生 #46238570026](https://github.com/kunlong-luo/lanveriq/actions/runs/46238570026) 四 jobs SUCCESS；隔离签名 APT/Polkit/systemd PASS。真实安装、可选数据删除、实际中断恢复、正式 broker、独立发行根/高水位、COSMIC L3 另验，G-05/G-09 OPEN。MVP-13 BLOCKED（已开始）：结项基线 0c9c1fad 四 CI SUCCESS；[4b341c7f](https://github.com/kunlong-luo/lanveriq/commit/4b341c7f0cc77c85f6620e857019e684dca3ec94) 候选 offline/中断锁定及单测已提交，RD-2 #46240174032 SUCCESS，Next/Chromium/Pages 首查 IN_PROGRESS。正式 /login、/devices 仍断开；实际本机认证/跨组/失联/登出/收尾 NOT RUN。下一唯一任务仍为 MVP-13，完成受控路径与验收。[发布门禁](planning/release-gap-register.md)。**71/100，Gate 0/10，NO-GO。**
+**MVP-12 DONE（方案 A）**；**MVP-13 BLOCKED**：候选会话加固 `4b341c7f` 四项 CI SUCCESS，正式路径接入、真实认证及本机收尾未验收。详细证据、文档失败与交接见[任务账本](planning/local-mvp-tasks.md)。G-01～10 OPEN；71/100，NO-GO。
 
 ## 证据、历史及维护
 
