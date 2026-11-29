@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { projectConsoleList, projectLocalInventory, validateScopedDirectoryPage } from './console-device-projection';
+import { projectConsoleDetail, projectConsoleList, projectLocalInventory, validateScopedDirectoryPage } from './console-device-projection';
 
 const one = '00000000-0000-7000-8000-000000000001';
 const two = '00000000-0000-7000-8000-000000000002';
@@ -137,5 +137,25 @@ describe('MVP-07 same authorized device and inventory', () => {
     expect(projectLocalInventory(validateScopedDirectoryPage(page([raw],one),{limit:1}),
       {kind:'ok',data:raw},one)).toBeNull();
     expect(projectLocalInventory(listed,{kind:'ok',data:raw},two)).toBeNull();
+  });
+});
+
+describe('MVP-14 scoped directory and detail projection', () => {
+  it('rejects a returned row outside the requested group intersection', () => {
+    const groupId=device().group_id;
+    expect(validateScopedDirectoryPage(page([device()]), {groupId}))
+      .toMatchObject({kind:'ready',rows:[{groupId}]});
+    expect(validateScopedDirectoryPage(page([device()]), {groupId:two}))
+      .toEqual({kind:'unavailable'});
+  });
+  it('projects only the requested device and keeps unknown status and omitted inventory honest', () => {
+    const result=projectConsoleDetail({kind:'ok',data:device()},one);
+    expect(result).toMatchObject({kind:'ready',row:{id:one,groupId:device().group_id,
+      connectivity:'unknown',os:null,cpu:null,memoryBytes:null}});
+    expect(JSON.stringify(result)).not.toMatch(/SECRET-MAC|SECRET-IP|SECRET-USER/);
+    expect(projectConsoleDetail({kind:'ok',data:device(two)},one)).toEqual({kind:'unavailable'});
+    for (const kind of ['signed_out','forbidden','throttled','unavailable','not_found'] as const) {
+      expect(projectConsoleDetail({kind},one)).toEqual({kind});
+    }
   });
 });

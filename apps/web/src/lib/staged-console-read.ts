@@ -1,5 +1,5 @@
 import { isCanonicalUuid } from './uuid';
-import { projectConsoleList, type StagedConsoleResponse } from './console-device-projection';
+import { projectConsoleList, projectConsoleDetail, type ScopedDirectoryOptions, type StagedConsoleResponse } from './console-device-projection';
 import type { DirectoryState } from '../components/device-directory';
 
 /**
@@ -73,15 +73,31 @@ export function createStagedConsoleReader(
     }
   }
 
-  function list(options: Readonly<{ after?: string; limit?: number }> = {}):
+  function list(options: ScopedDirectoryOptions = {}):
     Promise<DirectoryState> {
     const limit = options.limit ?? 50;
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100 ||
         (options.after !== undefined && !isCanonicalUuid(options.after))) {
       throw new TypeError('Invalid scoped directory page parameters');
     }
+    if (options.groupId !== undefined && (!isCanonicalUuid(options.groupId) ||
+        options.groupId === '00000000-0000-0000-0000-000000000000')) {
+      throw new TypeError('Invalid device group filter');
+    }
+    let prefix: string | undefined;
+    if (options.labelPrefix !== undefined) {
+      if (typeof options.labelPrefix !== 'string' || Array.from(options.labelPrefix).some(char => {
+        const point = char.codePointAt(0)!;
+        return point <= 31 || (point >= 127 && point <= 159) ||
+          (point >= 0xd800 && point <= 0xdfff);
+      })) throw new TypeError('Invalid device label prefix character');
+      prefix = options.labelPrefix.trim();
+      if (!prefix || Array.from(prefix).length > 64) throw new TypeError('Invalid device label prefix');
+    }
     const params = new URLSearchParams({ limit: String(limit) });
     if (options.after) params.set('cursor', options.after);
+    if (options.groupId) params.set('group_id', options.groupId);
+    if (prefix !== undefined) params.set('label_prefix', prefix);
     return get(`/api/v1/devices?${params}`).then(result => projectConsoleList(result,options));
   }
 
@@ -94,5 +110,9 @@ export function createStagedConsoleReader(
     return get('/api/v1/monitoring/overview');
   }
 
-  return { list, detail, overview };
+  function scopedDetail(deviceId: string) {
+    return detail(deviceId).then(response => projectConsoleDetail(response, deviceId));
+  }
+
+  return { list, detail, scopedDetail, overview };
 }

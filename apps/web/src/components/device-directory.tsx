@@ -24,6 +24,7 @@ export type DirectoryRow = Readonly<{
   cpu?: string | null;
   memoryBytes?: number | null;
   group: string;
+  groupId?: string;
   enrollment: 'pending_certificate' | 'active' | 'revoked' | 'retired';
   connectivity: 'online' | 'stale' | 'offline' | 'unknown';
   heartbeat: string | null;
@@ -32,7 +33,7 @@ export type DirectoryRow = Readonly<{
 
 export type DirectoryState =
   | Readonly<{ kind: 'unconnected' | 'loading' | 'signed_out' | 'forbidden' | 'throttled' | 'unavailable' }>
-  | Readonly<{ kind: 'ready'; rows: readonly DirectoryRow[]; hasMore: boolean }>;
+  | Readonly<{ kind: 'ready'; rows: readonly DirectoryRow[]; hasMore: boolean; nextCursor?: string | null }>;
 
 
 const statusLabel: Record<DirectoryRow['connectivity'], string> = {

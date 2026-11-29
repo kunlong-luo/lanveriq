@@ -61,6 +61,38 @@ describe('NXT-03 standalone staged browser GET transport, NOT mounted', () => {
     expect(sent.every(x=>x.init?.method==='GET')).toBe(true);
   });
 
+  it('encodes literal scoped filters without adding endpoints or sort modes', async () => {
+    const {sent,fetcher}=stub([json(page)]);
+    await createStagedConsoleReader(host,host,fetcher).list({
+      groupId:id, labelPrefix:'  终端_%&?  ', after:id, limit:2,
+    });
+    const params=new URL(sent[0].url).searchParams;
+    expect(params.get('group_id')).toBe(id);
+    expect(params.get('label_prefix')).toBe('终端_%&?');
+    expect(params.get('cursor')).toBe(id);
+    expect(params.get('sort')).toBeNull();
+    expect([...params.keys()]).toHaveLength(4);
+  });
+
+  it('refuses malformed filters before network access', () => {
+    const {sent,fetcher}=stub([]);
+    const c=createStagedConsoleReader(host,host,fetcher);
+    for(const groupId of ['', 'bad', '00000000-0000-0000-0000-000000000000']) {
+      expect(()=>c.list({groupId})).toThrow();
+    }
+    for(const labelPrefix of ['', '  ', 'x'.repeat(65), 'a\n', '\ud800']) {
+      expect(()=>c.list({labelPrefix})).toThrow();
+    }
+    expect(sent).toHaveLength(0);
+  });
+
+  it('rejects an unprojectable detail payload and preserves indistinguishable 404', async () => {
+    const {fetcher}=stub([json({device_id:id}),new Response(null,{status:404})]);
+    const c=createStagedConsoleReader(host,host,fetcher);
+    await expect(c.scopedDetail(id)).resolves.toEqual({kind:'unavailable'});
+    await expect(c.scopedDetail(id)).resolves.toEqual({kind:'not_found'});
+  });
+
   it('rejects invalid cursor, limit or ID before any network', () => {
     const {fetcher,sent}=stub([]);
     const c=createStagedConsoleReader(host,host,fetcher);

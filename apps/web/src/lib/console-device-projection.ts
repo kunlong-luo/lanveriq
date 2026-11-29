@@ -52,6 +52,7 @@ function parseRow(raw: unknown): DirectoryRow | null {
     id: raw.device_id,
     label: raw.label,
     group: raw.group_name,
+    groupId: raw.group_id,
     os: raw.os_name || null,
     osVersion: raw.os_version || null,
     cpu: typeof raw.cpu_model === 'string' ? raw.cpu_model : null,
@@ -67,17 +68,23 @@ function parseRow(raw: unknown): DirectoryRow | null {
   };
 }
 
+export type ScopedDirectoryOptions = Readonly<{
+  limit?: number; after?: string; groupId?: string; labelPrefix?: string;
+}>;
+
 export type ValidatedDirectoryPage =
   | Readonly<{ kind: 'ready'; rows: readonly DirectoryRow[]; hasMore: boolean; nextCursor: string | null }>
   | Readonly<{ kind: 'unavailable' }>;
 
 export function validateScopedDirectoryPage(
   data: unknown,
-  options: Readonly<{ limit?: number; after?: string }> = {},
+  options: ScopedDirectoryOptions = {},
 ): ValidatedDirectoryPage {
   const limit = options.limit ?? 50;
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100 ||
-      (options.after !== undefined && !isCanonicalUuid(options.after))) {
+      (options.after !== undefined && !isCanonicalUuid(options.after)) ||
+      (options.groupId !== undefined && (!isCanonicalUuid(options.groupId) ||
+        options.groupId === '00000000-0000-0000-0000-000000000000'))) {
     return { kind: 'unavailable' };
   }
   if (!isObject(data) || !Array.isArray(data.items) ||
@@ -91,7 +98,10 @@ export function validateScopedDirectoryPage(
   let previousId = options.after?.toLowerCase();
   for (const entry of data.items) {
     const row = parseRow(entry);
-    if (!row) return { kind: 'unavailable' };
+    if (!row || (options.groupId !== undefined &&
+        row.groupId?.toLowerCase() !== options.groupId.toLowerCase())) {
+      return { kind: 'unavailable' };
+    }
     const id = row.id.toLowerCase();
     if (previousId !== undefined && id <= previousId) return { kind: 'unavailable' };
     rows.push(row);
@@ -110,7 +120,7 @@ export type StagedConsoleResponse =
 
 export function projectConsoleList(
   response: StagedConsoleResponse,
-  options: Readonly<{ limit?: number; after?: string }> = {},
+  options: ScopedDirectoryOptions = {},
 ): DirectoryState {
   switch (response.kind) {
     case 'ok':
@@ -123,6 +133,19 @@ export function projectConsoleList(
     case 'not_found':
       return { kind: 'unavailable' };
   }
+}
+
+export type ScopedDeviceDetail =
+  | Readonly<{ kind: 'ready'; row: DirectoryRow }>
+  | Readonly<{ kind: 'signed_out' | 'forbidden' | 'throttled' | 'unavailable' | 'not_found' }>;
+
+/** Project an independently authorized detail response without retaining raw DTOs. */
+export function projectConsoleDetail(response: StagedConsoleResponse, expectedId: string): ScopedDeviceDetail {
+  if (!isCanonicalUuid(expectedId)) return { kind: 'unavailable' };
+  if (response.kind !== 'ok') return { kind: response.kind };
+  const row = parseRow(response.data);
+  return row && row.id.toLowerCase() === expectedId.toLowerCase()
+    ? { kind: 'ready', row } : { kind: 'unavailable' };
 }
 
 /** Single-owner local MVP-07 only. Never retain raw detail or show a
