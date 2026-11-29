@@ -484,6 +484,20 @@
 - **遗留核查**：5ab1bb69 [#46225860609](https://github.com/kunlong-luo/lanveriq/actions/runs/46225860609) dependency-audit 141230653576、supply-chain 141230653847 SUCCESS；candidate 141230653790 新增取消/离页迟到回复步骤 SUCCESS，优化构建 IN_PROGRESS，全量 PENDING。G-08 既有两次恢复 FAIL、真实注册 NOT RUN 保留。
 - **阻塞与退出条件**：独立具名发行/安全主体批准 signer、专用 Signed-By 根、可信时间/撤销及独立不可回退版本/摘要高水位，提供受审签名工件和最小权限逐操作 Polkit broker 的实际审批/验收证据；再在明确许可的隔离环境验证固定包身份、真实调用者绑定、拒绝/取消/篡改/回放、安装后 idle 且不自启、独立启动/停止/自启/卸载授权及恢复。无上述独立批准，安装/启停/卸载、物理实机与产品负测均 NOT RUN，不用历史 OCI 代替。仅文档修改，无功能 SHA/新产品 CI；本机无执行权限，未检查实际宿主机状态，未执行安装、签发、服务、配置或数据操作；生产门禁不变。**MVP-11 BLOCKED，10/16，71/100，0/10，v0.1 NOT RELEASE READY；本轮停止，不进入 MVP-12。**
 
+- **2026-11-29 独立发行信任材料入口复核（非审批）**：基线 [a278a9eb](https://github.com/kunlong-luo/lanveriq/commit/a278a9ebfaf6d36403e7ef14ce18dd4a498ad9db) 四项 CI SUCCESS：[docs #46226717331](https://github.com/kunlong-luo/lanveriq/actions/runs/46226717331)、[Next #46226717323](https://github.com/kunlong-luo/lanveriq/actions/runs/46226717323)、[RD2 #46226717314](https://github.com/kunlong-luo/lanveriq/actions/runs/46226717314)、[preview #46226717305](https://github.com/kunlong-luo/lanveriq/actions/runs/46226717305)。上轮 d779e0c8 docs #46226694492、Next #46226694524 因 CURRENT_STATUS 超限 FAIL，已修复，不改阈值。精确功能 5ab1bb69 的 [原生 #46225860609](https://github.com/kunlong-luo/lanveriq/actions/runs/46225860609) completed/SUCCESS，四 jobs 141230653576、141230653790、141230653847、141233208675 SUCCESS；优化构建、GUI-only deb 审计（从未安装）、性能及许可关联步骤 PASS。MVP-10 遗留 CI 已补齐，不是商业许可/真实注册或 G-05 PASS。Releases 仍为空；[发行手册](../operations/release.md)、[发行证据 JSON](desktop-release-evidence-boundary.json)、[全拒绝安装意图](desktop-agent-install-intent-deny-all.json)、[G-05 Issue #7](https://github.com/kunlong-luo/lanveriq/issues/7) 与 [独立保管 Issue #6](https://github.com/kunlong-luo/lanveriq/issues/6) 复核均无独立批准材料；保持所有 Gate OPEN。
+
+**MVP-11 独立材料提交清单（当前均未获得；不是可执行安装步骤）**
+
+| 待提交非秘密证据 | 独立责任主体与验收要求 |
+| --- | --- |
+| 发行身份及范围 | 具名发行/法务/安全批准、合法测试工件范围、专用 Signed-By 公钥指纹和独立预置来源、轮换/撤销/密钥保管证明；不提交私钥 |
+| 可信时间与外部高水位 | 独立保管者、权限域与可信时钟、单调版本/摘要检查点和恢复证据；验证发行/CI 管理员不能共同回退、冷缓存双回放/错时钟/缺失时拒绝 |
+| 固定签名工件 | source SHA、锁、包名 lanveriq-agent、版本/架构、包 SHA256、签名索引与受审依赖闭包；不使用临时 CI signer 或 GUI-only deb |
+| 最小权限 broker 审查 | 固定动作 ABI、实际 D-Bus 发送者/活动会话、逐次 Polkit 授权、独立信任核查、持久事务/重放及 TOCTOU 拒绝；受审源码和隔离实测证据，不采用 ReviewLab |
+| 测试操作审批 | 具名隔离环境与操作者、允许操作/期限、停止与恢复、数据保留、独立评审记录；安装/启动/自启/停止/卸载分别批准，无联网/采集/远控/签发 |
+
+可先在现有 Issue #7 提交脱敏证据索引，独立保管部分关联 #6（不将 G-02 的任何合成结果当作 G-05 通过）；不新建任务文档。责任主体、提供方和实际环境尚未选定，不替维护者虚构批准。先独立核验上述材料，再按原任务授权开展隔离验收；若只是单人本机开发且无法取得独立条件，须维护者明确另行评审任务范围，当前不自行调整。未取得材料前保持 BLOCKED，不新增特权代码/签名根/安装脚本，不开新服务。仅文档更新，产品负测与真实安装 NOT RUN；10/16、71/100、0/10、生产 OFF。
+
 ### MVP-12 · 客户端诊断与安装验收（TODO）
 
 - 复用脱敏诊断、签名包和独立服务；原生 COSMIC 窗口、键盘/缩放、安装/升级/停止/卸载及保留数据选项、拒绝/取消、恢复。无静默安装、自动启动或驻留托盘。无真实批准不能把隔离 CI 当作正式发行。
@@ -508,13 +522,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线 | a56391a4；MVP-10 限定 DONE，MVP-11 独立 G-05 前置未满足。 |
-| 本轮 | MVP-11 前置核查完成；APT/gpgv、Polkit/D-Bus、systemd 源码与历史 OCI 证据已核对，真实安装不可实施；仅文档。 |
-| CI | a56391a4 四项 SUCCESS；历史 APT #45569177575/#45746180961、Polkit #45382618806/#45385719766 SUCCESS，非本轮新功能验收；5ab1bb69 #46225860609 新负测步骤 PASS、优化构建 PENDING；G-08 恢复两次 FAIL 保留。新文档 CI 待验。 |
-| 锁/风险 | 无代码、依赖锁、配置、身份、数据或权限变更；CI 锚点非外部高水位；ReviewLab 永久拒绝，不可部署。 |
-| 本机 | 无本机执行权限；安装/启停/自启/卸载、真实注册与物理 L3 NOT RUN。 |
+| 基线 | a278a9eb；四项 CI SUCCESS；MVP-11 独立 G-05 前置仍未满足。 |
+| 本轮 | 核对发行手册、全拒绝 JSON 与既有 Issue #7/#6，整理独立材料提交清单；不新增任务或特权代码。 |
+| CI | 5ab1bb69 原生 #46225860609 四 jobs SUCCESS（优化、GUI-only deb 审计、许可关联通过）；MVP-10 遗留 CI 已补齐。d779e0c8 文档/Next FAIL 已修复；G-08 两次恢复 FAIL 保留。新文档 CI 待验。 |
+| 锁/风险 | 未改代码、锁、配置、身份、数据或权限；独立主体、发行根、高水位和 broker 审批均缺。 |
+| 本机 | 未连接本机；安装/启停/自启/卸载、真实注册、物理 L3 NOT RUN。 |
 | 评分/上线 | **71/100；10/16；MVP-11 BLOCKED；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | MVP-11：取得并核实独立 G-05 发行根、可信时间/高水位、签名工件及受审最小 Polkit broker 的实际批准和证据；未满足继续 BLOCKED，不进入 MVP-12。 |
-| 约束 | main only；唯一 GPUI；无安装、签发、服务启停、生产联网或其他生产权限变更。 |
+| **下次唯一任务** | MVP-11：维护者协调具名独立发行/安全主体提供清单中的真实证据，关联 #7/#6；没有证据则继续 BLOCKED，若需变更本机范围须另行明确决议。不得进入 MVP-12。 |
+| 约束 | main only；唯一 GPUI；不签发、不安装、不启停服务、不开放生产。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
