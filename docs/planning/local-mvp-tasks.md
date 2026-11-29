@@ -24,7 +24,7 @@
 
 | **MVP-08** | GPUI 原生客户端替代验证、工作区与功能等价 | MVP-07 | **DONE（限定本机 MVP）**：KDE/X11 12/12、迁移后本机启动、唯一 GPUI 源码、原生 4/4 及受影响 CI 修复通过；发行审批独立 |
 | **MVP-09** | 服务器配置草稿及显式连接检测 | MVP-08 | **DONE（限定本机 MVP）**：维护者批准分层验收；GUI mTLS、错 pin、收尾 PASS；CI 11/11，本机隔离断开/超时及指定数据库/配置/服务前后比较 PASS |
-| **MVP-10** | 可视化设备注册及凭据准备 | MVP-09 限定本机 DONE | **BLOCKED**：合成模型/原生/Agent/PG18 负测 PASS；本机演练待验，真实注册未授权 |
+| **MVP-10** | 可视化设备注册及凭据准备 | MVP-09 限定本机 DONE | **BLOCKED**：合成模型/Agent/PG18 PASS；专用原生交互 CI 待验；本机演练/真实注册未验 |
 | **MVP-11** | 签名 Agent/受限 Polkit 安装及 systemd 生命周期 | MVP-10、独立 G-05 前提 | **TODO** |
 | **MVP-12** | 客户端诊断、安装包与本机窗口验收 | MVP-11 | **TODO** |
 | **MVP-13** | Web 正式形态的授权本机登录与设备页面 | MVP-12、MVP-07 | **TODO** |
@@ -461,6 +461,8 @@
 
 - **2026-11-29 MVP-10 本轮核查及补测**：基线 [1b815a2a](https://github.com/kunlong-luo/lanveriq/commit/1b815a2ad65e8d3c434a5ee806cefbcf4e94891d)。从 main 源码核对 [合成入口](../../apps/agent/examples/linux_enrollment_rehearsal.rs)、[CSR helper](../../apps/agent/src/enrollment_linux.rs)、[状态模型](../../apps/desktop/src/enrollment_rehearsal.rs)、[固定协议](../../apps/desktop/src/probe_channel.rs)、[离线管理员入口](../../apps/server/src/main/java/com/lanveriq/server/enrollment/LocalDeviceEnrollmentConfiguration.java) 与 [证书注册服务](../../apps/server/src/main/java/com/lanveriq/server/enrollment/ReviewedDeviceCertificateRegistrationService.java)。原功能 23f40413 的模型 [#46215281577](https://github.com/kunlong-luo/lanveriq/actions/runs/46215281577) job 141197868508 SUCCESS；原生 [#46215281523](https://github.com/kunlong-luo/lanveriq/actions/runs/46215281523) 四 jobs SUCCESS（包含原生窗口与 MVP-09 probe smoke，非 MVP-10 专用窗口交互）；docs #46215281696、RD2 #46215281511 SUCCESS。Agent [#46215281675](https://github.com/kunlong-luo/lanveriq/actions/runs/46215281675) 首次 job 141197869001 CANCELLED，专用 `cargo +1.100.0 test --locked --example linux_enrollment_rehearsal` SKIPPED；重跑 job 141225923447 SUCCESS；原始日志 checkout 23f404135deb3f1faf118b68fa5faf39ee826a6d、库 66/0、CSR 专项 2/0（真实生成并删除、无请求/错误模式不生成），Rustfmt/Clippy/锁校验 PASS。后续 da464e17 的十项 CI SUCCESS，Agent [#46215352368](https://github.com/kunlong-luo/lanveriq/actions/runs/46215352368) 专项 SUCCESS、模型 [#46215352359](https://github.com/kunlong-luo/lanveriq/actions/runs/46215352359) SUCCESS。后续 8997c8a0 的原生 #46218702853 四 jobs SUCCESS。历史注册 [PG18 #45945519700](https://github.com/kunlong-luo/lanveriq/actions/runs/45945519700) 功能 8dfdaa41/job 140329219731 Testcontainers 事务及必选 JUnit gate SUCCESS，非本轮功能 SHA。现有事务测试用真实临时签名叶和模拟管理员覆盖错设备/错公钥/错 CA/重复及零凭据、零审核、零注册审计负例。新增测试提交 [7850f38d](https://github.com/kunlong-luo/lanveriq/commit/7850f38d582ffb8e326400bff25eba0bfc986f8d)，同一真实签名合成 CA、正确 UUID/SPKI 的过期叶与未生效叶分别进入原有拒绝和零写入断言；精确测试 SHA 7850f38d 的 [PG18 #46224423938](https://github.com/kunlong-luo/lanveriq/actions/runs/46224423938) job 141226146094 SUCCESS；原始日志 Tested Git commit 一致，11 个必选 Testcontainers 类、至少 151 项通过，无失败/错误/跳过；[编译 #46224423965](https://github.com/kunlong-luo/lanveriq/actions/runs/46224423965)、[Server unit #46224423946](https://github.com/kunlong-luo/lanveriq/actions/runs/46224423946)、RD2 #46224423933 SUCCESS；[隔离 L2 #46224423987](https://github.com/kunlong-luo/lanveriq/actions/runs/46224423987) PG18 事务 job 141226146655 SUCCESS，Rust/双 mTLS/Chromium job 尚 IN_PROGRESS；不可将单个 job PASS 当全量 PASS。无产品代码、依赖锁、配置、身份、数据库、服务或生产权限改动。普通启动、同意、取消/迟到状态模型已有隔离证据；真实专用窗口交互/清理、强制终止残留、真实注册与本轮身份/证书匹配和拒绝均 NOT RUN。取消前不创建临时材料，开始后允许完成清理；异常强制终止不能保证清理。不要重注册 MVP-05 设备或重开 Caddy。保持 BLOCKED、9/16、71/100、G-01～10 OPEN；下一步核实余下隔离 L2 job、执行 README 非 root 离线专用会话与取消/清理验收，真实注册须独立许可，不进入 MVP-11。
 
+- **2026-11-29 继续专项验收**：基线 [6c84960b](https://github.com/kunlong-luo/lanveriq/commit/6c84960bb99576a0a9f5b62aa6411120a0c7ca26) 四项 CI SUCCESS（docs #46224627420、Next #46224627429、RD2 #46224627376、preview #46224627360）。精确测试 SHA 7850f38d 的 [Linux L2 #46224423987](https://github.com/kunlong-luo/lanveriq/actions/runs/46224423987) 注册 PG18 job 141226146655、Rust/双 mTLS/PG18/Chromium job 141226146474 SUCCESS；第二 runner G-08 recovery job 141227067938 FAIL。重跑仍 FAIL（job 141227219787，另两 jobs SUCCESS）。两次原始日志显示归档 SHA256 验证成功，但恢复前 `source SHA/run/runner-host/fingerprint mismatch`；未能确定具体不匹配字段，恢复未执行，不宣称整个 workflow PASS，不放宽校验或伪造证据。G-08 保持 OPEN，独立灾备修复另行安排。新增精确测试 SHA [4980dcee](https://github.com/kunlong-luo/lanveriq/commit/4980dcee12aaac1df2826b75b06e3d03b084a511)：复用私有 X11 window_smoke、固定互斥专用会话与已有像素/键盘工具，新增 `tools/enrollment_interaction_smoke.py`；检查进入页面无请求、明确同意/撤回/再次同意、一次精确 CSR 请求、模拟 PREPARED 后内容变化、重复操作无请求。使用虚拟父进程，不生成 CSR、不访问 CA 或网络；非真实物理窗口/语义无障碍证明，也未覆盖真实取消按钮与进行中取消迟到结果的窗口实测。专用 [原生 CI #46224866804](https://github.com/kunlong-luo/lanveriq/actions/runs/46224866804) job 141227530827 IN_PROGRESS，新增步骤尚 PENDING；RD2 #46224866892 待验。仅 CI/测试夹具变更，不改产品逻辑、锁、注册状态、权限或服务。真实本机专用会话和清理/取消 NOT RUN，真实注册未授权；MVP-10 保持 BLOCKED，71/100、9/16、G-01～10 OPEN，不进入 MVP-11。
+
 ### MVP-11 · 安装授权与 systemd 生命周期（TODO）
 
 - 必须先具备独立批准的签名源/高水位与最小 Polkit broker，复用成熟 APT/systemd；不部署实验 ReviewLab 或允许任意命令。安装、启动、自启、停止、卸载分别明确授权，拒绝/取消/篡改/回放必须 fail closed，未满足前置即 BLOCKED。仅允许授权测试环境。
@@ -489,13 +491,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线 | [1b815a2a](https://github.com/kunlong-luo/lanveriq/commit/1b815a2ad65e8d3c434a5ee806cefbcf4e94891d)；MVP-09 限定 DONE；MVP-10 合成源码 23f40413/da464e17。 |
-| 本轮 | MVP-10 核对注册及合成源码；新增真实临时签名过期/未生效叶注册事务负测 7850f38d；未改产品实现。 |
-| CI | 23f40413 模型 #46215281577、原生 #46215281523 四 jobs、docs/RD2 SUCCESS；Agent #46215281675 首次 CANCELLED，重跑 job 141225923447 SUCCESS（专项 2/0）；da464e17 十项 SUCCESS；7850f38d PG18 #46224423938、编译、Server、RD2 SUCCESS，隔离 L2 #46224423987 事务 job PASS、全量未结束。文档 bea162b7 四项 SUCCESS，本次文档 CI 待验。 |
-| 锁/风险 | 未修改 Cargo.lock 或生产配置；第三方正式许可与发行审批 OPEN；同 UID 开发通道非可信 broker。 |
-| 本机 | MVP-10 专用 GPUI 窗口、清理/取消、身份匹配及真实注册 NOT RUN；不重复 MVP-09 或 MVP-05，不触碰真实身份、SQLite、服务或入口。 |
+| 基线 | [6c84960b](https://github.com/kunlong-luo/lanveriq/commit/6c84960bb99576a0a9f5b62aa6411120a0c7ca26)；MVP-09 限定 DONE；MVP-10 合成源码 23f40413/da464e17。 |
+| 本轮 | 7850f38d 注册有效期负测 PASS；4980dcee 增加原生专用窗口同意/撤回/单次固定请求 CI，未改产品实现。 |
+| CI | Agent #46215281675 重跑 SUCCESS（CSR 2/0）；7850f38d PG18 #46224423938 PASS；Linux L2 #46224423987 业务与注册事务 SUCCESS、第二 runner 恢复首轮及重跑 FAIL，来源检查具体原因未确定；4980dcee 原生 #46224866804 新步骤 PENDING，RD2 待验。基线文档四项 SUCCESS；本次文档 CI 待验。 |
+| 锁/风险 | 未修改 Cargo.lock、产品代码或生产配置；第三方正式许可与发行审批 OPEN；同 UID 开发通道非可信 broker；G-08 恢复拒绝保留，禁止放宽。 |
+| 本机 | MVP-10 专用 GPUI 窗口、实际取消/清理、身份匹配及真实注册 NOT RUN；不重复 MVP-09 或 MVP-05，不触碰真实身份、SQLite、服务或入口。 |
 | 评分/上线 | **71/100；9/16；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | MVP-10：核实余下隔离 L2 工作流结果，按 Agent README 执行本机离线专用演练及取消/清理；真实注册必须独立批准，未满足仍 BLOCKED；不进入 MVP-11。 |
+| **下次唯一任务** | MVP-10：核实 4980dcee 原生专项 CI，按 Agent README 执行本机离线专用演练及取消/清理；真实注册必须独立批准，未满足仍 BLOCKED；G-08 失败单独保留，不进入 MVP-11。 |
 | 约束 | main only；唯一 GPUI；保留通用安全实验与 Git 回退；不安装、签发、启动 Agent 或开放生产。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
