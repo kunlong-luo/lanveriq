@@ -18,7 +18,7 @@
 
 ## 本机 MVP（个人开发环境，非生产 L3）
 
-**MVP-01～09 DONE（9/16，限定本机）；MVP-10 BLOCKED（真实注册未授权）。** GPUI 唯一桌面；MVP-08 KDE/X11 12/12。11-29 维护者报告修复 `8997c8a0` 后七页无崩溃、专用 GUI 单次 epoch PASS、旧结果清除、Caddy GET/POST 恢复 503；[原生 CI #46218702853](https://github.com/kunlong-luo/lanveriq/actions/runs/46218702853) 全量成功，该 SHA 11/11 SUCCESS。隔离错 CA/断开/超时 [#46212362218](https://github.com/kunlong-luo/lanveriq/actions/runs/46212362218) PASS；本机错误 pin 拒绝、Spring 两 JVM 开关 false、Caddy 503 收尾 PASS；本机隔离断开/超时 5.01s PASS，三测试叶续期、双段 mTLS、两 SQLite/PG/配置/PKI/服务前后比较 PASS；共享后端停机/GUI 负例 NOT RUN。专项补验完成，入口及两开关恢复关闭。单次观察非持续在线；普通 GUI 未连接是预期。MVP-10 合成 CSR 已有源码，留待下一会话，真实注册 NOT RUN。见[任务账本](planning/local-mvp-tasks.md)。
+**MVP-01～09 DONE（9/16，限定本机）；MVP-10 BLOCKED（真实注册未授权）。** GPUI 唯一桌面；MVP-08 KDE/X11 12/12；MVP-09 本机单次 GUI mTLS、错 pin、隔离断开/超时、前后比较及安全收尾 PASS；共享后端停机/GUI 负例 NOT RUN。[原生 #46218702853](https://github.com/kunlong-luo/lanveriq/actions/runs/46218702853) 四 jobs PASS。MVP-10 合成 CSR 模型 [#46215281577](https://github.com/kunlong-luo/lanveriq/actions/runs/46215281577)、原生 [#46215281523](https://github.com/kunlong-luo/lanveriq/actions/runs/46215281523) PASS，非专用窗口演练；Agent 首轮取消、重跑待验。新增注册过期/未生效叶事务负测 `7850f38d`，PG18 CI 待验；本机演练/真实注册 NOT RUN。见[任务账本](planning/local-mvp-tasks.md)。
 
 ## 最近确实通过的关键验收
 
