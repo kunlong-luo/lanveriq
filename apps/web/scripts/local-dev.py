@@ -98,8 +98,9 @@ def serve(config, container, state, context):
     # 502 is the expected login page status before Next starts.
     owner.require(owner.https_status(context, "/login") == 502,
                   "Expected trusted developer HTTPS with Next stopped")
-    owner.require(owner.https_status(context, "/api/v1/auth/session") == 401,
-                  "Expected anonymous Spring session denial; check dedicated backend")
+    owner.require(owner.negative(context, next_ready=False),
+                  "Expected anonymous session/detail and unsupported route/method denials; check dedicated backend")
+    print("PASS: Trusted HTTPS anonymous device/detail and unsupported route/method denials", flush=True)
     web = Path(__file__).resolve().parent.parent
     owner.require((web / "node_modules/next").is_dir(),
                   "Install dependencies once with pnpm install --frozen-lockfile")

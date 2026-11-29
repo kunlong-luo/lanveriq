@@ -236,6 +236,16 @@ class OwnerTests(unittest.TestCase):
             return expected.get(path, 404) if method == "GET" else 404
         with patch.object(owner, "https_status", side_effect=response):
             self.assertTrue(owner.negative(None))
+            expected["/login"] = 502
+            self.assertTrue(owner.negative(None, next_ready=False))
+            self.assertFalse(owner.negative(None))
+            expected[owner.DETAIL_PROBE] = 200
+            self.assertFalse(owner.negative(None, next_ready=False))
+            expected[owner.DETAIL_PROBE] = 401
+            expected[owner.DETAIL_PROBE + "/inventory"] = 200
+            self.assertFalse(owner.negative(None, next_ready=False))
+            expected[owner.DETAIL_PROBE + "/inventory"] = 404
+            expected["/login"] = 200
             expected["/devices"] = 200
             self.assertFalse(owner.negative(None))
 

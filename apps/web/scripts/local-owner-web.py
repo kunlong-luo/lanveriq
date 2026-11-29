@@ -287,8 +287,10 @@ def baseline(context):
     return all(https_status(context, p) == 503 for p in PATHS)
 
 
-def negative(context):
-    expected = {"/login": 200, "/devices": 401,
+def negative(context, *, next_ready=True):
+    # The persistent developer edge is checked before Next starts (502 login).
+    # All other anonymous, proof, route and method denials are identical.
+    expected = {"/login": 200 if next_ready else 502, "/devices": 401,
                 "/api/v1/auth/session": 401, "/api/v1/devices": 401,
                 "/api/v1/auth/csrf": 200, "/api/v1/monitoring/overview": 404,
                 "/devices/not-a-device": 404, DETAIL_PROBE: 401,
