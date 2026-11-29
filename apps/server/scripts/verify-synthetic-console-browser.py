@@ -1375,9 +1375,37 @@ def verify_local_owner_web(browser, password, db_container):
                 "mvp14_detail_narrow_no_document_overflow")
         a.get_by_role("button", name="返回设备清单", exact=True).click()
         a.locator('[data-local-owner-state="ready"]').wait_for()
-        require(a.locator(".device-row-heading strong").inner_text() == first and
-                a.evaluate("document.documentElement.scrollWidth <= window.innerWidth"),
-                "mvp14_return_page_narrow")
+        require(a.locator(".device-row-heading strong").inner_text() == first,
+                "mvp14_return_original_page")
+        require(a.get_by_text("第 1 页", exact=True).count() == 1 and
+                a.get_by_role("button", name="上一页", exact=True).is_disabled(),
+                "mvp14_return_original_cursor")
+        narrow = a.evaluate("""() => {
+            const table = document.querySelector('[data-slot="table-container"]');
+            const workspace = document.querySelector('.owner-authorized-workspace');
+            return {
+                viewport: window.innerWidth,
+                document: document.documentElement.scrollWidth,
+                workspace: Math.round(workspace.getBoundingClientRect().width),
+                tableClient: table.clientWidth,
+                tableScroll: table.scrollWidth,
+                overflow: [...document.querySelectorAll('.owner-authorized-workspace, .directory-panel, .directory-toolbar, .scoped-directory-controls, .directory-controls, .directory-table-wrap')].map(node => ({
+                    className: node.className,
+                    width: Math.round(node.getBoundingClientRect().width),
+                    scroll: node.scrollWidth
+                }))
+            };
+        }""")
+        if narrow["document"] > narrow["viewport"]:
+            # Geometry only: no response bodies, IDs, credentials or text.
+            print("MVP-14 narrow geometry:", narrow)
+        require(narrow["document"] <= narrow["viewport"], "mvp14_return_page_no_document_overflow")
+        require(narrow["tableScroll"] > narrow["tableClient"], "mvp14_return_table_scrollable")
+        table_region = a.get_by_role("region", name="设备目录表格（可横向滚动）")
+        table_region.focus()
+        table_region.press("ArrowRight")
+        require(table_region.evaluate("(node) => node.scrollLeft > 0"),
+                "mvp14_return_table_keyboard_scroll")
         a.set_viewport_size({"width": 1280, "height": 900})
         a.get_by_role("button", name="重置查询", exact=True).click()
         a.locator('[data-local-owner-state="ready"]').wait_for()

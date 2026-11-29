@@ -390,7 +390,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false}: Readonly<
             {status === 'signed_out' && <a className="primary-action" href="/login">前往登录</a>}
           </div>
         </header>
-        {status === 'ready' && <section aria-label="当前已授权设备">
+        {status === 'ready' && <section className="owner-authorized-workspace" aria-label="当前已授权设备">
           <p>当前测试账号：{principal}</p>
           {ownerDetail ? <>
             <button type="button" className="secondary-action" onClick={() => ownerRead(ownerQuery)}>返回设备清单</button>

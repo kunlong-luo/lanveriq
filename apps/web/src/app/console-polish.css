@@ -1320,8 +1320,44 @@ body { background: var(--background); }
 }
 
 /* MVP-14: scoped workspace uses the same WEB-UI-01 tokens. */
-.bc-console .scoped-directory-controls { min-width: 0; width: 100%; }
+.bc-console .bc-assets-page[data-local-owner-view="devices"] {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.bc-console .owner-authorized-workspace {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.bc-console .owner-authorized-workspace .directory-panel,
+.bc-console .owner-authorized-workspace .directory-toolbar,
+.bc-console .scoped-directory-controls,
+.bc-console .scoped-directory-controls .directory-controls {
+  min-width: 0;
+  max-width: 100%;
+}
+.bc-console .scoped-directory-controls { width: 100%; }
 .bc-console .scoped-directory-controls .top-actions { flex-wrap: wrap; }
+.bc-console .owner-authorized-workspace [data-slot="table-container"] {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  overflow-x: auto;
+}
+@media (max-width: 430px) {
+  .bc-console .scoped-directory-controls .directory-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bc-console .scoped-directory-controls .directory-search,
+  .bc-console .scoped-directory-controls .directory-select,
+  .bc-console .scoped-directory-controls .directory-sort,
+  .bc-console .scoped-directory-controls .directory-controls > button {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+}
 .bc-console button.device-detail-link { min-width:44px; min-height:44px; border:0; background:transparent; cursor:pointer; }
 .bc-console button.device-detail-link:hover { background:var(--lv-unknown-bg); }
 .bc-console button.device-detail-link:focus-visible { outline:2px solid var(--lv-focus); outline-offset:2px; }
