@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Prepare existing signed APT fixture and launch a disposable CI-only OCI."""
+import hashlib
+import importlib.util
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("apt_fixture", ROOT / "verify_desktop_agent_signed_apt_oci_lab.py")
+apt = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(apt)
+
+
+def main():
+    apt.check(os.getenv("GITHUB_ACTIONS") == "true"
+              and os.getenv("RUNNER_ENVIRONMENT") == "github-hosted"
+              and os.getenv("LANVERIQ_CI_PACKAGE_TRANSACTION_L2") == "1"
+              and os.geteuid() != 0 and len(sys.argv) == 2,
+              "authorized disposable GitHub-hosted CI only")
+    archive = pathlib.Path(sys.argv[1])
+    apt.check(archive.name == apt.NAME and archive.is_file() and not archive.is_symlink(),
+              "exact audited preview archive required")
+    archive = archive.resolve(strict=True)
+    apt.run((sys.executable, str(apt.AUDIT), str(archive)))
+    with tempfile.TemporaryDirectory(prefix="lanveriq-ci-package-") as temp:
+        base = pathlib.Path(temp)
+        public = base / "public"
+        public.mkdir()
+        homes = {}
+        for role in ("publisher", "attacker"):
+            homes[role] = base / (role + "-gnupg")
+            apt.private_signer(homes[role], public / (role + ".gpg"), role)
+        repo = base / "repo"
+        repo.mkdir()
+        apt.prepare_case(repo, archive, "signed-install-reinstall-remove", homes, public)
+        anchor = base / "anchor"
+        anchor.mkdir()
+        payload = base / "payload"
+        apt.run(("dpkg-deb", "--extract", str(archive), str(payload)))
+        for label, file in (
+            ("deb", archive), ("release", repo / "repo/dists/lab/InRelease"),
+            ("elf", payload / "usr/bin/lanveriq-agent"),
+            ("unit", payload / "usr/lib/systemd/system/lanveriq-agent.service"),
+        ):
+            (anchor / (label + ".sha256")).write_text(
+                hashlib.sha256(file.read_bytes()).hexdigest() + "\n", encoding="ascii")
+        # No secret mount or host socket. The signing homes remain outside OCI.
+        cmd = ["docker", "run", "--rm", "--interactive", "--network", "none",
+               "--pids-limit", "128", "--memory", "512m", "--cpus", "1",
+               "--mount", f"type=bind,src={ROOT},dst=/mnt/lanveriq-broker-source,readonly",
+               "--mount", f"type=bind,src={repo},dst=/mnt/lanveriq-lab,readonly",
+               "--mount", f"type=bind,src={anchor},dst=/mnt/lanveriq-anchor,readonly",
+               "--env", "LANVERIQ_CI_PACKAGE_TRANSACTION_L2=disposable-oci-only",
+               "--env", "LANVERIQ_LIFECYCLE_AUTH_L2=disposable-oci-only",
+               "--entrypoint", "/bin/bash", "lanveriq-polkit-runtime-ci-only:local",
+               "-seuo", "pipefail"]
+        subprocess.run(cmd, input=(ROOT / "test_polkit_ci_lifecycle_oci.sh").read_bytes(),
+                       timeout=240, check=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -44,6 +44,10 @@ CONF
 chmod 0644 /etc/dbus-1/system.d/org.lanveriq.CI.LifecycleLab.conf
 mkdir -p /run/dbus
 dbus-daemon --system --fork --nopidfile
+# Explicit separate CI package transaction fixture; default remains marker-only.
+if [[ "${LANVERIQ_CI_PACKAGE_TRANSACTION_L2:-}" == disposable-oci-only ]]; then
+  exec /bin/bash /mnt/lanveriq-broker-source/test_polkit_ci_package_oci.sh
+fi
 /usr/bin/python3 "$src" init
 pid=
 cleanup() {

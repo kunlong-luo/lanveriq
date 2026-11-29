@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Called only after the existing CI-only D-Bus and Polkit setup, in OCI.
+set -Eeuo pipefail
+umask 077
+[[ "$EUID" == 0 && -f /.dockerenv && ! -d /run/systemd/system ]]
+[[ "${LANVERIQ_CI_PACKAGE_TRANSACTION_L2:-}" == disposable-oci-only ]]
+[[ "${LANVERIQ_LIFECYCLE_AUTH_L2:-}" == disposable-oci-only ]]
+src=/mnt/lanveriq-broker-source/polkit-ci-package-lab.py
+name=org.lanveriq.CI.LifecycleLab
+path=/org/lanveriq/CI/LifecycleLab
+pkg=lanveriq-agent-offline-preview
+binary=/usr/bin/lanveriq-agent
+unit=/usr/lib/systemd/system/lanveriq-agent.service
+boot=/etc/systemd/system/multi-user.target.wants/lanveriq-agent.service
+cfg=/etc/lanveriq-agent/agent.toml
+state=/var/lib/private/lanveriq-agent/ci-state
+/usr/bin/python3 "$src" init
+pid=
+cleanup() {
+  local rc=$?
+  if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || :; wait "$pid" 2>/dev/null || :; fi
+  if ((rc)); then cat /tmp/lanveriq-ci-package.log >&2 || :; fi
+}
+trap cleanup EXIT
+start_lab() {
+  /usr/bin/python3 "$src" > /tmp/lanveriq-ci-package.log 2>&1 &
+  pid=$!
+  for _ in {1..50}; do
+    if grep -Fq CI_PACKAGE_LIFECYCLE_READY /tmp/lanveriq-ci-package.log; then return; fi
+    kill -0 "$pid"
+    sleep 0.1
+  done
+  return 1
+}
+call() {
+  local user=$1 method=$2 op=$3 idx=$4 expected=$5 reply nonce
+  nonce=$(printf '%032x' "$idx")
+  reply=$(runuser -u "$user" -- gdbus call --system --timeout 120 --dest "$name" --object-path "$path" --method "$name.$method" "'$op'" "'$nonce'")
+  [[ "$reply" == "('$expected',)" ]] || { echo "FAIL: $method $op expected $expected got $reply" >&2; return 1; }
+}
+absent() {
+  [[ ! -e "$binary" && ! -e "$unit" && ! -e "$boot" && ! -L "$boot" ]]
+  if dpkg-query -W "$pkg" >/dev/null 2>&1; then
+    echo 'FAIL: unexpected dpkg package' >&2; return 1
+  fi
+}
+start_lab
+absent
+call daemon Execute install 1 NO_GRANT
+call nobody Execute remove 1 NO_GRANT
+call nobody Execute start 1 INVALID
+call nobody Cancel install 2 CANCELLED
+call nobody Execute install 2 REPLAY_DENIED
+absent
+# Actual OS grant + separate fixture grant + fixed signed APT source.
+call nobody Execute install 1 PACKAGE_COMMITTED
+[[ "$(dpkg-query -W -f='${Status}|${Version}' "$pkg")" == 'install ok installed|0.1.0~dev1' ]]
+[[ -x "$binary" && -f "$unit" && ! -e "$boot" && ! -L "$boot" ]]
+[[ ! -e "$cfg" && ! -e "$state" && ! -d /run/systemd/system ]]
+call nobody Execute install 1 REPLAY_DENIED
+call nobody Execute install 5 STATE_DENIED
+call nobody Execute install 5 REPLAY_DENIED
+install -d -m 0700 "$(dirname "$cfg")" "$(dirname "$state")"
+printf '%s\n' 'schema_version = 1' '[runtime]' 'cycle_seconds = 30' > "$cfg"
+printf '%s\n' 'CI synthetic state keep' > "$state"
+before=$(sha256sum "$cfg" "$state")
+call nobody Cancel remove 4 CANCELLED
+call nobody Execute remove 4 REPLAY_DENIED
+[[ -x "$binary" ]]
+# Restart the test service: package and spent/cancelled grants must survive.
+kill "$pid"; wait "$pid" || :; pid=
+start_lab
+call nobody Execute install 1 REPLAY_DENIED
+call nobody Execute remove 4 REPLAY_DENIED
+call nobody Execute remove 3 PACKAGE_COMMITTED
+absent
+[[ "$(sha256sum "$cfg" "$state")" == "$before" ]]
+call nobody Execute remove 3 REPLAY_DENIED
+/usr/bin/python3 - <<'PY'
+import sqlite3
+with sqlite3.connect("/run/lanveriq-ci-package/transactions.sqlite") as conn:
+    counts = dict(conn.execute("SELECT status,count(*) FROM grants GROUP BY status"))
+    if counts != {"committed": 2, "cancelled": 2, "failed": 1}:
+        raise SystemExit(f"FAIL: unexpected transaction counts {counts}")
+PY
+echo 'PASS: native D-Bus/Polkit fixed grants drove actual signed APT install/remove; no auto-start/boot link; cancellation, UID/action mismatch, restart replay and state retention; disposable OCI only'
