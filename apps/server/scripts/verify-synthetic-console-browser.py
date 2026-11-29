@@ -1192,10 +1192,18 @@ def verify_local_owner_web(browser, password, db_container):
             wires.append(wire)
             stage = name + "_anonymous"
             response = page.goto(CONSOLE + "/devices", wait_until="domcontentloaded")
-            require(response is not None and response.status == 401,
-                    "owner_web_anonymous_devices_edge_401")
-            require(page.locator("[data-local-owner-view]").count() == 0,
+            require(response is not None and response.status == 200 and
+                    page.url == CONSOLE + "/login" and response.request.redirected_from is not None and
+                    response.request.redirected_from.response().status == 303,
+                    "owner_web_anonymous_devices_redirect")
+            require(page.locator('[data-local-owner-view="devices"]').count() == 0,
                     "owner_web_anonymous_devices_no_ssr")
+            require(page.locator(".bc-login-frame").count() == 1 and
+                    page.locator(".bc-login-intro").count() == 1,
+                    "owner_web_shared_login_frame")
+            raw = page.evaluate("""async () => (await fetch('/devices', {
+                headers: {'RSC':'1'}, redirect:'manual', cache:'no-store'})).status""")
+            require(raw == 401, "owner_web_anonymous_rsc_401")
             response = page.goto(CONSOLE + "/login", wait_until="domcontentloaded")
             require(response is not None and response.status == 200,
                     "owner_web_login_route")
@@ -1212,6 +1220,10 @@ def verify_local_owner_web(browser, password, db_container):
             page.locator('[data-local-owner-state="ready"]').wait_for()
             require(page.locator("#local-owner-password").count() == 0,
                     "owner_web_password_not_in_directory")
+            require(page.locator(".bc-console .sidebar").count() == 1 and
+                    page.locator(".bc-assets-workspace-head").count() == 1 and
+                    page.locator('.sidebar a[href="/overview"]').count() == 0,
+                    "owner_web_shared_console_shell")
         a, b = pages
         require(session_cookie(contexts[0]) != session_cookie(contexts[1]),
                 "owner_web_distinct_host_cookies")
@@ -1273,13 +1285,15 @@ def verify_local_owner_web(browser, password, db_container):
             strict_anonymous_401(fetch(page, "/api/v1/devices"),
                                  "owner_web_logout_devices")
             response = page.goto(CONSOLE + "/devices", wait_until="domcontentloaded")
-            require(response is not None and response.status == 401,
-                    "owner_web_logout_edge_401")
+            require(response is not None and response.status == 200 and
+                    page.url == CONSOLE + "/login" and response.request.redirected_from is not None and
+                    response.request.redirected_from.response().status == 303,
+                    "owner_web_logout_edge_redirect")
             for valid_origin, valid_fetch_site in wires[i].checked_posts(expected_count=2):
                 require(valid_origin and valid_fetch_site, "owner_web_browser_post_metadata")
         require(not blocked, "owner_web_no_external_network")
         print("MVP-13 SYNTHETIC OWNER WEB PASS: exact login/devices, two real PG18 groups, "
-              "scope denial, refresh, offline clearing, verified logout and edge 401.")
+              "scope denial, refresh, offline clearing, verified logout, document redirect and RSC 401.")
     except BrowserGateFailure:
         raise
     except Exception:

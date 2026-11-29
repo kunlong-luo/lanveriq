@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Activity, LockKeyhole, LogOut, RefreshCcw } from 'lucide-react';
+import { Activity, Fingerprint, LockKeyhole, LogOut, Monitor, RefreshCcw } from 'lucide-react';
+import { LoginFrame } from './components/login-preview';
+import { ConsoleShell } from './components/console-shell';
 import { DeviceDirectory, type DirectoryState } from './components/device-directory';
 import { Card, CardHeader, CardDescription, CardTitle } from './components/ui/card';
 import { createStagedNextConsoleAuth } from './lib/staged-console-auth';
@@ -267,37 +269,59 @@ export function StagedConsoleRouteBoundary({view, localOwner = false}: Readonly<
     const waiting = status === 'checking' || status === 'working';
     const canLogin = isLogin && status === 'signed_out';
     const canLogout = !waiting && status !== 'signed_out';
-    return <main className={isLogin ? 'login-screen bc-login-screen' : 'page bc-assets-page'}
-      data-local-owner-view={view} data-local-owner-state={status}>
-      <section className={isLogin ? 'login-card bc-login-form' : 'bc-assets-workspace-title'}>
-        <div className="login-brand"><Activity size={24} aria-hidden="true"/><strong>Lanveriq</strong></div>
-        <p className="eyebrow">LOCAL OWNER / READ ONLY</p>
-        <h1>{isLogin ? '管理员登录' : '终端资产'}</h1>
-        <p className="login-intro">仅本机授权验收，生产入口及设备操作关闭。</p>
-        <p role="status" aria-live="polite">{waiting ? '正在验证会话，旧数据已清除。' :
-          status === 'ready' ? '已验证当前设备组权限。' :
-          status === 'signed_out' ? '未登录或凭据未通过，不显示设备。' :
-          status === 'locked' ? '会话已锁定，请验证登出。' :
-          '会话或服务不可用，未保留授权数据。'}</p>
-        {canLogin && <form className="login-fields" onSubmit={login} autoComplete="off">
-          <label htmlFor="local-owner-user">本机测试管理员账号</label>
-          <input id="local-owner-user" ref={username} required maxLength={255} autoComplete="off"/>
-          <label htmlFor="local-owner-password">密码</label>
-          <input id="local-owner-password" ref={password} type="password" required maxLength={4096} autoComplete="new-password"/>
-          <button type="submit" className="primary-action">安全登录</button>
-        </form>}
-        {!isLogin && status === 'signed_out' && <a className="primary-action" href="/login">前往登录</a>}
-        {canLogout && <button type="button" className="secondary-action" onClick={logout}>
-          <LogOut size={16} aria-hidden="true"/> 安全登出并清除数据</button>}
-      </section>
-      {!isLogin && status === 'ready' && <section aria-label="当前已授权设备">
-        <div className="title-row"><p>当前测试账号：{principal}</p>
-          <button type="button" className="secondary-action" onClick={refresh}>
-            <RefreshCcw size={16} aria-hidden="true"/> 手动刷新</button></div>
-        <DeviceDirectory state={directory} allowDetailNavigation={false}/>
-        <p className="freshness-note">只展示服务端授权的当前页。在线状态待确认，不根据注册状态推断。</p>
-      </section>}
+    const message = waiting ? '正在验证会话，旧数据已清除。' :
+      status === 'ready' ? '已验证当前设备组权限。' :
+      status === 'signed_out' ? '未登录或凭据未通过，不显示设备。' :
+      status === 'locked' ? '会话已锁定，请验证登出。' :
+      '会话或服务不可用，未保留授权数据。';
+    const logoutButton = canLogout && <button type="button" className="secondary-action" onClick={logout}>
+      <LogOut size={16} aria-hidden="true"/> 安全登出并清除数据</button>;
+    if (isLogin) return <main data-local-owner-view={view} data-local-owner-state={status}>
+      <LoginFrame>
+        <section className="login-card bc-login-form" aria-labelledby="login-title">
+          <span className="login-icon"><Fingerprint size={24} aria-hidden="true"/></span>
+          <p className="eyebrow">ADMIN CONSOLE / LOCAL OWNER</p>
+          <h1 id="login-title">管理员登录</h1>
+          <p className="login-intro">使用本机授权测试管理员账号登录。</p>
+          <div className="warning-banner" role="status" aria-live="polite">
+            <LockKeyhole size={18} aria-hidden="true"/><span>{message}</span>
+          </div>
+          {canLogin && <form className="login-fields" onSubmit={login} autoComplete="off">
+            <label htmlFor="local-owner-user">管理员账号</label>
+            <input id="local-owner-user" ref={username} required maxLength={255} autoComplete="off"/>
+            <label htmlFor="local-owner-password">密码</label>
+            <input id="local-owner-password" ref={password} type="password" required maxLength={4096} autoComplete="new-password"/>
+            <button type="submit" className="primary-action">安全登录</button>
+          </form>}
+          {logoutButton}
+          <p className="login-footnote">仅本机授权验收，生产入口及设备操作关闭。</p>
+        </section>
+      </LoginFrame>
     </main>;
+    return <ConsoleShell localOwner>
+      <section className="page bc-assets-page" data-local-owner-view={view} data-local-owner-state={status}>
+        <header className="bc-assets-workspace-head">
+          <div className="bc-assets-workspace-title">
+            <span className="bc-module-tag"><Monitor size={15} aria-hidden="true"/> B + C / 终端资产工作区</span>
+            <h1>终端资产</h1>
+            <p role="status" aria-live="polite">{message}</p>
+          </div>
+          <div className="bc-assets-workspace-actions">
+            {status === 'ready' && <button type="button" className="secondary-action" onClick={refresh}>
+              <RefreshCcw size={16} aria-hidden="true"/> 手动刷新</button>}
+            {logoutButton}
+            {status === 'signed_out' && <a className="primary-action" href="/login">前往登录</a>}
+          </div>
+        </header>
+        {status === 'ready' && <section aria-label="当前已授权设备">
+          <p>当前测试账号：{principal}</p>
+          <div className="bc-section-label"><div><span>01 / DEVICE DIRECTORY</span><h2>设备清单</h2></div>
+            <span className="bc-aside-note">仅展示经服务端授权的数据范围</span></div>
+          <DeviceDirectory state={directory} allowDetailNavigation={false}/>
+          <p className="freshness-note">只展示服务端授权的当前页。在线状态待确认，不根据注册状态推断。</p>
+        </section>}
+      </section>
+    </ConsoleShell>;
   }
   const currentView = views.find(item => item.id === view)!;
   return <main className="page" data-route-view={view}

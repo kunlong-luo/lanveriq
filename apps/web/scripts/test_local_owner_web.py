@@ -109,6 +109,9 @@ class OwnerTests(unittest.TestCase):
         self.assertNotIn("/api/v1/*", out)
         protected = out.split("handle /devices {")[1]
         self.assertLess(protected.index("forward_auth"), protected.index("import " + SNIPPET))
+        self.assertIn("@ownerSignedOut status 401", protected)
+        self.assertIn("redir @ownerDocument /login 303", protected)
+        self.assertIn("not header RSC *", protected)
         self.assertNotIn("tls_insecure_skip_verify", out)
         self.assertIn('respond "Not found" 404', out)
 
@@ -211,6 +214,8 @@ class OwnerTests(unittest.TestCase):
         expected = {"/login": 200, "/devices": 401, "/api/v1/auth/session": 401,
                     "/api/v1/devices": 401, "/api/v1/auth/csrf": 200}
         def response(_, path, method="GET", headers=None):
+            if path == "/devices" and headers and headers.get("Sec-Fetch-Mode") == "navigate" and not headers.get("RSC"):
+                return 303
             return expected.get(path, 404) if method == "GET" else 404
         with patch.object(owner, "https_status", side_effect=response):
             self.assertTrue(owner.negative(None))

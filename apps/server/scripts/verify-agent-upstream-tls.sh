@@ -724,6 +724,19 @@ if sys.argv[2] == "1":
                 "/synthetic-console-route/*", "/devices").replace(
                 "X-Lanveriq-Synthetic-Edge-*", "X-Lanveriq-Local-Probe-Edge").replace(
                 "X-Lanveriq-Synthetic-Edge-Token", "X-Lanveriq-Local-Probe-Edge")
+            protected_pages = protected_pages.replace(
+                "uri /api/v1/auth/session", """uri /api/v1/auth/session
+                @ownerSignedOut status 401
+                handle_response @ownerSignedOut {
+                    @ownerDocument {
+                        method GET
+                        header Sec-Fetch-Mode navigate
+                        header Sec-Fetch-Dest document
+                        not header RSC *
+                    }
+                    redir @ownerDocument /login 303
+                    copy_response
+                }""", 1)
             login_page = """    handle /login {
         header Cache-Control "no-store"
         route {

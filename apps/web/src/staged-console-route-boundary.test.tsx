@@ -53,6 +53,8 @@ describe('MVP-13 local owner pages', () => {
     expect(html).not.toContain('当前测试账号');
     expect(html).not.toContain('设备列表');
     expect(html).not.toContain('/api/v1/');
+    expect(html).toContain(view === 'login' ? 'bc-login-frame' : 'bc-console');
+    if (view === 'devices') expect(html).not.toContain('href="/overview"');
   });
   it('rejects views outside the explicit local scope', () => {
     expect(() => renderToStaticMarkup(<StagedConsoleRouteBoundary view="overview" localOwner/>)).toThrow();

@@ -24,13 +24,17 @@ const routeIcons: Record<ConsoleRoute['id'], LucideIcon> = {
   'design-system': BookOpen,
 };
 
-function NavigationLinks({ current, onNavigate }: Readonly<{
+function NavigationLinks({ current, onNavigate, localOwner = false }: Readonly<{
   current: ConsoleRoute | null;
   onNavigate?: () => void;
+  localOwner?: boolean;
 }>) {
   return <nav className="navigation" aria-label="主导航">
     {consoleRoutes.map(({ href, label, id, planned }) => {
       const Icon = routeIcons[id];
+      if (localOwner && id !== 'devices') return <span key={href} className="nav-item"
+        aria-disabled="true"><Icon size={18} aria-hidden="true"/><span>{label}</span>
+        <span className="bc-nav-planned">未开放</span></span>;
       return <Link key={href} href={href} onClick={onNavigate}
         className={`nav-item${current?.href === href ? ' selected' : ''}`}
         aria-current={current?.href === href ? 'page' : undefined}>
@@ -43,18 +47,18 @@ function NavigationLinks({ current, onNavigate }: Readonly<{
   </nav>;
 }
 
-function ConsoleBrand({ onNavigate }: Readonly<{ onNavigate?: () => void }>) {
-  return <Link href="/overview" className="brand" aria-label="Lanveriq 概览"
+function ConsoleBrand({ onNavigate, localOwner = false }: Readonly<{ onNavigate?: () => void; localOwner?: boolean }>) {
+  return <Link href={localOwner ? '/devices' : '/overview'} className="brand" aria-label={localOwner ? 'Lanveriq 终端资产' : 'Lanveriq 概览'}
     onClick={onNavigate}>
     <span className="brand-mark" aria-hidden="true"><Layers3 size={24} /></span>
     <span><strong>Lanveriq</strong><small>ENTERPRISE CONSOLE</small></span>
   </Link>;
 }
 
-function PreviewSafetyNotice() {
+function PreviewSafetyNotice({localOwner = false}: Readonly<{localOwner?: boolean}>) {
   return <div className="sidebar-notice">
     <ShieldCheck size={20} aria-hidden="true" />
-    <span><strong>独立安全预览</strong><small>无真实设备、管理员会话或业务数据</small></span>
+    <span><strong>{localOwner ? '本机授权 · 只读' : '独立安全预览'}</strong><small>{localOwner ? '仅开放授权设备列表' : '无真实设备、管理员会话或业务数据'}</small></span>
   </div>;
 }
 
@@ -64,9 +68,9 @@ function PreviewSafetyNotice() {
  * Desktop sidebar remains ordinary semantic navigation, not a dialog.
  * The entire preview is disconnected from all business APIs.
  */
-export function ConsoleShell({ children }: Readonly<{ children: ReactNode }>) {
+export function ConsoleShell({ children, localOwner = false }: Readonly<{ children: ReactNode; localOwner?: boolean }>) {
   const pathname = usePathname();
-  const current = activeConsoleRoute(pathname);
+  const current = activeConsoleRoute(localOwner ? '/devices' : pathname);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
@@ -77,10 +81,10 @@ export function ConsoleShell({ children }: Readonly<{ children: ReactNode }>) {
     <a href="#main" className="skip-to-content">跳转到主要内容</a>
     <div className="shell bc-console">
       <aside id="console-sidebar" className="sidebar">
-        <div className="bc-brand-row"><ConsoleBrand /></div>
+        <div className="bc-brand-row"><ConsoleBrand localOwner={localOwner} /></div>
         <p className="nav-label">WORKSPACE / 工作空间</p>
-        <NavigationLinks current={current} />
-        <PreviewSafetyNotice />
+        <NavigationLinks current={current} localOwner={localOwner} />
+        <PreviewSafetyNotice localOwner={localOwner} />
         <p className="bc-sidebar-signoff">LANVERIQ / PRIVATE BY DESIGN</p>
       </aside>
       <div className="workspace">
@@ -95,7 +99,7 @@ export function ConsoleShell({ children }: Readonly<{ children: ReactNode }>) {
                 <Dialog.Backdrop className="bc-base-dialog-backdrop" />
                 <Dialog.Popup id="console-mobile-navigation" className="bc-mobile-sheet">
                   <div className="bc-brand-row">
-                    <ConsoleBrand onNavigate={() => setMobileOpen(false)} />
+                    <ConsoleBrand localOwner={localOwner} onNavigate={() => setMobileOpen(false)} />
                     <Dialog.Close type="button" className="bc-close-nav" aria-label="关闭导航">
                       <X size={20} aria-hidden="true" />
                     </Dialog.Close>
@@ -105,8 +109,8 @@ export function ConsoleShell({ children }: Readonly<{ children: ReactNode }>) {
                     选择一个工作空间页面；关闭后焦点返回菜单按钮。
                   </Dialog.Description>
                   <p className="nav-label">WORKSPACE / 工作空间</p>
-                  <NavigationLinks current={current} onNavigate={() => setMobileOpen(false)} />
-                  <PreviewSafetyNotice />
+                  <NavigationLinks current={current} localOwner={localOwner} onNavigate={() => setMobileOpen(false)} />
+                  <PreviewSafetyNotice localOwner={localOwner} />
                   <p className="bc-sidebar-signoff">LANVERIQ / PRIVATE BY DESIGN</p>
                 </Dialog.Popup>
               </Dialog.Portal>
@@ -117,6 +121,7 @@ export function ConsoleShell({ children }: Readonly<{ children: ReactNode }>) {
             </div>
           </div>
           <div className="top-actions">
+            {localOwner ? <span className="backend-state"><ShieldCheck size={15}/> 本机只读</span> : <>
             <ConsoleCommandPalette />
             <span className="backend-state"><span aria-hidden="true" />业务 API 未连接</span>
             <button type="button" disabled aria-label="通知尚未接入" className="icon-button">
@@ -124,20 +129,23 @@ export function ConsoleShell({ children }: Readonly<{ children: ReactNode }>) {
             <Link href="/design-system" className="icon-button bc-help-link"
               aria-label="查看设计系统与交互规范"><CircleHelp size={19}/></Link>
             <Link href="/login" className="demo-avatar"
-              aria-label="查看尚未开放的管理员登录">DEMO</Link>
+              aria-label="查看尚未开放的管理员登录">DEMO</Link></>}
           </div>
         </header>
         <main id="main" tabIndex={-1} className="main-content">
-          <div className="warning-banner" role="status">
+          {localOwner ? <div className="warning-banner" role="status">
+            <ShieldCheck size={17} aria-hidden="true"/><strong>本机授权验收 · 只读</strong>
+            <span>生产入口、注册及设备操作关闭。</span>
+          </div> : <div className="warning-banner" role="status">
             <span className="bc-preview-dot" aria-hidden="true"/>
             <strong>独立预览 · 不含真实数据</strong>
             <span>Next.js App Router 设计预览；未连接 PostgreSQL、Redis、业务 API 或真实终端。</span>
             <span className="bc-preview-label">PREVIEW ONLY</span>
-          </div>
+          </div>}
           {children}
         </main>
         <footer className="footer">
-          Lanveriq · B+C 设计预览 · 尚未开放真实管理员登录、设备监控或操作
+          {localOwner ? 'Lanveriq · 本机授权只读 · 非生产环境' : 'Lanveriq · B+C 设计预览 · 尚未开放真实管理员登录、设备监控或操作'}
         </footer>
       </div>
     </div>

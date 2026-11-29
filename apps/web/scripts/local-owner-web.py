@@ -144,6 +144,17 @@ def render(original, snippet):
             forward_auth https://127.0.0.1:8443 {{
                 uri /api/v1/auth/session
 {UPSTREAM}
+                @ownerSignedOut status 401
+                handle_response @ownerSignedOut {{
+                    @ownerDocument {{
+                        method GET
+                        header Sec-Fetch-Mode navigate
+                        header Sec-Fetch-Dest document
+                        not header RSC *
+                    }}
+                    redir @ownerDocument /login 303
+                    copy_response
+                }}
             }}
             reverse_proxy http://127.0.0.1:3100 {{
                 header_up Host 127.0.0.1:3100
@@ -249,6 +260,10 @@ def negative(context):
                 "/api/v1/auth/csrf": 200, "/api/v1/monitoring/overview": 404,
                 "/devices/not-a-device": 404}
     return (all(https_status(context, p) == code for p, code in expected.items())
+            and https_status(context, "/devices", headers={"Sec-Fetch-Mode": "navigate",
+                            "Sec-Fetch-Dest": "document"}) == 303
+            and https_status(context, "/devices", headers={"Sec-Fetch-Mode": "navigate",
+                            "Sec-Fetch-Dest": "document", "RSC": "1"}) == 401
             and https_status(context, "/devices", headers={HEADER: "0" * 64}) == 401
             and https_status(context, "/api/v1/devices", "POST") == 404)
 

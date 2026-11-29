@@ -1,10 +1,11 @@
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { Input } from './ui/input';
 import { ArrowRight, Fingerprint, Layers3, LockKeyhole, ShieldCheck } from 'lucide-react';
 
-/** Static design surface: no form, user data, credential capture or calls. */
-export function LoginPreview() {
-  return <main className="login-screen bc-login-screen">
+/** Shared visual frame, no authentication logic or data. */
+export function LoginFrame({children}: Readonly<{children: ReactNode}>) {
+  return <div className="login-screen bc-login-screen">
     <div className="bc-login-frame">
       <aside className="bc-login-intro" aria-label="Lanveriq 品牌介绍">
         <div className="login-brand">
@@ -23,6 +24,14 @@ export function LoginPreview() {
         </div>
         <p className="bc-login-bottom">LANVERIQ / PRIVATE BY DESIGN</p>
       </aside>
+      {children}
+    </div>
+  </div>;
+}
+
+/** Static design surface: no form, user data, credential capture or calls. */
+export function LoginPreview() {
+  return <main><LoginFrame>
       <section className="login-card bc-login-form" aria-labelledby="login-title">
         <span className="login-icon"><Fingerprint size={24} aria-hidden="true" /></span>
         <p className="eyebrow">ADMIN CONSOLE / DESIGN PREVIEW</p>
@@ -46,6 +55,5 @@ export function LoginPreview() {
           体验独立设计预览 <ArrowRight size={16} aria-hidden="true" />
         </Link>
       </section>
-    </div>
-  </main>;
+  </LoginFrame></main>;
 }
