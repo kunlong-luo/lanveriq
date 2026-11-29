@@ -463,6 +463,8 @@
 
 - **2026-11-29 继续专项验收**：基线 [6c84960b](https://github.com/kunlong-luo/lanveriq/commit/6c84960bb99576a0a9f5b62aa6411120a0c7ca26) 四项 CI SUCCESS（docs #46224627420、Next #46224627429、RD2 #46224627376、preview #46224627360）。精确测试 SHA 7850f38d 的 [Linux L2 #46224423987](https://github.com/kunlong-luo/lanveriq/actions/runs/46224423987) 注册 PG18 job 141226146655、Rust/双 mTLS/PG18/Chromium job 141226146474 SUCCESS；第二 runner G-08 recovery job 141227067938 FAIL。重跑仍 FAIL（job 141227219787，另两 jobs SUCCESS）。两次原始日志显示归档 SHA256 验证成功，但恢复前 `source SHA/run/runner-host/fingerprint mismatch`；未能确定具体不匹配字段，恢复未执行，不宣称整个 workflow PASS，不放宽校验或伪造证据。G-08 保持 OPEN，独立灾备修复另行安排。新增精确测试 SHA [4980dcee](https://github.com/kunlong-luo/lanveriq/commit/4980dcee12aaac1df2826b75b06e3d03b084a511)：复用私有 X11 window_smoke、固定互斥专用会话与已有像素/键盘工具，新增 `tools/enrollment_interaction_smoke.py`；检查进入页面无请求、明确同意/撤回/再次同意、一次精确 CSR 请求、模拟 PREPARED 后内容变化、重复操作无请求。使用虚拟父进程，不生成 CSR、不访问 CA 或网络；非真实物理窗口/语义无障碍证明，也未覆盖真实取消按钮与进行中取消迟到结果的窗口实测。专用 [原生 CI #46224866804](https://github.com/kunlong-luo/lanveriq/actions/runs/46224866804) job 141227530827 IN_PROGRESS，新增步骤尚 PENDING；RD2 #46224866892 待验。仅 CI/测试夹具变更，不改产品逻辑、锁、注册状态、权限或服务。真实本机专用会话和清理/取消 NOT RUN，真实注册未授权；MVP-10 保持 BLOCKED，71/100、9/16、G-01～10 OPEN，不进入 MVP-11。
 
+- **2026-11-29 文档回归修复及本机操作卡**：基线 3882374f 的 [docs #46224974986](https://github.com/kunlong-luo/lanveriq/actions/runs/46224974986)、[Next #46224974966](https://github.com/kunlong-luo/lanveriq/actions/runs/46224974966) FAIL，实际日志为评分 LIVE 页超限（5587 bytes，限 5500）。修复 [108871d1](https://github.com/kunlong-luo/lanveriq/commit/108871d11c9598dfb958929cc8cc5c16f38fc4bd) 精简为 4942 bytes，保留固定旧记录，不改阈值与分值；[docs #46225143644](https://github.com/kunlong-luo/lanveriq/actions/runs/46225143644)、RD2 #46225143679 SUCCESS。4980dcee 原生 #46224866804 的 dependency-audit 和 supply-chain jobs SUCCESS，专用交互步骤 IN_PROGRESS，不能宣称全量 PASS。新增 [Agent README 操作卡](../../apps/agent/README.md#mvp-10-合成-csr-演练非真实注册)（[2bbb6406](https://github.com/kunlong-luo/lanveriq/commit/2bbb64060f2ea805df97d97d2a74a3dbe502f343)）：仅普通用户固定 debug 文件权限检查、普通启动禁用、取消前 STOP/2、正向单次 PASS、离页清除，前后比对仅当前 UID 的合成临时目录集合，不输出路径/凭据、不删除文件。无并发时目录集合一致只表示无观察到的新增残留，不是安全擦除或未生成证明；运行中取消无法观察标 NOT RUN。README 变更 CI #46225232164/#46225232199/#46225232178 待验。本机未实际执行，不改产品代码/锁/数据库/PKI/服务或开关；真实注册未获独立批准。G-08 恢复 FAIL 保留、MVP-10 BLOCKED、71/100、9/16、Gate 0/10；不进入 MVP-11。
+
 ### MVP-11 · 安装授权与 systemd 生命周期（TODO）
 
 - 必须先具备独立批准的签名源/高水位与最小 Polkit broker，复用成熟 APT/systemd；不部署实验 ReviewLab 或允许任意命令。安装、启动、自启、停止、卸载分别明确授权，拒绝/取消/篡改/回放必须 fail closed，未满足前置即 BLOCKED。仅允许授权测试环境。
@@ -491,13 +493,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线 | [6c84960b](https://github.com/kunlong-luo/lanveriq/commit/6c84960bb99576a0a9f5b62aa6411120a0c7ca26)；MVP-09 限定 DONE；MVP-10 合成源码 23f40413/da464e17。 |
-| 本轮 | 7850f38d 注册有效期负测 PASS；4980dcee 增加原生专用窗口同意/撤回/单次固定请求 CI，未改产品实现。 |
-| CI | Agent #46215281675 重跑 SUCCESS（CSR 2/0）；7850f38d PG18 #46224423938 PASS；Linux L2 #46224423987 业务与注册事务 SUCCESS、第二 runner 恢复首轮及重跑 FAIL，来源检查具体原因未确定；4980dcee 原生 #46224866804 新步骤 PENDING，RD2 待验。基线文档四项 SUCCESS；本次文档 CI 待验。 |
-| 锁/风险 | 未修改 Cargo.lock、产品代码或生产配置；第三方正式许可与发行审批 OPEN；同 UID 开发通道非可信 broker；G-08 恢复拒绝保留，禁止放宽。 |
-| 本机 | MVP-10 专用 GPUI 窗口、实际取消/清理、身份匹配及真实注册 NOT RUN；不重复 MVP-09 或 MVP-05，不触碰真实身份、SQLite、服务或入口。 |
+| 基线 | 3882374f；MVP-09 限定 DONE；MVP-10 合成源码 23f40413/da464e17。 |
+| 本轮 | 108871d1 修复评分文档超限；2bbb6406 完善本机离线验收操作卡；产品逻辑不变。 |
+| CI | 3882374f docs/Next FAIL（评分文档超限）；108871d1 docs #46225143644、RD2 #46225143679 SUCCESS；4980dcee 原生 #46224866804 依赖及供应链 PASS，专项交互 IN_PROGRESS。7850f38d PG18 PASS、Linux L2 注册/业务 PASS、G-08 恢复两次 FAIL 保留；2bbb6406 CI 待验。 |
+| 锁/风险 | 未改依赖锁、权限或生产配置；同 UID 开发通道非可信 broker；G-08 来源拒绝未解，不绕过。 |
+| 本机 | MVP-10 专用窗口、取消/清理、真实注册均 NOT RUN；按 README 手动验证，只回传脱敏状态；不重注册 MVP-05 或重开入口。 |
 | 评分/上线 | **71/100；9/16；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | MVP-10：核实 4980dcee 原生专项 CI，按 Agent README 执行本机离线专用演练及取消/清理；真实注册必须独立批准，未满足仍 BLOCKED；G-08 失败单独保留，不进入 MVP-11。 |
+| **下次唯一任务** | MVP-10：核实原生专项 CI 并执行本机操作卡；真实注册必须独立批准；无实机和授权证据仍 BLOCKED，不进入 MVP-11。 |
 | 约束 | main only；唯一 GPUI；保留通用安全实验与 Git 回退；不安装、签发、启动 Agent 或开放生产。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
