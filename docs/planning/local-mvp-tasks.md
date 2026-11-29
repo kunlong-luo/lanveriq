@@ -433,6 +433,8 @@
 
 - **2026-11-29 单次通道回归与原生窗口补证**：精确源码 e3e60302 [模型 #46213334716](https://github.com/kunlong-luo/lanveriq/actions/runs/46213334716) SUCCESS（实际 job 141191711568：29/0/4 ignored，真实固定进程 fixtures 2/0，静态守卫 10/0，五种草稿字节一致）；[原生 #46213334746](https://github.com/kunlong-luo/lanveriq/actions/runs/46213334746) 尚未确认最终通过，dependency-audit 与 supply-chain jobs 已成功；APT OCI #46213334791、Polkit #46213334744 等其余十二项非失败/非原生运行 SUCCESS，首次 Agent #46213334715 Rustfmt FAIL 留证。修复 [21f6f3e4](https://github.com/kunlong-luo/lanveriq/commit/21f6f3e4cefa37ddb9a1e8122326038458934c61) [Agent #46213398568](https://github.com/kunlong-luo/lanveriq/actions/runs/46213398568) SUCCESS（job 141191907145，固定请求/响应与权限输入 example 2/0）；docs #46213398578、RD2 #46213398556 SUCCESS。新增私有 X11 原生窗口 smoke：通过实际键盘访问配置页、校验后点击，观测唯一固定 stdio 请求，模拟父进程返回固定 OBSERVED、验证窗口内容变化与后续不重复请求；没有 Agent、真实证书或网络，不能视为真实本机身份成功或语义 UI 证明。新 CI 待验；原本机真实验收仍 NOT RUN，不进入 MVP-10。
 
+- **2026-11-29 原生窗口功能回归确认与本机操作卡**：功能 e3e60302 [原生 #46213334746](https://github.com/kunlong-luo/lanveriq/actions/runs/46213334746) 四 jobs SUCCESS（candidate 141191711825、dependency-audit、supply-chain、release-license-association）；首次 Agent 格式失败已由 21f6f3e4 PASS 修复。测试提交 [e4856e05](https://github.com/kunlong-luo/lanveriq/commit/e4856e05fc471659a7508816578da3b3b3cea135) 的 [原生 #46213823931](https://github.com/kunlong-luo/lanveriq/actions/runs/46213823931) 实际 job 141193223828 已确认窗口、键盘/主题/缩放、单次 probe 合成父进程交互三 steps SUCCESS；全量原生工作流尚未结束，不能宣称该 run 全部 PASS。该 SHA docs #46213823945、RD2 #46213823899、preview #46213823871、Next #46213823911 SUCCESS。补充 [维护者实际本机验收步骤](../../apps/agent/README.md#mvp-09-本机连接检测最终验收)：独立核对已批准 CA pin/既有身份、普通用户、仅 loopback 监听；不创建/复制凭据，不修改 Caddy/Spring/服务或 SQLite，不自动开启任何临时入口。专用通道仅同一用户开发实验，匿名 stdio 不是独立受信 broker，不能当作发行授权。真实本机成功、拒绝、断开、无副作用及页面状态仍 NOT RUN；如果测试入口目前关闭或材料不可用，明确记录 BLOCKED，不临时放开业务、不进入 MVP-10。评分保持 71/100、8/16。
+
 ### MVP-10 · 设备注册与凭据准备（TODO）
 
 - 复用已有 Rust CSR、测试证书与 Spring 授权注册流程；仅经独立许可的单机测试 CA/管理员。只读/离线准备、明确授权每次操作；不持有明文私钥、不签发生产证书、不重注册 MVP-05 设备。验收身份匹配、重复/过期/错误证书拒绝和取消不写入。
@@ -466,12 +468,12 @@
 | 字段 | 当前内容 |
 | --- | --- |
 | 基线 | MVP-08 结项 a8b2b1c0；MVP-09 离线功能 [d2306128](https://github.com/kunlong-luo/lanveriq/commit/d2306128488040c8c5ffa050c154a4854ebdc3cc)，唯一 apps/desktop GPUI。 |
-| 本轮 | MVP-09 隔离真实 mTLS/超时 PASS；GPUI 单次通道模型与 Agent example PASS；新增原生窗口固定请求补证待验；10～16 TODO。 |
-| CI | 456b2d86 七项 PASS；e3e60302 模型 #46213334716 PASS、原生 #46213334746 待最终结果；21f6f3e4 Agent #46213398568 PASS、docs/RD2 PASS；新 X11 交互 CI PENDING。 |
+| 本轮 | MVP-09 隔离 mTLS/超时、GPUI 全量原生与单次请求合成窗口步骤 PASS；已备本机验收操作卡，真实本机待证；10～16 TODO。 |
+| CI | 456b2d86 七项 PASS；e3e60302 原生 #46213334746 四 jobs PASS；21f6f3e4 Agent #46213398568 PASS；e4856e05 #46213823931 单次窗口步骤 PASS，整体待验。 |
 | 锁/风险 | 747f0bf406a772c1253f7ffd67452c8d9cc5ac7cdd9c584541c5110ad1eed887 不变；22 registry许可缺项与正式发行审批OPEN。 |
 | 本机 | MVP-08 KDE/X11 12/12 owner PASS 保留；MVP-09 新 GUI 及真实连接/证书拒绝/超时断开 NOT RUN，非独立 L3。 |
 | 评分/上线 | **71/100；8/16；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | MVP-09：核实原生/新 X11 交互 CI；维护者使用 --desktop-session 核对已批准 CA/身份并完成真实本机成功、拒绝、断开、清空/离页与无副作用；未满足保持 BLOCKED，不进入 MVP-10。 |
+| **下次唯一任务** | MVP-09：按 Agent README 本机操作卡执行已批准 CA/身份核对及真实本机成功、拒绝、断开、清空/离页与无副作用；复核 #46213823931 完整结论。未满足保持 BLOCKED，不进入 MVP-10。 |
 | 约束 | main only；唯一 GPUI；保留通用安全实验与Git回退；不安装、签发、启动Agent或开放生产。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**

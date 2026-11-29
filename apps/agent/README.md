@@ -26,6 +26,40 @@
 
 MVP-09 本机专用源码入口 `cargo +1.100.0 run --locked --example local_connection_probe -- --help`，不是普通用户安装器、GUI broker 或 systemd 子命令。仅明确批准的 MVP-03 既有测试 CA、独立核对的 CA DER SHA256、owner-only 合并身份 PEM 与已激活测试 UUID；不新建/复制证书。调用须给出 `--approve-local-probe --ca-pem <absolute> --ca-sha256 <lowercase-hex> --identity-pem <absolute> --device-id <existing-test-uuid>`。固定 HTTPS/127.0.0.1:443，TLS1.3/mTLS，仅 GET credential-epoch，无业务写入；输出固定状态码，不输出证书/UUID/指纹，成功只是该次观察。先核对本机服务归属和可信 CA，普通用户不使用此入口。增加 `--desktop-session` 后只启动同一 checkout 的固定 debug GPUI（二进制先在 apps/desktop 使用锁构建），在“连接配置”先校验草稿再点“本机检测”；匿名 stdio 只传固定请求与脱敏结果，最多一次，关闭后重启才可再次检测。普通启动离线，不打包、不安装。CI/本机证据见[任务账本](../../docs/planning/local-mvp-tasks.md)，不代表 GUI 网络已开放。
 
+### MVP-09 本机连接检测最终验收
+
+仅已批准的 MVP-03 本机测试环境。先确认现有 Caddy Agent 监听仅为 loopback:443、测试身份仍有效、服务端 CA DER SHA256 与之前独立核对的批准记录一致；**不能用当前文件自行计算的值当作批准来源**。如入口已关闭、CA 记录不可用、身份并非普通用户可读的既有 0600 合并 PEM，则停止并记录 BLOCKED，不创建身份、不改权限、不改 Caddy/Spring 默认开关。不要把 PEM、UUID、指纹、私有路径或终端历史提交到 Git/聊天。
+
+在项目根目录下，先 `git status --short` 确认无相关本地改动；不自动清理。普通用户运行以下 Bash；提示的值仅从已批准的本机记录取得。
+
+```bash
+bash <<'BASH'
+set -euo pipefail
+[[ "$(id -u)" != 0 ]] || { echo "STOP: ordinary user required"; exit 1; }
+cd "$(git rev-parse --show-toplevel)"
+git pull --ff-only origin main
+ss -ltn '( sport = :443 )'
+read -r -p '已核实仅有获批的本机测试入口？输入 yes: ' confirmed </dev/tty
+[[ "$confirmed" == yes ]] || exit 1
+read -r -s -p '既有公共 CA PEM 绝对路径: ' ca </dev/tty; echo
+read -r -s -p '独立批准的 CA DER SHA256 (小写64位): ' pin </dev/tty; echo
+read -r -s -p '既有 owner-only 合并身份 PEM 绝对路径: ' identity </dev/tty; echo
+read -r -s -p '既有已激活测试设备 UUID: ' device </dev/tty; echo
+[[ "$ca" = /* && "$identity" = /* && "$pin" =~ ^[0-9a-f]{64}$ ]] || exit 1
+[[ -f "$ca" && ! -L "$ca" && -f "$identity" && ! -L "$identity" ]] || exit 1
+actual="$(openssl x509 -in "$ca" -outform DER | sha256sum | cut -d' ' -f1)"
+[[ "$actual" == "$pin" ]] || { echo "STOP: CA pin mismatch"; exit 1; }
+[[ "$(stat -c '%u:%a' "$identity")" == "$(id -u):600" ]] || { echo "STOP: identity custody mismatch"; exit 1; }
+(cd apps/desktop && cargo +1.100.0 build --locked --offline)
+cd apps/agent
+cargo +1.100.0 run --locked --offline --example local_connection_probe -- \
+  --approve-local-probe --desktop-session --ca-pem "$ca" --ca-sha256 "$pin" \
+  --identity-pem "$identity" --device-id "$device"
+BASH
+```
+
+在客户端进入连接配置→校验草稿→本机检测；成功应仅显示本次 mTLS 身份观察通过，重复点击禁用，离页/清空后旧结果消失。退出窗口后终端给出固定结果。拒绝/断开用另一次独立获批测试会话，错误 pin 或已有负例测试身份；只有现有测试入口自然关闭或另经许可的测试停机才测试断开，禁止停止无关服务。超时已有隔离真实 socket 证据，未执行本机超时须标 NOT RUN。比较既有 SQLite/outbox、配置和服务状态前后是否一致（只读，不新增数据库）；如果基线不可比，标 NOT RUN。仅回报脱敏状态、成功/拒绝/断开、离页清除、无副作用是否 PASS/FAIL/NOT RUN。不输出凭据。此为开发操作卡，不是签名发行或可信 broker；同 UID 可伪造 stdio，不能以 GUI 文本代替真实 Agent 请求证据。
+
 ```bash
 cd apps/agent
 cargo fmt --all -- --check
