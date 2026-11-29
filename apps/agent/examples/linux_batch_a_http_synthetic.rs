@@ -44,7 +44,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if args.len() != 3
         || !matches!(
             args[1].as_str(),
-            "accepted" | "revoked" | "expired" | "offline" | "recovered"
+            "accepted" | "revoked" | "expired" | "offline" | "recovered" | "probe-timeout"
         )
     {
         return Err("expected one test phase and one disposable device UUID".into());
@@ -69,6 +69,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .next()
         .ok_or("missing disposable CA")??;
     let ca_pin = format!("{:x}", sha2::Sha256::digest(ca_der.as_ref()));
+    if args[1] == "probe-timeout" {
+        let started = std::time::Instant::now();
+        assert_eq!(
+            probe_local_connection(
+                "https://agent.lanveriq.internal",
+                &ca,
+                &ca_pin,
+                &identity,
+                device,
+            )
+            .await,
+            LocalConnectionOutcome::Timeout
+        );
+        assert!(started.elapsed() < std::time::Duration::from_secs(14));
+        println!("PASS: local MVP probe rejects stalled TLS within its deadline");
+        return Ok(());
+    }
     if args[1] == "accepted" {
         let activation = ActivationRequest::synthetic(device);
         assert_disposition(

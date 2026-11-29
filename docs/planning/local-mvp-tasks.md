@@ -427,6 +427,8 @@
 
 - **2026-11-29 维护者明确批准本机范围**：复用 MVP-03 已有测试服务器、CA 和身份，唯一目标 agent.lanveriq.internal:443 → 127.0.0.1，手动 mTLS；生产权限关闭。尚无本机实际 CA 指纹/文件验证或新 GUI 实机证据。基线 c7b23d92；e3c9d3f3 的 [Linux #46208232315](https://github.com/kunlong-luo/lanveriq/actions/runs/46208232315)、[Windows #46208232310](https://github.com/kunlong-luo/lanveriq/actions/runs/46208232310)、APT #46208232330、模型 #46208232318 SUCCESS；c7b23d92 的 [docs #46208335411](https://github.com/kunlong-luo/lanveriq/actions/runs/46208335411)、[Next #46208335381](https://github.com/kunlong-luo/lanveriq/actions/runs/46208335381)、RD2 #46208335408、preview #46208335805 SUCCESS，历史失败保留。新增只读 probe_local_connection 复用 Agent TLS1.3、现有 credential-epoch GET 严格分类、单一 CA DER SHA256 pin、固定 IPv4 loopback 解析、禁代理/重定向/重试、5s connect/12s 总期限；不返回身份/UUID/指纹、不触碰 outbox。隔离真实链增加成功、错误 CA/pin/device/HTTP、断开测试。功能 [1f4472f6](https://github.com/kunlong-luo/lanveriq/commit/1f4472f6c7d89d3079058dd8fbe9ef2e61e9f34c)：[L2 #46211463244](https://github.com/kunlong-luo/lanveriq/actions/runs/46211463244) IN_PROGRESS；[Agent #46211463254](https://github.com/kunlong-luo/lanveriq/actions/runs/46211463254) FAIL（job 141185927323 Rustfmt：synthetic example import 排序/println 换行；编译与测试未执行），已按实际差异修复；docs #46211463320、Next #46211463345、RD2 #46211463238、preview #46211463197、模型 #46211463287 SUCCESS；独立维护者入口 [cdaa7117](https://github.com/kunlong-luo/lanveriq/commit/cdaa71170a3be019c3c79d025668127cc73b1df0) [Agent #46211599254](https://github.com/kunlong-luo/lanveriq/actions/runs/46211599254) FAIL（job 141186335051 同一 Rustfmt 差异，非新增入口编译失败）；新增 Agent L1 显式运行 example 输入边界单测，无网络。修复 [bf4beb80](https://github.com/kunlong-luo/lanveriq/commit/bf4beb809f56852b8d0eb833dc41542027249b38) [Agent #46211646251](https://github.com/kunlong-luo/lanveriq/actions/runs/46211646251) job 141186480570 Rustfmt SUCCESS，整体 IN_PROGRESS；[隔离 L2 #46211646260](https://github.com/kunlong-luo/lanveriq/actions/runs/46211646260) IN_PROGRESS；[docs #46211646299](https://github.com/kunlong-luo/lanveriq/actions/runs/46211646299) SUCCESS、[RD2 #46211646235](https://github.com/kunlong-luo/lanveriq/actions/runs/46211646235) SUCCESS。独立非发行 example local_connection_probe 提供显式批准参数、既有测试 UUID/CA pin/绝对 PEM 路径；拒绝 root、相对路径、非普通文件、叶 symlink、非 owner-only 身份及超限输入；以打开的文件描述符核对 inode/owner/大小，输出固定状态，不触碰服务/SQLite。此入口只供维护者手动运行，不打包、不从 GUI 调用，输入须为维护者控制的已批准路径，不能用于任意外部路径。GUI 仍禁用直接网络与私钥读，先验证受限探测边界；本机真实连接、超时和无副作用仍 NOT RUN。不得以本机范围批准替代实际可信 CA 核对，不进入 MVP-10。
 
+- **2026-11-29 隔离探测最终回归及超时补证**：精确功能 [bf4beb80](https://github.com/kunlong-luo/lanveriq/commit/bf4beb809f56852b8d0eb833dc41542027249b38) 的 [Agent L1 #46211646251](https://github.com/kunlong-luo/lanveriq/actions/runs/46211646251) SUCCESS（job 141186480570 实际 lib 66/0，维护者 example 权限输入 1/0）；[隔离 L2 #46211646260](https://github.com/kunlong-luo/lanveriq/actions/runs/46211646260) 三 jobs SUCCESS，job 141186523181 明确记录 exact epoch 成功、错 pin/HTTP/device/CA 拒绝、实际 Caddy 断开无陈旧成功；既有 TLS1.2、错 upstream CA 负测亦 PASS。docs/RD2 SUCCESS；前两轮格式 FAIL、首轮 L2 cancelled 留证。当前文档基线 54590567 两项 CI SUCCESS。新增隔离 TLS 停滞夹具：仅在既有 disposable Linux CI 停止其自己的 Caddy 后监听固定 loopback 443，不读取 PKI、无 HTTP 响应，真实 probe-timeout 必须返回 Timeout 且小于 14s，夹具退出再恢复 Caddy；新 CI PENDING。无新生产代码/依赖/权限。实际本机 CA 与身份路径、真连接、GUI 交互尚无证据；维护者专用 example 不等于 GUI 网络功能。仍 BLOCKED，不进入 MVP-10。
+
 ### MVP-10 · 设备注册与凭据准备（TODO）
 
 - 复用已有 Rust CSR、测试证书与 Spring 授权注册流程；仅经独立许可的单机测试 CA/管理员。只读/离线准备、明确授权每次操作；不持有明文私钥、不签发生产证书、不重注册 MVP-05 设备。验收身份匹配、重复/过期/错误证书拒绝和取消不写入。
@@ -460,12 +462,12 @@
 | 字段 | 当前内容 |
 | --- | --- |
 | 基线 | MVP-08 结项 a8b2b1c0；MVP-09 离线功能 [d2306128](https://github.com/kunlong-luo/lanveriq/commit/d2306128488040c8c5ffa050c154a4854ebdc3cc)，唯一 apps/desktop GPUI。 |
-| 本轮 | MVP-09 本机范围已明确批准；只读 loopback 探测源码已新增，真实 CI 与本机验收待证；10～16 TODO。 |
-| CI | 原生 10/10、Linux/Windows 夹具/文档修复 PASS；1f4472f6/cdaa7117 Rustfmt FAIL 留证；bf4beb80 格式 PASS，Agent #46211646251 IN_PROGRESS、L2 #46211646260 IN_PROGRESS，docs/RD2 PASS。 |
+| 本轮 | MVP-09 本机范围已批准；真实隔离 mTLS 探测成功/拒绝/断开 PASS；新增停滞 TLS 超时补证待 CI，维护者本机与 GUI 未验；10～16 TODO。 |
+| CI | 原生 10/10、Linux/Windows 夹具/文档修复 PASS；1f4472f6/cdaa7117 Rustfmt FAIL 留证；bf4beb80 Agent #46211646251 SUCCESS、L2 #46211646260 三 jobs SUCCESS，docs/RD2 PASS；超时补证 PENDING。 |
 | 锁/风险 | 747f0bf406a772c1253f7ffd67452c8d9cc5ac7cdd9c584541c5110ad1eed887 不变；22 registry许可缺项与正式发行审批OPEN。 |
 | 本机 | MVP-08 KDE/X11 12/12 owner PASS 保留；MVP-09 新 GUI 及真实连接/证书拒绝/超时断开 NOT RUN，非独立 L3。 |
 | 评分/上线 | **71/100；8/16；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | MVP-09：核实新增探测 CI，核对实际已有测试 CA 指纹/身份；验收已新增的手动本机探测入口、成功/拒绝/断开/超时与无副作用、GUI 边界，未满足保持 BLOCKED。不进入 MVP-10。 |
+| **下次唯一任务** | MVP-09：核实超时补证 CI；维护者在已批准本机核对实际 CA pin 与身份、执行非发行 example 并提交脱敏结果；完成 GUI 受限连接交互与本机验收。未满足保持 BLOCKED，不进入 MVP-10。 |
 | 约束 | main only；唯一 GPUI；保留通用安全实验与Git回退；不安装、签发、启动Agent或开放生产。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**

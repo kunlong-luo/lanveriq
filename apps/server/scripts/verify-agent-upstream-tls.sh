@@ -1245,6 +1245,51 @@ PY
                     echo "FAIL: disconnected inventory attempt did not retain SQLite pending" >&2
                     exit 1
                 }
+                # Same isolated runner and port: a TCP listener deliberately
+                # never answers TLS. No private material is passed to it.
+                # The Rust probe runs as the ordinary runner user; only bind
+                # to privileged port 443 may need sudo on this disposable VM.
+                python3 - "$RUST_AGENT_HTTP" "$DEVICE_ID" <<'PY'
+import select
+import socket
+import subprocess
+import sys
+
+listener_code = """
+import socket, time
+with socket.socket() as listener:
+    listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    listener.bind(('127.0.0.1', 443))
+    listener.listen(1)
+    listener.settimeout(10)
+    print('READY', flush=True)
+    conn, _ = listener.accept()
+    with conn:
+        time.sleep(14)
+"""
+with socket.socket() as check:
+    try:
+        check.bind(('127.0.0.1', 443))
+        prefix = []
+    except PermissionError:
+        prefix = ['sudo', '-n']
+# No automatic retry; fail if the isolated port is unexpectedly occupied.
+with subprocess.Popen(
+    [*prefix, '/usr/bin/python3', '-u', '-c', listener_code],
+    stdout=subprocess.PIPE, text=True,
+) as listener:
+    try:
+        if not select.select([listener.stdout], [], [], 5)[0]:
+            raise RuntimeError('stalled TLS fixture did not become ready')
+        if listener.stdout.readline().strip() != 'READY':
+            raise RuntimeError('stalled TLS fixture failed to bind')
+        subprocess.run([sys.argv[1], 'probe-timeout', sys.argv[2]],
+                       check=True, timeout=16)
+    finally:
+        # The fixture is self-limiting (accept 10s / hold 14s).
+        # Wait for it to close before restoring the disposable Caddy.
+        listener.wait(timeout=27)
+PY
                 start_caddy "$CADDY_REFERENCE"
                 assert_bridge_up
                 [[ -s "$TMP/synthetic-inventory-recovered.json" ]] || {
