@@ -35,6 +35,9 @@ NEXTJS_MODE="${LANVERIQ_SYNTHETIC_NEXTJS_PROBE:-0}"
 AUTH_UI_MODE="${LANVERIQ_SYNTHETIC_AUTH_UI_PROBE:-0}"
 MULTI_ADMIN_MODE="${LANVERIQ_SYNTHETIC_MULTI_ADMIN_PROBE:-0}"
 OWNER_WEB_MODE="${LANVERIQ_SYNTHETIC_LOCAL_OWNER_WEB:-0}"
+[[ "${LANVERIQ_SYNTHETIC_OWNER_NATIVE:-0}" == 0 || (
+    "${LANVERIQ_SYNTHETIC_OWNER_NATIVE:-0}" == 1 && "$OWNER_WEB_MODE" == 1 &&
+    "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux ) ]] || exit 1
 [[ "$OWNER_WEB_MODE" == 0 || ( "$OWNER_WEB_MODE" == 1 &&
     "$BRIDGE_MODE" == 1 && "$CONSOLE_MODE" == 1 && "$BROWSER_MODE" == 1 &&
     "$NEXTJS_MODE" == 1 && "$AUTH_UI_MODE" == 0 && "$MULTI_ADMIN_MODE" == 0 &&
@@ -760,6 +763,14 @@ if sys.argv[2] == "1":
         respond "Not found" 404
     }
 """)
+            # Reuse the actual daily renderer's exact HMR matcher in native CI.
+            import os
+            if os.environ.get("LANVERIQ_SYNTHETIC_OWNER_NATIVE") == "1":
+                import runpy
+                daily = runpy.run_path(str(Path(os.environ["GITHUB_WORKSPACE"]) /
+                                           "apps/web/scripts/local-owner-web.py"))["DAILY_HMR"]
+                proxy = proxy.replace("    handle /_next/static/* {",
+                                      daily + "    handle /_next/static/* {", 1)
         else:
             proxy = (probe + "    handle /api/v1/* {\n" + proxy
                      + "\n    }\n" + protected_pages

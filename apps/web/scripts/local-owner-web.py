@@ -36,6 +36,22 @@ UPSTREAM = f"""
 """
 
 
+DAILY_HMR = """
+    @ownerHmr {
+        path /_next/hmr
+        method GET
+        header Upgrade websocket
+        header Origin https://console.lanveriq.internal
+    }
+    handle @ownerHmr {
+        reverse_proxy http://127.0.0.1:3100 {
+            header_up Host 127.0.0.1:3100
+            header_up -X-Lanveriq-Local-Probe-Edge
+        }
+    }
+"""
+
+
 def require(ok, message):
     if not ok:
         raise RuntimeError(message)
@@ -177,20 +193,7 @@ def render(original, snippet, daily=False):
     if daily:
         # HMR is development-only and same-origin. Do not proxy arbitrary
         # /_next endpoints or attach the private page proof to this socket.
-        hmr = """
-    @ownerHmr {
-        path /_next/webpack-hmr
-        method GET
-        header Origin https://console.lanveriq.internal
-    }
-    handle @ownerHmr {
-        reverse_proxy http://127.0.0.1:3100 {
-            header_up Host 127.0.0.1:3100
-            header_up -X-Lanveriq-Local-Probe-Edge
-        }
-    }
-"""
-        routes = routes.replace("    handle /_next/static/* {", hmr + "    handle /_next/static/* {")
+        routes = routes.replace("    handle /_next/static/* {", DAILY_HMR + "    handle /_next/static/* {")
     return (source[:start] + routes + source[end:]).encode()
 
 

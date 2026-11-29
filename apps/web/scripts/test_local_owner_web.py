@@ -102,11 +102,13 @@ class OwnerTests(unittest.TestCase):
     def test_daily_only_exact_hmr_and_persistent_private_snippet(self):
         path = "/data/lanveriq-owner-dev-" + "a" * 32 + ".caddy"
         out = owner.render(BASE, path, daily=True).decode()
-        self.assertIn("path /_next/webpack-hmr", out)
+        self.assertIn("path /_next/hmr\n", out)
+        self.assertIn("header Upgrade websocket", out)
+        self.assertNotIn("webpack-hmr", out)
         self.assertIn("header Origin https://console.lanveriq.internal", out)
         self.assertNotIn("handle /_next/*", out)
         self.assertEqual(out.count("import " + path), 2)
-        self.assertNotIn("webpack-hmr", owner.render(BASE, SNIPPET).decode())
+        self.assertNotIn("/_next/hmr", owner.render(BASE, SNIPPET).decode())
         with self.assertRaises(RuntimeError):
             owner.render(BASE, path)
         with self.assertRaises(RuntimeError):

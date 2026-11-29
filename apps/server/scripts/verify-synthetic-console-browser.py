@@ -1167,6 +1167,12 @@ def verify_local_owner_web(browser, password, db_container):
     contexts = []
     blocked = []
     stage = "setup"
+    native = os.environ.get("LANVERIQ_SYNTHETIC_OWNER_NATIVE") == "1"
+
+    def allowed_hmr(url):
+        parts = urlsplit(url)
+        return native and parts.scheme == "wss" and parts.netloc == "console.lanveriq.internal" and parts.path == "/_next/hmr"
+
     try:
         # Deliberately hold the session response in an isolated browser, not
         # a real backend or user session. No response must imply no credential form.
@@ -1203,9 +1209,19 @@ def verify_local_owner_web(browser, password, db_container):
             context.route(DISALLOWED_NETWORK_URL, restrict)
             page = context.new_page()
             page.set_default_timeout(20000)
-            page.on("websocket", lambda _: blocked.append("owner_web_websocket"))
+            page.on("websocket", lambda ws: None if allowed_hmr(ws.url) else
+                    blocked.append("owner_web_websocket"))
             wire = ChromiumWirePostMetadata()
             cdp = context.new_cdp_session(page)
+            socket_ids, socket_ready = set(), set()
+            def socket_created(event):
+                if allowed_hmr(event["url"]):
+                    socket_ids.add(event["requestId"])
+            def socket_response(event):
+                if event["requestId"] in socket_ids and event["response"]["status"] == 101:
+                    socket_ready.add(event["requestId"])
+            cdp.on("Network.webSocketCreated", socket_created)
+            cdp.on("Network.webSocketHandshakeResponseReceived", socket_response)
             cdp.on("Network.requestWillBeSent", wire.on_request)
             cdp.on("Network.requestWillBeSentExtraInfo", wire.on_extra_info)
             cdp.send("Network.enable")
@@ -1231,6 +1247,12 @@ def verify_local_owner_web(browser, password, db_container):
             page.locator('[data-local-owner-state="signed_out"]').wait_for()
             require(page.get_by_role("heading", name="管理员登录").count() == 1,
                     "owner_web_login_heading")
+            if native:
+                for _ in range(80):
+                    if socket_ready:
+                        break
+                    page.wait_for_timeout(250)
+                require(bool(socket_ready), "owner_web_native_hmr_handshake")
             require(page.get_by_text("SyntheticBrowserA-1", exact=True).count() == 0,
                     "owner_web_no_anonymous_device")
             stage = name + "_login"
@@ -1313,6 +1335,8 @@ def verify_local_owner_web(browser, password, db_container):
             for valid_origin, valid_fetch_site in wires[i].checked_posts(expected_count=2):
                 require(valid_origin and valid_fetch_site, "owner_web_browser_post_metadata")
         require(not blocked, "owner_web_no_external_network")
+        if native:
+            print("PASS: actual native Next dev Chromium hydration, same-origin HMR 101 and real session lifecycle")
         print("MVP-13 SYNTHETIC OWNER WEB PASS: exact login/devices, two real PG18 groups, "
               "scope denial, refresh, offline clearing, verified logout, document redirect and RSC 401.")
     except BrowserGateFailure:
