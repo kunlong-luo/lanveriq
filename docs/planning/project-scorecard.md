@@ -14,15 +14,11 @@
 | 可实际安装与正式发行 | 20 | **3** | 真 Agent 仅在隔离测试容器临时安装；**无**获批签名安装包、可用 GUI 安装、受审最小权限 broker、COSMIC L3 |
 | **合计** | **100** | **71** | 15+12+19+13+9+3；**分数绝不是发布阈值** |
 
-## 本轮为什么只增加 1 分
+## 当前评分依据
 
-[旧版 70/100 及全部阶段历史](https://github.com/kunlong-luo/lanveriq/blob/55d945a30ba8029fe32a1d17302f42526b7d53de/docs/planning/project-scorecard.md) 的自动验收为 18/20。2026-11-26 功能 [`b31f45ef`](https://github.com/kunlong-luo/lanveriq/commit/b31f45efe1972b3bfedb9961bc39cbc5f7a11e4f) 的[跨 runner PG18 恢复 L2 #45742025955 三 job SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45742025955) 将自动验收升为 **19/20**，总分 70→71。只是同一 GitHub 管理域。
+2026-11-26 跨 runner PG18 恢复 L2 [#45742025955 三 job SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45742025955) 将自动验收 18→19，总分 70→71（同一 GitHub 管理域，非独立 L3）。实体机 DR 与签名 APT/安装准备均不加分；原始证据及历史失败见[修订前固定评分](https://github.com/kunlong-luo/lanveriq/blob/87c83ec02fa50510774e0a3caea30883ea915850/docs/planning/project-scorecard.md)及[发布门禁](release-gap-register.md)。
 
-新增[物理 DR 授权后手动操作脚本](../../apps/server/scripts/pg18-physical-dr-lab.sh)、[独立实体机 SRE 执行卡](../operations/g08-physical-dr-operator-card-2026-11-26.md)和[L1 拒绝 CI #45743526852](https://github.com/kunlong-luo/lanveriq/actions/runs/45743526852)，**仅准备与默认拒绝，不增加评分、不视为真实 L3**；正式实机尚 NOT RUN。完整测试结果只按该项原始 CI 结论记录。
-
-**2026-11-26 G-05/G-09（不加分）：** [APT 双 runner #45746180961 PASS](https://github.com/kunlong-luo/lanveriq/actions/runs/45746180961)、[Tauri #45746181071 PASS](https://github.com/kunlong-luo/lanveriq/actions/runs/45746181071)、[GUI-only `.deb` #45746180976 PASS](https://github.com/kunlong-luo/lanveriq/actions/runs/45746180976) 修复了旧构建闭包漂移；新增[基于真实 Rust AgentConfig v1 的离线 GUI 配置草稿](../development/desktop-tauri-agent-idle-config-ui-2026-11-26.md)（`a70c4243`，[Tauri #45748162585 两 job PASS](https://github.com/kunlong-luo/lanveriq/actions/runs/45748162585)）。尚无可供正式用户使用的安装授权，**评分维持 71/100、Gate 0/10**。
-
-**本机 MVP（13/16 DONE，81.25%，不加分）：** MVP-08～10 限定本机 DONE（MVP-10 方案 A）；CSR/PG18、首轮原生全量、新增取消/迟到回复步骤及本机正向/取消终端 PASS。新原生全量 4/4 PASS，真实注册独立授权 NOT RUN；G-08 来源校验失败保留。MVP-11 方案 A 限定 DONE：真实 systemd/自启 #46228305005、固定授权签名 APT/负测 #46229663324 SUCCESS；真实宿主安装/产品 broker/L3 NOT RUN，正式 G-05 不变；MVP-12 方案 A 限定 DONE：诊断功能 25681686 八项 CI、修复后原生 #46238570026 四 jobs SUCCESS；KDE/X11 12/12 与诊断前后 PASS，隔离安装分层证据 PASS；正式发行另验；MVP-13 限定 DONE：所有人六项业务与四项收尾 PASS；52a49072 九项 CI SUCCESS，含 archive/native HTTPS 双组 L2；本机跨组、独立 L3 NOT RUN。现有自动验收与安全拒绝分值不重复加分，发行维度未变化；14～16 TODO。**71/100，Gate 0/10。** 详见[任务账本](local-mvp-tasks.md)和[历史评分](https://github.com/kunlong-luo/lanveriq/blob/3882374fc8dc7612270efc0e0aecd1e1a8b46dd1/docs/planning/project-scorecard.md)。
+**本机 13/16（81.25%）：** MVP-01～13 限定 DONE，MVP-14～16 TODO。WEB-UI-01 独立非编号任务，验收未完成，评分不增加；完整分层证据和 NOT RUN 见[任务账本](local-mvp-tasks.md)。无独立 L3 或发行授权，**71/100、Gate 0/10**。
 
 ## 生产发布能力：NO-GO（0/10 已关闭）
 

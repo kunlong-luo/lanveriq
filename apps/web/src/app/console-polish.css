@@ -207,7 +207,7 @@ body { background: var(--background); }
   border: 1px solid #e1e7ee;
   color: #172235;
   border-radius: 22px;
-  background: radial-gradient(circle at 88% 19%,rgba(206,244,229,.55),transparent 34%),#fff;
+  background: var(--lv-surface);
   box-shadow: 0 12px 35px rgba(23,34,53,.035);
 }
 .bc-overview .overview-hero::before {
@@ -926,6 +926,17 @@ body { background: var(--background); }
 .bc-mobile-sheet .nav-item:not(.selected) { color: var(--lv-secondary); }
 .bc-console .nav-item.selected,
 .bc-mobile-sheet .nav-item.selected { box-shadow: none; }
+.bc-console .nav-item[aria-disabled="true"],
+.bc-mobile-sheet .nav-item[aria-disabled="true"] {
+  color: var(--lv-secondary);
+  background: transparent;
+  cursor: not-allowed;
+}
+.bc-console .nav-item[aria-disabled="true"]:hover,
+.bc-mobile-sheet .nav-item[aria-disabled="true"]:hover {
+  background: transparent;
+  color: var(--lv-secondary);
+}
 .bc-console .nav-label,
 .bc-mobile-sheet .nav-label { color: var(--lv-secondary); }
 .bc-console .sidebar-notice,
@@ -956,7 +967,6 @@ body { background: var(--background); }
 .bc-console .icon-button,
 .bc-console .bc-global-search { border-radius: var(--lv-control-radius); }
 .bc-overview .overview-hero {
-  background: var(--lv-surface);
   border-color: var(--lv-line);
   border-radius: var(--lv-panel-radius);
   box-shadow: none;

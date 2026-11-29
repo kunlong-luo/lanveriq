@@ -33,7 +33,9 @@ test('visual refinement stays a CSS-only accessible layer', () => {
   assert.match(theme, /--lan-violet:\s*#4d5fc9/i);
   assert.match(theme, /\.bc-overview \.overview-hero/);
   assert.match(theme, /--lan-editorial-surface:\s*#fff/i);
-  assert.match(theme, /background:\s*radial-gradient\(circle at 88% 19%/);
+  assert.match(theme, /--lv-surface:\s*var\(--card\)/);
+  assert.match(theme, /\.bc-overview \.overview-hero\s*\{[^}]*background:\s*var\(--lv-surface\)/);
+  assert.doesNotMatch(theme, /background:\s*radial-gradient\(circle at 88% 19%/);
   assert.match(theme, /\.bc-console \.nav-item\.selected/);
   assert.match(theme, /\.lv-hero-guardrails/);
   assert.match(theme, /@media\s*\(max-width:\s*750px\)/);
@@ -124,4 +126,22 @@ test('NXT-28 compact navigation scrolls without native bars and uses one visual 
   assert.match(chromium, /nxt28_short_mobile_drawer_must_scroll/);
   assert.match(chromium, /nxt28_short_mobile_escape_focus_not_restored/);
   assert.doesNotMatch(css, /\.bc-console \.sidebar\s*\{[^}]*overflow-y:\s*hidden/i);
+});
+
+
+test('WEB-UI-01 shares visual tokens while retaining disabled login and authorized navigation boundaries', () => {
+  const theme = read('src/app/console-polish.css');
+  const login = read('src/components/login-preview.tsx');
+  const shell = read('src/components/console-shell.tsx');
+  const table = read('src/components/device-directory.tsx');
+  assert.match(theme, /--lv-control-radius:\s*8px/);
+  assert.match(theme, /--lv-panel-radius:\s*12px/);
+  assert.match(theme, /\.bc-login-screen\s*\{\s*background:\s*var\(--lv-canvas\)/);
+  assert.match(theme, /\.bc-login-form \.login-fields button:not\(:disabled\):not\(\[aria-disabled="true"\]\)/);
+  assert.match(theme, /\.bc-console \.nav-item\[aria-disabled="true"\]/);
+  assert.match(theme, /\.bc-console \.directory-table-wrap \[data-slot="table-container"\]\s*\{[^}]*overflow-x:\s*auto/);
+  assert.match(login, /<Input id="login-username" type="text" disabled/);
+  assert.match(shell, /if \(localOwner && id !== 'devices'\)/);
+  assert.match(table, /const rows = isReady \? state.rows : \[\]/);
+  assert.match(table, /isCanonicalUuid\(row.id\) && allowDetailNavigation/);
 });

@@ -259,6 +259,18 @@ def check_viewports(browser):
                 require(page.evaluate(
                     "document.documentElement.scrollWidth <= window.innerWidth + 2"),
                     "horizontal_page_overflow_at_" + str(width))
+                if route == "/login":
+                    require(page.locator(".bc-login-screen").evaluate(
+                        "(el) => getComputedStyle(el).backgroundColor") == "rgb(245, 247, 250)",
+                        "web_ui_01_login_canvas_mismatch")
+                    require(page.locator(".bc-login-frame").evaluate(
+                        "(el) => getComputedStyle(el).borderTopLeftRadius") == "12px",
+                        "web_ui_01_login_panel_radius_mismatch")
+                    require(page.locator("#login-username").is_disabled()
+                            and page.locator("#login-password").is_disabled(),
+                            "web_ui_01_preview_login_must_remain_disabled")
+                    require(page.locator("#login-username").bounding_box()["height"] >= 44,
+                            "web_ui_01_login_input_too_small")
                 if route == "/overview":
                     # Browser-native scrollbar is visually absent, but the
                     # viewport must remain scrollable by wheel and keyboard.
