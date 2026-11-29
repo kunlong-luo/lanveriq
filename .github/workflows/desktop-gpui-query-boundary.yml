@@ -9,6 +9,8 @@ on:
       - 'apps/desktop/src/review.rs'
       - 'apps/desktop/src/lib.rs'
       - 'apps/desktop/src/probe_channel.rs'
+      - 'apps/desktop/src/enrollment_rehearsal.rs'
+      - 'apps/agent/examples/linux_enrollment_rehearsal.rs'
       - 'apps/desktop/tools/verify_gpui_readonly.py'
       - 'apps/desktop/tools/test_verify_gpui_readonly.py'
       - 'apps/agent/src/transport.rs'

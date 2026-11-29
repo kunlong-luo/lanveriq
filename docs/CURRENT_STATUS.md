@@ -18,7 +18,7 @@
 
 ## 本机 MVP（个人开发环境，非生产 L3）
 
-**MVP-01～08 DONE（8/16）；MVP-09 BLOCKED（本机范围已批准，真实验收待证）。** 唯一 GPUI；MVP-08 KDE/X11 所有人 12/12。MVP-09 功能 d2306128 [原生 #46139222474](https://github.com/kunlong-luo/lanveriq/actions/runs/46139222474) 4/4 PASS、全部 10 项 CI PASS；4da3ee40 [Agent L1 #46139684792](https://github.com/kunlong-luo/lanveriq/actions/runs/46139684792) 与桌面草稿合约 PASS，Windows 测试夹具修复 PASS。bf4beb80 [隔离 mTLS #46211646260](https://github.com/kunlong-luo/lanveriq/actions/runs/46211646260) 成功/拒绝/断开 PASS；超时 #46212362218 PASS；GUI 模型/Agent example/原生 #46213334746 PASS，原生 #46213823931 全量 PASS；[本机操作卡](../apps/agent/README.md#mvp-09-本机连接检测最终验收)，本机 NOT RUN；发行 Gate OPEN。完整证据见[任务账本](planning/local-mvp-tasks.md)与 [ADR-0014](architecture/adrs/0014-gpui-desktop-candidate.md)。
+**MVP-01～08 DONE（8/16）；MVP-09 BLOCKED（自动化 PASS，本机 NOT RUN）；MVP-10 离线开发已获批准。** GPUI 唯一桌面；MVP-08 KDE/X11 12/12。MVP-09 [隔离 mTLS #46211646260](https://github.com/kunlong-luo/lanveriq/actions/runs/46211646260) 成功/拒绝/断开、超时 #46212362218 PASS；[原生 #46213823931](https://github.com/kunlong-luo/lanveriq/actions/runs/46213823931) 全量 PASS；[本机操作卡](../apps/agent/README.md#mvp-09-本机连接检测最终验收)。2026-11-29 维护者批准延期 MVP-09 所有人验收，先做 MVP-10 离线合成注册准备，不改变真实身份/CA/安装/生产门禁。MVP-10 新增合成 CSR 演练源码，CI PENDING；真实注册 NOT RUN。见[任务账本](planning/local-mvp-tasks.md)。
 
 ## 最近确实通过的关键验收
 

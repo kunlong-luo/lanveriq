@@ -53,6 +53,8 @@ def validate(root=DESKTOP):
             assert data.count("std::io::stdout()") == data.count("std::io::stdin()") == 1
             assert 'b"LANVERIQ_LOCAL_PROBE_V1\\n"' in data and 'reader.take(32)' in data
             assert '"--local-probe-session"' in data
+            assert '"--local-enrollment-rehearsal"' in data
+            assert 'b"LANVERIQ_SYNTHETIC_CSR_V1\\n"' in data
         elif path != pathlib.Path("src/runtime_metadata.rs"):
             assert "std::process" not in data and "Command::new" not in data and "std::env" not in data, path
             assert "std::io::stdin()" not in data and "std::io::stdout()" not in data

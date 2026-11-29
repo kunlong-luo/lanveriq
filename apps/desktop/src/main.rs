@@ -16,7 +16,8 @@ use lanveriq_desktop_gpui_candidate::{IdleInterval, Page, ThemePreference, Works
 use lanveriq_desktop_gpui_candidate::review::{runtime_review_gates, Notice, runtime_diagnostic};
 use lanveriq_desktop_gpui_candidate::host_identity::HostIdentity;
 use lanveriq_desktop_gpui_candidate::runtime_metadata::inspect_runtime;
-use lanveriq_desktop_gpui_candidate::probe_channel::{ProbeState, session_requested, request_once};
+use lanveriq_desktop_gpui_candidate::probe_channel::{ProbeState, SessionMode, session_mode, request_once, request_rehearsal_once};
+use lanveriq_desktop_gpui_candidate::enrollment_rehearsal::Rehearsal;
 
 mod candidate_assets;
 mod system_summary;
@@ -28,6 +29,7 @@ struct Desktop {
     workspace: Workspace,
     inspecting: bool,
     local_probe: ProbeState,
+    enrollment_rehearsal: Rehearsal,
     system_summary: SystemSummary,
     ime_probe: Option<Entity<InputState>>,
     appearance: ThemePreference,
@@ -52,10 +54,12 @@ impl Desktop {
                 cx.notify();
             }
         });
+        let session = session_mode();
         Self {
             workspace: Workspace::default(),
             inspecting: false,
-            local_probe: ProbeState::new(session_requested()),
+            local_probe: ProbeState::new(session == SessionMode::Probe),
+            enrollment_rehearsal: Rehearsal::new(session == SessionMode::Rehearsal),
             system_summary: SystemSummary::default(),
             ime_probe: None,
             appearance,
@@ -176,6 +180,7 @@ impl Render for Desktop {
                 if this.workspace.page() != destination {
                     // Drop connection evidence when leaving the page; no new request.
                     this.local_probe.invalidate();
+                    this.enrollment_rehearsal.cancel();
                     // Drop the entire editing entity on leaving About.
                     this.ime_probe = if destination == Page::About {
                         Some(cx.new(|cx| InputState::new(window, cx)
@@ -233,11 +238,46 @@ impl Render for Desktop {
                 }))
             .when(self.inspecting, |content| content.child(hint("正在读取本机数据，旧结果已清空。", cx)));
         if page == Page::Enrollment {
+            let rehearsal = self.enrollment_rehearsal;
             content = content.child(panel(cx)
-                .child(section_title("设备注册尚未开放"))
+                .child(section_title("设备身份与凭据"))
                 .child(Label::new("注册状态：未核验"))
                 .child(Label::new("设备凭据：未核验"))
-                .child(hint("没有注册或凭据导入接口，不读取证书或私钥。", cx)));
+                .child(hint("不读取或改变现有身份；真实注册和导入尚未开放。", cx)))
+                .child(panel(cx)
+                    .child(section_title("离线注册准备 · 合成演练"))
+                    .child(hint("复用 Agent 的 P-256 与 PKCS#10；仅生成并清理临时合成材料，不签发证书。", cx))
+                    .child(Checkbox::new("enrollment-rehearsal-consent")
+                        .label("同意仅使用临时合成材料")
+                        .checked(rehearsal == Rehearsal::Consented)
+                        .disabled(!matches!(rehearsal, Rehearsal::Ready | Rehearsal::Consented))
+                        .on_change(cx.listener(|this, checked: &bool, _, cx| {
+                            this.enrollment_rehearsal.consent(*checked);
+                            cx.notify();
+                        })))
+                    .child(Label::new(rehearsal.label()))
+                    .child(div().flex().flex_wrap().gap_2()
+                        .child(Button::new("enrollment-rehearse").primary()
+                            .label("演练准备")
+                            .disabled(rehearsal != Rehearsal::Consented)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if !this.enrollment_rehearsal.begin() { return; }
+                                cx.notify();
+                                cx.spawn(async move |this, cx| {
+                                    let outcome = cx.background_spawn(async { request_rehearsal_once() }).await;
+                                    this.update(cx, |this, cx| {
+                                        this.enrollment_rehearsal.finish(outcome);
+                                        cx.notify();
+                                    }).ok();
+                                }).detach();
+                            })))
+                        .child(Button::new("enrollment-rehearsal-cancel").label("取消演练")
+                            .disabled(!matches!(rehearsal, Rehearsal::Consented | Rehearsal::Running | Rehearsal::Prepared | Rehearsal::Rejected))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.enrollment_rehearsal.cancel();
+                                cx.notify();
+                            }))))
+                    .child(hint("取消或离页清除本次结果；已开始的临时演练仍会完成清理。普通启动不可用。", cx)));
         }
         if page == Page::Configuration {
             let draft = self.workspace.server_draft();

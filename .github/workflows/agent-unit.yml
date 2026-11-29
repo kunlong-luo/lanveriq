@@ -42,6 +42,8 @@ jobs:
         run: cargo +1.100.0 test --workspace --locked
       - name: Local MVP probe input boundary unit test (no network)
         run: cargo +1.100.0 test --locked --example local_connection_probe
+      - name: Synthetic enrollment rehearsal and cleanup (no network)
+        run: cargo +1.100.0 test --locked --example linux_enrollment_rehearsal
       - name: Clippy static checks
         run: cargo +1.100.0 clippy --workspace --all-targets --locked -- -D warnings
       - name: Preserve committed Cargo.lock

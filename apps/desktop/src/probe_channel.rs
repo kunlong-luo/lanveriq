@@ -5,6 +5,7 @@ use crate::ServerDraft;
 use std::io::{Read, Write};
 
 const REQUEST: &[u8] = b"LANVERIQ_LOCAL_PROBE_V1\n";
+const REHEARSAL_REQUEST: &[u8] = b"LANVERIQ_SYNTHETIC_CSR_V1\n";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ProbeState {
@@ -57,10 +58,20 @@ impl ProbeState {
     }
 }
 
-pub fn session_requested() -> bool {
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SessionMode { Offline, Probe, Rehearsal }
+
+pub fn session_mode() -> SessionMode {
     let mut args = std::env::args_os().skip(1);
-    args.next().is_some_and(|arg| arg == "--local-probe-session") && args.next().is_none()
-        && matches!(crate::host_identity::inspect_host_identity(), crate::host_identity::HostIdentity::PopOs24Amd64 | crate::host_identity::HostIdentity::Other)
+    let first = args.next();
+    if args.next().is_some() || !matches!(crate::host_identity::inspect_host_identity(), crate::host_identity::HostIdentity::PopOs24Amd64 | crate::host_identity::HostIdentity::Other) {
+        return SessionMode::Offline;
+    }
+    match first.as_deref().and_then(|arg| arg.to_str()) {
+        Some("--local-probe-session") => SessionMode::Probe,
+        Some("--local-enrollment-rehearsal") => SessionMode::Rehearsal,
+        _ => SessionMode::Offline,
+    }
 }
 
 fn decode(reply: &[u8]) -> ProbeState {
@@ -73,27 +84,55 @@ fn decode(reply: &[u8]) -> ProbeState {
     }
 }
 
-fn exchange(mut writer: impl Write, reader: impl Read) -> ProbeState {
-    if writer.write_all(REQUEST).and_then(|()| writer.flush()).is_err() {
-        return ProbeState::Rejected;
+fn exchange(mut writer: impl Write, reader: impl Read, request: &[u8]) -> Vec<u8> {
+    if writer.write_all(request).and_then(|()| writer.flush()).is_err() {
+        return Vec::new();
     }
     let mut bytes = Vec::new();
     if reader.take(32).read_to_end(&mut bytes).is_err() {
-        return ProbeState::Rejected;
+        return Vec::new();
     }
-    decode(&bytes)
+    bytes
+}
+
+fn stdio_exchange(request: &'static [u8]) -> Vec<u8> {
+    exchange(std::io::stdout().lock(), std::io::stdin().lock(), request)
 }
 
 /// Invoke once, only from an explicitly started session and explicit click.
 /// Parent closes its write pipe after one bounded mTLS operation.
 pub fn request_once() -> ProbeState {
-    exchange(std::io::stdout().lock(), std::io::stdin().lock())
+    decode(&stdio_exchange(REQUEST))
+}
+
+fn decode_rehearsal(reply: &[u8]) -> crate::enrollment_rehearsal::Rehearsal {
+    use crate::enrollment_rehearsal::Rehearsal;
+    if reply == b"PREPARED\n" { Rehearsal::Prepared } else { Rehearsal::Rejected }
+}
+
+pub fn request_rehearsal_once() -> crate::enrollment_rehearsal::Rehearsal {
+    decode_rehearsal(&stdio_exchange(REHEARSAL_REQUEST))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    #[test]
+    fn distinct_rehearsal_protocol_does_not_accept_probe_or_extra_data() {
+        use crate::enrollment_rehearsal::Rehearsal;
+        for (reply, expected) in [
+            (&b"PREPARED\n"[..], Rehearsal::Prepared),
+            (&b"OBSERVED\n"[..], Rehearsal::Rejected),
+            (&b"PREPARED\nEXTRA"[..], Rehearsal::Rejected),
+            (&b""[..], Rehearsal::Rejected),
+        ] {
+            let mut written = Vec::new();
+            assert_eq!(decode_rehearsal(&exchange(&mut written, reply, REHEARSAL_REQUEST)), expected);
+            assert_eq!(written, REHEARSAL_REQUEST);
+        }
+        assert_eq!(decode(b"PREPARED\n"), ProbeState::Rejected);
+    }
     #[test]
     fn ordinary_launch_and_unvalidated_draft_cannot_start() {
         assert!(!ProbeState::new(false).begin(ServerDraft::ValidOffline));
@@ -135,7 +174,7 @@ mod tests {
             (&b"OBSERVED\n                                "[..], ProbeState::Rejected),
         ] {
             let mut written = Vec::new();
-            assert_eq!(exchange(&mut written, reply), expected);
+            assert_eq!(decode(&exchange(&mut written, reply, REQUEST)), expected);
             assert_eq!(written, REQUEST);
         }
     }
