@@ -524,6 +524,8 @@
 
 - **方案 A 批准后的复核与交接**：基线 [30cf2baf](https://github.com/kunlong-luo/lanveriq/commit/30cf2baf3a9fed52afd9e4580da9cdf1bb83a503) 文档 [#46234473991](https://github.com/kunlong-luo/lanveriq/actions/runs/46234473991)、RD-2 [#46234473993](https://github.com/kunlong-luo/lanveriq/actions/runs/46234473993)、源码预览 [#46234474014](https://github.com/kunlong-luo/lanveriq/actions/runs/46234474014)、Next [#46234473984](https://github.com/kunlong-luo/lanveriq/actions/runs/46234473984) 全 SUCCESS；历史文档超长失败已修复。本轮只修改结项规范和交接，不变更功能源码/锁。唯一剩余本机功能退出证据：所有人从干净 main（包含 25681686）以普通用户运行 `python3 apps/desktop/tools/owner_kde_x11_review.py`，按 12 项真实观察；首次进入安全诊断检查 cosmic_preflight=not_verified、desktop_session_claim=unverified、desktop_preflight=not_verified，再执行手动检测，核对 KDE 声明及仅元数据/未核验状态、COSMIC 仍未核验，三个字段各一次，安装与启动授权 false、生产 OFF，无秘密；Ctrl+Q 退出，按真实 p/f/n 回传脱敏 JSON 及诊断前后检查 PASS/FAIL/NOT RUN。报告不签名，非独立 L3；本轮无主机通道，本机 NOT RUN，仍 BLOCKED；新文档 CI 待核实。不得为通过测试修改主机服务、安装包、证书、数据库或安全开关。
 
+- **方案 A 文档验收复核（2026-11-29）**：规范提交 [de583791](https://github.com/kunlong-luo/lanveriq/commit/de583791b9de5c52fe8d46e94525443970840f35) 的 [文档 #46234718750](https://github.com/kunlong-luo/lanveriq/actions/runs/46234718750)、[RD-2 #46234718882](https://github.com/kunlong-luo/lanveriq/actions/runs/46234718882)、[源码预览 #46234718761](https://github.com/kunlong-luo/lanveriq/actions/runs/46234718761)、[Next #46234718769](https://github.com/kunlong-luo/lanveriq/actions/runs/46234718769) 全 SUCCESS；维护者再次批准继续方案 A，不等同所有人实机通过证据。当前唯一未满足的功能退出条件为 KDE/X11 所有人 12 项及诊断前后观察，尚未收到报告，NOT RUN；仍 BLOCKED。不新增代码/锁或主机操作，不重复触发原生全量 CI，不进入 MVP-13。
+
 ### MVP-13 · Web 授权本机登录与设备页面（TODO）
 
 - 复用 MVP-07 已验的同源 Spring session/CSRF/RBAC、Next.js 真实数据投影；仍仅本机受控验收，正式生产路由不得打开。验收匿名拒绝、登录/登出、跨组拒绝、失联清除、入口收尾。
@@ -546,11 +548,11 @@
 | --- | --- |
 | 基线/功能 | 30cf2baf / 25681686；功能 CI 八项全 SUCCESS。 |
 | 本轮 | 维护者批准 MVP-12 方案 A；限定 KDE/X11 窗口/脱敏诊断与分层隔离安装证据，正式发行另验。 |
-| CI | 既有原生 #46233505705 四 jobs、APT #46233505743 20/20、Polkit #46233505709、只读 #46233505763 PASS；基线文档 #46234473991、RD-2 #46234473993、源码预览 #46234474014、Next #46234473984 SUCCESS；新文档 CI 待核实。 |
+| CI | 既有原生 #46233505705 四 jobs、APT #46233505743 20/20、Polkit #46233505709、只读 #46233505763 PASS；基线文档 #46234473991、RD-2 #46234473993、源码预览 #46234474014、Next #46234473984 SUCCESS；方案 A 文档提交 de583791 四项 SUCCESS（#46234718750、#46234718882、#46234718761、#46234718769）；此次仅补验收记录。 |
 | 锁/风险 | 本轮仅文档；无功能、锁、安装授权、生产默认开关变化。分层证据不是正式产品授权升级/真实恢复。 |
 | 本机 | 所有人 KDE/X11 12 项及诊断前后检查 NOT RUN，仍须实际 PASS；真实宿主安装、可选数据删除、实际中断恢复、COSMIC L3 归 G-05/G-09。 |
 | 评分/上线 | **71/100；11/16；MVP-12 BLOCKED；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | MVP-12：核实本轮文档 CI，取得所有人脱敏报告与诊断前后 PASS 后结项；不进入 MVP-13。 |
+| **下次唯一任务** | MVP-12：取得所有人脱敏报告与诊断前后 PASS，核实本次记录的文档 CI 后结项；不进入 MVP-13。 |
 | 约束 | main only；不安装真实主机、不部署 ReviewLab、不开放生产、不发行；本轮停止。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
