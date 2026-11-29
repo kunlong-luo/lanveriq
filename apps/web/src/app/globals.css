@@ -117,7 +117,6 @@ a:focus-visible,button:focus-visible,input:focus-visible {
 .directory-search{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #dfe8f3;border-radius:9px;padding:0 12px;color:#8ca0b7}
 .directory-search input{min-width:210px;max-width:270px;padding:10px 0;font-size:12px;outline:none;border:0;background:transparent;color:#304c6c}
 .directory-search:focus-within,.directory-select:focus-within{outline:3px solid #93c5fd;outline-offset:2px}
-.directory-select select{padding:10px 12px;border:1px solid #dfe8f3;border-radius:9px;background:white;font-size:12px;color:#46647f;max-width:230px}
 .directory-search:has(input:disabled){background:#f7fafd}
 .directory-feedback{display:grid;justify-items:center;text-align:center;gap:10px;padding:44px 18px 56px;color:#8199b1}
 .directory-feedback .state-icon{margin:0 0 4px}
@@ -132,8 +131,6 @@ a:focus-visible,button:focus-visible,input:focus-visible {
 .device-table td small{display:block;font-size:11px;color:#9babbe;margin-top:5px}
 .device-table tbody tr:hover{background:#f8fbff}
 .health-pill{border-radius:99px;font-size:11px;font-weight:700;padding:6px 10px;display:inline-block}
-.health-online{background:#e8f8f0;color:#128963}.health-stale{background:#fff2dc;color:#a77823}
-.health-offline{background:#eff2f6;color:#7e8da1}.health-unknown{background:#eef3fc;color:#6482ac}
 .device-detail-link{display:grid;place-items:center;width:30px;height:30px;border-radius:8px;color:#4c78b8}
 .device-detail-link:hover{background:#eaf1fa}
 .connectivity-card{min-height:300px}
@@ -187,7 +184,7 @@ a:focus-visible,button:focus-visible,input:focus-visible {
 .skip-to-content{position:absolute;left:16px;top:-70px;z-index:99;padding:12px 18px;border-radius:10px;background:#2563eb;color:white}
 .skip-to-content:focus{top:8px}
 @media(max-width:1050px){.directory-toolbar{align-items:stretch}.directory-controls{width:100%}.directory-search{flex:1}.directory-search input{max-width:none;min-width:0;width:100%}}
-@media(max-width:750px){.directory-toolbar{padding:20px 16px}.directory-controls{align-items:stretch}.directory-select{flex:1}.directory-select select{width:100%;max-width:none}.detail-summary-grid{grid-template-columns:1fr}.disabled-actions{align-items:stretch}.disabled-actions button{width:100%;justify-content:center}.detail-tab-list{padding:0 10px}.detail-tab{padding:14px 12px}.directory-foot{padding:14px 16px}}
+@media(max-width:750px){.directory-toolbar{padding:20px 16px}.directory-controls{align-items:stretch}.directory-select{flex:1}.detail-summary-grid{grid-template-columns:1fr}.disabled-actions{align-items:stretch}.disabled-actions button{width:100%;justify-content:center}.detail-tab-list{padding:0 10px}.detail-tab{padding:14px 12px}.directory-foot{padding:14px 16px}}
 @media(max-width:430px){.directory-controls{flex-direction:column}.directory-search,.directory-select{width:100%}.directory-search input{width:100%}}
 
 /* NXT-07 candidate only: distinct accessible view selection. Ordinary

@@ -56,6 +56,29 @@ def verify(browser, width):
                 "accessible_keyboard_scroller_missing")
         require(page.locator(".device-table tbody th[scope='row']").count() == 2,
                 "accessible_device_row_headers_missing")
+        # Verify the actual rendered shared controls and status text on the
+        # disposable authorized page, without changing the fixture or its data.
+        for control in (search, group, sorting):
+            require(control.bounding_box()["height"] >= 44,
+                    "web_ui_01_directory_control_below_44px")
+        require(group.evaluate("(el) => getComputedStyle(el).borderRadius") == "8px",
+                "web_ui_01_select_radius")
+        require(page.locator(".device-table tbody td").first.evaluate(
+            "(el) => getComputedStyle(el).fontSize") == "13px",
+            "web_ui_01_table_body_size")
+        statuses = page.locator(".device-table .health-pill")
+        require(statuses.count() == 2, "web_ui_01_status_labels_missing")
+        for pill in statuses.all():
+            ratio = pill.evaluate("""el => {
+              const rgb = value => value.match(/\\d+(?:\\.\\d+)?/g).map(Number);
+              const lum = value => rgb(value).slice(0,3).map(v => {
+                v /= 255; return v <= .04045 ? v / 12.92 : ((v+.055)/1.055)**2.4;
+              }).reduce((a,v,i) => a+v*[.2126,.7152,.0722][i],0);
+              const style = getComputedStyle(el);
+              const a = lum(style.color), b = lum(style.backgroundColor);
+              return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+            }""")
+            require(ratio >= 4.5, "web_ui_01_status_text_contrast")
         sorting.click()
         # Base UI portals/positions the list after the click event. Wait for
         # the actual visible popup instead of racing an immediate DOM probe.

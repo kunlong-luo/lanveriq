@@ -405,7 +405,7 @@ button:disabled, input:disabled, select:disabled {
 
 .directory-panel { border-radius: 24px; }
 .directory-toolbar { padding-top: 4px; }
-.directory-search, .directory-select select {
+.directory-search {
   border-radius: 12px;
   border-color: #e6e4e8;
   background: #faf9fb;
@@ -1475,10 +1475,6 @@ body { background:#f8f8fc; color:var(--foreground); }
   padding:36px 20px 42px;
   min-height:190px;
 }
-.bc-console .directory-select [data-slot="native-select-wrapper"] {
-  min-width:0;
-}
-.bc-console .directory-select select { max-width:245px; }
 .bc-console .directory-clear-filters {
   display:inline-flex;
   align-items:center;
@@ -1507,9 +1503,7 @@ body { background:#f8f8fc; color:var(--foreground); }
   .bc-console .directory-toolbar { padding:17px 15px; }
   .bc-console .directory-controls { gap:9px; }
   .bc-console .directory-table-wrap [data-slot="table-container"] { width:100%; }
-  .bc-console .directory-select,
-  .bc-console .directory-select [data-slot="native-select-wrapper"],
-  .bc-console .directory-select select {
+  .bc-console .directory-select {
     width:100%;
     max-width:none;
   }
@@ -1517,7 +1511,7 @@ body { background:#f8f8fc; color:var(--foreground); }
 
 .bc-console .directory-toolbar [data-slot="card-title"] { color:#26223b; font-size:16px; }
 .bc-console .directory-toolbar [data-slot="card-description"] { color:#88839d; }
-.bc-console .directory-search, .bc-console .directory-select select { background:#faf9ff; border-color:#e8e2f5; }
+.bc-console .directory-search { background:#faf9ff; border-color:#e8e2f5; }
 .bc-console .directory-search:focus-within,.bc-console .directory-select:focus-within { outline-color:#ab9cff; }
 .bc-console .device-table tbody tr:hover { background:#faf8ff; }
 .bc-console .directory-foot { background:#fcfbff; border-color:#eeeaf5; }
@@ -1775,19 +1769,10 @@ body { background:#f8f8fc; color:var(--foreground); }
   font-size:11px;
   line-height:1.7;
 }
-.bc-console .directory-sort select {
-  background:#faf9ff;
-  border-color:#e8e2f5;
-  max-width:245px;
-}
 .bc-console .directory-sort:focus-within { outline-color:#ab9cff; }
 @media(max-width:750px) {
   .bc-console .directory-scroll-hint { display:block; }
-  .bc-console .directory-sort,
-  .bc-console .directory-sort [data-slot="native-select-wrapper"],
-  .bc-console .directory-sort select { width:100%; max-width:none; }
+  .bc-console .directory-sort { width:100%; max-width:none; }
   .bc-console .directory-search input,
-  .bc-console .directory-select select,
-  .bc-console .directory-sort select,
   .bc-console .directory-clear-filters { min-height:44px; }
 }

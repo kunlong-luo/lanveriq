@@ -81,7 +81,8 @@ def measure_primary_contrast(page, route):
                  ".bc-login-form .warning-banner > span") if route == "login" else (
                      "h1", ".bc-console .breadcrumb strong",
                      ".bc-console .footer", ".bc-console .nav-item.selected",
-                     ".bc-console .directory-feedback p")
+                     ".bc-console .directory-feedback p", ".bc-nav-planned",
+                     ".bc-state-tag", ".bc-design-rule")
     results = page.evaluate("""(selectors) => {
       const parse = value => {
         const match = value.match(/^rgba?\\(([^)]+)\\)$/);

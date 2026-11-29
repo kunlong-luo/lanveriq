@@ -159,3 +159,18 @@ test('WEB-UI-01 login styles have one authority and design examples describe cur
   assert.match(design, /卡片圆角 12px · 按钮 8px/);
   assert.match(design, /Linear.*Vercel Geist.*Tailscale/);
 });
+
+
+test('WEB-UI-01 current Base UI controls have no legacy native-select adapter and share explicit status tokens', () => {
+  const theme = read('src/app/console-polish.css');
+  const legacy = read('src/app/lanveriq-bc.css');
+  const globals = read('src/app/globals.css');
+  assert.doesNotMatch(legacy + globals, /native-select-wrapper|\\.directory-(?:select|sort) select/);
+  for (const token of ['success', 'warning', 'neutral', 'unknown']) {
+    assert.match(theme, new RegExp('--lv-' + token + '-ink:'));
+    assert.match(theme, new RegExp('--lv-' + token + '-bg:'));
+  }
+  assert.match(theme, /\\.health-unknown\\s*\\{[^}]*color: var\\(--lv-unknown-ink\\)/);
+  assert.match(theme, /\\.bc-console \\.lv-select-trigger:disabled\\s*\\{[^}]*cursor: not-allowed/);
+  assert.match(theme, /\\.bc-console \\.directory-clear-filters:focus-visible/);
+});
