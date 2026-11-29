@@ -180,10 +180,10 @@ def run():
                             # Each real Base UI detail tab has a distinct absence
                             # of evidence message; test every visible state.
                             tab_samples = {}
-                            for label, status in (("网络", "restricted"),
+                            for tab_label, status in (("网络", "restricted"),
                                                   ("健康", "unverified"),
                                                   ("硬件", "unconnected")):
-                                page.get_by_role("tab", name=label, exact=True).click()
+                                page.get_by_role("tab", name=tab_label, exact=True).click()
                                 require(page.locator(
                                     '[role="note"][data-evidence-status="' + status + '"]'
                                 ).is_visible(), "detail evidence state missing: " + status)
@@ -257,6 +257,19 @@ def run():
         finally:
             browser.close()
 
+    # A manifest count alone cannot prove that distinct screenshots exist.
+    # Reject overwritten filenames, missing viewport/route pairs or stale PNGs.
+    expected_pairs = {(label, "/" + route) for _, _, label in VIEWPORTS
+                      for route in ROUTES}
+    actual_pairs = {(record["viewport"], record["route"]) for record in records}
+    names = [record["screenshot"] for record in records]
+    require(actual_pairs == expected_pairs and len(records) == len(expected_pairs),
+            "incomplete or duplicated viewport/route matrix")
+    require(len(set(names)) == len(records), "duplicate screenshot filenames")
+    require(set(names) == {path.name for path in output.glob("*.png")},
+            "missing or unexpected screenshot files")
+    require(all((output / name).stat().st_size > 0 for name in names),
+            "empty screenshot file")
     (output / "manifest.json").write_text(
         json.dumps({
             "scope": "NXT-18 disconnected-only design review",
