@@ -637,6 +637,7 @@
 - 范围：仅受控本机及隔离 CI；沿用 Spring RBAC/Origin/Session、Caddy proof、no-store 及 UUID 升序 keyset。名称仅服务端 literal label_prefix（1–64 Unicode code points），group_id 仅权限交集，筛选变更归第一页；不做全局名称排序、全局未授权组枚举或跨页总数猜测。详情必须独立 GET 后白名单投影并复验会话，未知/跨组 404 同态，缺失库存不补造；原断开 Pages、健康/在线证据和生产门禁不变。遵循 WEB-UI-01 既有组件/键盘/44px/窄屏设计。
 - [b81d03e5](https://github.com/kunlong-luo/lanveriq/commit/b81d03e5c0e6adfd3a17906e1de3ce39bd35d956) 第一阶段：复用 staged reader，添加 group_id/label_prefix 编码及无效参数拒绝、返回 group UUID 与已验证 nextCursor、请求组不一致拒绝、独立 scopedDetail 白名单且拒绝设备 ID 不一致，保留原 MVP-07 投影与原始 detail 调用；新增单测覆盖上述安全负例。仅 Web 适配与类型/测试，无后端、依赖、Caddy、生产配置或真实数据变更，**尚未接入 UI**。
 - 精确 b81d03e5 CI 首次复核： [Next #46262963402](https://github.com/kunlong-luo/lanveriq/actions/runs/46262963402)、native #46262963422、generated #46262963356、RD-2 #46262963405 SUCCESS；[Chromium #46262963553](https://github.com/kunlong-luo/lanveriq/actions/runs/46262963553)、[owner HTTPS #46262963353](https://github.com/kunlong-luo/lanveriq/actions/runs/46262963353)、Linux #46262963400、Pages #46262963418 IN_PROGRESS。旧模式回归不是 MVP-14 新真实功能验收。
+- 后续复核：b81d03e5 七项 SUCCESS（Next/native/generated/RD-2/Pages/Chromium/owner HTTPS，其中 owner HTTPS 是原 MVP-13 archive/native 回归）；Linux #46262963400 仍 IN_PROGRESS。文档提交 [bd461bb6](https://github.com/kunlong-luo/lanveriq/commit/bd461bb6622274811b7b7392a8ba3fd2fddeae02) 的 docs #46263123723 与 Next #46263123775 FAIL，实际 job 141347035124 报 CURRENT_STATUS 超 LIVE 文档预算；原始失败保留。修复 [985eeda4](https://github.com/kunlong-luo/lanveriq/commit/985eeda44afad46222bc552b830c76db99f45a50) 只压缩 CURRENT_STATUS，不降低 guard，docs #46263162783、Next #46263162779、RD-2 #46263162836、source #46263162780 四项 SUCCESS。新功能真实页面及新增 L2 仍 NOT RUN。
 - 已确认现有本机页面仅当前页本地搜索/筛选，详情导航 disabled，archive Caddy owner GET 与生成路由仍只允许既定列表/登录路径；不可把新增读适配层误报为可用详情。下一步在显式 loopback/proof 本机及合成入口最小化接入真实查询与详情（严格 canonical UUID 精确路径，不放开通配 API），复用现有 Base UI 表格/详情 tabs；处理请求中断、权限撤销、筛选重置和不保留旧数据。扩展真 PG18 双组浏览器测试，验证多页、空结果、越权组/详情、畸形参数、匿名/伪造 proof、失联登出及断开构建；再由所有人本机正向/安全收尾验收。本机与独立 L3 NOT RUN，新增功能 L2 NOT RUN。
 - 当前 BLOCKED，71/100、13/16、G-01～10 OPEN；不修改退出标准，不提前实施 MVP-15。
 
@@ -654,7 +655,7 @@
 | --- | --- |
 | 基线/功能 | c4b98595；第一阶段功能 b81d03e5。 |
 | 本轮 | MVP-14 已启动，**BLOCKED**；授权查询/详情读适配层与负测提交，未接入真实页面。 |
-| CI | b81d03e5 Next/native/generated/RD-2 四项 SUCCESS；Chromium/owner HTTPS/Linux/Pages 四项 IN_PROGRESS（首查）。详见 MVP-14 节。 |
+| CI | b81d03e5 七项 SUCCESS，Linux #46262963400 IN_PROGRESS；bd461bb6 文档预算 FAIL 留证，985eeda4 四项 SUCCESS。详见 MVP-14 节。 |
 | 锁/风险 | 无依赖、后端、Caddy 或生产配置改动；受控入口详情目前仍关闭。不得用旧模式回归冒充新功能 L2。 |
 | 本机 | 新功能真实授权 UI、完整安全拒绝、收尾、独立 L3 NOT RUN。 |
 | 评分/上线 | **71/100；13/16（81.25%）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
