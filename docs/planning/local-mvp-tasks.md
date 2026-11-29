@@ -615,6 +615,12 @@
 - [938359b2](https://github.com/kunlong-luo/lanveriq/commit/938359b2c35229f4163223f0fa0697dcb3a355c0)：删除废弃概览插画选择器及被覆盖的装饰伪元素定义；统一规划模块、监控与详情预览信息层级、空状态与辅助文字对比度。扩大现有断开式截图脚本至 11 路由（含现有格式有效的合成 UUID 详情路径）× 5 窗口宽度（320/390/768/1280/1440），预定 55 张；新增重点状态/说明文字对比度采样与已退役 CSS 源契约。原权限/滚动/网络拒绝等验证不变；只改 CSS、视觉测试、既有 Chromium 工作流日志。未修改 TSX 业务/会话/数据投影、依赖或生产配置。
 - 第四轮首查：Next [#46260536751](https://github.com/kunlong-luo/lanveriq/actions/runs/46260536751)、native #46260536699、generated #46260536718、RD-2 #46260536686 SUCCESS；[Chromium #46260536719](https://github.com/kunlong-luo/lanveriq/actions/runs/46260536719)、[HTTPS #46260536818](https://github.com/kunlong-luo/lanveriq/actions/runs/46260536818)、Pages #46260536746 IN_PROGRESS。55 张为计划矩阵，不是已完成数；人工截图、全页面对比度与本机 L3 NOT RUN。验收不完整，WEB-UI-01 BLOCKED；不加分、不开放生产、不进入 MVP-14。
 
+- 第四轮结果复核：938359b2 的 Next/native/generated/Pages/RD-2/HTTPS 六项 SUCCESS；Chromium #46260536719 FAIL（job 141338941338，既有 NXT-14 11 路由/键盘/响应式/隔离 PASS，但扩展截图对比度发现合成 UUID 详情 .lv-evidence-description 为 2.9441657786231947:1，低于 4.5；制品发布及后续 fixture 跳过）。文档 f80ddd6 四项 SUCCESS（docs #46260655008、Next #46260654971、RD-2 #46260654966、source #46260655005）。保留失败证据，不降低阈值。
+- [33825b89](https://github.com/kunlong-luo/lanveriq/commit/33825b89ee2a68a8af4d9d70a725644b000adbb4)：移除旧全局详情段落色值，明确共享 evidence 说明文字使用 secondary token；源码契约及截图脚本增加硬件/网络/健康三个现有 Base UI 标签页实际对比度和状态检查（恢复默认硬件页后截图）。Next #46260796463、native #46260796434、generated #46260796460、Pages #46260796416、RD-2 #46260796477 SUCCESS；Chromium #46260796418、HTTPS #46260796431 首查 IN_PROGRESS。
+- 人工视觉审阅（助手实际读取旧版隔离制品，非维护者本机验收）：b6f5aea 的 #46260125254 制品 15309474459，15 张截图（桌面/平板/手机 × 5 页面）已取回并查看全页缩略汇总；桌面布局一致、手机未见明显横溢，768px 平板面包屑文字换行且搜索占用空间，记录为实际布局缺陷。此审阅仅针对该旧功能 SHA，不代表后续 55 张矩阵或全量 WCAG 审阅。
+- [0dd35de9](https://github.com/kunlong-luo/lanveriq/commit/0dd35de9f82c2d6079bc998357f613708cf8d017)：751–950px 保持桌面侧栏，缩减面包屑与搜索触发器至 44px，保留原 Base UI 对话框/语义；新增截图脚本检查标题单行、与搜索不碰撞及尺寸。Next #46260974726、native #46260974706、generated #46260974696、Pages #46260974698、RD-2 #46260974688、Chromium #46260974728、HTTPS #46260974713 首查均未完成。仅 CSS/测试，无业务、权限、认证或生产配置改动。
+- 最新矩阵、最终 SHA 人工视觉审阅与完整对比度尚未完成；实际本机与独立 L3 NOT RUN。WEB-UI-01 BLOCKED，71/100、13/16、MVP-14 TODO、生产 OFF。
+
 ### MVP-14 · Web 设备详情与搜索筛选（TODO）
 
 - 复用已有组范围查询、分页和白名单，禁止跨组、敏感字段、假库存与伪造状态；验收分页、空/错/拒绝态、键盘/窄屏。
@@ -631,13 +637,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线/功能 | 90133e43；第四轮 CSS 与截图矩阵 938359b2。 |
-| 本轮 | WEB-UI-01：核实第三轮修复全部通过，清除旧概览插画，统一规划/监控/详情预览辅助文字与空状态，扩大至 11 路由/5 窗宽截图。 |
-| CI | b788417 六项 SUCCESS、Next 原 FAIL 保留；b6f5aea 五项与 90133e43 四项 SUCCESS；938359b 四项 SUCCESS，Chromium/HTTPS/Pages 首查未完成。 |
-| 锁/风险 | 仅 CSS、视觉测试、工作流日志及文档；无业务、认证、权限、API、依赖或生产配置改动。 |
-| 本机 | 未开启真实入口；55 张截图矩阵待执行结果，人工视觉审阅、完整对比度、实际本机与独立 L3 NOT RUN。 |
+| 基线/功能 | f80ddd6；详情对比度修复 33825b89；平板页头修复 0dd35de9。 |
+| 本轮 | WEB-UI-01：核实第四轮实际对比度 FAIL；修复旧 CSS 覆盖并验三详情标签；查看第三轮 15 张真实隔离截图，修复平板标题换行。 |
+| CI | 938359b 六项 SUCCESS、Chromium 对比度 FAIL 留证；f80ddd6 四项 SUCCESS；33825b8 五项 SUCCESS、Chromium/HTTPS 待验；0dd35de 首查尚未完成。 |
+| 锁/风险 | 仅 CSS、视觉测试与文档；不改业务、认证、权限、API、依赖或生产配置。 |
+| 本机 | 第三轮截图已实际审阅（非维护者本机验收）；最新 55 张矩阵、最终截图审阅、完整对比度及真实本机/独立 L3 NOT RUN 或未完成。 |
 | 评分/上线 | **71/100；13/16（81.25%）；MVP-13 DONE（限定本机）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | WEB-UI-01 BLOCKED：核实 938359b 全部 CI 与截图矩阵，处理实际失败，人工视觉审阅与剩余对比度核查；通过退出条件才结项。MVP-14 TODO。 |
+| **下次唯一任务** | WEB-UI-01 BLOCKED：核实 33825b8 与 0dd35de CI，取回最新实际截图与 manifest 审阅，修复实证缺陷，完成退出条件才结项；MVP-14 TODO。 |
 | 约束 | main only；不启生产、不安装真实主机、不发行，不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
