@@ -60,6 +60,18 @@ BASH
 
 在客户端进入连接配置→校验草稿→本机检测；成功应仅显示本次 mTLS 身份观察通过，重复点击禁用，离页/清空后旧结果消失。退出窗口后终端给出固定结果。拒绝/断开用另一次独立获批测试会话，错误 pin 或已有负例测试身份；只有现有测试入口自然关闭或另经许可的测试停机才测试断开，禁止停止无关服务。超时已有隔离真实 socket 证据，未执行本机超时须标 NOT RUN。比较既有 SQLite/outbox、配置和服务状态前后是否一致（只读，不新增数据库）；如果基线不可比，标 NOT RUN。仅回报脱敏状态、成功/拒绝/断开、离页清除、无副作用是否 PASS/FAIL/NOT RUN。不输出凭据。此为开发操作卡，不是签名发行或可信 broker；同 UID 可伪造 stdio，不能以 GUI 文本代替真实 Agent 请求证据。
 
+### MVP-10 合成 CSR 演练（非真实注册）
+
+仅在同一自有开发 checkout、普通非 root 用户执行。先确认工作区干净，不自动清理，已有依赖须可离线构建。无需提供 CA、设备 UUID、管理员会话、口令或身份路径：
+
+```bash
+git pull --ff-only origin main
+(cd apps/desktop && cargo +1.100.0 build --locked --offline)
+(cd apps/agent && cargo +1.100.0 run --locked --offline --example linux_enrollment_rehearsal -- --approve-synthetic-rehearsal)
+```
+
+进入「设备注册」，勾选仅使用临时合成材料并点击「演练准备」。专用 Agent example 使用现有 P-256/PKCS#10 helper，在 `/tmp` 创建全新 owner-private 合成目录，清理成功才返回固定 PREPARED；不使用现有设备、SQLite、网络或证书签发。正常退出后固定 PASS 只代表合成演练，不是注册成功。未开始就取消不会创建材料；已开始后取消或离页清除 GUI 结果，短暂演练继续清理；异常强制终止不能保证临时文件清除，不输出或复用材料。真实注册和导入继续禁用，必须另行授权和验收。普通启动不启用演练。
+
 ```bash
 cd apps/agent
 cargo fmt --all -- --check

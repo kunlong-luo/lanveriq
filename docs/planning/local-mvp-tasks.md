@@ -443,6 +443,8 @@
 
 - **2026-11-29 首步实现**：维护者明确同意调整任务顺序；保留 MVP-09 BLOCKED、8/16、71/100。新增 GPUI 设备注册页单次合成 CSR 演练：普通启动禁用；专用启动只接收固定匿名 stdio 请求，用户勾选仅合成材料说明后点击，返回固定 PREPARED/REJECTED；不会把演练显示为注册或凭据有效。Agent example 复用现有 `create_offline_p256_csr`，只在明确批准的合成会话中创建全新 mode-0700 临时目录内 P-256/PKCS#10，私钥不进入 GUI/日志；清理成功才返回 PREPARED。取消/离页丢弃状态、迟到结果无效，已经开始的短暂演练仍完成清理；不触碰既有身份、SQLite、服务、网络、CA、真实管理员或生产签发。开发专用同 UID 通道不是可信 broker。无新依赖、无锁变更。真实身份/证书匹配、重复/过期/错误证书拒绝的本轮端到端验收仍 NOT RUN；CI PENDING，不标 DONE，不进入 MVP-11。
 
+- 首次功能 [23f40413](https://github.com/kunlong-luo/lanveriq/commit/23f404135deb3f1faf118b68fa5faf39ee826a6d)：[Agent #46215281675](https://github.com/kunlong-luo/lanveriq/actions/runs/46215281675)、[模型 #46215281577](https://github.com/kunlong-luo/lanveriq/actions/runs/46215281577)、[原生 #46215281523](https://github.com/kunlong-luo/lanveriq/actions/runs/46215281523) 运行中，docs #46215281696、RD2 #46215281511 SUCCESS。补充普通启动短路（没有明确专用参数连主机元数据也不读）、模式互斥精确解析负测，以及 Agent README 合成演练操作；不改变已有 MVP-09 协议。
+
 ### MVP-11 · 安装授权与 systemd 生命周期（TODO）
 
 - 必须先具备独立批准的签名源/高水位与最小 Polkit broker，复用成熟 APT/systemd；不部署实验 ReviewLab 或允许任意命令。安装、启动、自启、停止、卸载分别明确授权，拒绝/取消/篡改/回放必须 fail closed，未满足前置即 BLOCKED。仅允许授权测试环境。

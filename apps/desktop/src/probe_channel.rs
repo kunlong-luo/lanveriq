@@ -61,16 +61,24 @@ impl ProbeState {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SessionMode { Offline, Probe, Rehearsal }
 
-pub fn session_mode() -> SessionMode {
-    let mut args = std::env::args_os().skip(1);
-    let first = args.next();
-    if args.next().is_some() || !matches!(crate::host_identity::inspect_host_identity(), crate::host_identity::HostIdentity::PopOs24Amd64 | crate::host_identity::HostIdentity::Other) {
-        return SessionMode::Offline;
-    }
-    match first.as_deref().and_then(|arg| arg.to_str()) {
+fn parse_mode(first: Option<&str>, extra: bool) -> SessionMode {
+    if extra { return SessionMode::Offline; }
+    match first {
         Some("--local-probe-session") => SessionMode::Probe,
         Some("--local-enrollment-rehearsal") => SessionMode::Rehearsal,
         _ => SessionMode::Offline,
+    }
+}
+
+pub fn session_mode() -> SessionMode {
+    let mut args = std::env::args_os().skip(1);
+    let first = args.next();
+    let mode = parse_mode(first.as_deref().and_then(|arg| arg.to_str()), args.next().is_some());
+    // Ordinary launches never perform even the host-identity file check.
+    if mode == SessionMode::Offline || !matches!(crate::host_identity::inspect_host_identity(), crate::host_identity::HostIdentity::PopOs24Amd64 | crate::host_identity::HostIdentity::Other) {
+        SessionMode::Offline
+    } else {
+        mode
     }
 }
 
@@ -118,6 +126,16 @@ pub fn request_rehearsal_once() -> crate::enrollment_rehearsal::Rehearsal {
 mod tests {
     use super::*;
 
+    #[test]
+    fn session_modes_are_mutually_exclusive_and_exact() {
+        assert_eq!(parse_mode(None, false), SessionMode::Offline);
+        assert_eq!(parse_mode(Some("--local-probe-session"), false), SessionMode::Probe);
+        assert_eq!(parse_mode(Some("--local-enrollment-rehearsal"), false), SessionMode::Rehearsal);
+        for arg in ["--local-probe-session", "--local-enrollment-rehearsal"] {
+            assert_eq!(parse_mode(Some(arg), true), SessionMode::Offline);
+        }
+        assert_eq!(parse_mode(Some("--local-enrollment-rehearsal=x"), false), SessionMode::Offline);
+    }
     #[test]
     fn distinct_rehearsal_protocol_does_not_accept_probe_or_extra_data() {
         use crate::enrollment_rehearsal::Rehearsal;
