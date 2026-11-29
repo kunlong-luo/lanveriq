@@ -4,14 +4,19 @@ import { join, resolve } from 'node:path';
 // This mounts exactly two product URLs in a disposable archive, never the
 // normal repository or static export. It grants no Spring authorization.
 const runtime = process.env.XDG_RUNTIME_DIR;
-const expectedRoot = runtime && resolve(runtime, 'lanveriq/console-probe/apps/web');
+const runnerTemp = process.env.RUNNER_TEMP;
 const root = realpathSync(process.cwd());
-if (process.argv.length !== 3 || process.argv[2] !== '--local-owner-archive' ||
-    !runtime?.startsWith('/') || root !== expectedRoot || process.getuid?.() === 0 ||
-    process.env.CI || process.env.GITHUB_ACTIONS ||
-    process.env.LANVERIQ_PAGES_STATIC_EXPORT || existsSync(join(root, '.git')) ||
-    statSync(resolve(root, '../..')).uid !== process.getuid?.()) {
-  throw new Error('Refused: local-owner disposable archive only');
+const explicitLocal = process.argv[2] === '--local-owner-archive' &&
+    runtime?.startsWith('/') && root === resolve(runtime, 'lanveriq/console-probe/apps/web') &&
+    !process.env.CI && !process.env.GITHUB_ACTIONS;
+const isolatedBuild = process.argv[2] === '--synthetic-build-only' &&
+    process.env.GITHUB_ACTIONS === 'true' && process.env.CI === 'true' &&
+    process.env.LANVERIQ_LOCAL_WEB_BUILD_TEST === '1' && runnerTemp?.startsWith('/') &&
+    root === resolve(runnerTemp, 'lanveriq-local-web-build/apps/web');
+if (process.argv.length !== 3 || (!explicitLocal && !isolatedBuild) ||
+    process.getuid?.() === 0 || process.env.LANVERIQ_PAGES_STATIC_EXPORT ||
+    existsSync(join(root, '.git')) || statSync(resolve(root, '../..')).uid !== process.getuid?.()) {
+  throw new Error('Refused: disposable owner archive or explicit synthetic build test only');
 }
 const src = join(root, 'src');
 const login = join(src, 'app/(auth)/login/page.tsx');

@@ -1,0 +1,105 @@
+name: Local owner Web generated routes (synthetic build only)
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/src/**'
+      - 'apps/web/scripts/install-local-owner-web.mjs'
+      - 'apps/web/scripts/run-local-console-probe.sh'
+      - 'apps/web/package.json'
+      - 'apps/web/pnpm-lock.yaml'
+      - 'apps/web/next.config.ts'
+      - '.github/workflows/local-owner-web-build.yml'
+permissions:
+  contents: read
+jobs:
+  generated-routes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/setup@v3
+        with:
+          version: '12.0.0'
+          runtime: node@24.22.3
+          working-directory: apps/web
+          install: true
+          require-lockfile: true
+          cache: false
+      - name: Verify default source and local launcher syntax
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          pnpm run verify:routes
+          bash -n scripts/run-local-console-probe.sh
+          if node scripts/install-local-owner-web.mjs --local-owner-archive; then
+            echo 'FAIL: owner-only installer accepted CI checkout'
+            exit 1
+          fi
+          if node scripts/install-local-owner-web.mjs --synthetic-build-only; then
+            echo 'FAIL: synthetic build installer accepted ordinary checkout'
+            exit 1
+          fi
+      - name: Build exact generated pages in disposable archive without backend or credentials
+        env:
+          LANVERIQ_LOCAL_WEB_BUILD_TEST: '1'
+          NEXT_TELEMETRY_DISABLED: '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/lanveriq-local-web-build"
+          mkdir -m 700 "$work"
+          trap 'rm -rf -- "$work"' EXIT
+          git archive "$GITHUB_SHA" apps/web | tar -x -C "$work"
+          cd "$work/apps/web"
+          pnpm install --frozen-lockfile
+          pnpm run verify:routes
+          node scripts/install-local-owner-web.mjs --synthetic-build-only
+          node --input-type=module <<'EOF'
+          import assert from 'node:assert/strict';
+          import { acceptsLocalProbeEdge as accepts } from './src/local-console-probe-edge.ts';
+          const good = 'a'.repeat(64);
+          for (const invalid of [null, '', 'b'.repeat(64), 'a'.repeat(63), 'G'.repeat(64), good + ',' + good]) {
+            assert.equal(accepts(invalid, good), false);
+          }
+          assert.equal(accepts(good, undefined), false);
+          assert.equal(accepts(good, good), true);
+          console.log('PASS: generated proof helper denies absent, malformed and wrong proof');
+          EOF
+          pnpm typecheck
+          pnpm build
+          export LANVERIQ_LOCAL_PROBE_EDGE_SECRET
+          LANVERIQ_LOCAL_PROBE_EDGE_SECRET="$(openssl rand -hex 32)"
+          test -z "$(ss -H -ltn '( sport = :3100 )')"
+          pnpm exec next start --hostname 127.0.0.1 --port 3100 > "$work/next.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" >/dev/null 2>&1 || true; wait "$pid" >/dev/null 2>&1 || true; rm -rf -- "$work"' EXIT
+          ready=0
+          for _ in $(seq 1 80); do
+            kill -0 "$pid"
+            if [[ "$(curl -s --noproxy '*' --max-time 3 -o /dev/null -w '%{http_code}' http://127.0.0.1:3100/login || true)" == 404 ]]; then
+              ready=1; break
+            fi
+            sleep 0.5
+          done
+          test "$ready" = 1
+          for path in /login /devices; do
+            for suffix in '' '?_rsc=synthetic'; do
+              url="http://127.0.0.1:3100$path$suffix"
+              test "$(curl -sS --noproxy '*' -o /dev/null -w '%{http_code}' "$url")" = 404
+              test "$(curl -sS --noproxy '*' -H 'X-Lanveriq-Local-Probe-Edge: forged' -H 'Cookie: JSESSIONID=synthetic' -o /dev/null -w '%{http_code}' "$url")" = 404
+            done
+            # The proof remains private; this is only a transport negative
+            # and empty SSR shell check, not Spring or real authorization.
+            test "$(curl -sS --noproxy '*' -H "X-Lanveriq-Local-Probe-Edge: $LANVERIQ_LOCAL_PROBE_EDGE_SECRET" -D "$work/headers" -o "$work/body" -w '%{http_code}' "http://127.0.0.1:3100$path")" = 200
+            grep -qi '^cache-control:.*no-store' "$work/headers"
+            grep -q 'data-local-owner-state="checking"' "$work/body"
+            ! grep -q 'id="local-owner-password"' "$work/body"
+            ! grep -q '当前测试账号' "$work/body"
+            ! grep -Fq "$LANVERIQ_LOCAL_PROBE_EDGE_SECRET" "$work/body"
+            printf 'PASS: %s proof boundary and empty SSR shell\n' "$path"
+          done
+          echo 'NOT RUN: Spring, PG18, browser login, group RBAC, actual host and Caddy acceptance'
