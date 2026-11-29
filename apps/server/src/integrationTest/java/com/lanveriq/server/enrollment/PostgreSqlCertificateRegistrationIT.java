@@ -199,10 +199,15 @@ class PostgreSqlCertificateRegistrationIT {
     private static String syntheticSignedLeaf(SyntheticIssuer issuer, UUID device,
                                               KeyPair keys) throws Exception {
         var now = Instant.now();
+        return syntheticSignedLeaf(issuer, device, keys, now.minusSeconds(60), now.plusSeconds(3600));
+    }
+
+    private static String syntheticSignedLeaf(SyntheticIssuer issuer, UUID device, KeyPair keys,
+                                              Instant notBefore, Instant notAfter) throws Exception {
         var leaf = new JcaX509v3CertificateBuilder(issuer.name(),
                 new BigInteger(UUID.randomUUID().toString().replace("-", ""), 16)
                         .add(BigInteger.ONE),
-                Date.from(now.minusSeconds(60)), Date.from(now.plusSeconds(3600)),
+                Date.from(notBefore), Date.from(notAfter),
                 new X500Name("CN=Disposable registration test leaf"), keys.getPublic());
         leaf.addExtension(Extension.basicConstraints, true, new BasicConstraints(false));
         leaf.addExtension(Extension.keyUsage, true, new KeyUsage(KeyUsage.digitalSignature));
@@ -275,6 +280,11 @@ class PostgreSqlCertificateRegistrationIT {
         String wrongDevice = syntheticSignedLeaf(issuer, UUID.randomUUID(), agentKeys);
         String wrongKey = syntheticSignedLeaf(issuer, pending.deviceId(), syntheticP256Keys());
         String wrongCa = syntheticSignedLeaf(syntheticIssuer(), pending.deviceId(), agentKeys);
+        Instant now = Instant.now();
+        String expiredLeaf = syntheticSignedLeaf(issuer, pending.deviceId(), agentKeys,
+                now.minusSeconds(1200), now.minusSeconds(600));
+        String futureLeaf = syntheticSignedLeaf(issuer, pending.deviceId(), agentKeys,
+                now.plusSeconds(1800), now.plusSeconds(3600));
         try {
             SecurityContextHolder.clearContext();
             assertThrows(AccessDeniedException.class, () ->
@@ -285,7 +295,7 @@ class PostgreSqlCertificateRegistrationIT {
                     transaction().executeWithoutResult(ignored ->
                             registrar.register(pending.deviceId(), validLeaf)));
             authenticateSyntheticAdmin(adminId);
-            for (String invalid : List.of(wrongDevice, wrongKey, wrongCa)) {
+            for (String invalid : List.of(wrongDevice, wrongKey, wrongCa, expiredLeaf, futureLeaf)) {
                 assertThrows(IllegalArgumentException.class, () ->
                         transaction().executeWithoutResult(ignored ->
                                 registrar.register(pending.deviceId(), invalid)));
