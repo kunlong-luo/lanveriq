@@ -37,6 +37,14 @@ export type SyntheticRouteView = (typeof views)[number]['id'];
 type Status = 'checking' | 'working' | 'ready' | 'signed_out' | 'locked' |
   'forbidden' | 'throttled' | 'unavailable';
 const emptyDirectory: DirectoryState = {kind: 'unconnected'};
+export const SESSION_REQUEST_TIMEOUT_MS = 10000;
+
+// Timeout is separate from the operation controller: the caller still
+// handles an unavailable response. A visibility/offline abort invalidates
+// the operation epoch and may never restore old data.
+export function routeRequestSignal(signal: AbortSignal, timeoutMs = SESSION_REQUEST_TIMEOUT_MS) {
+  return AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
+}
 
 /** A page that loses visibility or network must not reuse an uncertain session. */
 export function invalidateRouteSession(status: Status): Status {
@@ -70,7 +78,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false}: Readonly<
 
   function clients(controller: AbortController) {
     const browserFetch: BrowserFetch = (input, init) =>
-      window.fetch(input, {...init, signal: controller.signal});
+      window.fetch(input, {...init, signal: routeRequestSignal(controller.signal)});
     const sameOrigin = window.location.origin;
     return {
       auth: createStagedNextConsoleAuth(CONSOLE, sameOrigin, browserFetch,
@@ -144,6 +152,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false}: Readonly<
   useEffect(() => {
     let active = true;
     const {token, controller} = startOperation();
+    setStatus('checking');
     async function revalidate() {
       try {
         const session = await clients(controller).auth.session();
@@ -273,7 +282,9 @@ export function StagedConsoleRouteBoundary({view, localOwner = false}: Readonly<
       status === 'ready' ? '已验证当前设备组权限。' :
       status === 'signed_out' ? '未登录或凭据未通过，不显示设备。' :
       status === 'locked' ? '会话已锁定，请验证登出。' :
-      '会话或服务不可用，未保留授权数据。';
+      status === 'forbidden' ? '当前请求被拒绝，请核对本机后端配置。' :
+      status === 'throttled' ? '请求过于频繁，请稍后手动重试。' :
+      '会话验证失败或超时，请确认后端运行后重新验证。未保留授权数据。';
     const logoutButton = canLogout && <button type="button" className="secondary-action" onClick={logout}>
       <LogOut size={16} aria-hidden="true"/> 安全登出并清除数据</button>;
     if (isLogin) return <main data-local-owner-view={view} data-local-owner-state={status}>
@@ -294,6 +305,10 @@ export function StagedConsoleRouteBoundary({view, localOwner = false}: Readonly<
             <button type="submit" className="primary-action">安全登录</button>
           </form>}
           {logoutButton}
+          {(status === 'checking' || status === 'unavailable' || status === 'forbidden' ||
+            status === 'throttled') && <a className="secondary-action" href="/login">
+            <RefreshCcw size={16} aria-hidden="true"/> 重新验证会话</a>}
+          <noscript>登录需要浏览器 JavaScript。请启用后重新加载页面。</noscript>
           <p className="login-footnote">仅本机授权验收，生产入口及设备操作关闭。</p>
         </section>
       </LoginFrame>

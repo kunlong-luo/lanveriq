@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { StagedConsoleRouteBoundary, invalidateRouteSession, type SyntheticRouteView } from './staged-console-route-boundary';
+import { StagedConsoleRouteBoundary, invalidateRouteSession, routeRequestSignal, type SyntheticRouteView } from './staged-console-route-boundary';
 
 describe('NXT-08-A isolated App Router multi-page session boundary', () => {
   it.each(['overview', 'devices', 'monitoring'] as const)(
@@ -45,6 +45,25 @@ describe('MVP-13 interrupted route session', () => {
 });
 
 
+describe('MVP-13 request deadline', () => {
+  it('cancels the request without invalidating the parent operation', async () => {
+    const parent = new AbortController();
+    const signal = routeRequestSignal(parent.signal, 5);
+    await new Promise<void>(resolve => {
+      const watchdog = setTimeout(resolve, 1000);
+      signal.addEventListener('abort', () => { clearTimeout(watchdog); resolve(); }, {once:true});
+    });
+    expect(signal.aborted).toBe(true);
+    expect(parent.signal.aborted).toBe(false);
+  });
+  it('propagates explicit lock cancellation immediately', () => {
+    const parent = new AbortController();
+    const signal = routeRequestSignal(parent.signal);
+    parent.abort();
+    expect(signal.aborted).toBe(true);
+  });
+});
+
 describe('MVP-13 local owner pages', () => {
   it.each(['login', 'devices'] as const)('SSR has no credentials or device data on %s', view => {
     const html = renderToStaticMarkup(<StagedConsoleRouteBoundary view={view} localOwner/>);
@@ -58,6 +77,7 @@ describe('MVP-13 local owner pages', () => {
     expect(html).not.toContain('/api/v1/');
     expect(html).toContain(view === 'login' ? 'bc-login-frame' : 'bc-console');
     if (view === 'devices') expect(html).not.toContain('href="/overview"');
+    else expect(html).toContain('重新验证会话');
   });
   it('rejects views outside the explicit local scope', () => {
     expect(() => renderToStaticMarkup(<StagedConsoleRouteBoundary view="overview" localOwner/>)).toThrow();

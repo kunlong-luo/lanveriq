@@ -1168,6 +1168,27 @@ def verify_local_owner_web(browser, password, db_container):
     blocked = []
     stage = "setup"
     try:
+        # Deliberately hold the session response in an isolated browser, not
+        # a real backend or user session. No response must imply no credential form.
+        stage = "session_timeout"
+        delayed = browser.new_context(ignore_https_errors=False,
+                                      accept_downloads=False, service_workers="block")
+        contexts.append(delayed)
+        delayed.route(DISALLOWED_NETWORK_URL, lambda route: route.abort())
+        pending = delayed.new_page()
+        held = []
+        pending.route(CONSOLE + "/api/v1/auth/session", lambda route: held.append(route))
+        pending.goto(CONSOLE + "/login", wait_until="domcontentloaded")
+        pending.locator('[data-local-owner-state="unavailable"]').wait_for(timeout=20000)
+        require(bool(held) and pending.locator("#local-owner-password").count() == 0,
+                "owner_web_timeout_fail_closed")
+        pending.unroute(CONSOLE + "/api/v1/auth/session")
+        pending.get_by_role("link", name="重新验证会话").click()
+        pending.locator('[data-local-owner-state="signed_out"]').wait_for(timeout=20000)
+        require(pending.locator("#local-owner-password").count() == 1,
+                "owner_web_timeout_explicit_recovery")
+        delayed.close()
+        contexts.remove(delayed)
         pages = []
         wires = []
         for name in ("a", "b"):
