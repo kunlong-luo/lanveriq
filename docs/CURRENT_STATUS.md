@@ -18,7 +18,7 @@
 
 ## 本机 MVP（个人开发环境，非生产 L3）
 
-**MVP-01～08 DONE（8/16，限定本机 MVP）；MVP-09 BLOCKED（真实连接授权未取得，离线模型 PASS）。** GPUI 唯一源码、本机 KDE/X11 12/12 与迁移后启动、原生全量 4/4、受影响 CI 修复均 PASS。MVP-09 离线源码 [`d2306128`](https://github.com/kunlong-luo/lanveriq/commit/d2306128488040c8c5ffa050c154a4854ebdc3cc) 的[离线模型 #46139222439](https://github.com/kunlong-luo/lanveriq/actions/runs/46139222439) PASS（26+2），APT OCI 回归 PASS、[原生 #46139222474](https://github.com/kunlong-luo/lanveriq/actions/runs/46139222474) 4/4 PASS（功能 CI 10/10）；测试提交 4da3ee40 的[草稿字节合约 #46139684782](https://github.com/kunlong-luo/lanveriq/actions/runs/46139684782) 与 [Agent L1 #46139684792](https://github.com/kunlong-luo/lanveriq/actions/runs/46139684792) PASS，Windows 夹具分隔失败修复待验；真实连接须独立授权目的地及可信 CA，当前不联网。COSMIC 实机未测，发行 Gate OPEN。见 [ADR-0014](architecture/adrs/0014-gpui-desktop-candidate.md)、[任务账本](planning/local-mvp-tasks.md)。
+**MVP-01～08 DONE（8/16）；MVP-09 BLOCKED（真实连接授权未取得）。** 唯一 GPUI；MVP-08 KDE/X11 所有人 12/12。MVP-09 功能 d2306128 [原生 #46139222474](https://github.com/kunlong-luo/lanveriq/actions/runs/46139222474) 4/4 PASS、全部 10 项 CI PASS；4da3ee40 [Agent L1 #46139684792](https://github.com/kunlong-luo/lanveriq/actions/runs/46139684792) 与桌面草稿合约 PASS，Windows 测试夹具修复待验。真实连接及新配置页本机交互 NOT RUN，独立批准前不联网；发行 Gate OPEN。完整证据见[任务账本](planning/local-mvp-tasks.md)与 [ADR-0014](architecture/adrs/0014-gpui-desktop-candidate.md)。
 
 ## 最近确实通过的关键验收
 
