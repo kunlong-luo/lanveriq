@@ -15,7 +15,9 @@
 ## 额外 Gate
 UI 要满足唯一 Next.js `apps/web`、Base UI/Tailwind 设计 tokens、断开/未知/拒绝态和键盘/触控/滚动/窄屏/无障碍验收，不得伪造设备在线数。原生桌面 UI 遵循[桌面设计系统](../development/desktop-design-system.md)，实际检查导航、状态、手动数据、窄窗、主题、键盘与禁用边界。本机 MVP 的首要桌面为维护者实际 Pop!_OS 24.04 KDE/X11，其他桌面分开验收，不强制切换；本机观察不得替代发行 L3。2026-11-28 维护者批准本机开发结项与商业发行分离：MVP-08 保留锁/许可工程证据、原生/只读等价、实机及迁移验收；权属、第三方正式许可与发行批准独立归 G-05/G-07/G-09，不阻塞通过本机验收后的非发行源码迁移；不授权违反许可、分发或安装。OS 真实支持必须有 Pop!_OS24 systemd 非 root/会话/密钥/断网恢复/安装升级 L3 证据。正式发布还必须有官方 FIDO/CRL、外部 WORM/可信时间、真实 WebAuthn MFA、CA/HSM、隐私许可、备份恢复和组织正式审批；合成 CI 不能关闭。
 
-**2026-11-29 MVP-10 方案 A（维护者明确批准）**：限定本机离线注册准备，采用 Rust CSR/状态模型、隔离 PG18 真实签名叶事务、原生全量基线及实际新增负测步骤、维护者正向与取消终端的分层证据结项；其余物理观察及真实注册保留 NOT RUN，新原生剩余 CI 保留 PENDING。真实注册/CA/管理员/身份写入独立授权，所有正式发行 Gate 及 MVP-11 的独立 G-05 前置不变；不是普遍放宽验收标准。详见[任务账本](local-mvp-tasks.md)。
+**2026-11-29 MVP-10 方案 A（维护者明确批准）**：限定本机离线注册准备，采用 Rust CSR/状态模型、隔离 PG18 真实签名叶事务、原生全量基线及实际新增负测步骤、维护者正向与取消终端的分层证据结项；其余物理观察及真实注册保留 NOT RUN，新原生剩余 CI 保留 PENDING。真实注册/CA/管理员/身份写入独立授权，所有正式发行 Gate 不变；（MVP-11 后续方案 A 见下）不是普遍放宽验收标准。详见[任务账本](local-mvp-tasks.md)。
+
+**2026-11-29 MVP-11 方案 A（维护者明确批准）**：本机结项限定一次性隔离环境的测试签名原生包、固定动作逐次授权、拒绝/取消/篡改/回放与真实 systemd idle 生命周期（安装不启动/自启、独立启动、停止、自启/禁用及卸载保留数据）。可分层验证，须记录实际功能 SHA 和各项证据；不以静态检查或无 systemd 的 OCI 代替实际服务。独立发行根/高水位/可信时间、产品 broker、真实宿主机安装、COSMIC L3 仍归正式 G-05/G-09，未批准；ReviewLab 永久拒绝、不部署。缺本机限定验收则 BLOCKED，生产 OFF。
 
 ## 交付记录格式
 `task ID, feature SHA, docs SHA, modified files, actual workflow/run links, L1/L2/L3 + environment, negative tests, PASS/FAIL/PENDING/NOT RUN, remaining blockers, next exit criterion`.

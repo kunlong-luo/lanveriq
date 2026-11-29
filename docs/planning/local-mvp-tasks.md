@@ -4,7 +4,7 @@
 
 ## 新会话固定协议
 
-1. 必须先读 [AGENTS.md](../../AGENTS.md)、[CURRENT_STATUS](../CURRENT_STATUS.md) 和**本任务清单**，核对 `main` SHA、对应源码、真实 CI。只选**一个任务 ID**；原则上处理最早未完成的前置任务，不能因为用户另选任务就跳过它的身份/安全条件。**2026-11-29 维护者批准：** MVP-09 与 MVP-10 分别按记录的分层证据限定本机 DONE；MVP-10 采用方案 A，仅离线注册准备，真实注册延期独立授权，保留 NOT RUN/PENDING。MVP-11 独立 G-05 前置不可跳过；本次不实施下一任务。
+1. 必须先读 [AGENTS.md](../../AGENTS.md)、[CURRENT_STATUS](../CURRENT_STATUS.md) 和**本任务清单**，核对 `main` SHA、对应源码、真实 CI。只选**一个任务 ID**；原则上处理最早未完成的前置任务，不能因为用户另选任务就跳过它的身份/安全条件。**2026-11-29 维护者批准：** MVP-09 与 MVP-10 分别按记录的分层证据限定本机 DONE；MVP-10 采用方案 A，仅离线注册准备，真实注册延期独立授权，保留 NOT RUN/PENDING。MVP-11 方案 A 已明确批准：仅隔离测试安装与生命周期开发验收；独立正式发行前置仍归 G-05，不豁免；不实施下一任务。
 2. 只实现所选任务的**允许范围**，不额外新建分支、第二份任务文档、日期报告或无关功能；小步提交 `main`、不得强推。生产联网、自动采集、自动恢复、远控、正式证书签发及默认拒绝配置全部保持 OFF。
 3. 证据必须注明来源：`CI L1/L2`、`用户提供的本机终端日志`、`助手真实连接的本机操作`、`NOT RUN`。没有本机执行权限不可声称在 Pop!_OS 上运行成功。单项用户实机日志不等于完整 Pop!_OS L3 或生产验收。
 4. 会话结束前仅更新本文件**任务状态 + 末尾单条交接**；确有经验证的项目新事实时才精简更新 `CURRENT_STATUS.md`。状态只能为 `DONE` / `TODO` / `BLOCKED`；逐项记录 PASS/FAIL/PENDING/NOT RUN、实际命令、提交 SHA、CI URL、未验证项和下一项。**完成验收后停止，不自动推进第二个任务；阻塞也要停止并交接。**
@@ -25,14 +25,14 @@
 | **MVP-08** | GPUI 原生客户端替代验证、工作区与功能等价 | MVP-07 | **DONE（限定本机 MVP）**：KDE/X11 12/12、迁移后本机启动、唯一 GPUI 源码、原生 4/4 及受影响 CI 修复通过；发行审批独立 |
 | **MVP-09** | 服务器配置草稿及显式连接检测 | MVP-08 | **DONE（限定本机 MVP）**：维护者批准分层验收；GUI mTLS、错 pin、收尾 PASS；CI 11/11，本机隔离断开/超时及指定数据库/配置/服务前后比较 PASS |
 | **MVP-10** | 可视化离线设备注册及凭据准备（方案 A） | MVP-09 限定本机 DONE | **DONE（限定本机 MVP）**：维护者批准分层验收；CSR/PG18、原生全量及新增取消/迟到回复步骤、本机正向/取消终端 PASS；真实注册独立授权 NOT RUN |
-| **MVP-11** | 签名 Agent/受限 Polkit 安装及 systemd 生命周期 | MVP-10、独立 G-05 前提 | **BLOCKED**：独立签名源/高水位及获批最小 Polkit broker 尚缺；真实安装/启停 NOT RUN |
+| **MVP-11** | 隔离测试签名 Agent/受限授权及 systemd 生命周期（方案 A） | MVP-10、隔离测试许可 | **BLOCKED**：限定验收未完成；正式独立发行仍归 G-05 |
 | **MVP-12** | 客户端诊断、安装包与本机窗口验收 | MVP-11 | **TODO** |
 | **MVP-13** | Web 正式形态的授权本机登录与设备页面 | MVP-12、MVP-07 | **TODO** |
 | **MVP-14** | Web 设备详情、分组、搜索与筛选 | MVP-13 | **TODO** |
 | **MVP-15** | Web 授权心跳与真实在线状态 | MVP-14、另行接收批准 | **TODO** |
 | **MVP-16** | 完整本机用户流程及发布差距复核 | MVP-15 | **TODO** |
 
-**MVP-01～07 DONE（第一阶段 7/7）。** 2026-11-27 维护者批准客户端 UI 优先，新增 MVP-08～16 为后续任务清单；MVP-08～10 已限定本机结项（2026-11-29）；MVP-10 真实注册延期独立授权。MVP-11 已核实独立 G-05 前置未满足，BLOCKED；补齐独立证据前不推进 MVP-12。TODO 不批准网络/安装/注册/生产权限，前置 Gate 未通过须 BLOCKED。
+**MVP-01～07 DONE（第一阶段 7/7）。** 2026-11-27 维护者批准客户端 UI 优先，新增 MVP-08～16 为后续任务清单；MVP-08～10 已限定本机结项（2026-11-29）；MVP-10 真实注册延期独立授权。MVP-11 方案 A 已批准，隔离限定验收未完成 BLOCKED；正式 G-05 前置不豁免，不推进 MVP-12。TODO 不批准网络/安装/注册/生产权限，前置 Gate 未通过须 BLOCKED。
 
 ## 可执行任务卡
 
@@ -477,7 +477,7 @@
 
 ### MVP-11 · 安装授权与 systemd 生命周期（BLOCKED）
 
-- 必须先具备独立批准的签名源/高水位与最小 Polkit broker，复用成熟 APT/systemd；不部署实验 ReviewLab 或允许任意命令。安装、启动、自启、停止、卸载分别明确授权，拒绝/取消/篡改/回放必须 fail closed，未满足前置即 BLOCKED。仅允许授权测试环境。
+- **现行范围（2026-11-29 维护者明确批准方案 A，取代本任务此前独立发行前置要求，但不改变 G-05）：** 只在一次性隔离环境用合成签名与固定包、受限逐动作授权、实际 systemd idle 生命周期完成本机开发验收。复用 APT/gpgv、Polkit/D-Bus、systemd；不得部署 ReviewLab 或任意命令。安装、启动、自启、停止、卸载分别授权，拒绝/取消/篡改/回放 fail closed；安装后不启动/自启，卸载保留数据。分层证据须明确 OCI 包交易、真实 systemd 运行、授权链及未验项。独立正式签名源/高水位/可信时间、受审产品 broker、真实宿主安装、发行 L3 仍未批准，归 G-05/G-09。缺限定验收仍 BLOCKED。
 
 - **2026-11-29 前置核查（只读 GitHub，无本机执行）**：基线 [a56391a4](https://github.com/kunlong-luo/lanveriq/commit/a56391a46632d8fdf57e965c3f7afc5e3b373519)；docs [#46226349579](https://github.com/kunlong-luo/lanveriq/actions/runs/46226349579)、RD2 [#46226349590](https://github.com/kunlong-luo/lanveriq/actions/runs/46226349590)、preview [#46226349635](https://github.com/kunlong-luo/lanveriq/actions/runs/46226349635)、Next [#46226349589](https://github.com/kunlong-luo/lanveriq/actions/runs/46226349589) 均 completed/SUCCESS（同基线，仅实际触发范围）。Releases API 返回空列表。MVP-10 限定 DONE；独立 G-05 仍 OPEN，不豁免。
 - **成熟组件源码与历史 CI 复核**：APT `Signed-By`/InRelease/Packages、GnuPG/gpgv、独立只读 CI 摘要实验：[校验脚本](../../apps/desktop/tools/verify_signed_apt_witness_oci.sh) 明确 CI-only；功能 c177f281 [#45569177575](https://github.com/kunlong-luo/lanveriq/actions/runs/45569177575) SUCCESS（历史 OCI 20/20，冷缓存双回放拒绝）；后续 c411d3ea [#45746180961](https://github.com/kunlong-luo/lanveriq/actions/runs/45746180961) SUCCESS。两者不是独立托管高水位或批准发行根。[Polkit XML](../../apps/desktop/polkit/README.md) 为惰性全拒绝 review fixture；[D-Bus ReviewLab](../../apps/desktop/tools/polkit-oci-dbus-broker-lab.py) 永久 DENY、仅内存 replay bound、无 APT/install；功能 91c4669d [#45382618806](https://github.com/kunlong-luo/lanveriq/actions/runs/45382618806)、f062f144 [#45385719766](https://github.com/kunlong-luo/lanveriq/actions/runs/45385719766) SUCCESS（历史 OCI 含恶意 Polkit YES 拒绝）。[systemd 模板](../../apps/agent/deploy/systemd/lanveriq-agent.service) DynamicUser、NoNewPrivileges、PrivateNetwork、IPAddressDeny=any，只有被动 Install 段；非实际安装/启用证据。遵循 [ADR-0013](../architecture/adrs/0013-tauri-desktop-installer-idle-agent.md)，复用 APT、Polkit/D-Bus、systemd；不新增依赖或自研签名协议，不部署 review fixture。
@@ -497,6 +497,8 @@
 | 测试操作审批 | 具名隔离环境与操作者、允许操作/期限、停止与恢复、数据保留、独立评审记录；安装/启动/自启/停止/卸载分别批准，无联网/采集/远控/签发 |
 
 可先在现有 Issue #7 提交脱敏证据索引，独立保管部分关联 #6（不将 G-02 的任何合成结果当作 G-05 通过）；不新建任务文档。责任主体、提供方和实际环境尚未选定，不替维护者虚构批准。先独立核验上述材料，再按原任务授权开展隔离验收；若只是单人本机开发且无法取得独立条件，须维护者明确另行评审任务范围，当前不自行调整。未取得材料前保持 BLOCKED，不新增特权代码/签名根/安装脚本，不开新服务。仅文档更新，产品负测与真实安装 NOT RUN；10/16、71/100、0/10、生产 OFF。
+
+- **2026-11-29 方案 A 明确批准及首步实现**：基线 0b2d2eeb 四项 CI SUCCESS（docs #46226946689、Next #46226946721、RD2 #46226946717、preview #46226946734）。以上独立材料清单保留为正式发行事项，不再阻塞隔离源码研发。新增 [真实 idle Agent transient systemd 验收](../../apps/agent/tools/linux/verify-disposable-idle-systemd.sh)，只允许显式同意的 GitHub-hosted disposable Ubuntu runner；复用精确 unit 静态审计和锁定 Rust release ELF，独立随机 unit/目录、无永久安装；真实启动/停止/再次启动，核对非 root、NoNewPrivs、零能力、隔离网络 namespace、干净收尾；拒绝非 CI/缺许可，未触及实际宿主机。该脚本是隔离测试夹具，不是产品 broker、安装器或生产授权。新增 CI PENDING，未运行则不声称 PASS；APT/Polkit 历史证据保留，新的逐动作授权/取消/回放、真实包交易与 systemd 衔接、自启/禁用和卸载验收仍待补。无依赖锁/生产配置改变；10/16、71/100、G-01～10 OPEN、MVP-11 BLOCKED，不进入 MVP-12。
 
 ### MVP-12 · 客户端诊断与安装验收（TODO）
 
@@ -522,13 +524,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线 | a278a9eb；四项 CI SUCCESS；MVP-11 独立 G-05 前置仍未满足。 |
-| 本轮 | 核对发行手册、全拒绝 JSON 与既有 Issue #7/#6，整理独立材料提交清单；不新增任务或特权代码。 |
-| CI | 5ab1bb69 原生 #46225860609 四 jobs SUCCESS（优化、GUI-only deb 审计、许可关联通过）；MVP-10 遗留 CI 已补齐。d779e0c8 文档/Next FAIL 已修复；G-08 两次恢复 FAIL 保留。新文档 CI 待验。 |
-| 锁/风险 | 未改代码、锁、配置、身份、数据或权限；独立主体、发行根、高水位和 broker 审批均缺。 |
-| 本机 | 未连接本机；安装/启停/自启/卸载、真实注册、物理 L3 NOT RUN。 |
+| 基线 | 0b2d2eeb 四项 SUCCESS；维护者明确批准 MVP-11 方案 A。 |
+| 本轮 | 更新本机限定范围及 DoD；新增真实 idle Rust Agent transient systemd 隔离验证，非产品安装。 |
+| CI | 新功能 CI PENDING；MVP-10 原生 #46225860609 四 jobs SUCCESS；G-08 两次恢复 FAIL 保留。 |
+| 锁/风险 | 无产品代码、锁、生产配置/身份/权限变更；正式发行独立批准未取得。 |
+| 本机 | 无真实宿主安装/启停/自启/卸载；真实注册与 L3 NOT RUN。 |
 | 评分/上线 | **71/100；10/16；MVP-11 BLOCKED；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | MVP-11：维护者协调具名独立发行/安全主体提供清单中的真实证据，关联 #7/#6；没有证据则继续 BLOCKED，若需变更本机范围须另行明确决议。不得进入 MVP-12。 |
-| 约束 | main only；唯一 GPUI；不签发、不安装、不启停服务、不开放生产。 |
+| **下次唯一任务** | MVP-11：核实新隔离 CI；补固定逐动作授权/拒绝与包交易、独立自启/禁用和卸载验收，未通过不结项。 |
+| 约束 | main only；唯一 GPUI；仅隔离实验，不部署 ReviewLab，不签发、不开放生产。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**

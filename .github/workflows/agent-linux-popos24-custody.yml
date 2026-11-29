@@ -10,6 +10,10 @@ on:
       - 'apps/agent/deploy/systemd/lanveriq-agent.service'
       - 'apps/agent/examples/linux_csr_synthetic.rs'
       - 'apps/agent/src/enrollment_linux.rs'
+      - 'apps/agent/src/main.rs'
+      - 'apps/agent/src/config.rs'
+      - 'apps/agent/src/runtime.rs'
+      - 'apps/agent/Cargo.lock'
       - 'apps/agent/tools/linux/**'
       - '.github/workflows/agent-linux-popos24-custody.yml'
   workflow_dispatch:
@@ -107,3 +111,18 @@ jobs:
           sudo bash apps/agent/tools/linux/verify-systemd-dynamic-restart.sh \
             apps/agent/target/debug/examples/linux_csr_synthetic \
             apps/agent/tools/linux/systemd-csr-dynamic-stage.sh
+      - name: Verify actual idle Agent isolated systemd lifecycle (MVP-11 Plan A)
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          script=apps/agent/tools/linux/verify-disposable-idle-systemd.sh
+          bash -n "$script"
+          if denied=$(sudo env GITHUB_ACTIONS=false RUNNER_ENVIRONMENT=github-hosted LANVERIQ_IDLE_SYSTEMD_L2=1 bash "$script" 2>&1); then
+            echo 'FAIL: non-CI invocation accepted'; exit 1
+          fi
+          grep -Fxq 'NOT_APPROVED: requires explicitly authorized disposable GitHub-hosted CI' <<< "$denied"
+          if denied=$(sudo env -u LANVERIQ_IDLE_SYSTEMD_L2 GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted bash "$script" 2>&1); then
+            echo 'FAIL: missing consent accepted'; exit 1
+          fi
+          grep -Fxq 'NOT_APPROVED: requires explicitly authorized disposable GitHub-hosted CI' <<< "$denied"
+          sudo env GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" LANVERIQ_IDLE_SYSTEMD_L2=1 bash "$script"
