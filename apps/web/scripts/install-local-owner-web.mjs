@@ -39,7 +39,8 @@ put(join(src, 'proxy.ts'), `import { NextResponse, type NextRequest } from 'next
 import { acceptsLocalProbeEdge } from './local-console-probe-edge';
 export const config = { matcher: ['/login/:path*', '/devices/:path*'] };
 export function proxy(request: NextRequest) {
-  if (!acceptsLocalProbeEdge(request.headers.get('x-lanveriq-local-probe-edge'),
+  if (!['/login', '/devices'].includes(request.nextUrl.pathname) ||
+      !acceptsLocalProbeEdge(request.headers.get('x-lanveriq-local-probe-edge'),
       process.env.LANVERIQ_LOCAL_PROBE_EDGE_SECRET)) {
     return new NextResponse('Not found', {status:404, headers:{
       'Cache-Control':'no-store', 'Content-Type':'text/plain; charset=utf-8',

@@ -97,9 +97,14 @@ jobs:
             test "$(curl -sS --noproxy '*' -H "X-Lanveriq-Local-Probe-Edge: $LANVERIQ_LOCAL_PROBE_EDGE_SECRET" -D "$work/headers" -o "$work/body" -w '%{http_code}' "http://127.0.0.1:3100$path")" = 200
             grep -qi '^cache-control:.*no-store' "$work/headers"
             grep -q 'data-local-owner-state="checking"' "$work/body"
-            ! grep -q 'id="local-owner-password"' "$work/body"
-            ! grep -q '当前测试账号' "$work/body"
-            ! grep -Fq "$LANVERIQ_LOCAL_PROBE_EDGE_SECRET" "$work/body"
+            if grep -q 'id="local-owner-password"' "$work/body" ||
+               grep -q '当前测试账号' "$work/body" ||
+               grep -Fq "$LANVERIQ_LOCAL_PROBE_EDGE_SECRET" "$work/body"; then
+              echo 'FAIL: authorized data, credentials or edge proof in initial SSR'
+              exit 1
+            fi
             printf 'PASS: %s proof boundary and empty SSR shell\n' "$path"
           done
+          test "$(curl -sS --noproxy '*' -H "X-Lanveriq-Local-Probe-Edge: $LANVERIQ_LOCAL_PROBE_EDGE_SECRET" -o /dev/null -w '%{http_code}' http://127.0.0.1:3100/devices/00000000-0000-7000-8000-000000000001)" = 404
+          echo 'PASS: even valid proof cannot enable device detail'
           echo 'NOT RUN: Spring, PG18, browser login, group RBAC, actual host and Caddy acceptance'
