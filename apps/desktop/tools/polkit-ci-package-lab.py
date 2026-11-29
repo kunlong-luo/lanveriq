@@ -115,7 +115,7 @@ def initialize():
     with sqlite3.connect(DB) as conn:
         conn.execute("CREATE TABLE grants(nonce TEXT PRIMARY KEY, uid INTEGER NOT NULL, "
                      "operation TEXT NOT NULL, status TEXT NOT NULL)")
-        for i, op in enumerate(("install", "install", "remove", "remove", "install"), 1):
+        for i, op in enumerate(("install", "install", "remove", "remove", "install", "install", "install"), 1):
             conn.execute("INSERT INTO grants VALUES (?, ?, ?, 'pending')",
                          (f"{i:032x}", uid, op))
     DB.chmod(0o600)
@@ -143,6 +143,10 @@ class PackageLab(fixture.LifecycleLab):
                 if cancel:
                     conn.execute("UPDATE grants SET status='cancelled' WHERE nonce=?", (nonce,))
                     return "CANCELLED"
+                # An interrupted OS transaction needs manual reconciliation.
+                # A fresh grant must not bypass an unresolved prior operation.
+                if conn.execute("SELECT 1 FROM grants WHERE status='executing' LIMIT 1").fetchone():
+                    return "RECOVERY_REQUIRED"
                 result = subprocess.run(
                     ["/usr/bin/pkcheck", "--action-id", fixture.PREFIX + operation,
                      "--system-bus-name", sender], env={}, stdin=subprocess.DEVNULL,

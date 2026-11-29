@@ -33,32 +33,38 @@ def main():
         for role in ("publisher", "attacker"):
             homes[role] = base / (role + "-gnupg")
             apt.private_signer(homes[role], public / (role + ".gpg"), role)
-        repo = base / "repo"
-        repo.mkdir()
-        apt.prepare_case(repo, archive, "signed-install-reinstall-remove", homes, public)
-        anchor = base / "anchor"
-        anchor.mkdir()
-        payload = base / "payload"
-        apt.run(("dpkg-deb", "--extract", str(archive), str(payload)))
-        for label, file in (
-            ("deb", archive), ("release", repo / "repo/dists/lab/InRelease"),
-            ("elf", payload / "usr/bin/lanveriq-agent"),
-            ("unit", payload / "usr/lib/systemd/system/lanveriq-agent.service"),
-        ):
-            (anchor / (label + ".sha256")).write_text(
-                hashlib.sha256(file.read_bytes()).hexdigest() + "\n", encoding="ascii")
-        # No secret mount or host socket. The signing homes remain outside OCI.
-        cmd = ["docker", "run", "--rm", "--interactive", "--network", "none",
-               "--pids-limit", "128", "--memory", "512m", "--cpus", "1",
-               "--mount", f"type=bind,src={ROOT},dst=/mnt/lanveriq-broker-source,readonly",
-               "--mount", f"type=bind,src={repo},dst=/mnt/lanveriq-lab,readonly",
-               "--mount", f"type=bind,src={anchor},dst=/mnt/lanveriq-anchor,readonly",
-               "--env", "LANVERIQ_CI_PACKAGE_TRANSACTION_L2=disposable-oci-only",
-               "--env", "LANVERIQ_LIFECYCLE_AUTH_L2=disposable-oci-only",
-               "--entrypoint", "/bin/bash", "lanveriq-polkit-runtime-ci-only:local",
-               "-seuo", "pipefail"]
-        subprocess.run(cmd, input=(ROOT / "test_polkit_ci_lifecycle_oci.sh").read_bytes(),
-                       timeout=240, check=True)
+        for case in ("approved", "tampered-deb", "wrong-signer"):
+            repo = base / (case + "-repo")
+            repo.mkdir()
+            apt.prepare_case(repo, archive, "wrong-signer" if case == "wrong-signer" else "signed-install-reinstall-remove", homes, public)
+            anchor = base / (case + "-anchor")
+            anchor.mkdir()
+            payload = base / (case + "-payload")
+            apt.run(("dpkg-deb", "--extract", str(archive), str(payload)))
+            for label, file in (
+                ("deb", archive), ("release", repo / "repo/dists/lab/InRelease"),
+                ("elf", payload / "usr/bin/lanveriq-agent"),
+                ("unit", payload / "usr/lib/systemd/system/lanveriq-agent.service"),
+            ):
+                (anchor / (label + ".sha256")).write_text(
+                    hashlib.sha256(file.read_bytes()).hexdigest() + "\n", encoding="ascii")
+            if case == "tampered-deb":
+                target = repo / "repo/pool/main/l/lanveriq-agent-offline-preview" / apt.NAME
+                with target.open("ab") as file:
+                    file.write(b"CI tamper after signing and anchor creation")
+            # No secret mount or host socket. The signing homes remain outside OCI.
+            cmd = ["docker", "run", "--rm", "--interactive", "--network", "none",
+                   "--pids-limit", "128", "--memory", "512m", "--cpus", "1",
+                   "--mount", f"type=bind,src={ROOT},dst=/mnt/lanveriq-broker-source,readonly",
+                   "--mount", f"type=bind,src={repo},dst=/mnt/lanveriq-lab,readonly",
+                   "--mount", f"type=bind,src={anchor},dst=/mnt/lanveriq-anchor,readonly",
+                   "--env", "LANVERIQ_CI_PACKAGE_TRANSACTION_L2=disposable-oci-only",
+                   "--env", f"LANVERIQ_CI_PACKAGE_CASE={case}",
+                   "--env", "LANVERIQ_LIFECYCLE_AUTH_L2=disposable-oci-only",
+                   "--entrypoint", "/bin/bash", "lanveriq-polkit-runtime-ci-only:local",
+                   "-seuo", "pipefail"]
+            subprocess.run(cmd, input=(ROOT / "test_polkit_ci_lifecycle_oci.sh").read_bytes(),
+                           timeout=240, check=True)
 
 
 if __name__ == "__main__":

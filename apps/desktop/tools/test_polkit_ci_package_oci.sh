@@ -46,6 +46,33 @@ absent() {
 }
 start_lab
 absent
+case "${LANVERIQ_CI_PACKAGE_CASE:-}" in
+  tampered-deb|wrong-signer)
+    expected=ARTIFACT_DENIED
+    if [[ "$LANVERIQ_CI_PACKAGE_CASE" == wrong-signer ]]; then
+      expected=UNVERIFIED
+    fi
+    call nobody Execute install 1 "$expected"
+    absent
+    call nobody Execute install 1 REPLAY_DENIED
+    absent
+    if [[ "$LANVERIQ_CI_PACKAGE_CASE" == wrong-signer ]]; then
+      # Do not mistake a timeout/command failure for native signature refusal.
+      grep -E 'NO_PUBKEY|The following signatures couldn.t be verified|Missing key|not signed' /tmp/lanveriq-ci-package.log
+    fi
+    /usr/bin/python3 - <<'PY'
+import sqlite3
+with sqlite3.connect("/run/lanveriq-ci-package/transactions.sqlite") as conn:
+    counts = dict(conn.execute("SELECT status,count(*) FROM grants GROUP BY status"))
+    if counts != {"failed": 1, "pending": 6}:
+        raise SystemExit(f"FAIL: unexpected rejected transaction counts {counts}")
+PY
+    echo "PASS: $LANVERIQ_CI_PACKAGE_CASE denied despite real OS grant; no package installed; failed grant cannot replay"
+    exit 0
+    ;;
+  approved) ;;
+  *) echo 'FAIL: unknown CI package case' >&2; exit 2 ;;
+esac
 call daemon Execute install 1 NO_GRANT
 call nobody Execute remove 1 NO_GRANT
 call nobody Execute start 1 INVALID
@@ -76,11 +103,27 @@ call nobody Execute remove 3 PACKAGE_COMMITTED
 absent
 [[ "$(sha256sum "$cfg" "$state")" == "$before" ]]
 call nobody Execute remove 3 REPLAY_DENIED
+# Fixture simulates a durable reservation left by an interrupted OS operation.
+# This is deliberately NOT an actual kill during dpkg or crash recovery proof.
+kill "$pid"; wait "$pid" || :; pid=
+/usr/bin/python3 - <<'PY'
+import sqlite3
+with sqlite3.connect("/run/lanveriq-ci-package/transactions.sqlite") as conn:
+    updated = conn.execute("UPDATE grants SET status='executing' WHERE nonce=? AND status='pending'", (f"{6:032x}",))
+    if updated.rowcount != 1:
+        raise SystemExit("FAIL: interrupted reservation fixture missing")
+PY
+start_lab
+call nobody Execute install 6 REPLAY_DENIED
+call nobody Execute install 7 RECOVERY_REQUIRED
+absent
+[[ "$(sha256sum "$cfg" "$state")" == "$before" ]]
+echo 'PASS: simulated interrupted reservation blocks same and fresh grant across service restart; no automatic recovery'
 /usr/bin/python3 - <<'PY'
 import sqlite3
 with sqlite3.connect("/run/lanveriq-ci-package/transactions.sqlite") as conn:
     counts = dict(conn.execute("SELECT status,count(*) FROM grants GROUP BY status"))
-    if counts != {"committed": 2, "cancelled": 2, "failed": 1}:
+    if counts != {"committed": 2, "cancelled": 2, "failed": 1, "executing": 1, "pending": 1}:
         raise SystemExit(f"FAIL: unexpected transaction counts {counts}")
 PY
 echo 'PASS: native D-Bus/Polkit fixed grants drove actual signed APT install/remove; no auto-start/boot link; cancellation, UID/action mismatch, restart replay and state retention; disposable OCI only'

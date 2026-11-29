@@ -506,6 +506,8 @@
 
 - **2026-11-29 固定动作授权实际通过、真实包交易联动首步**：精确 [72ea29f8](https://github.com/kunlong-luo/lanveriq/commit/72ea29f89fe72567695ee0bc9a1009e8b2d24899) [Polkit #46228900835](https://github.com/kunlong-luo/lanveriq/actions/runs/46228900835) job 141240108214 SUCCESS，原始日志证实七动作合成授权、取消、摘要篡改、重启持久 replay、原 ReviewLab 恶意 OS YES 仍拒绝；RD2 #46228900884 SUCCESS、GPUI #46228900822 IN_PROGRESS。原 #46228879148 CANCELLED（PID 转义修订）保留。新增独立 [CI package fixture](../../apps/desktop/tools/polkit-ci-package-lab.py)、[OCI 测试](../../apps/desktop/tools/test_polkit_ci_package_oci.sh)、[宿主编排](../../apps/desktop/tools/verify_polkit_ci_package_oci.py)：复用原生 D-Bus/Polkit 真实 sender 与已有 APT 签名源构造；严格审计实际锁定 Rust deb、独立 RO CI 摘要、固定 install/remove、先持久占用 grant 再执行原生 APT，异常不自动重试，取消/跨 UID/错动作/replay/状态错拒绝；卸载保留状态，不启动/不自启。仅一次性无网络 OCI、无产品规则/ReviewLab 改动；新 CI PENDING，未取得实际交易 PASS；真实管理员会话、同一真实 systemd 安装/启动事务及正式发行仍 NOT RUN。71/100、10/16、G-01～10 OPEN、MVP-11 BLOCKED，不进入 MVP-12。
 
+- **2026-11-29 真实包授权交易 PASS 与异常边界补测**：精确 [c987ff4f](https://github.com/kunlong-luo/lanveriq/commit/c987ff4f3a4e30fca8b4a2dc58409d440e0ce19d) 的 [Polkit/APT #46229259210](https://github.com/kunlong-luo/lanveriq/actions/runs/46229259210) job 141241170187 SUCCESS；原始日志确认真实 D-Bus/Polkit 固定 grant 驱动签名 APT install/remove，无自动启动/自启、取消、UID/动作错拒绝、跨重启回放、状态保留。docs #46229259130、Next #46229259149、RD2 #46229259137、preview #46229259134 SUCCESS，GPUI #46229259233 IN_PROGRESS。进一步在同一 CI fixture 增加两份独立 networkless OCI：签名/锚点后真实 deb 篡改拒绝、错签名者由原生 APT 拒绝（须有实际验签失败日志），均核对无安装/失败 grant 不可重放；另加入持久 executing 未决记录的模拟中断负测，拒绝原 grant 及新 grant，禁止自动恢复；不是实际杀死 dpkg 或崩溃恢复证据。新 CI PENDING，未声称 PASS。分层实际 systemd/boot 文件事务与签名包链路已通过，正式产品 broker、真实管理员交互、宿主安装和 COSMIC L3 NOT RUN；不开放生产。MVP-11 BLOCKED 待补测结果和限定结项复核，71/100、10/16、全部 Gate OPEN。
+
 ### MVP-12 · 客户端诊断与安装验收（TODO）
 
 - 复用脱敏诊断、签名包和独立服务；原生 COSMIC 窗口、键盘/缩放、安装/升级/停止/卸载及保留数据选项、拒绝/取消、恢复。无静默安装、自动启动或驻留托盘。无真实批准不能把隔离 CI 当作正式发行。
@@ -530,13 +532,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线 | 72ea29f8；Polkit/RD2 SUCCESS，GPUI IN_PROGRESS；方案 A。 |
-| 本轮 | 固定动作合成授权 PASS；新增隔离真实签名 APT install/remove 与逐动作授权联动。 |
-| CI | #46228900835 job 141240108214 PASS，#46228879148 CANCELLED；新包交易 CI PENDING；G-08 两次恢复 FAIL 保留。 |
-| 锁/风险 | 无产品代码、锁、生产配置/身份/权限变更；CI 合成批准非真实交互/发行；OS 事务不与 SQLite 原子提交，异常禁止重试。 |
+| 基线 | c987ff4f；五项 SUCCESS，GPUI IN_PROGRESS；方案 A。 |
+| 本轮 | 真实隔离签名 APT 授权 install/remove PASS；补实际篡改、错签名与未决事务拒绝夹具。 |
+| CI | #46229259210 job 141241170187 PASS；新负测 CI PENDING；G-08 两次恢复 FAIL 保留。 |
+| 锁/风险 | 无产品代码、锁、生产配置/身份/权限变更；未决记录负测为模拟，不等于实际 dpkg 崩溃恢复。 |
 | 本机 | 未操作真实宿主；实际宿主安装、启停、自启、卸载与正式 L3 NOT RUN。 |
 | 评分/上线 | **71/100；10/16；MVP-11 BLOCKED；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | MVP-11：核实真实签名包授权联动 CI，补缺失负测与限定验收，未通过不结项。 |
+| **下次唯一任务** | MVP-11：核实新增负测实际结果，按已批准方案 A 复核限定结项；缺项不标 DONE。 |
 | 约束 | main only；仅隔离实验，不部署 ReviewLab，不签发、不开放生产。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
