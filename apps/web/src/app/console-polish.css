@@ -831,55 +831,82 @@ body { background: var(--background); }
  * The selectors here are deliberately presentational; no content is inferred. */
 .bc-login-screen {
   background: var(--lv-canvas);
+  min-height: 100dvh;
+  padding: 24px;
 }
 .bc-login-frame {
-  max-width: 1000px;
-  min-height: 540px;
+  display: grid;
+  grid-template-columns: minmax(0,.85fr) minmax(0,1fr);
+  max-width: 920px;
+  width: 100%;
+  min-height: 520px;
+  overflow: hidden;
   border: 1px solid var(--lv-line);
   border-radius: var(--lv-panel-radius);
   background: var(--lv-surface);
   box-shadow: 0 8px 28px rgba(23,34,53,.05);
 }
 .bc-login-intro {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
   padding: 32px;
   background: var(--lv-canvas);
   border-inline-end: 1px solid var(--lv-line);
 }
-.bc-login-intro::after { background: none; border-color: var(--lv-line); }
+.bc-login-intro .login-brand {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: var(--lv-space-3);
+  margin: 0;
+  color: var(--lv-ink);
+}
 .bc-login-intro .brand-mark {
+  width: 40px;
+  height: 40px;
+  color: #fff;
   background: var(--lv-ink);
   border-radius: var(--lv-control-radius);
+  box-shadow: none;
 }
 .bc-login-intro .login-brand strong,
 .bc-login-intro-copy h2,
 .bc-login-form h1 { color: var(--lv-ink); }
-.bc-login-intro-copy { margin-top: 36px; }
+.bc-login-intro .login-brand strong { font-size: 21px; font-weight: 750; }
+.bc-login-intro-copy { margin: auto 0; padding: 32px 0; }
 .bc-login-intro-copy h2 {
-  font-size: clamp(25px,3vw,34px);
+  margin: 16px 0 12px;
+  font-size: clamp(25px,3vw,32px);
   letter-spacing: -.035em;
   line-height: 1.3;
 }
 .bc-login-intro-copy p,
 .bc-login-bottom,
 .bc-login-intro .login-brand small { color: var(--lv-secondary); }
-.bc-login-orbit {
-  border-color: var(--lv-line);
+.bc-login-intro-copy p { font-size: 13px; line-height: 1.75; margin: 0; }
+.bc-login-boundary {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  color: var(--lv-secondary);
+  font-size: 12px;
+  line-height: 1.65;
+  padding-top: 16px;
+  border-top: 1px solid var(--lv-line);
+}
+.bc-login-boundary svg { flex-shrink: 0; margin-top: 2px; }
+.bc-login-form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  min-width: 0;
+  padding: clamp(24px,4vw,48px);
+  border: 0;
+  border-radius: 0;
   box-shadow: none;
 }
-.bc-login-display {
-  border-color: var(--lv-ink);
-  border-radius: var(--lv-panel-radius);
-  background: var(--lv-ink);
-  box-shadow: none;
-}
-.bc-login-shield {
-  color: var(--lv-ink);
-  background: var(--lv-surface);
-  border: 1px solid var(--lv-line);
-  border-radius: var(--lv-panel-radius);
-  box-shadow: none;
-}
-.bc-login-form { padding: clamp(24px,4vw,48px); }
 .bc-login-form .login-icon {
   background: var(--lv-hover);
   color: var(--lv-ink);
@@ -889,16 +916,40 @@ body { background: var(--background); }
 .bc-login-form .login-intro,
 .bc-login-form .login-footnote { color: var(--lv-secondary); }
 .bc-login-form h1 { font-size: 28px; letter-spacing: -.035em; }
+.bc-login-form .login-intro { font-size: 13px; }
+.bc-login-form .warning-banner {
+  background: #fffaf0;
+  border: 1px solid #eee3c6;
+  border-radius: var(--lv-control-radius);
+  color: #715527;
+  font-size: 12px;
+  line-height: 1.65;
+}
+.bc-login-form .warning-banner > span:last-child { color: #715527; }
 .bc-login-form .login-fields label { color: var(--lv-ink); font-size: 13px; }
 .bc-login-form .login-fields input {
+  min-width: 0;
+  width: 100%;
   min-height: 44px;
   background: var(--lv-surface);
-  border-color: var(--lv-line);
+  border-color: #a3acba;
   color: var(--lv-ink);
   border-radius: var(--lv-control-radius);
 }
 .bc-login-form .login-fields input:disabled { background: var(--lv-canvas); }
-.bc-login-form .login-fields button { min-height: 44px; border-radius: var(--lv-control-radius); }
+.bc-login-form .login-fields input::placeholder { color: var(--lv-secondary); }
+.bc-login-form .login-fields button {
+  width: 100%;
+  min-height: 44px;
+  border-radius: var(--lv-control-radius);
+}
+.bc-login-form .login-fields button:disabled {
+  background: #e8ebf0;
+  border-color: var(--lv-line);
+  color: var(--lv-secondary);
+  box-shadow: none;
+  opacity: 1;
+}
 .bc-login-form .login-fields button:not(:disabled):not([aria-disabled="true"]):not([data-disabled]) {
   background: var(--lv-ink);
   border-color: var(--lv-ink);
@@ -909,13 +960,29 @@ body { background: var(--background); }
   outline: 2px solid var(--lv-focus);
   outline-offset: 2px;
 }
-.bc-login-explore {
+.bc-login-form .login-footnote {
+  margin: 19px 0 0;
+  padding: 18px 0 0;
   border-color: var(--lv-line);
+}
+.bc-login-explore,
+.bc-login-form > .secondary-action {
+  margin-top: 16px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--lv-line);
   color: var(--lv-ink);
+  background: var(--lv-surface);
   border-radius: var(--lv-control-radius);
   min-height: 44px;
+  font-size: 13px;
+  font-weight: 650;
 }
-.bc-login-explore:hover { background: var(--lv-hover); }
+.bc-login-explore:hover,
+.bc-login-form > .secondary-action:hover { background: var(--lv-hover); }
 
 /* Shared desktop/mobile navigation geometry. Selected state remains explicit. */
 .bc-console .sidebar { padding: 20px 12px 16px; }
@@ -1017,17 +1084,62 @@ body { background: var(--background); }
 .lv-evidence-notice--chart { border-radius: var(--lv-panel-radius); }
 
 @media (max-width: 750px) {
-  .bc-login-frame { min-height: 0; }
+  .bc-login-screen { padding: 12px; }
+  .bc-login-frame { grid-template-columns: minmax(0,1fr); min-height: 0; }
   .bc-login-intro {
     padding: 20px;
     border-inline-end: 0;
     border-bottom: 1px solid var(--lv-line);
   }
-  .bc-login-intro-copy { margin-top: 16px; }
+  .bc-login-intro-copy { margin: 16px 0 0; padding: 0; }
+  .bc-login-intro-copy h2 { font-size: 24px; margin: 10px 0 6px; }
+  .bc-login-boundary { margin-top: 16px; }
   .bc-login-form { padding: 24px 20px; }
   .bc-console .main-content { padding-top: var(--lv-space-4); }
   .bc-console .nav-item, .bc-mobile-sheet .nav-item { min-height: 44px; }
   .bc-overview .overview-hero-content { padding: 20px; }
   .bc-console .page .section-heading h1 { font-size: 24px; }
   .bc-console .directory-search { min-height: 44px; }
+}
+
+/* WEB-UI-01: semantic text and examples on the actual design-system page. */
+.bc-console .bc-assets-workspace-title > h1 {
+  font-size: 26px;
+  line-height: 1.3;
+  color: var(--lv-ink);
+  margin: 12px 0 8px;
+}
+.bc-console .bc-assets-workspace-title > p,
+.bc-console .freshness-note,
+.bc-console .directory-scroll-hint,
+.bc-console .bc-aside-note,
+.bc-console .bc-section-label > div > span,
+.bc-console .device-table tbody th.device-row-heading small,
+.bc-console .bc-swatch code,
+.bc-console .bc-type-small,
+.bc-console [data-slot="card-description"] { color: var(--lv-secondary); }
+.bc-console .device-table tbody th.device-row-heading { background: var(--lv-surface); }
+.bc-console .device-table tbody tr:hover th.device-row-heading { background: var(--lv-hover); }
+.bc-console .bc-assets-workspace-actions .secondary-action {
+  color: var(--lv-ink);
+  border-color: var(--lv-line);
+}
+.bc-console .bc-example-button-primary {
+  background: var(--lv-ink);
+  color: #fff;
+  border-radius: var(--lv-control-radius);
+}
+.bc-console .bc-example-button-secondary {
+  background: var(--lv-surface);
+  color: var(--lv-ink);
+  border: 1px solid var(--lv-line);
+  border-radius: var(--lv-control-radius);
+}
+.bc-console .bc-type-display { font-size: 28px; color: var(--lv-ink); }
+.bc-console .bc-type-h2 { font-size: 24px; color: var(--lv-ink); }
+.bc-console .bc-type-h3 { font-size: 16px; color: var(--lv-ink); }
+.bc-console .bc-type-body { font-size: 14px; color: var(--lv-secondary); }
+.bc-console .bc-design-version { color: var(--lv-secondary); }
+@media (max-width: 750px) {
+  .bc-console .bc-assets-workspace-title > h1 { font-size: 24px; }
 }

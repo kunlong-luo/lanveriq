@@ -145,3 +145,17 @@ test('WEB-UI-01 shares visual tokens while retaining disabled login and authoriz
   assert.match(table, /const rows = isReady \? state.rows : \[\]/);
   assert.match(table, /isCanonicalUuid\(row.id\) && allowDetailNavigation/);
 });
+
+
+test('WEB-UI-01 login styles have one authority and design examples describe current tokens', () => {
+  const legacy = read('src/app/lanveriq-bc.css');
+  const theme = read('src/app/console-polish.css');
+  const login = read('src/components/login-preview.tsx');
+  const design = read('src/app/(console)/design-system/page.tsx');
+  assert.doesNotMatch(legacy, /\.bc-login-/);
+  assert.doesNotMatch(login, /bc-login-illustration|bc-login-orbit|bc-login-display/);
+  assert.match(theme, /\.bc-login-frame\s*\{[^}]*grid-template-columns/);
+  assert.match(login, /设备访问以服务端授权为准/);
+  assert.match(design, /卡片圆角 12px · 按钮 8px/);
+  assert.match(design, /Linear.*Vercel Geist.*Tailscale/);
+});

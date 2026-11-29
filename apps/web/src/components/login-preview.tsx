@@ -13,16 +13,14 @@ export function LoginFrame({children}: Readonly<{children: ReactNode}>) {
           <span><strong>Lanveriq</strong><small>ENTERPRISE CONSOLE</small></span>
         </div>
         <div className="bc-login-intro-copy">
-          <span className="bc-module-tag">PRODUCT DESIGN / B + C</span>
+          <span className="bc-module-tag">LANVERIQ / WORKSPACE</span>
           <h2>清晰管理每一台<br/>企业终端</h2>
-          <p>统一监控 · 安全管理 · 高效运维</p>
+          <p>统一设备资产、权限边界与运维信息。</p>
         </div>
-        <div className="bc-login-illustration" aria-hidden="true">
-          <div className="bc-login-orbit" />
-          <div className="bc-login-display"><Layers3 size={49}/><strong>Lanveriq</strong></div>
-          <div className="bc-login-shield"><ShieldCheck size={37}/></div>
+        <div className="bc-login-boundary">
+          <ShieldCheck size={18} aria-hidden="true"/>
+          <span>设备访问以服务端授权为准。界面不代表生产能力已开放。</span>
         </div>
-        <p className="bc-login-bottom">LANVERIQ / PRIVATE BY DESIGN</p>
       </aside>
       {children}
     </div>

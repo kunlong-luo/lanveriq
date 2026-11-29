@@ -14,9 +14,9 @@ const palette = [
 export default function DesignSystem() {
   return <section className="page bc-design-system">
     <div className="title-row">
-      <SectionHeading eyebrow="DESIGN FOUNDATION / B + C" title="设计系统"
-        description="Lanveriq 的统一视觉规范：参考 Craftwork 的留白、编辑式排版与轻盈卡片层级，保留 Lanveriq 独立视觉语言、真实权限边界与可访问组件。仅供产品设计评审。" />
-      <span className="bc-design-version"><Palette size={16} aria-hidden="true" /> DESIGN PREVIEW / V2</span>
+      <SectionHeading eyebrow="DESIGN FOUNDATION / WEB-UI-01" title="设计系统"
+        description="Lanveriq 的统一视觉规范：参考 Linear 的信息层级、Vercel Geist 的语义组件与 Tailscale 的设备目录，保留 Lanveriq 独立视觉语言、真实权限边界与可访问组件。仅供产品设计评审。" />
+      <span className="bc-design-version"><Palette size={16} aria-hidden="true" /> DESIGN PREVIEW / V3</span>
     </div>
     <div className="bc-section-label"><div><span>01 / BRAND FOUNDATION</span><h2>品牌色彩</h2></div></div>
     <Card className="bc-token-panel">
@@ -45,7 +45,7 @@ export default function DesignSystem() {
         <CardContent className="bc-spacing-demo">
           {[4,8,12,16,24,32].map(n => <div className="bc-spacing-row" key={n}>
             <span>{n}px</span><i style={{ width: n * 5 }} /></div>)}
-          <p>卡片圆角 15px · 按钮 10px · 控件最小触控区域 44px</p>
+          <p>卡片圆角 12px · 按钮 8px · 控件最小触控区域 44px</p>
         </CardContent></Card>
     </div>
     <div className="bc-section-label"><div><span>03 / COMPONENT CONTRACT</span><h2>组件和状态样式</h2></div></div>

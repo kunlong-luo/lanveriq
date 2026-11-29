@@ -72,6 +72,51 @@ def measure(page):
     }""")
 
 
+def measure_primary_contrast(page, route):
+    # Measure actual opaque computed colors for essential text, not disabled
+    # controls, decorative icons or marketing graphics. This is a targeted
+    # WCAG AA regression check, not a full accessibility certification.
+    selectors = (".bc-login-form h1", ".bc-login-form .login-intro",
+                 ".bc-login-form .login-fields label", ".bc-login-boundary",
+                 ".bc-login-form .warning-banner > span") if route == "login" else (
+                     "h1", ".bc-console .breadcrumb strong",
+                     ".bc-console .footer", ".bc-console .nav-item.selected",
+                     ".bc-console .directory-feedback p")
+    results = page.evaluate("""(selectors) => {
+      const parse = value => {
+        const match = value.match(/^rgba?\\(([^)]+)\\)$/);
+        return match ? match[1].split(',').map(Number) : null;
+      };
+      const lum = rgb => rgb.slice(0, 3).map(c => {
+        const v = c / 255;
+        return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+      }).reduce((n, c, i) => n + c * [.2126,.7152,.0722][i], 0);
+      return selectors.flatMap(selector => [...document.querySelectorAll(selector)]
+        .filter(el => el.getClientRects().length > 0)
+        .map(el => {
+          const fg = parse(getComputedStyle(el).color);
+          let bg = null;
+          for (let node = el; node; node = node.parentElement) {
+            const style = getComputedStyle(node);
+            if (style.backgroundImage !== 'none') break;
+            const color = parse(style.backgroundColor);
+            if (color && (color.length === 3 || color[3] === 1)) { bg = color; break; }
+            if (color && color[3] !== 0) break;
+          }
+          if (!fg || !bg || (fg.length === 4 && fg[3] !== 1))
+            return {selector, ratio: null};
+          const a = lum(fg), b = lum(bg);
+          return {selector, ratio: (Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
+        }));
+    }""", list(selectors))
+    require(results, "no primary text contrast samples on " + route)
+    for result in results:
+        require(result["ratio"] is not None and result["ratio"] >= 4.5,
+                "primary text contrast below 4.5:1 or unmeasurable on "
+                + route + " " + result["selector"] + " " + str(result["ratio"]))
+    return results
+
+
 def run():
     from playwright.sync_api import sync_playwright
 
@@ -117,6 +162,7 @@ def run():
                                 "missing preview-only warning")
                         page.evaluate("async () => { await document.fonts.ready; return true; }")
                         metrics = measure(page)
+                        metrics["primaryTextContrast"] = measure_primary_contrast(page, route)
                         require(metrics["rootBackground"] == "#f5f7fa" and
                                 metrics["rootViolet"] == "#4d5fc9",
                                 "brand tokens changed on " + route)
