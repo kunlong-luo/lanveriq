@@ -22,7 +22,7 @@
 
 **2026-11-26 G-05/G-09（不加分）：** [APT 双 runner #45746180961 PASS](https://github.com/kunlong-luo/lanveriq/actions/runs/45746180961)、[Tauri #45746181071 PASS](https://github.com/kunlong-luo/lanveriq/actions/runs/45746181071)、[GUI-only `.deb` #45746180976 PASS](https://github.com/kunlong-luo/lanveriq/actions/runs/45746180976) 修复了旧构建闭包漂移；新增[基于真实 Rust AgentConfig v1 的离线 GUI 配置草稿](../development/desktop-tauri-agent-idle-config-ui-2026-11-26.md)（`a70c4243`，[Tauri #45748162585 两 job PASS](https://github.com/kunlong-luo/lanveriq/actions/runs/45748162585)）。尚无可供正式用户使用的安装授权，**评分维持 71/100、Gate 0/10**。
 
-**本机 MVP（10/16 DONE，不加分）：** MVP-08～10 限定本机 DONE（MVP-10 方案 A）；CSR/PG18、首轮原生全量、新增取消/迟到回复步骤及本机正向/取消终端 PASS。新原生全量待验，真实注册独立授权 NOT RUN；G-08 来源校验失败保留。11～16 TODO，MVP-11 独立 G-05 前置不豁免。**71/100，Gate 0/10。** 详见[任务账本](local-mvp-tasks.md)和[历史评分](https://github.com/kunlong-luo/lanveriq/blob/3882374fc8dc7612270efc0e0aecd1e1a8b46dd1/docs/planning/project-scorecard.md)。
+**本机 MVP（10/16 DONE，不加分）：** MVP-08～10 限定本机 DONE（MVP-10 方案 A）；CSR/PG18、首轮原生全量、新增取消/迟到回复步骤及本机正向/取消终端 PASS。新原生全量待验，真实注册独立授权 NOT RUN；G-08 来源校验失败保留。MVP-11 BLOCKED（独立 G-05 签名源/高水位及受审 broker 缺失）；12～16 TODO。**71/100，Gate 0/10。** 详见[任务账本](local-mvp-tasks.md)和[历史评分](https://github.com/kunlong-luo/lanveriq/blob/3882374fc8dc7612270efc0e0aecd1e1a8b46dd1/docs/planning/project-scorecard.md)。
 
 ## 生产发布能力：NO-GO（0/10 已关闭）
 

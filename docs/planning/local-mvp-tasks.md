@@ -25,14 +25,14 @@
 | **MVP-08** | GPUI 原生客户端替代验证、工作区与功能等价 | MVP-07 | **DONE（限定本机 MVP）**：KDE/X11 12/12、迁移后本机启动、唯一 GPUI 源码、原生 4/4 及受影响 CI 修复通过；发行审批独立 |
 | **MVP-09** | 服务器配置草稿及显式连接检测 | MVP-08 | **DONE（限定本机 MVP）**：维护者批准分层验收；GUI mTLS、错 pin、收尾 PASS；CI 11/11，本机隔离断开/超时及指定数据库/配置/服务前后比较 PASS |
 | **MVP-10** | 可视化离线设备注册及凭据准备（方案 A） | MVP-09 限定本机 DONE | **DONE（限定本机 MVP）**：维护者批准分层验收；CSR/PG18、原生全量及新增取消/迟到回复步骤、本机正向/取消终端 PASS；真实注册独立授权 NOT RUN |
-| **MVP-11** | 签名 Agent/受限 Polkit 安装及 systemd 生命周期 | MVP-10、独立 G-05 前提 | **TODO** |
+| **MVP-11** | 签名 Agent/受限 Polkit 安装及 systemd 生命周期 | MVP-10、独立 G-05 前提 | **BLOCKED**：独立签名源/高水位及获批最小 Polkit broker 尚缺；真实安装/启停 NOT RUN |
 | **MVP-12** | 客户端诊断、安装包与本机窗口验收 | MVP-11 | **TODO** |
 | **MVP-13** | Web 正式形态的授权本机登录与设备页面 | MVP-12、MVP-07 | **TODO** |
 | **MVP-14** | Web 设备详情、分组、搜索与筛选 | MVP-13 | **TODO** |
 | **MVP-15** | Web 授权心跳与真实在线状态 | MVP-14、另行接收批准 | **TODO** |
 | **MVP-16** | 完整本机用户流程及发布差距复核 | MVP-15 | **TODO** |
 
-**MVP-01～07 DONE（第一阶段 7/7）。** 2026-11-27 维护者批准客户端 UI 优先，新增 MVP-08～16 为后续任务清单；MVP-08～10 已限定本机结项（2026-11-29）；MVP-10 真实注册延期独立授权。下一会话仅核实 MVP-11 的独立 G-05 前置，未满足则 BLOCKED。TODO 不批准网络/安装/注册/生产权限，前置 Gate 未通过须 BLOCKED。
+**MVP-01～07 DONE（第一阶段 7/7）。** 2026-11-27 维护者批准客户端 UI 优先，新增 MVP-08～16 为后续任务清单；MVP-08～10 已限定本机结项（2026-11-29）；MVP-10 真实注册延期独立授权。MVP-11 已核实独立 G-05 前置未满足，BLOCKED；补齐独立证据前不推进 MVP-12。TODO 不批准网络/安装/注册/生产权限，前置 Gate 未通过须 BLOCKED。
 
 ## 可执行任务卡
 
@@ -475,9 +475,14 @@
 
 - **2026-11-29 最终结项决议（维护者明确批准方案 A）**：仅本机离线注册准备与分层验收，真实注册延期独立授权，生产门禁不变。基线 b6906d25 四项 SUCCESS（docs #46226088736、Next #46226088759、RD2 #46226088802、preview #46226088742）。精确 SHA 5ab1bb69 的 [原生 #46225860609](https://github.com/kunlong-luo/lanveriq/actions/runs/46225860609) candidate job 141230653790 的原生正向专项及新增 `Exercise pre-start Cancel and navigation-invalidated late synthetic reply` 步骤均 completed/SUCCESS；后者执行两个独立私有 X11 场景，证明合成取消与离页迟到回复边界。dependency-audit 141230653576、supply-chain 141230653847 SUCCESS；优化构建仍 IN_PROGRESS，原始日志暂不可取（404），以实际步骤状态为证，不宣称全量 PASS。此前 4980dcee 原生 #46224866804 四 jobs SUCCESS，Agent #46215281675 重跑 CSR 2/2、PG18 #46224423938 实际 11 类/至少151 测试 PASS；维护者正向 `PASS: synthetic CSR rehearsal cleaned up; no registration` 与取消 `STOP: rehearsal not completed` 保留。接受该分层证据作为限定本机退出条件，不重复实机操作。实际本机 checkout SHA、独立目录前后比对、普通启动禁用/取消按钮和退出码/成功后离页/运行中取消的独立物理观察均未回传或 NOT RUN；强杀残留 NOT RUN；真实 CA、管理员、身份写入、真实注册及发行 L3 NOT RUN。G-08 第二 runner 恢复两次 FAIL 保留；不改发布 Gate、代码、锁、配置、现有身份、数据或权限。**MVP-10 DONE（限定本机）；10/16；71/100；G-01～10 OPEN；v0.1 NOT RELEASE READY。** 下一会话仅 MVP-11 独立 G-05 前置核查，未满足 BLOCKED，不自动安装或启动服务；本会话停止。
 
-### MVP-11 · 安装授权与 systemd 生命周期（TODO）
+### MVP-11 · 安装授权与 systemd 生命周期（BLOCKED）
 
 - 必须先具备独立批准的签名源/高水位与最小 Polkit broker，复用成熟 APT/systemd；不部署实验 ReviewLab 或允许任意命令。安装、启动、自启、停止、卸载分别明确授权，拒绝/取消/篡改/回放必须 fail closed，未满足前置即 BLOCKED。仅允许授权测试环境。
+
+- **2026-11-29 前置核查（只读 GitHub，无本机执行）**：基线 [a56391a4](https://github.com/kunlong-luo/lanveriq/commit/a56391a46632d8fdf57e965c3f7afc5e3b373519)；docs [#46226349579](https://github.com/kunlong-luo/lanveriq/actions/runs/46226349579)、RD2 [#46226349590](https://github.com/kunlong-luo/lanveriq/actions/runs/46226349590)、preview [#46226349635](https://github.com/kunlong-luo/lanveriq/actions/runs/46226349635)、Next [#46226349589](https://github.com/kunlong-luo/lanveriq/actions/runs/46226349589) 均 completed/SUCCESS（同基线，仅实际触发范围）。Releases API 返回空列表。MVP-10 限定 DONE；独立 G-05 仍 OPEN，不豁免。
+- **成熟组件源码与历史 CI 复核**：APT `Signed-By`/InRelease/Packages、GnuPG/gpgv、独立只读 CI 摘要实验：[校验脚本](../../apps/desktop/tools/verify_signed_apt_witness_oci.sh) 明确 CI-only；功能 c177f281 [#45569177575](https://github.com/kunlong-luo/lanveriq/actions/runs/45569177575) SUCCESS（历史 OCI 20/20，冷缓存双回放拒绝）；后续 c411d3ea [#45746180961](https://github.com/kunlong-luo/lanveriq/actions/runs/45746180961) SUCCESS。两者不是独立托管高水位或批准发行根。[Polkit XML](../../apps/desktop/polkit/README.md) 为惰性全拒绝 review fixture；[D-Bus ReviewLab](../../apps/desktop/tools/polkit-oci-dbus-broker-lab.py) 永久 DENY、仅内存 replay bound、无 APT/install；功能 91c4669d [#45382618806](https://github.com/kunlong-luo/lanveriq/actions/runs/45382618806)、f062f144 [#45385719766](https://github.com/kunlong-luo/lanveriq/actions/runs/45385719766) SUCCESS（历史 OCI 含恶意 Polkit YES 拒绝）。[systemd 模板](../../apps/agent/deploy/systemd/lanveriq-agent.service) DynamicUser、NoNewPrivileges、PrivateNetwork、IPAddressDeny=any，只有被动 Install 段；非实际安装/启用证据。遵循 [ADR-0013](../architecture/adrs/0013-tauri-desktop-installer-idle-agent.md)，复用 APT、Polkit/D-Bus、systemd；不新增依赖或自研签名协议，不部署 review fixture。
+- **遗留核查**：5ab1bb69 [#46225860609](https://github.com/kunlong-luo/lanveriq/actions/runs/46225860609) dependency-audit 141230653576、supply-chain 141230653847 SUCCESS；candidate 141230653790 新增取消/离页迟到回复步骤 SUCCESS，优化构建 IN_PROGRESS，全量 PENDING。G-08 既有两次恢复 FAIL、真实注册 NOT RUN 保留。
+- **阻塞与退出条件**：独立具名发行/安全主体批准 signer、专用 Signed-By 根、可信时间/撤销及独立不可回退版本/摘要高水位，提供受审签名工件和最小权限逐操作 Polkit broker 的实际审批/验收证据；再在明确许可的隔离环境验证固定包身份、真实调用者绑定、拒绝/取消/篡改/回放、安装后 idle 且不自启、独立启动/停止/自启/卸载授权及恢复。无上述独立批准，安装/启停/卸载、物理实机与产品负测均 NOT RUN，不用历史 OCI 代替。仅文档修改，无功能 SHA/新产品 CI；本机无执行权限，未检查实际宿主机状态，未执行安装、签发、服务、配置或数据操作；生产门禁不变。**MVP-11 BLOCKED，10/16，71/100，0/10，v0.1 NOT RELEASE READY；本轮停止，不进入 MVP-12。**
 
 ### MVP-12 · 客户端诊断与安装验收（TODO）
 
@@ -503,13 +508,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线 | b6906d25；维护者明确批准方案 A，MVP-10 本机离线准备限定 DONE。 |
-| 本轮 | 新增原生取消/离页迟到回复步骤 SUCCESS；按分层证据限定结项；仅文档与结项规则。 |
-| CI | b6906d25 四项 SUCCESS；4980dcee 原生 #46224866804 四 jobs SUCCESS；5ab1bb69 原生 #46225860609 正向及新增负测步骤 SUCCESS，优化构建待验；7850f38d PG18 PASS，G-08 恢复两次 FAIL 保留。新文档 CI 待验。 |
-| 锁/风险 | 未改产品代码、锁、数据、配置或权限；同 UID 开发通道非可信 broker；G-08 来源拒绝未解。 |
-| 本机 | 正向/取消终端 PASS（维护者证据，非独立 L3）；实际 SHA、独立目录比对、其余物理窗口观察 NOT RUN/未回传；真实注册延期独立授权 NOT RUN。 |
-| 评分/上线 | **71/100；10/16；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | MVP-11：核实独立 G-05 签名源/高水位与获批最小 Polkit broker 前置；未满足即 BLOCKED，不擅自安装或启动。记录 5ab1bb69 剩余 CI 结果作为遗留核查，不重开 MVP-10 或真实注册。 |
-| 约束 | main only；唯一 GPUI；保留通用安全实验与 Git 回退；不安装、签发、启动 Agent 或开放生产。 |
+| 基线 | a56391a4；MVP-10 限定 DONE，MVP-11 独立 G-05 前置未满足。 |
+| 本轮 | MVP-11 前置核查完成；APT/gpgv、Polkit/D-Bus、systemd 源码与历史 OCI 证据已核对，真实安装不可实施；仅文档。 |
+| CI | a56391a4 四项 SUCCESS；历史 APT #45569177575/#45746180961、Polkit #45382618806/#45385719766 SUCCESS，非本轮新功能验收；5ab1bb69 #46225860609 新负测步骤 PASS、优化构建 PENDING；G-08 恢复两次 FAIL 保留。新文档 CI 待验。 |
+| 锁/风险 | 无代码、依赖锁、配置、身份、数据或权限变更；CI 锚点非外部高水位；ReviewLab 永久拒绝，不可部署。 |
+| 本机 | 无本机执行权限；安装/启停/自启/卸载、真实注册与物理 L3 NOT RUN。 |
+| 评分/上线 | **71/100；10/16；MVP-11 BLOCKED；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
+| **下次唯一任务** | MVP-11：取得并核实独立 G-05 发行根、可信时间/高水位、签名工件及受审最小 Polkit broker 的实际批准和证据；未满足继续 BLOCKED，不进入 MVP-12。 |
+| 约束 | main only；唯一 GPUI；无安装、签发、服务启停、生产联网或其他生产权限变更。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
