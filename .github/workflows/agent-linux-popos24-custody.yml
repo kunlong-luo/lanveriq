@@ -104,6 +104,23 @@ jobs:
           # Never install the Agent on the CI runner or a real Pop!_OS device.
           LANVERIQ_DISPOSABLE_DPKG_L2=1 bash tools/linux/verify-disposable-agent-dpkg-lifecycle.sh \
             "$tmp/lanveriq-agent-offline-preview_0.1.0~dev1_amd64.deb"
+          # Native systemctl unit-file operations in a fresh extraction root,
+          # never the live system manager; separate from the runtime test.
+          boot_script=tools/linux/verify-disposable-agent-boot-policy.sh
+          bash -n "$boot_script"
+          for scenario in missing-consent outside-ci; do
+            if [[ "$scenario" == missing-consent ]]; then
+              if denied=$(env -u LANVERIQ_BOOT_POLICY_L2 bash "$boot_script" "$tmp/lanveriq-agent-offline-preview_0.1.0~dev1_amd64.deb" 2>&1); then
+                echo 'FAIL: missing consent accepted'; exit 1
+              fi
+            else
+              if denied=$(GITHUB_ACTIONS=false LANVERIQ_BOOT_POLICY_L2=1 bash "$boot_script" "$tmp/lanveriq-agent-offline-preview_0.1.0~dev1_amd64.deb" 2>&1); then
+                echo 'FAIL: non-CI invocation accepted'; exit 1
+              fi
+            fi
+            grep -Fxq 'NOT_APPROVED: requires unprivileged authorized disposable GitHub-hosted CI' <<< "$denied"
+          done
+          LANVERIQ_BOOT_POLICY_L2=1 bash "$boot_script" "$tmp/lanveriq-agent-offline-preview_0.1.0~dev1_amd64.deb"
       - name: Verify isolated systemd DynamicUser key custody across two service invocations
         # A transient synthetic systemd-run unit, never LanveriqAgent or a
         # permanent installed system service. No actual Pop!_OS host.
