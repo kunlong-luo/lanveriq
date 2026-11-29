@@ -128,10 +128,14 @@ fn panel(cx: &App) -> Div {
         .bg(cx.theme().background)
 }
 
+// GPUI Kit 0.11 derives Label IDs from the caller. Preserve each render call
+// site instead of assigning all helper-created labels the same global ID.
+#[track_caller]
 fn section_title(title: &'static str) -> Label {
     Label::new(title).text_size(px(16.)).font_bold()
 }
 
+#[track_caller]
 fn hint(text: &'static str, cx: &App) -> Label {
     Label::new(text).text_size(px(13.)).text_color(cx.theme().muted_foreground)
 }
@@ -355,7 +359,8 @@ impl Render for Desktop {
         if page == Page::Overview {
             let metrics = self.system_summary.metrics().into_iter().fold(
                 div().flex().flex_wrap().gap_3(), |group, (key, value)| {
-                    group.child(panel(cx).flex_1().min_w(px(150.))
+                    group.child(panel(cx).id(format!("overview-metric-{key}"))
+                        .flex_1().min_w(px(150.))
                         .child(hint(key, cx))
                         .child(Label::new(value).text_size(px(20.)).font_bold()))
                 });

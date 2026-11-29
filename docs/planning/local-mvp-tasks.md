@@ -23,7 +23,7 @@
 | **MVP-07** | 浏览器显示真实 Pop!_OS/CPU/内存及拒绝态 | MVP-06 | **DONE（限定本机 MVP）**：os_version 修复；本机真实列表/详情、刷新、断网、停止/恢复后端、登出及安全收尾 PASS；功能 SHA 七项 CI SUCCESS |
 
 | **MVP-08** | GPUI 原生客户端替代验证、工作区与功能等价 | MVP-07 | **DONE（限定本机 MVP）**：KDE/X11 12/12、迁移后本机启动、唯一 GPUI 源码、原生 4/4 及受影响 CI 修复通过；发行审批独立 |
-| **MVP-09** | 服务器配置草稿及显式连接检测 | MVP-08 | **BLOCKED**：自动化全部 PASS；所有人本机验收延期（获批） |
+| **MVP-09** | 服务器配置草稿及显式连接检测 | MVP-08 | **BLOCKED**：历史自动化 PASS；所有人本机 CLI mTLS PASS、GUI FAIL（重复无障碍 ID） |
 | **MVP-10** | 可视化设备注册及凭据准备 | MVP-09 自动化 PASS；本机实机依赖保留 | **BLOCKED**：离线开发获批，合成 CSR 演练源码待 CI；真实注册未授权 |
 | **MVP-11** | 签名 Agent/受限 Polkit 安装及 systemd 生命周期 | MVP-10、独立 G-05 前提 | **TODO** |
 | **MVP-12** | 客户端诊断、安装包与本机窗口验收 | MVP-11 | **TODO** |
@@ -416,6 +416,8 @@
 
 ### MVP-09 · 服务器配置与连接检测（BLOCKED：真实本机验收尚未取得）
 
+- **2026-11-29 本机回测及 GUI 修复（维护者提供终端证据，非独立 L3）**：Spring TLS 改为 XDG 用户配置持久化路径，PG18.7/Flyway 30 项及 loopback 443/8443 启动 PASS；已注册设备证书/私钥精确匹配，维护者明确批准额外 owner-only 0600 合并 PEM（原叶指纹不变、不新签发/注册），CA pin 比较 PASS（独立审批原记录未提供）；临时 Caddy 仅 GET epoch、其他请求 503，GET 关闭时 403、POST 503；Rust CLI `PASS: local mTLS epoch observed only`。GUI 首次因 debug 文件 0775 拒绝，移除组写权限后启动，出现 `Duplicate a11y node id` panic（EGL 警告并非已证实根因）。源码基线 main `da464e17`；GPUI Kit v0.11.0 Label 默认使用调用位置，公共 helper 与重复指标卡存在冲突；本轮仅传播调用位置并为概览指标卡建立独立稳定 ID，不禁用辅助技术、不改锁/权限门禁/传输/数据库。新源码 CI、真实 KDE/X11 重跑、负例、无副作用及临时入口收尾仍 PENDING/NOT RUN。短期测试叶即将过期；过期不得绕过。仍 BLOCKED，71/100、8/16、Gate 0/10，不记录设备 UUID、pin 或私有凭据路径。
+
 - 复用现有 AgentConfig/固定 HTTPS/mTLS 与受限路径约定。先离线验证草稿、禁止 URL 凭据/任意文件读写；任何显式本机连接检测需独立批准目的地与可信 CA，拒绝错误主机/证书、超时与非 HTTPS。无后台探测、不自动保存秘密或启用采集。验收真实成功/拒绝/断开和无副作用。
 
 - **2026-11-28 离线第一步源码提交**：基线 `a8b2b1c0`；Agent 既有固定 origin 为 `https://agent.lanveriq.internal`（精确匹配），AgentConfig v1 只含 runtime cycle_seconds，不擅自扩展持久化 schema。原生配置页增加固定地址预览、显式离线校验、清空及离页重置；拒绝非精确地址，不提供任意地址/路径/秘密输入。模型负测覆盖 HTTP、凭据、错误主机、端口、路径、查询、片段、空白及离页清除；轻量 CI 核对固定地址与 Agent 约束一致。保存和连接检测仍禁用，Cargo.lock、依赖、传输、服务权限均不改。精确功能 [`d2306128`](https://github.com/kunlong-luo/lanveriq/commit/d2306128488040c8c5ffa050c154a4854ebdc3cc)：[RD2 #46139222442](https://github.com/kunlong-luo/lanveriq/actions/runs/46139222442)、[owner guard #46139222364](https://github.com/kunlong-luo/lanveriq/actions/runs/46139222364)、[GUI-only release denial #46139222496](https://github.com/kunlong-luo/lanveriq/actions/runs/46139222496)、[intent deny-all #46139222353](https://github.com/kunlong-luo/lanveriq/actions/runs/46139222353)、[docs #46139222388](https://github.com/kunlong-luo/lanveriq/actions/runs/46139222388) SUCCESS；[轻量模型 #46139222439](https://github.com/kunlong-luo/lanveriq/actions/runs/46139222439) 整体 SUCCESS：job 140961232386 实际日志 26 passed/0 failed/4 ignored，含两项新增 server_draft 与既有 AgentConfig 草稿测试，另 2 项真实固定进程边界 fixtures PASS；[Polkit OCI #46139222685](https://github.com/kunlong-luo/lanveriq/actions/runs/46139222685)、[图标 #46139222403](https://github.com/kunlong-luo/lanveriq/actions/runs/46139222403) SUCCESS；[原生 #46139222474](https://github.com/kunlong-luo/lanveriq/actions/runs/46139222474) 及 [APT OCI #46139222421](https://github.com/kunlong-luo/lanveriq/actions/runs/46139222421) IN_PROGRESS（8/10 SUCCESS）。真实本机连接、证书负测、超时/断开及新 GUI 实机 NOT RUN；需目的地与可信 CA 独立批准，不能以离线通过代替 TLS/mTLS 验收。工程 71/100、8/16、Gate 0/10，未 DONE、不进入 MVP-10。
@@ -477,9 +479,9 @@
 | 本轮 | 维护者批准顺序调整：MVP-09 自动化 PASS、本机延期 BLOCKED；MVP-10 新增单次离线合成 CSR 演练源码，CI 待验；11～16 TODO。 |
 | CI | MVP-09 #46213823931 全量 PASS；MVP-10 新提交 CI PENDING。 |
 | 锁/风险 | 747f0bf406a772c1253f7ffd67452c8d9cc5ac7cdd9c584541c5110ad1eed887 不变；22 registry许可缺项与正式发行审批OPEN。 |
-| 本机 | MVP-08 KDE/X11 12/12 owner PASS 保留；MVP-09 新 GUI 及真实连接/证书拒绝/超时断开 NOT RUN，非独立 L3。 |
+| 本机 | MVP-08 KDE/X11 12/12 owner PASS 保留；MVP-09 本机 CLI mTLS PASS；GUI 权限拒绝及重复 a11y ID 崩溃 FAIL；修复后复验/拒绝/断开/收尾待验，非独立 L3。 |
 | 评分/上线 | **71/100；8/16；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | MVP-10：核对合成 CSR 演练与原生 CI，补齐证书/身份匹配及拒绝的隔离验证；真实注册须另行批准，MVP-09 本机待验保留。 |
+| **下次唯一任务** | MVP-09：核对无障碍修复 CI，真实 KDE/X11 复验单次 mTLS、拒绝/断开与收尾；不进入真实注册。MVP-10 离线例外保留。 |
 | 约束 | main only；唯一 GPUI；保留通用安全实验与Git回退；不安装、签发、启动Agent或开放生产。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**

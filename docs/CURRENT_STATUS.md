@@ -18,7 +18,7 @@
 
 ## 本机 MVP（个人开发环境，非生产 L3）
 
-**MVP-01～08 DONE（8/16）；MVP-09 BLOCKED（自动化 PASS，本机 NOT RUN）；MVP-10 离线开发已获批准。** GPUI 唯一桌面；MVP-08 KDE/X11 12/12。MVP-09 [隔离 mTLS #46211646260](https://github.com/kunlong-luo/lanveriq/actions/runs/46211646260) 成功/拒绝/断开、超时 #46212362218 PASS；[原生 #46213823931](https://github.com/kunlong-luo/lanveriq/actions/runs/46213823931) 全量 PASS；[本机操作卡](../apps/agent/README.md#mvp-09-本机连接检测最终验收)。2026-11-29 维护者批准延期 MVP-09 所有人验收，先做 MVP-10 离线合成注册准备，不改变真实身份/CA/安装/生产门禁。MVP-10 新增合成 CSR 演练源码，CI PENDING；真实注册 NOT RUN。见[任务账本](planning/local-mvp-tasks.md)。
+**MVP-01～08 DONE（8/16）；MVP-09 BLOCKED（历史自动化 PASS，本机 CLI PASS、GUI FAIL）；MVP-10 离线开发已获批准。** GPUI 唯一桌面；MVP-08 KDE/X11 12/12。MVP-09 [隔离 mTLS #46211646260](https://github.com/kunlong-luo/lanveriq/actions/runs/46211646260) 成功/拒绝/断开、超时 #46212362218 PASS；[原生 #46213823931](https://github.com/kunlong-luo/lanveriq/actions/runs/46213823931) 全量 PASS；[本机操作卡](../apps/agent/README.md#mvp-09-本机连接检测最终验收)。2026-11-29 维护者批准延期 MVP-09 所有人验收，先做 MVP-10 离线合成注册准备，不改变真实身份/CA/安装/生产门禁。MVP-10 新增合成 CSR 演练源码；真实注册 NOT RUN。11-29 维护者本机回测：已注册身份 CLI mTLS PASS，GUI 先因 0775 拒绝，修正后无障碍重复 ID panic；本轮标签作用域修复待 CI 与 KDE/X11 复验。临时入口收尾未确认。见[任务账本](planning/local-mvp-tasks.md)。
 
 ## 最近确实通过的关键验收
 
