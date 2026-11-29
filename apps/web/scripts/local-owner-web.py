@@ -19,7 +19,6 @@ HOST = "console.lanveriq.internal"
 HEADER = "X-Lanveriq-Local-Probe-Edge"
 PATHS = ("/login", "/devices", "/api/v1/auth/session",
          "/api/v1/auth/csrf", "/api/v1/devices")
-MARKER = '    respond "Console not enabled" 503'
 TLS = "/etc/caddy/tls/lanveriq"
 UPSTREAM = f"""
             transport http {{
@@ -46,25 +45,52 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def response_span(source):
+    # Compare the actual directives, not formatting. Do not parse arbitrary
+    # Caddy syntax or accept imports, extra directives, additional hosts,
+    # new TLS options or a different response. Never echo the configuration.
+    lines = source.splitlines(keepends=True)
+    def matches(line, pattern):
+        return re.fullmatch(r"[ \t]*" + pattern + r"(?:[ \t]+#[^\r\n]*)?[ \t]*",
+                            line.rstrip("\r\n")) is not None
+
+    sites = [i for i, line in enumerate(lines)
+             if matches(line, r"(?:https://)?console\.lanveriq\.internal[ \t]+\{")]
+    require(len(sites) == 1, "Expected one standalone Console HTTPS site")
+    expected = (
+        ("loopback bind", r"bind[ \t]+127\.0\.0\.1"),
+        ("Console certificate paths", r"tls[ \t]+/etc/caddy/tls/lanveriq/console\.crt[ \t]+/etc/caddy/tls/lanveriq/console\.key[ \t]+\{"),
+        ("TLS 1.3 only", r"protocols[ \t]+tls1\.3"),
+        ("TLS block end", r"\}"),
+        ("closed HTTP 503 response", r'respond[ \t]+"Console not enabled"[ \t]+503'),
+        ("Console site end", r"\}"),
+    )
+    offset = sum(len(line) for line in lines[:sites[0]+1])
+    step = 0
+    span = None
+    for line in lines[sites[0]+1:]:
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#"):
+            label, pattern = expected[step]
+            require(matches(line, pattern),
+                    "Console baseline differs at " + label + "; no changes made")
+            if step == 4:
+                span = (offset, offset + len(line))
+            step += 1
+            if step == len(expected):
+                break
+        offset += len(line)
+    require(step == len(expected) and span is not None, "Incomplete Console baseline")
+    require(any(matches(line, r"admin[ \t]+off") for line in lines), "Expected admin off")
+    require("MVP-13 TEMPORARY LOCAL ACCEPTANCE" not in source, "Existing temporary route")
+    return span
+
+
 def render(original, snippet):
     require(re.fullmatch(r"/tmp/lanveriq-owner-web-[a-f0-9]{32}\.caddy", snippet),
             "Invalid temporary snippet path")
     source = original.decode("utf-8")
-    match = re.search(r"(?ms)^console\.lanveriq\.internal \{.*?^\}", source)
-    require(match and len(re.findall(r"(?m)^console\.lanveriq\.internal \{", source)) == 1,
-            "Unexpected Console block")
-    block = match.group()
-    require(block.count(MARKER) == 1 and "    bind 127.0.0.1\n" in block
-            and f"    tls {TLS}/console.crt {TLS}/console.key {{\n" in block
-            and re.search(r"(?m)^\s+protocols tls1\.3\s*$", block)
-            and re.fullmatch(
-                r"console\.lanveriq\.internal \{\n    bind 127\.0\.0\.1\n"
-                r"    tls /etc/caddy/tls/lanveriq/console\.crt /etc/caddy/tls/lanveriq/console\.key \{\n"
-                r"        protocols tls1\.3\n    \}\n"
-                r'    respond "Console not enabled" 503\n\}', block),
-            "Console baseline differs; do not guess configuration")
-    require(re.search(r"(?m)^\s*admin off\s*$", source), "Expected admin off")
-    require("MVP-13 TEMPORARY LOCAL ACCEPTANCE" not in source, "Existing temporary route")
+    start, end = response_span(source)
     routes = f"""
     # MVP-13 TEMPORARY LOCAL ACCEPTANCE
     @ownerGet {{
@@ -121,8 +147,7 @@ def render(original, snippet):
         respond "Not found" 404
     }}
 """
-    return (source[:match.start()] + block.replace(MARKER, routes)
-            + source[match.end():]).encode()
+    return (source[:start] + routes + source[end:]).encode()
 
 
 def command(*args, data=None):
@@ -317,7 +342,11 @@ def main():
     if args.action == "configure":
         require(not state.exists(), "Existing session; use recover first")
         mounted(config, args.container)
-        render(config.read_bytes(), "/tmp/lanveriq-owner-web-" + "0" * 32 + ".caddy")
+        original = config.read_bytes()
+        require(docker(args.container, "cat", "/etc/caddy/Caddyfile") == original,
+                "Container config does not match host")
+        render(original, "/tmp/lanveriq-owner-web-" + "0" * 32 + ".caddy")
+        validate(args.container)
         if args.ca:
             args.ca = args.ca.resolve(strict=True)
         save_profile(profile, config, args.container, args.ca, args.allow_online_install)

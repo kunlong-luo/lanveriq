@@ -22,6 +22,10 @@ agent.lanveriq.internal {
     respond "Agent not enabled" 503
 }
 '''
+FORMATTED = BASE.replace(b"    bind 127.0.0.1", b"\t# Existing loopback\n\n\tbind\t127.0.0.1 # local only").replace(
+    b"        protocols tls1.3", b"\t\tprotocols  tls1.3").replace(
+    b'    respond "Console not enabled" 503', b'\n\trespond  "Console not enabled"\t503 # closed').replace(
+    b"console.lanveriq.internal {", b"https://console.lanveriq.internal  {").replace(b"\n", b"\r\n")
 SNIPPET = "/tmp/lanveriq-owner-web-" + "a" * 32 + ".caddy"
 
 
@@ -57,11 +61,24 @@ class OwnerTests(unittest.TestCase):
         self.assertNotIn("tls_insecure_skip_verify", out)
         self.assertIn('respond "Not found" 404', out)
 
+    def test_formatting_only_and_preserve_unrelated_bytes(self):
+        start, end = owner.response_span(FORMATTED.decode())
+        out = owner.render(FORMATTED, SNIPPET)
+        self.assertTrue(out.startswith(FORMATTED[:start]))
+        self.assertTrue(out.endswith(FORMATTED[end:]))
+        self.assertEqual(out.count(b"import " + SNIPPET.encode()), 2)
+        self.assertIn(b"protocols  tls1.3", out)
+        self.assertIn(b"agent.lanveriq.internal", out)
+
     def test_refuse_changed_baseline(self):
         for bad in (BASE.replace(b"127.0.0.1", b"0.0.0.0"),
                     BASE.replace(b"admin off", b"admin localhost:2019"),
                     BASE.replace(b'503', b'200', 1),
                     BASE.replace(b"    bind", b"    respond /extra 200\n    bind"),
+                    BASE.replace(b"protocols tls1.3", b"protocols tls1.2"),
+                    BASE.replace(b"protocols tls1.3", b"protocols tls1.3\n        client_auth {}"),
+                    BASE.replace(b'    respond "Console not enabled" 503', b'    import unrelated\n    respond "Console not enabled" 503'),
+                    BASE.replace(b'    respond "Console not enabled" 503', b'    respond "Console not enabled" 503\n    reverse_proxy localhost:3100'),
                     BASE + BASE):
             with self.assertRaises(RuntimeError):
                 owner.render(bad, SNIPPET)

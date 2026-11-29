@@ -33,7 +33,7 @@ jobs:
           fixtures = importlib.util.module_from_spec(spec)
           spec.loader.exec_module(fixtures)
           work = Path(sys.argv[1])
-          (work / "Caddyfile").write_bytes(fixtures.owner.render(fixtures.BASE, fixtures.SNIPPET))
+          (work / "Caddyfile").write_bytes(fixtures.owner.render(fixtures.FORMATTED, fixtures.SNIPPET))
           (work / Path(fixtures.SNIPPET).name).write_text("header_up X-Lanveriq-Local-Probe-Edge " + "a" * 64 + "\n")
           PY
           docker run --rm --network none -v "$work/Caddyfile:/etc/caddy/Caddyfile:ro" \
