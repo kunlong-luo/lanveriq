@@ -34,6 +34,11 @@ type Status = 'checking' | 'working' | 'ready' | 'signed_out' | 'locked' |
   'forbidden' | 'throttled' | 'unavailable';
 const emptyDirectory: DirectoryState = {kind: 'unconnected'};
 
+/** A page that loses visibility or network must not reuse an uncertain session. */
+export function invalidateRouteSession(status: Status): Status {
+  return status === 'signed_out' ? 'signed_out' : 'locked';
+}
+
 export function StagedConsoleRouteBoundary({view}: Readonly<{view: SyntheticRouteView}>) {
   const [query] = useState(createConsoleQueryClient);
   const [status, setStatus] = useState<Status>('checking');
@@ -136,17 +141,19 @@ export function StagedConsoleRouteBoundary({view}: Readonly<{view: SyntheticRout
       controller.abort();
       requestController.current?.abort();
       erase();
-      setStatus(old => old === 'ready' || old === 'working' ? 'locked' : old);
+      setStatus(invalidateRouteSession);
     };
     const visibility = () => {
       if (document.visibilityState === 'hidden') lock();
     };
     document.addEventListener('visibilitychange', visibility);
     window.addEventListener('pagehide', lock);
+    window.addEventListener('offline', lock);
     return () => {
       active = false;
       document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('pagehide', lock);
+      window.removeEventListener('offline', lock);
       epoch.current += 1;
       controller.abort();
       requestController.current?.abort();

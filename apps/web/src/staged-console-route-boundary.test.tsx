@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { StagedConsoleRouteBoundary, type SyntheticRouteView } from './staged-console-route-boundary';
+import { StagedConsoleRouteBoundary, invalidateRouteSession, type SyntheticRouteView } from './staged-console-route-boundary';
 
 describe('NXT-08-A isolated App Router multi-page session boundary', () => {
   it.each(['overview', 'devices', 'monitoring'] as const)(
@@ -28,5 +28,18 @@ describe('NXT-08-A isolated App Router multi-page session boundary', () => {
       expect(html).toContain('data-route-principal=""');
       expect(html).not.toContain('/api/v1/');
     }
+  });
+});
+
+// MVP-13: an interrupted initial session check must not leave a stale
+// credentialed page or an indefinite checking state after a network loss.
+describe('MVP-13 interrupted route session', () => {
+  it.each(['checking', 'working', 'ready', 'locked', 'forbidden', 'throttled', 'unavailable'] as const)(
+    'requires explicit logout after interruption in %s', status => {
+      expect(invalidateRouteSession(status)).toBe('locked');
+    },
+  );
+  it('does not invent a session for a confirmed signed-out page', () => {
+    expect(invalidateRouteSession('signed_out')).toBe('signed_out');
   });
 });
