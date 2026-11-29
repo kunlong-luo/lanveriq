@@ -51,7 +51,10 @@ describe('MVP-13 local owner pages', () => {
     expect(html).toContain('data-local-owner-state="checking"');
     expect(html).not.toContain('id="local-owner-password"');
     expect(html).not.toContain('当前测试账号');
-    expect(html).not.toContain('设备列表');
+    // The shared shell may describe the device list; no actual table or rows may SSR.
+    expect(html).not.toContain('class="device-table"');
+    expect(html).not.toContain('<tbody');
+    expect(html).not.toContain('SyntheticBrowserA-1');
     expect(html).not.toContain('/api/v1/');
     expect(html).toContain(view === 'login' ? 'bc-login-frame' : 'bc-console');
     if (view === 'devices') expect(html).not.toContain('href="/overview"');
