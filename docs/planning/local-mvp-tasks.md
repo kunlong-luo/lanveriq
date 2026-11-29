@@ -611,6 +611,10 @@
 - [b6f5aea5](https://github.com/kunlong-luo/lanveriq/commit/b6f5aea5883196d0192f30e7892744e1e513c45d) 仅修正源契约正则转义，不改变断言范围或产品源码。Next #46260125297、native #46260125250、Pages #46260125354、Chromium #46260125254、RD-2 #46260125293 首查尚未完成。待核实原功能浏览器/HTTPS 与修复后测试 CI，保留原 FAIL。
 - 第三轮尚未人工审阅截图；全量对比度、其他历史通用 CSS 收敛、实际本机与独立 L3 尚未完成，保持 WEB-UI-01 BLOCKED、71/100、13/16、MVP-14 TODO、全部生产门禁关闭。
 
+- 第四轮基线 90133e43：第三轮 b788417 六项 SUCCESS，Chromium #46260051998（合成授权表格状态色/字号/控件尺寸）、owner HTTPS #46260052010 PASS，原 Next #46260051945 FAIL 留证；修复 b6f5aea 五项 SUCCESS（含 Chromium #46260125254）；隔离截图制品 15309474459 存在，未人工审阅。文档 90133e43 四项 SUCCESS（docs #46260229368、Next #46260229328、RD-2 #46260229305、source #46260229314）。
+- [938359b2](https://github.com/kunlong-luo/lanveriq/commit/938359b2c35229f4163223f0fa0697dcb3a355c0)：删除废弃概览插画选择器及被覆盖的装饰伪元素定义；统一规划模块、监控与详情预览信息层级、空状态与辅助文字对比度。扩大现有断开式截图脚本至 11 路由（含现有格式有效的合成 UUID 详情路径）× 5 窗口宽度（320/390/768/1280/1440），预定 55 张；新增重点状态/说明文字对比度采样与已退役 CSS 源契约。原权限/滚动/网络拒绝等验证不变；只改 CSS、视觉测试、既有 Chromium 工作流日志。未修改 TSX 业务/会话/数据投影、依赖或生产配置。
+- 第四轮首查：Next [#46260536751](https://github.com/kunlong-luo/lanveriq/actions/runs/46260536751)、native #46260536699、generated #46260536718、RD-2 #46260536686 SUCCESS；[Chromium #46260536719](https://github.com/kunlong-luo/lanveriq/actions/runs/46260536719)、[HTTPS #46260536818](https://github.com/kunlong-luo/lanveriq/actions/runs/46260536818)、Pages #46260536746 IN_PROGRESS。55 张为计划矩阵，不是已完成数；人工截图、全页面对比度与本机 L3 NOT RUN。验收不完整，WEB-UI-01 BLOCKED；不加分、不开放生产、不进入 MVP-14。
+
 ### MVP-14 · Web 设备详情与搜索筛选（TODO）
 
 - 复用已有组范围查询、分页和白名单，禁止跨组、敏感字段、假库存与伪造状态；验收分页、空/错/拒绝态、键盘/窄屏。
@@ -627,13 +631,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线/功能 | 0c2d22f；第三轮组件样式 b788417a；源契约正则修复 b6f5aea5。 |
-| 本轮 | WEB-UI-01：统一现有按钮/输入/Select/表格/Tabs/状态标签，移除废弃 native-select CSS，扩大真实浏览器对比度与控件尺寸采样。 |
-| CI | 前轮 fbcf023 五项、两次文档各四项 SUCCESS；b788417 四项 SUCCESS、Next FAIL（测试正则转义），Chromium/HTTPS 待验；b6f5aea 修复 CI 首查未完成。 |
-| 锁/风险 | 仅 CSS、测试及文档，不改变真实业务数据、认证、权限、API、依赖锁、生产配置；其他历史 CSS 尚待审计。 |
-| 本机 | 未开启真实入口；人工截图审阅、全量对比度、实际本机及独立 L3 NOT RUN。 |
+| 基线/功能 | 90133e43；第四轮 CSS 与截图矩阵 938359b2。 |
+| 本轮 | WEB-UI-01：核实第三轮修复全部通过，清除旧概览插画，统一规划/监控/详情预览辅助文字与空状态，扩大至 11 路由/5 窗宽截图。 |
+| CI | b788417 六项 SUCCESS、Next 原 FAIL 保留；b6f5aea 五项与 90133e43 四项 SUCCESS；938359b 四项 SUCCESS，Chromium/HTTPS/Pages 首查未完成。 |
+| 锁/风险 | 仅 CSS、视觉测试、工作流日志及文档；无业务、认证、权限、API、依赖或生产配置改动。 |
+| 本机 | 未开启真实入口；55 张截图矩阵待执行结果，人工视觉审阅、完整对比度、实际本机与独立 L3 NOT RUN。 |
 | 评分/上线 | **71/100；13/16（81.25%）；MVP-13 DONE（限定本机）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | WEB-UI-01 BLOCKED：复核 b788417 浏览器/HTTPS 和 b6f5aea 修复 CI，处理失败；继续剩余 CSS 与视觉审阅，达退出条件才结项。MVP-14 TODO。 |
+| **下次唯一任务** | WEB-UI-01 BLOCKED：核实 938359b 全部 CI 与截图矩阵，处理实际失败，人工视觉审阅与剩余对比度核查；通过退出条件才结项。MVP-14 TODO。 |
 | 约束 | main only；不启生产、不安装真实主机、不发行，不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
