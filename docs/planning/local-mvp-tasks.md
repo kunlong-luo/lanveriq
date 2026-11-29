@@ -567,6 +567,8 @@
 
 - **本机 configure 拒绝与修复**：所有人报告 pnpm 12.23.0 frozen 安装及供应链检查 PASS；首次 configure 因 Console baseline differs 停止，实际差异尚未知，未证明主机配置发生变化。功能 246a2140 将逐字节格式比较改为按固定指令序列核对，仅容许无关格式差异，仍拒绝额外路由、TLS 降级、错误地址/证书，configure 追加宿主容器内容一致及 validate 只读检查；新 [helper #46249919343](https://github.com/kunlong-luo/lanveriq/actions/runs/46249919343)（含实际 Caddy adapter）及 RD-2 #46249919329 SUCCESS，其他回归进行中。前一 pnpm 升级 8ab5e9c9 九项 CI 全 SUCCESS，包括真实 owner Web L2 #46247746973。主机重新 configure 与实际浏览器/收尾仍待验；保持 BLOCKED，不降低门禁。
 
+- **实际本机配置差异已定位**：所有人提供关闭的三站点 Caddyfile，Console 另有固定 no-store/nosniff/no-referrer header 块，非安全配置错误。9a7708d2 允许并原样保留该块，其他未知头部/降级/额外路由仍拒绝；新增同结构三站点 fixture、逐字节保留测试及真实 Caddy adapter loopback/strict SNI 检查，[helper #46250089626](https://github.com/kunlong-luo/lanveriq/actions/runs/46250089626) 与 RD-2 #46250089613 SUCCESS，其他回归首查 IN_PROGRESS。本机重新启动尚未验证，不改变 MVP-13 BLOCKED 或生产门禁。
+
 ### MVP-14 · Web 设备详情与搜索筛选（TODO）
 
 - 复用已有组范围查询、分页和白名单，禁止跨组、敏感字段、假库存与伪造状态；验收分页、空/错/拒绝态、键盘/窄屏。
