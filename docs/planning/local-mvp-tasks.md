@@ -639,6 +639,9 @@
 - 精确 b81d03e5 CI 首次复核： [Next #46262963402](https://github.com/kunlong-luo/lanveriq/actions/runs/46262963402)、native #46262963422、generated #46262963356、RD-2 #46262963405 SUCCESS；[Chromium #46262963553](https://github.com/kunlong-luo/lanveriq/actions/runs/46262963553)、[owner HTTPS #46262963353](https://github.com/kunlong-luo/lanveriq/actions/runs/46262963353)、Linux #46262963400、Pages #46262963418 IN_PROGRESS。旧模式回归不是 MVP-14 新真实功能验收。
 - 后续复核：b81d03e5 七项 SUCCESS（Next/native/generated/RD-2/Pages/Chromium/owner HTTPS，其中 owner HTTPS 是原 MVP-13 archive/native 回归）；Linux #46262963400 仍 IN_PROGRESS。文档提交 [bd461bb6](https://github.com/kunlong-luo/lanveriq/commit/bd461bb6622274811b7b7392a8ba3fd2fddeae02) 的 docs #46263123723 与 Next #46263123775 FAIL，实际 job 141347035124 报 CURRENT_STATUS 超 LIVE 文档预算；原始失败保留。修复 [985eeda4](https://github.com/kunlong-luo/lanveriq/commit/985eeda44afad46222bc552b830c76db99f45a50) 只压缩 CURRENT_STATUS，不降低 guard，docs #46263162783、Next #46263162779、RD-2 #46263162836、source #46263162780 四项 SUCCESS。新功能真实页面及新增 L2 仍 NOT RUN。
 - 已确认现有本机页面仅当前页本地搜索/筛选，详情导航 disabled，archive Caddy owner GET 与生成路由仍只允许既定列表/登录路径；不可把新增读适配层误报为可用详情。下一步在显式 loopback/proof 本机及合成入口最小化接入真实查询与详情（严格 canonical UUID 精确路径，不放开通配 API），复用现有 Base UI 表格/详情 tabs；处理请求中断、权限撤销、筛选重置和不保留旧数据。扩展真 PG18 双组浏览器测试，验证多页、空结果、越权组/详情、畸形参数、匿名/伪造 proof、失联登出及断开构建；再由所有人本机正向/安全收尾验收。本机与独立 L3 NOT RUN，新增功能 L2 NOT RUN。
+- b81d03e5 最终复核八项 SUCCESS，含 Linux #46262963400；仍为适配层及原功能回归，不等同新增 UI 业务验收。
+- [68d46f90](https://github.com/kunlong-luo/lanveriq/commit/68d46f907cd0299e13b26837528826a82dad98ca)：接线受控 owner 设备工作区，复用表格、Input、Base UI Select/Tabs、Card 与 EvidenceValue；前缀、组 UUID 交集、每页条数与双向游标，筛选重置；详情使用同工作区视图（不新增 Next 页面路由），独立 GET 白名单、前后会话复验、请求 epoch/abort，返回列表重新请求，未知/越权同态。组选择仅来自当前授权页，不宣称全局组枚举。日常及临时本机 Caddy renderer 新增严格 UUID 正则 GET，不改部署参考或开放通配 API。无后端、依赖、数据库、采集或生产配置变更。初查 Next #46263644467、helper #46263644520、native #46263644527、generated #46263644507、Pages #46263644597、RD-2 #46263644500 SUCCESS；Chromium #46263644499、owner HTTPS #46263644541、Linux #46263644522 IN_PROGRESS。
+- [917ffdac](https://github.com/kunlong-luo/lanveriq/commit/917ffdac1058e5dad23b7db0c09d7bd399418ecf)：扩展真实双组 PG18/Chromium owner 测试（前缀、组过滤、空集、limit=1 双向分页、详情、跨组/未知 404、无效 limit、窄屏、登出详情 401）；复用设计 tokens、44px 详情按钮，扩展本机 renderer 匿名详情/POST/子路径拒绝与关闭态检查。CI 尚未完整执行：Next #46263808533、helper #46263808527、native #46263808543、generated #46263808494、Pages #46263808488、RD-2 #46263808493、server #46263808499 IN_PROGRESS；[owner HTTPS #46263808571](https://github.com/kunlong-luo/lanveriq/actions/runs/46263808571)、Chromium #46263808487 PENDING。隔离 HTTPS harness 原有合成 API wildcard 与本机严格路径不同，不将其替代本机入口验证。真实浏览器完整新增验收、所有人本机及独立 L3 尚未证实；后续先核实精确 SHA 所有 jobs，修复失败并补安全收尾/执行卡。
 - 当前 BLOCKED，71/100、13/16、G-01～10 OPEN；不修改退出标准，不提前实施 MVP-15。
 
 ### MVP-15 · Web 心跳与在线证据（TODO）
@@ -653,13 +656,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线/功能 | c4b98595；第一阶段功能 b81d03e5。 |
-| 本轮 | MVP-14 已启动，**BLOCKED**；授权查询/详情读适配层与负测提交，未接入真实页面。 |
-| CI | b81d03e5 七项 SUCCESS，Linux #46262963400 IN_PROGRESS；bd461bb6 文档预算 FAIL 留证，985eeda4 四项 SUCCESS。详见 MVP-14 节。 |
-| 锁/风险 | 无依赖、后端、Caddy 或生产配置改动；受控入口详情目前仍关闭。不得用旧模式回归冒充新功能 L2。 |
+| 基线/功能 | c4b98595；b81d03e5 适配，68d46f90 页面接线，917ffdac 增量测试/样式。 |
+| 本轮 | MVP-14 **BLOCKED**；受控页面查询/分组/分页/独立详情及本机 GET renderer 已接线，新增真实浏览器测试待验。 |
+| CI | b81d03e5 八项 SUCCESS；68d46f90 六项 SUCCESS、三项进行中；917ffdac CI 初查未完成。详见 MVP-14 节。 |
+| 锁/风险 | 无依赖、后端、数据库或生产配置变更；本机临时/日常 renderer 精确 UUID GET，实际本机未运行。仅当前授权页组选项、同工作区详情。 |
 | 本机 | 新功能真实授权 UI、完整安全拒绝、收尾、独立 L3 NOT RUN。 |
 | 评分/上线 | **71/100；13/16（81.25%）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 继续 MVP-14：核实 b81d03e5 CI，最小受控入口及页面接线、真实 PG18/Chromium 验收与所有人安全收尾；不进入 MVP-15。 |
+| **下次唯一任务** | 继续 MVP-14：核实 68d46f90/917ffdac CI，修复真实 PG18/Chromium 及安全测试失败，所有人本机正向与收尾验收；不进入 MVP-15。 |
 | 约束 | main only；不启生产、不安装真实主机、不发行，不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
