@@ -1159,6 +1159,136 @@ def verify_nextjs_synthetic_multi_admin(browser, password, db_container):
             context.close()
 
 
+def verify_local_owner_web(browser, password, db_container):
+    """MVP-13: exact generated /login and /devices, no fixture UI or mock API."""
+    sql_path = Path(__file__).with_name("seed-synthetic-multi-admin.sql")
+    require(sql_path.is_file(), "owner_web_fixture_missing")
+    private_synthetic_pg_sql(db_container, sql_path.read_text(encoding="utf-8"))
+    contexts = []
+    blocked = []
+    stage = "setup"
+    try:
+        pages = []
+        wires = []
+        for name in ("a", "b"):
+            context = browser.new_context(ignore_https_errors=False,
+                                          accept_downloads=False, service_workers="block")
+            contexts.append(context)
+
+            def restrict(route):
+                blocked.append("owner_web_external_origin")
+                route.abort()
+
+            context.route(DISALLOWED_NETWORK_URL, restrict)
+            page = context.new_page()
+            page.set_default_timeout(20000)
+            page.on("websocket", lambda _: blocked.append("owner_web_websocket"))
+            wire = ChromiumWirePostMetadata()
+            cdp = context.new_cdp_session(page)
+            cdp.on("Network.requestWillBeSent", wire.on_request)
+            cdp.on("Network.requestWillBeSentExtraInfo", wire.on_extra_info)
+            cdp.send("Network.enable")
+            pages.append(page)
+            wires.append(wire)
+            stage = name + "_anonymous"
+            response = page.goto(CONSOLE + "/devices", wait_until="domcontentloaded")
+            require(response is not None and response.status == 401,
+                    "owner_web_anonymous_devices_edge_401")
+            require(page.locator("[data-local-owner-view]").count() == 0,
+                    "owner_web_anonymous_devices_no_ssr")
+            response = page.goto(CONSOLE + "/login", wait_until="domcontentloaded")
+            require(response is not None and response.status == 200,
+                    "owner_web_login_route")
+            page.locator('[data-local-owner-state="signed_out"]').wait_for()
+            require(page.get_by_role("heading", name="管理员登录").count() == 1,
+                    "owner_web_login_heading")
+            require(page.get_by_text("SyntheticBrowserA-1", exact=True).count() == 0,
+                    "owner_web_no_anonymous_device")
+            stage = name + "_login"
+            page.locator("#local-owner-user").fill("synthetic-browser-" + name)
+            page.locator("#local-owner-password").fill(password)
+            page.get_by_role("button", name="安全登录", exact=True).click()
+            page.wait_for_url(CONSOLE + "/devices", wait_until="domcontentloaded")
+            page.locator('[data-local-owner-state="ready"]').wait_for()
+            require(page.locator("#local-owner-password").count() == 0,
+                    "owner_web_password_not_in_directory")
+        a, b = pages
+        require(session_cookie(contexts[0]) != session_cookie(contexts[1]),
+                "owner_web_distinct_host_cookies")
+
+        def fetch(page, path):
+            return page.evaluate(FETCH_SCRIPT, {"path": path, "method": "GET",
+                                               "form": None, "csrfToken": None})
+
+        expected = [{"SyntheticBrowserA-1", "SyntheticBrowserA-2"}, {"SyntheticBrowserB-1"}]
+        stage = "scope"
+        device_ids = []
+        for i, page in enumerate(pages):
+            directory = strict_json(fetch(page, "/api/v1/devices?limit=50"), 200,
+                                    "owner_web_scoped_list")
+            items = directory.get("items")
+            require(isinstance(items, list), "owner_web_directory_shape")
+            require({item["label"] for item in items} == expected[i] and
+                    len(items) == len(expected[i]), "owner_web_scoped_rows")
+            require(directory.get("next_cursor") is None, "owner_web_fixture_single_page")
+            for label in expected[i]:
+                require(page.get_by_text(label, exact=True).count() == 1,
+                        "owner_web_authorized_dom")
+            for label in expected[1-i]:
+                require(page.get_by_text(label, exact=True).count() == 0,
+                        "owner_web_cross_group_dom")
+            device_id = items[0]["device_id"]
+            require(re.fullmatch(r"[0-9a-f-]{36}", device_id) is not None,
+                    "owner_web_device_id")
+            device_ids.append(device_id)
+        for i, page in enumerate(pages):
+            denied = fetch(page, "/api/v1/devices/" + device_ids[1-i])
+            require(denied["status"] == 404, "owner_web_cross_group_http_404")
+        stage = "refresh"
+        with a.expect_response(lambda response: response.url ==
+                               CONSOLE + "/api/v1/devices?limit=50" and response.status == 200):
+            a.get_by_role("button", name="手动刷新", exact=True).click()
+        a.locator('[data-local-owner-state="ready"]').wait_for()
+        require(a.get_by_text("SyntheticBrowserA-1", exact=True).count() == 1,
+                "owner_web_refresh_real_data")
+        stage = "offline"
+        contexts[0].set_offline(True)
+        a.locator('[data-local-owner-state="locked"]').wait_for()
+        require(a.get_by_text("SyntheticBrowserA-1", exact=True).count() == 0 and
+                a.get_by_text("SyntheticBrowserA-2", exact=True).count() == 0,
+                "owner_web_offline_clears_dom")
+        contexts[0].set_offline(False)
+        require(a.locator('[data-local-owner-state="locked"]').count() == 1,
+                "owner_web_reconnect_does_not_restore")
+        stage = "logout"
+        for i, page in enumerate(pages):
+            page.get_by_role("button", name="安全登出并清除数据", exact=True).click()
+            page.wait_for_url(CONSOLE + "/login", wait_until="domcontentloaded")
+            page.locator('[data-local-owner-state="signed_out"]').wait_for()
+            for label in expected[i]:
+                require(page.get_by_text(label, exact=True).count() == 0,
+                        "owner_web_logout_clears_dom")
+            strict_anonymous_401(fetch(page, "/api/v1/auth/session"),
+                                 "owner_web_logout_session")
+            strict_anonymous_401(fetch(page, "/api/v1/devices"),
+                                 "owner_web_logout_devices")
+            response = page.goto(CONSOLE + "/devices", wait_until="domcontentloaded")
+            require(response is not None and response.status == 401,
+                    "owner_web_logout_edge_401")
+            for valid_origin, valid_fetch_site in wires[i].checked_posts(expected_count=2):
+                require(valid_origin and valid_fetch_site, "owner_web_browser_post_metadata")
+        require(not blocked, "owner_web_no_external_network")
+        print("MVP-13 SYNTHETIC OWNER WEB PASS: exact login/devices, two real PG18 groups, "
+              "scope denial, refresh, offline clearing, verified logout and edge 401.")
+    except BrowserGateFailure:
+        raise
+    except Exception:
+        raise BrowserGateFailure("owner_web_runtime_" + stage) from None
+    finally:
+        for context in contexts:
+            context.close()
+
+
 def session_cookie(context):
     matching = [c for c in context.cookies([CONSOLE]) if c["name"] == COOKIE]
     require(len(matching) == 1, "host_cookie_count")
@@ -1187,8 +1317,15 @@ def main():
     multi_admin_mode = os.environ.get("LANVERIQ_SYNTHETIC_MULTI_ADMIN_PROBE", "0") == "1"
     require(not multi_admin_mode or (auth_ui_mode and nextjs_mode),
             "multi_admin_requires_three_explicit_browser_gates")
+    owner_web = os.environ.get("LANVERIQ_SYNTHETIC_LOCAL_OWNER_WEB", "0")
+    require(owner_web in ("0", "1"), "invalid_local_owner_web_mode")
+    owner_web = owner_web == "1"
+    require(not owner_web or (nextjs_mode and not auth_ui_mode and not multi_admin_mode and
+                              os.environ.get("GITHUB_ACTIONS") == "true" and
+                              os.environ.get("RUNNER_OS") == "Linux"),
+            "local_owner_web_requires_explicit_isolated_ci")
     db_container = os.environ.get("LANVERIQ_SYNTHETIC_MULTI_ADMIN_DB_CID", "")
-    require(not multi_admin_mode or re.fullmatch(r"[0-9a-f]{12,64}", db_container) is not None,
+    require(not (multi_admin_mode or owner_web) or re.fullmatch(r"[0-9a-f]{12,64}", db_container) is not None,
             "multi_admin_disposable_pg_container_required")
     home = os.environ.get("HOME", "")
     require(home and os.path.isdir(os.path.join(home, ".pki/nssdb")), "private_browser_trust_missing")
@@ -1260,7 +1397,7 @@ def main():
             require(page.title() == "Lanveriq synthetic browser gate", "probe_html_origin")
             require(page.evaluate("window.isSecureContext") is True, "browser_not_secure")
             require(page.url == PROBE, "unexpected_browser_url")
-            if nextjs_mode:
+            if nextjs_mode and not owner_web:
                 # The same disposable Caddy HTTPS origin serves Next.js
                 # pages and Spring API without any Next.js business proxy.
                 verify_nextjs_same_origin(context)
@@ -1362,11 +1499,15 @@ def main():
             context.close()
             if multi_admin_mode:
                 verify_nextjs_synthetic_multi_admin(browser, password, db_container)
+            if owner_web:
+                verify_local_owner_web(browser, password, db_container)
         finally:
             browser.close()
     print("MANUAL SYNTHETIC CHROMIUM PASS: trusted TLS with negative CA control, browser Origin/Fetch-Site, "
           "host-only HttpOnly Strict cookie, CSRF, rotation, login, scoped empty device/overview reads, anonymous denials and logout.")
-    if nextjs_mode:
+    if owner_web:
+        print("NOT PROVEN: real owner host, production login, external deployment.")
+    elif nextjs_mode:
         print("MANUAL SYNTHETIC SAME-ORIGIN NEXT.JS PASS: real Caddy HTTPS Next.js "
               "preview pages and client navigation; disabled login; no automatic "
               "API or session cookie. Spring login remains isolated fixture-only.")

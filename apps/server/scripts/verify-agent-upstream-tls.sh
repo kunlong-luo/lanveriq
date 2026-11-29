@@ -34,6 +34,15 @@ BROWSER_MODE="${LANVERIQ_SYNTHETIC_BROWSER_PROBE:-0}"
 NEXTJS_MODE="${LANVERIQ_SYNTHETIC_NEXTJS_PROBE:-0}"
 AUTH_UI_MODE="${LANVERIQ_SYNTHETIC_AUTH_UI_PROBE:-0}"
 MULTI_ADMIN_MODE="${LANVERIQ_SYNTHETIC_MULTI_ADMIN_PROBE:-0}"
+OWNER_WEB_MODE="${LANVERIQ_SYNTHETIC_LOCAL_OWNER_WEB:-0}"
+[[ "$OWNER_WEB_MODE" == 0 || ( "$OWNER_WEB_MODE" == 1 &&
+    "$BRIDGE_MODE" == 1 && "$CONSOLE_MODE" == 1 && "$BROWSER_MODE" == 1 &&
+    "$NEXTJS_MODE" == 1 && "$AUTH_UI_MODE" == 0 && "$MULTI_ADMIN_MODE" == 0 &&
+    "$CHAIN_READ_MODE" == 0 && "$BUSINESS_MODE" == 0 &&
+    "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux ) ]] || {
+    echo "Owner Web browser acceptance requires the explicit isolated Linux CI mode" >&2
+    exit 1
+}
 [[ "$MULTI_ADMIN_MODE" == 0 || "$MULTI_ADMIN_MODE" == 1 ]] || {
     echo "Synthetic multi-admin browser mode must be 0 or 1" >&2
     exit 1
@@ -638,7 +647,7 @@ if [[ "$BRIDGE_MODE" == 1 ]]; then
         # Replace exactly one 503 response in the disposable config.
         # Caddy's checked-in deploy reference is NEVER touched; enrollment
         # and unknown Agent endpoints remain denied.
-        python3 - "$CADDY_REFERENCE" "$BROWSER_MODE" "$NEXTJS_MODE" <<'PY'
+        python3 - "$CADDY_REFERENCE" "$BROWSER_MODE" "$NEXTJS_MODE" "$OWNER_WEB_MODE" <<'PY'
 from pathlib import Path
 import sys
 path = Path(sys.argv[1])
@@ -709,9 +718,39 @@ if sys.argv[2] == "1":
         }
     }
 """
-        proxy = (probe + "    handle /api/v1/* {\n" + proxy
-                 + "\n    }\n" + protected_pages
-                 + """    handle {
+        if sys.argv[4] == "1":
+            # Exact owner product paths: generated archive, native edge auth.
+            protected_pages = protected_pages.replace(
+                "/synthetic-console-route/*", "/devices").replace(
+                "X-Lanveriq-Synthetic-Edge-*", "X-Lanveriq-Local-Probe-Edge").replace(
+                "X-Lanveriq-Synthetic-Edge-Token", "X-Lanveriq-Local-Probe-Edge")
+            login_page = """    handle /login {
+        header Cache-Control "no-store"
+        route {
+            request_header -X-Lanveriq-Local-Probe-Edge
+            reverse_proxy http://127.0.0.1:3100 {
+                header_up Host 127.0.0.1:3100
+                header_up X-Lanveriq-Local-Probe-Edge {$LANVERIQ_SYNTHETIC_EDGE_SECRET}
+            }
+        }
+    }
+"""
+            proxy = (probe + "    handle /api/v1/* {\n" + proxy
+                     + "\n    }\n" + login_page + protected_pages
+                     + """    handle /_next/static/* {
+        reverse_proxy http://127.0.0.1:3100 {
+            header_up Host 127.0.0.1:3100
+            header_up -X-Lanveriq-Local-Probe-Edge
+        }
+    }
+    handle {
+        respond "Not found" 404
+    }
+""")
+        else:
+            proxy = (probe + "    handle /api/v1/* {\n" + proxy
+                     + "\n    }\n" + protected_pages
+                     + """    handle {
         reverse_proxy http://127.0.0.1:3100 {
             header_up Host 127.0.0.1:3100
         }
