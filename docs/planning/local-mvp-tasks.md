@@ -579,6 +579,8 @@
 
 - **第二轮 UI 回归**：3c91c816 alias 已解决，Next #46253260938 为 105/106，剩余旧断言禁止任何“设备列表”文案，与共享侧栏说明冲突；实际安全不变量是 SSR 不含表格、行、账号或 API。修正断言为禁止真实表格/行与合成标签，保留原凭据/账号/路由限制。generated build #46253261074 与 RD-2 #46253260995 SUCCESS；Pages/Chromium 首次仍因该断言 FAIL，重跑待验。
 
+- **日常开发与验收分离（维护者批准）**：旧启动器重复残留 Existing session，具体中断原因未确认，不能直接删除记录。上一轮 UI 修复 2ffa15b2 七项 CI 全 SUCCESS，真实隔离 HTTPS/PG18/Chromium #46253352644 PASS。1ff229fd 新增固定私有 loopback 开发入口 `pnpm dev:setup`/`dev:off`，真实源码原生 Next dev `pnpm dev`/`dev:local`，断开 preview `dev:preview`，旧临时 serve `dev:temporary`，正式 `accept:local` 保留。固定 Caddy 路由/私有 proof 仅在显式启停时变更，备份摘要、Caddy 2.11 TLS/strict SNI/loopback/原认证规则保留；HMR 仅固定 Origin/路径；开发独有 Next 文件后缀仅在显式 dev phase+proof 启用，普通构建/Pages 断开，现有 import graph 对普通入口导入开发模块仍拒绝。停止前端不关闭 API 路由，须停止专用 IDEA 后端；关闭开发入口后再做正式验收。7ed6c901 新增实际原生 dev 隔离 CI #46254030563 SUCCESS（无/伪造 proof 404、限定两页、空 SSR、源码原地修改无需重启、生产构建 opt-in 拒绝）；Next #46254030656、RD2 #46254030720 SUCCESS；初版 1ff229fd Caddy adapter #46253920030、generated build #46253919960、Next #46253920007、Pages #46253919979、RD2 #46253919970 SUCCESS。实际本机固定入口、经 Caddy 浏览器 HMR 及真实业务/收尾仍 NOT RUN；不改变生产权限、不改独立 mTLS 证书，不进入 MVP-14。
+
 ### MVP-14 · Web 设备详情与搜索筛选（TODO）
 
 - 复用已有组范围查询、分页和白名单，禁止跨组、敏感字段、假库存与伪造状态；验收分页、空/错/拒绝态、键盘/窄屏。

@@ -2,7 +2,7 @@
 
 **ACTIVE SOURCE · Next.js 16.4.5 / React 19 / TypeScript 7 / Tailwind 4 / Base UI 1.9 · v0.1 NOT RELEASE READY.**
 
-这个目录是**唯一的 Web 管理后台**。`apps/web-next` 与历史 Vite Web 代码已经移除；不要重新建第二个 UI。Tauri 桌面端使用 Vite 仅因为它是另一个**桌面窗口**，不是额外 Web 控制台。详细 [NXT-24 历史迁移](../../docs/development/nextjs-path-rename-nxt24-2026-11-21.md)。
+这个目录是**唯一的 Web 管理后台**。`apps/web-next` 与历史 Vite Web 代码已经移除；不要重新建第二个 UI。当前桌面端为独立 GPUI 原生 Rust 应用，不是额外 Web 控制台。详细 [NXT-24 历史迁移](../../docs/development/nextjs-path-rename-nxt24-2026-11-21.md)。
 
 ## 当前确切能力
 
@@ -16,7 +16,7 @@
 
 ## 本机真实联调入口（明确授权）
 
-一次性按[执行卡](../../docs/operations/mvp13-local-owner-web.md)保存私有连接参数，启动 IDEA 专用 Local Web 后端后，在本目录运行 `pnpm dev:local`。自动接通本机 HTTPS 并执行入口负测，无问卷；Ctrl+C 恢复临时 Caddy 与 Next.js，随后停止专用后端。正式本机报告用 `pnpm accept:local`；普通 `pnpm dev` 仍为断开数据预览。若明确批准 Console 使用既有 Caddy internal TLS，按执行卡一次性迁移并运行 `python3 scripts/local-owner-web.py trust-local` 保存验证过的公开根；不影响独立后端 mTLS。不是生产部署，不新增真实权限。
+按[本机执行卡](../../docs/operations/mvp13-local-owner-web.md)保存既有私有连接参数、配置受信 CA；从旧临时入口退出并恢复后，在本目录一次性 `pnpm dev:setup` 启用固定 loopback 开发入口。启动 IDEA 专用 Local Web 后端，然后 `pnpm dev`（`dev:local` 为别名）直接运行当前源码的 Next.js dev server，支持热更新，不再构建归档、不在日常启动/退出时改 Caddyfile。Ctrl+C 只停止前端，空闲时还须停止专用后端；固定 Caddy API 路由在后端运行期间仍可访问且受真实认证/RBAC 保护。需关闭入口、切换安全验收或更新代理契约时先 `pnpm dev:off`，正式报告 `pnpm accept:local`。普通 `pnpm dev:preview` 与 build/Pages 永远断开；`pnpm dev:temporary` 保留旧短时验收启动模式。不得修改生产默认或其他 CA/mTLS。
 
 ## 开发者本地预览（不是终端安装）
 
@@ -30,7 +30,7 @@ pnpm run verify:routes
 pnpm test
 pnpm typecheck
 pnpm build
-pnpm dev
+pnpm dev:preview
 # http://127.0.0.1:3100
 ```
 

@@ -16,10 +16,16 @@ python3 apps/web/scripts/local-owner-web.py configure \
 如系统信任库缺少既有 Console CA，可在首次配置时添加 `--ca /absolute/path/to/approved-ca.crt`。保存位置为 `$XDG_CONFIG_HOME/lanveriq/web-local/connection.json`（默认 ~/.config，目录 0700/文件 0600，拒绝覆盖）；仅路径、容器名及在线 frozen 依赖许可。未配置时拒绝启动。 已知关闭站点支持空行、注释、Tab、CRLF 等格式差异；实际 bind、TLS 证书路径、TLS 1.3、503 及无额外路由仍严格核对。 已有 Console 的三项固定安全响应头（no-store、nosniff、no-referrer）允许并原样保留；拒绝其他或降级头部，保持 Agent/Enroll 和全局配置不变。configure 只读核对宿主/容器配置一致并 validate，失败指出差异项，不打印配置或写入 profile。无固定个人路径进入仓库。
 
 1. IDEA 复制已验收运行配置，命名 Lanveriq Local Web，仅此配置三项 Console/directory flags true，其余 OFF；默认运行配置始终 false。启动该专用配置，不修改默认值。
-2. `cd apps/web && pnpm dev:local`，自动启动 committed archive、校验并临时接通真实 HTTPS，浏览器正常操作，无问卷；Ctrl+C 自动收尾。普通 `pnpm dev` 仍断开真实数据。
+2. 首次按下方迁移节执行 `pnpm dev:setup`；以后 `cd apps/web && pnpm dev`（`dev:local` 别名），从实际工作树原生 Next dev 热更新，Ctrl+C 只停 Next，不重写 Caddy。`pnpm dev:preview` 仍断开真实数据。
 3. `cd apps/desktop && cargo +1.100.0 run --locked --offline`，现有 GPUI 窗口；不代表 Agent 自动联网或注册。
 
-退出先 Ctrl+C Web，再停止专用 IDEA 后端与桌面端；普通 IDEA 配置保持 false。不得将停止进程等同于已完成正式验收，正式结项使用 `pnpm accept:local`（同一连接配置，仍需所有人报告及恢复 false 的有效运行证据）。异常恢复从项目根执行 `python3 apps/web/scripts/local-owner-web.py recover`，不猜测现存配置。仅在明确授权本机范围运行；无生产批准。此日常入口为复用已验收 helper 的新增模式，实际主机仍待验。
+退出先 Ctrl+C Web，再停止专用 IDEA 后端与桌面端；普通 IDEA 配置保持 false。固定 Caddy 路由不随前端停止而关闭，后端仍运行时真实本机 API 仍可能可达，受原 Spring 认证与 RBAC 保护。停止使用、正式验收或代理规则变更时，执行 `pnpm dev:off` 恢复原始关闭配置并删除私有 Caddy proof，核对五条 HTTPS 503。正式结项在关闭开发入口后用 `pnpm accept:local`（同一连接参数，仍需所有人报告及恢复 false 的有效运行证据）。仅在明确授权本机范围运行；无生产批准。
+
+### 从旧临时启动器迁移（一次）
+
+在 apps/web 目录：先 Ctrl+C 停旧前端，检查 3100 无监听。如果报告 Existing session，执行 `python3 scripts/local-owner-web.py recover`，待原配置恢复成功。没有旧会话则无需 recover；不要删除恢复记录或残留目录。拉取 main 后执行 `pnpm dev:setup`，它仅在关闭 HTTPS 503、宿主/容器配置一致、443 loopback、3100 空闲、持久化 /data 的条件下写一次固定开发入口。仍保留原配置私有备份，状态位于 XDG_STATE_HOME/lanveriq/web-dev，证明只保存在私有本机状态及 Caddy 持久化卷；不要打印。已有连接 profile、CA、浏览器信任复用，不需重新 configure。若依赖未安装，只需一次 `pnpm install --frozen-lockfile`。之后启动 IDEA 专用后端与 `pnpm dev`。如果 Docker 容器重建、配置/证明改变，拒绝猜测或自动覆盖；需人工确认恢复/重新启用。HMR 只允许固定 HTTPS Origin 的 /_next/webpack-hmr，不新增通用代理。普通构建、Pages 与普通 preview 不启用 dev 专属路由，生产 opt-in 报错。日常热更新源代码允许本机未提交编辑，不作为精确 SHA 验收；专项继续 committed archive。
+
+本机实际开发入口迁移和浏览器 HMR 尚待验证，原临时模式保留为 `pnpm dev:temporary`。
 
 ## Console 本机自动 TLS（维护者批准 2026-11-29）
 
@@ -35,11 +41,11 @@ tls internal {
 
 ## 本机产品 UI 与入口体验
 
-2eb6e8d0 恢复共享 B+C 登录双栏及控制台外壳；未开放模块不可导航。Caddy 只将浏览器 GET 文档导航（非 RSC）的认证 401 改为固定 `/login` 303，原始请求/RSC/API 拒绝不变；后端会话仍是权威，匿名 HTML 不转发到设备页。使用旧版 serve 的维护者应先 Ctrl+C 等待原配置恢复，再 pull 并启动；不用重设 CA。维护者已报告浏览器信任配置完成，实际安全标识及新版页面仍待确认。
+2eb6e8d0 恢复共享 B+C 登录双栏及控制台外壳；未开放模块不可导航。Caddy 只将浏览器 GET 文档导航（非 RSC）的认证 401 改为固定 `/login` 303，原始请求/RSC/API 拒绝不变；后端会话仍是权威，匿名 HTML 不转发到设备页。使用旧版 serve 的维护者应先 Ctrl+C 等待原配置恢复，再 pull 并按上方一次性迁移；不用重设 CA。维护者已报告浏览器信任配置完成，实际安全标识及新版页面仍待确认。
 
 ## 推荐：统一交互式验收（本机专用，非部署）
 
-复用已经准备的 IDEA 测试配置（下面第 2 节），先启动 Spring；停止之前手工启动的 Next.js（Ctrl+C），不要自动删除残留目录或旧失败备份。普通用户从 main 仓库根运行：
+复用已经准备的 IDEA 测试配置（下面第 2 节），先关闭固定开发入口（若启用则停止 Next 后执行 `pnpm dev:off`）；启动 Spring；停止之前手工启动的 Next.js（Ctrl+C），不要自动删除残留目录或旧失败备份。普通用户从 main 仓库根运行：
 
 ```bash
 python3 apps/web/scripts/local-owner-web.py run \
@@ -75,7 +81,7 @@ Caddy 仅在已有 loopback Console 主机上临时配置如下行为，沿用�
 | 路径 | 行为 |
 | --- | --- |
 | /login | 清除来访 edge proof，再通过本次私有 edge.caddy 注入 proof，反代 127.0.0.1:3100；no-store |
-| /devices | 先通过既有可信 Spring mTLS `forward_auth` 到 /api/v1/auth/session；401 原样拒绝，不返回 Next HTML；认证成功后才注入本次 proof 并反代，no-store |
+| /devices | 先通过既有可信 Spring mTLS `forward_auth` 到 /api/v1/auth/session；普通请求和 RSC 401 原样拒绝，文档 GET 303 至 /login，不返回设备 HTML；认证成功后才注入本次 proof 并反代，no-store |
 | /_next/static/* | 只反代 loopback Next 静态资源，不转发入口 proof |
 | /api/v1/auth/csrf、session | 只允许 GET，转发既有可信 Spring |
 | /api/v1/auth/login、logout | 只允许 POST，转发既有可信 Spring |
@@ -86,10 +92,10 @@ Caddy 仅在已有 loopback Console 主机上临时配置如下行为，沿用�
 
 ## 3. 真实浏览器验收
 
-- 未登录在规范 HTTPS 访问 /devices：401，无设备 HTML；直接访问 127.0.0.1:3100/login 与 /devices（无 proof、伪造 proof）均 404。
+- 未登录在规范 HTTPS 浏览器访问 /devices：303 至 /login，无设备 HTML；原始/RSC 请求 401；直接访问 127.0.0.1:3100/login 与 /devices（无 proof、伪造 proof）均 404。
 - 访问 https://console.lanveriq.internal/login，使用既有授权测试账号，登录自动进入 /devices，不需输入设备 UUID；核对授权设备与既有 MVP-05/07 记录（OS、CPU、内存只读，不分享实际标识或数据）。
 - 手动刷新正常；浏览器离线/恢复或后端失联后旧数据清除，不自动恢复，恢复服务后重新验证登出/登录。
-- 登出清除列表，session/list 401，再访问 /devices 401。
+- 登出清除列表，session/list 401，再访问 /devices 文档 303 至登录页（原始/RSC 请求 401）。
 - 本机无跨组测试目标则记 NOT RUN；隔离 L2 已有独立双组双向 404 PASS，禁止在本机造设备或修改权限。
 
 ## 4. 强制收尾（即使任何步骤失败）
