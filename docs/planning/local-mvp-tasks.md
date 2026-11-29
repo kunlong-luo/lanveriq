@@ -4,7 +4,7 @@
 
 ## 新会话固定协议
 
-1. 必须先读 [AGENTS.md](../../AGENTS.md)、[CURRENT_STATUS](../CURRENT_STATUS.md) 和**本任务清单**，核对 `main` SHA、对应源码、真实 CI。只选**一个任务 ID**；原则上处理最早未完成的前置任务，不能因为用户另选任务就跳过它的身份/安全条件。**2026-11-29 维护者批准：** MVP-09 与 MVP-10 分别按记录的分层证据限定本机 DONE；MVP-10 采用方案 A，仅离线注册准备，真实注册延期独立授权，保留 NOT RUN/PENDING。MVP-11 方案 A 已明确批准：仅隔离测试安装与生命周期开发验收；独立正式发行前置仍归 G-05，不豁免；不实施下一任务。
+1. 必须先读 [AGENTS.md](../../AGENTS.md)、[CURRENT_STATUS](../CURRENT_STATUS.md) 和**本任务清单**，核对 `main` SHA、对应源码、真实 CI。只选**一个任务 ID**；原则上处理最早未完成的前置任务，不能因为用户另选任务就跳过它的身份/安全条件。**2026-11-29 维护者批准：** MVP-09 与 MVP-10 分别按记录的分层证据限定本机 DONE；MVP-10 采用方案 A，仅离线注册准备，真实注册延期独立授权，保留 NOT RUN/PENDING。MVP-11 方案 A 已明确批准：仅隔离测试安装与生命周期开发验收；独立正式发行前置仍归 G-05，不豁免。MVP-12 方案 A 已批准：KDE/X11 所有人窗口和脱敏诊断 + 分层隔离签名 APT/Polkit/systemd 验收；正式实机安装、可选数据删除、实际中断恢复、COSMIC L3 仍归 G-05/G-09，不豁免；不实施下一任务。
 2. 只实现所选任务的**允许范围**，不额外新建分支、第二份任务文档、日期报告或无关功能；小步提交 `main`、不得强推。生产联网、自动采集、自动恢复、远控、正式证书签发及默认拒绝配置全部保持 OFF。
 3. 证据必须注明来源：`CI L1/L2`、`用户提供的本机终端日志`、`助手真实连接的本机操作`、`NOT RUN`。没有本机执行权限不可声称在 Pop!_OS 上运行成功。单项用户实机日志不等于完整 Pop!_OS L3 或生产验收。
 4. 会话结束前仅更新本文件**任务状态 + 末尾单条交接**；确有经验证的项目新事实时才精简更新 `CURRENT_STATUS.md`。状态只能为 `DONE` / `TODO` / `BLOCKED`；逐项记录 PASS/FAIL/PENDING/NOT RUN、实际命令、提交 SHA、CI URL、未验证项和下一项。**完成验收后停止，不自动推进第二个任务；阻塞也要停止并交接。**
@@ -26,7 +26,7 @@
 | **MVP-09** | 服务器配置草稿及显式连接检测 | MVP-08 | **DONE（限定本机 MVP）**：维护者批准分层验收；GUI mTLS、错 pin、收尾 PASS；CI 11/11，本机隔离断开/超时及指定数据库/配置/服务前后比较 PASS |
 | **MVP-10** | 可视化离线设备注册及凭据准备（方案 A） | MVP-09 限定本机 DONE | **DONE（限定本机 MVP）**：维护者批准分层验收；CSR/PG18、原生全量及新增取消/迟到回复步骤、本机正向/取消终端 PASS；真实注册独立授权 NOT RUN |
 | **MVP-11** | 隔离测试签名 Agent/受限授权及 systemd 生命周期（方案 A） | MVP-10、隔离测试许可 | **DONE（限定本机 MVP）**：真实 systemd 启停、自启文件事务、原生签名 APT 授权 install/remove、取消/篡改/错签名/回放及模拟未决拒绝 L2 PASS；真实发行仍归 G-05 |
-| **MVP-12** | 客户端诊断、安装包与本机窗口验收 | MVP-11 | **BLOCKED**：诊断功能八项 CI SUCCESS；本机窗口及安装剩余范围待验；正式 G-05/G-09 不豁免 |
+| **MVP-12** | 客户端诊断、隔离安装与 KDE/X11 原生窗口（方案 A） | MVP-11 | **BLOCKED**：方案 A 已批准；诊断功能八项 CI SUCCESS，所有人窗口/诊断待验；正式 G-05/G-09 不豁免 |
 | **MVP-13** | Web 正式形态的授权本机登录与设备页面 | MVP-12、MVP-07 | **TODO** |
 | **MVP-14** | Web 设备详情、分组、搜索与筛选 | MVP-13 | **TODO** |
 | **MVP-15** | Web 授权心跳与真实在线状态 | MVP-14、另行接收批准 | **TODO** |
@@ -513,13 +513,16 @@
 
 ### MVP-12 · 客户端诊断与安装验收（BLOCKED）
 
-- 复用脱敏诊断、签名包和独立服务；原生 COSMIC 窗口、键盘/缩放、安装/升级/停止/卸载及保留数据选项、拒绝/取消、恢复。无静默安装、自动启动或驻留托盘。无真实批准不能把隔离 CI 当作正式发行。
+- **原任务卡（历史范围）**：复用脱敏诊断、签名包和独立服务；原生 COSMIC 窗口、键盘/缩放、安装/升级/停止/卸载及保留数据选项、拒绝/取消、恢复。无静默安装、自动启动或驻留托盘。无真实批准不能把隔离 CI 当作正式发行。
+- **2026-11-29 维护者明确批准方案 A（现行本机退出条件）**：Pop!_OS 24.04 KDE/X11 普通用户原生窗口 12 项观察及诊断检查前后明确未知/固定字段、脱敏、授权 false、生产 OFF；复用精确功能 SHA 八项 SUCCESS 与 MVP-11 独立 systemd 生命周期 PASS，接受隔离真实签名 APT 安装/升级/卸载/固定数据保留和 Polkit 固定操作拒绝/取消/回放的分层证据。此批准不包括真实安装、受审产品 broker、逐次真实授权升级、用户可选数据删除、实际 dpkg 中断恢复、COSMIC 实机 L3、独立发行根/高水位或生产授权，均保留 G-05/G-09 独立验收。所有人新观察仍须实际 PASS，NOT RUN 不可冒充 DONE。
 
 - **2026-11-29 实施与复核**：基线 [d7a562db](https://github.com/kunlong-luo/lanveriq/commit/d7a562dbd6aaf00ef66bd55c812ed06e42ed3230)；MVP-11 限定 DONE。基线文档 [#46230102788](https://github.com/kunlong-luo/lanveriq/actions/runs/46230102788)、RD-2 [#46230102767](https://github.com/kunlong-luo/lanveriq/actions/runs/46230102767)、源码预览 [#46230102782](https://github.com/kunlong-luo/lanveriq/actions/runs/46230102782)、Next [#46230102803](https://github.com/kunlong-luo/lanveriq/actions/runs/46230102803) SUCCESS。compare cca10951...d7a562db 仅四份文档；[原生 #46229663295](https://github.com/kunlong-luo/lanveriq/actions/runs/46229663295) 功能 cca10951 四 jobs SUCCESS，实际 job 141242422762 步骤确认 X11 窗口/键盘/缩放、Weston Wayland 协议、debug/optimized GUI-only .deb 归档（未安装）、离线模型、锁、SBOM/依赖审计及许可关联 PASS。相同功能 [Polkit #46229663324](https://github.com/kunlong-luo/lanveriq/actions/runs/46229663324) job 141242422702 真 OS 拒绝、固定 CI-only 授权/签名 APT 生命周期 PASS；[systemd #46228305005](https://github.com/kunlong-luo/lanveriq/actions/runs/46228305005) 实际隔离 idle 生命周期 PASS。均非本轮功能 SHA、真实宿主安装或正式审批。
 - **新增最小功能**：[25681686](https://github.com/kunlong-luo/lanveriq/commit/256816860355c6854ed41343ce2c95383ff86ad3) 仅改 [review.rs](../../apps/desktop/src/review.rs)：脱敏 v1 报告始终提供 desktop_session_claim/desktop_preflight 未核验默认值，检查后替换固定字段而非追加；新增四类主机状态字段唯一性和授权保持 false 的回归测试；不新增采集、日志、网络、依赖、持久化、安装权限或锁文件。旧实际图形投影测试保留。新功能 CI 初查八项 IN_PROGRESS：[原生 #46233505705](https://github.com/kunlong-luo/lanveriq/actions/runs/46233505705)、[只读查询 #46233505763](https://github.com/kunlong-luo/lanveriq/actions/runs/46233505763)、[KDE helper #46233505714](https://github.com/kunlong-luo/lanveriq/actions/runs/46233505714)、[签名 APT #46233505743](https://github.com/kunlong-luo/lanveriq/actions/runs/46233505743)、[Polkit OCI #46233505709](https://github.com/kunlong-luo/lanveriq/actions/runs/46233505709)、[意图拒绝 #46233505710](https://github.com/kunlong-luo/lanveriq/actions/runs/46233505710)、[发行边界 #46233505740](https://github.com/kunlong-luo/lanveriq/actions/runs/46233505740)、[RD-2 #46233505702](https://github.com/kunlong-luo/lanveriq/actions/runs/46233505702)。随后复查：只读查询、KDE helper、意图拒绝、发行边界、RD-2 五项 SUCCESS；原生、签名 APT、Polkit OCI 三项 IN_PROGRESS。不得以基线或 helper 测试代替本轮实际原生窗口/安装验收。
 - **2026-11-29 精确功能 CI 最终复核**：`25681686` 八 workflows 全 SUCCESS；[原生 #46233505705](https://github.com/kunlong-luo/lanveriq/actions/runs/46233505705) 四 jobs、所有步骤 SUCCESS（job 141254336366 原生窗口/键盘/缩放、优化包、Weston Wayland；依赖审计、SBOM、许可关联均完成）；[只读 #46233505763](https://github.com/kunlong-luo/lanveriq/actions/runs/46233505763) job 141254336499 原日志新增诊断字段回归 PASS，34 passed/0 failed/4 ignored，单独固定超时 2 passed。[APT #46233505743](https://github.com/kunlong-luo/lanveriq/actions/runs/46233505743) job 141254336722 原日志 20/20；核对隔离脚本实际不同 ELF dev0→dev1 升级、卸载后合成配置和状态保留、无自启链接。独立高水位未验证。[Polkit #46233505709](https://github.com/kunlong-luo/lanveriq/actions/runs/46233505709) job 141254336523 原日志真实 OS 拒绝、固定授权签名 APT install/remove、取消、UID/action 不匹配、重启后防重放、错误签名/篡改拒绝、保留状态 PASS；模拟未决事务阻断，不是实际 dpkg 崩溃恢复。APT 升级与 Polkit 安装/卸载为分层证据，非同一授权升级；数据保留为固定行为，不是用户可选删除。其余 KDE helper、意图拒绝、发行边界、RD-2 四项 SUCCESS。基线文档 `70090deb` [#46233634581 FAIL](https://github.com/kunlong-luo/lanveriq/actions/runs/46233634581) 原日志 CURRENT_STATUS 超长度上限，RD-2 [#46233634529 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/46233634529)；本轮精简状态页，保留失败证据，新 docs CI 待核实。
 - **本机/安装缺口**：复用 [KDE/X11 12 项观察器](../../apps/desktop/tools/owner_kde_x11_review.py)，在干净 main、包含 25681686 的普通用户会话，执行 `python3 apps/desktop/tools/owner_kde_x11_review.py`，离线 locked Release 构建，实际按 p/f/n；安全诊断检查前后核对三个固定图形字段、授权 false、生产 OFF、不出现原始秘密；检查后 Ctrl+Q，仅回传脱敏报告，缺依赖停止。当前无本机连接，全部本轮所有人观察 NOT RUN。AGENTS 选择 KDE/X11、不要求切换，但原 MVP-12 卡仍写 COSMIC；不冒充 COSMIC 结果，不自行修改退出条件。G-05/G-09 独立发行根/高水位、受审 broker、真实宿主安装、升级/卸载、保留数据选择与实际中断恢复、COSMIC L3 未完整验证或 NOT RUN；没有授权不得真实安装，MVP-11 方案 A 不自动扩大到 MVP-12。精确 CI 已通过，待所有人观察及明确的限定退出范围/剩余验收后再结项。71/100、11/16、0/10 不变，停止，不进入 MVP-13。
 
+
+- **方案 A 批准后的复核与交接**：基线 [30cf2baf](https://github.com/kunlong-luo/lanveriq/commit/30cf2baf3a9fed52afd9e4580da9cdf1bb83a503) 文档 [#46234473991](https://github.com/kunlong-luo/lanveriq/actions/runs/46234473991)、RD-2 [#46234473993](https://github.com/kunlong-luo/lanveriq/actions/runs/46234473993)、源码预览 [#46234474014](https://github.com/kunlong-luo/lanveriq/actions/runs/46234474014)、Next [#46234473984](https://github.com/kunlong-luo/lanveriq/actions/runs/46234473984) 全 SUCCESS；历史文档超长失败已修复。本轮只修改结项规范和交接，不变更功能源码/锁。唯一剩余本机功能退出证据：所有人从干净 main（包含 25681686）以普通用户运行 `python3 apps/desktop/tools/owner_kde_x11_review.py`，按 12 项真实观察；首次进入安全诊断检查 cosmic_preflight=not_verified、desktop_session_claim=unverified、desktop_preflight=not_verified，再执行手动检测，核对 KDE 声明及仅元数据/未核验状态、COSMIC 仍未核验，三个字段各一次，安装与启动授权 false、生产 OFF，无秘密；Ctrl+Q 退出，按真实 p/f/n 回传脱敏 JSON 及诊断前后检查 PASS/FAIL/NOT RUN。报告不签名，非独立 L3；本轮无主机通道，本机 NOT RUN，仍 BLOCKED；新文档 CI 待核实。不得为通过测试修改主机服务、安装包、证书、数据库或安全开关。
 
 ### MVP-13 · Web 授权本机登录与设备页面（TODO）
 
@@ -541,13 +544,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线/功能 | 70090deb / 25681686；仅脱敏诊断固定字段及回归测试。 |
-| 本轮 | 精确功能 CI 八项全 SUCCESS；复核签名 APT 20/20、实际不同 ELF 升级、保留状态和固定授权 install/remove；MVP-12 仍 BLOCKED。 |
-| CI | 原生 #46233505705 四 jobs SUCCESS；只读 #46233505763 34+2 tests PASS（另 4 ignored）；APT #46233505743、Polkit #46233505709 PASS；旧文档 #46233634581 FAIL（状态页超长），本轮精简后新文档 CI 待核实。 |
-| 锁/风险 | 本轮仅文档，无锁或权限变化；分层 CI 不证明正式 broker、逐次授权升级或实际中断恢复；原卡 COSMIC 与 KDE 本机目标范围差异仍在。 |
-| 本机 | 本轮 KDE/X11 12 项及诊断前后检查 NOT RUN；真实安装/升级/卸载、可选数据删除、恢复及 COSMIC L3 未完整验收。 |
+| 基线/功能 | 30cf2baf / 25681686；功能 CI 八项全 SUCCESS。 |
+| 本轮 | 维护者批准 MVP-12 方案 A；限定 KDE/X11 窗口/脱敏诊断与分层隔离安装证据，正式发行另验。 |
+| CI | 既有原生 #46233505705 四 jobs、APT #46233505743 20/20、Polkit #46233505709、只读 #46233505763 PASS；基线文档 #46234473991、RD-2 #46234473993、源码预览 #46234474014、Next #46234473984 SUCCESS；新文档 CI 待核实。 |
+| 锁/风险 | 本轮仅文档；无功能、锁、安装授权、生产默认开关变化。分层证据不是正式产品授权升级/真实恢复。 |
+| 本机 | 所有人 KDE/X11 12 项及诊断前后检查 NOT RUN，仍须实际 PASS；真实宿主安装、可选数据删除、实际中断恢复、COSMIC L3 归 G-05/G-09。 |
 | 评分/上线 | **71/100；11/16；MVP-12 BLOCKED；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 继续 MVP-12：核实文档 CI、所有人 KDE/X11 观察，明确限定退出范围及余项；不进入 MVP-13。 |
+| **下次唯一任务** | MVP-12：核实本轮文档 CI，取得所有人脱敏报告与诊断前后 PASS 后结项；不进入 MVP-13。 |
 | 约束 | main only；不安装真实主机、不部署 ReviewLab、不开放生产、不发行；本轮停止。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
