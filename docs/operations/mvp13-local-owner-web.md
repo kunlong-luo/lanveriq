@@ -1,6 +1,6 @@
 # MVP-13 所有人本机 Web 验收执行卡
 
-**仅授权本机开发验收；非生产部署。** 已通过精确功能 [b85a8a92](https://github.com/kunlong-luo/lanveriq/commit/b85a8a9237e60c473697bc8075d35dcd9dd30c34) 的 [真实隔离 HTTPS/PG18/Chromium CI #46241576797](https://github.com/kunlong-luo/lanveriq/actions/runs/46241576797)。本机 NOT RUN；先核实受影响 Server/Linux CI 后再执行。既有个人 PG18、已授权测试账号及既有可信 TLS/mTLS 证书必须有效，不签发新证书、不注册设备、不重采/重发、不写库存、不修改权限。所有其他业务和生产开关保持 OFF。
+**仅授权本机开发验收；非生产部署。** 已通过精确功能 [b85a8a92](https://github.com/kunlong-luo/lanveriq/commit/b85a8a9237e60c473697bc8075d35dcd9dd30c34) 的 [真实隔离 HTTPS/PG18/Chromium CI #46241576797](https://github.com/kunlong-luo/lanveriq/actions/runs/46241576797)。本机 NOT RUN；受影响 [Server #46241786231](https://github.com/kunlong-luo/lanveriq/actions/runs/46241786231)、[Linux #46241576744](https://github.com/kunlong-luo/lanveriq/actions/runs/46241576744) 及文档提交 e90ff3fd 四项 CI 已核实 SUCCESS，可进入明确批准的本机测试窗口。既有个人 PG18、已授权测试账号及既有可信 TLS/mTLS 证书必须有效，不签发新证书、不注册设备、不重采/重发、不写库存、不修改权限。所有其他业务和生产开关保持 OFF。
 
 ## 1. 从干净可追溯的 main 启动私有 Next.js
 

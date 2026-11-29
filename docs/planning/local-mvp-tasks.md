@@ -553,6 +553,8 @@
 - **受影响回归**：`b85a8a92` [Server #46241576791 FAIL](https://github.com/kunlong-luo/lanveriq/actions/runs/46241576791)，原始日志 job 141279353252：旧 Caddy Python 模板提取表达式未匹配新增 OWNER_WEB_MODE 参数；真实 L2 本身 SUCCESS。修正 [7383beeb](https://github.com/kunlong-luo/lanveriq/commit/7383beeb4bfdc1bed579ad928e0979aeb138b234) 保留旧三个组合并新增 owner 专用精确路径、forward_auth 在 proof 前、拒绝详情断言；[Server #46241786231](https://github.com/kunlong-luo/lanveriq/actions/runs/46241786231) 首查 IN_PROGRESS，RD-2 #46241786229 SUCCESS；原功能 Linux Batch A #46241576744 IN_PROGRESS。不得删失败记录或以新测试替代未通过 CI。
 - **剩余退出条件**：完成受影响 CI，按[本机执行卡](../operations/mvp13-local-owner-web.md)由所有人实际验证正式路径及入口收尾；如果无第二组授权设备，跨组以本轮隔离 L2 已通过的范围单列、本机 NOT RUN，禁止制造库存或擅自改授权。无新真实数据、Agent、证书、生产配置。MVP-13 仍 BLOCKED；不进入 MVP-14。
 
+- **2026-11-29 最终自动化前置复核**：精确功能 b85a8a92 [Linux Batch A #46241576744](https://github.com/kunlong-luo/lanveriq/actions/runs/46241576744) 与真实 owner Web L2 #46241576797、RD-2 #46241576751 均 SUCCESS；修复 7383beeb [Server #46241786231](https://github.com/kunlong-luo/lanveriq/actions/runs/46241786231)、RD-2 #46241786229 SUCCESS，保留首轮 Server FAIL。文档基线 e90ff3fd 的 [docs #46241958287](https://github.com/kunlong-luo/lanveriq/actions/runs/46241958287)、[Next #46241958279](https://github.com/kunlong-luo/lanveriq/actions/runs/46241958279)、RD-2 #46241958371、preview #46241958344 全 SUCCESS。至此相关自动化前置均通过，不再扩大实现范围；唯一剩余退出条件为所有人按本机执行卡回传实际浏览器和安全收尾证据，本机仍 NOT RUN，状态 BLOCKED、71/100、12/16，生产门禁不变。
+
 ### MVP-14 · Web 设备详情与搜索筛选（TODO）
 
 - 复用已有组范围查询、分页和白名单，禁止跨组、敏感字段、假库存与伪造状态；验收分页、空/错/拒绝态、键盘/窄屏。
@@ -571,11 +573,11 @@
 | --- | --- |
 | 基线/功能 | 2fdbea4e / cdcc1898 / 8d36261d / b85a8a92；回归断言修复 7383beeb。 |
 | 本轮 | 完成本机正式路径、真实隔离 HTTPS/PG18 双组浏览器 PASS，默认预览与生产门禁不变；新增本机执行卡。 |
-| CI | 8d36261d 五项 SUCCESS；b85a8a92 真实 L2 #46241576797 与 RD-2 SUCCESS、Server #46241576791 FAIL、Linux #46241576744 IN_PROGRESS；修正 7383beeb Server #46241786231 IN_PROGRESS；d692e3bf 文档四项 SUCCESS。 |
+| CI | 8d36261d 五项 SUCCESS；b85a8a92 真实 L2 #46241576797、Linux #46241576744、RD-2 SUCCESS；历史 Server #46241576791 FAIL，修正 7383beeb Server #46241786231 SUCCESS；e90ff3fd 文档四项 SUCCESS。 |
 | 锁/风险 | 无新依赖/锁/产品后端及部署配置改动；历史失败保留；所有人主机未连接。 |
-| 本机 | NOT RUN；受影响 CI 完成后依据本机执行卡，严格临时入口，验收并恢复全部关闭。 |
+| 本机 | NOT RUN；自动化前置已齐，按本机执行卡进行授权验收并恢复全部关闭。 |
 | 评分/上线 | **71/100；12/16（75%）；MVP-13 BLOCKED；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 继续 MVP-13，核实受影响回归、接收所有人本机证据、完成收尾并据实结项；不进入 MVP-14。 |
+| **下次唯一任务** | 继续 MVP-13，接收所有人实际本机证据、核实收尾及文档 CI，据实结项；不进入 MVP-14。 |
 | 约束 | main only；不启生产、不安装真实主机、不发行，不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
