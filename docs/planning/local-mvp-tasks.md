@@ -648,6 +648,7 @@
 - [932ea58c](https://github.com/kunlong-luo/lanveriq/commit/932ea58c3e41ee1edc49026e5a3e79632398bc55)：owner 工作区明确 minmax(0,1fr)/min-width:0 及容器内滚动，窄屏控件单列，不隐藏页面 overflow 以掩盖问题；把原页/游标、文档无溢出及表格可滚动拆成独立断言，失败仅输出无业务数据的尺寸诊断。[46e54fa1](https://github.com/kunlong-luo/lanveriq/commit/46e54fa188adb6f4dc16c412e499a46d076351e8) 仅改键盘测试，真实焦点/方向键后等待浏览器实际 scrollLeft>0（复用既有 fixture 等待模式，不降低标准）。没有修改认证、后端、入口或依赖。932ea58c Next #46265683362、native #46265683352、generated #46265683301、Pages #46265683305、RD-2 #46265683344 SUCCESS；Server #46265683300、Chromium #46265683379、owner HTTPS #46265683346 待最终复核。46e54fa1 owner HTTPS #46265748134、Server #46265748113、RD-2 #46265748104 已触发未最终复核。502403ad docs #46264056449/RD-2 #46264056508 SUCCESS。本机执行卡仍禁止提前开启真实入口。
 - 932ea58c 最终复查：六项 SUCCESS（含 Chromium #46265683379）；Server #46265683300 CANCELLED，后继 46e54fa1 #46265748113 SUCCESS；owner HTTPS #46265683346 两模式 FAIL（jobs 141355001911/141355002089，mvp14_return_table_keyboard_scroll）。独立原页、原游标、无文档溢出及表格可滚动断言已通过；即时读取 scrollLeft 的失败不能直接证明键盘本身不可用。46e54fa1 采用现有 fixture 的 wait_for_function，RD-2 #46265748104 SUCCESS，HTTPS #46265748134 双模式尚在执行。5009fb7a 四项文档/source/Next/RD-2 SUCCESS（#46265835424/#46265835398/#46265835502/#46265835473）。
 - [93c1bdee](https://github.com/kunlong-luo/lanveriq/commit/93c1bdee54a1e67d998540bbbcc62cc187d78960)：补齐本机原生 dev 启动安全预检，复用临时 helper 的全部匿名/伪造 proof/路径/方法拒绝检查；Next 未启动仅将 login 期望设为 502，任何其他拒绝失败立即停止，不改生产、权限或后端。新增 mock 单测证明正常 502 预检、详情匿名 200 及非法后缀 200 均拒绝错误配置；实际本机 NOT RUN。RD-2 #46266064621 SUCCESS；helper #46266064632、native #46266064547、Next #46266064549、Pages #46266064566、Chromium #46266064608、owner HTTPS #46266064589 待最终复核。
+- 46e54fa1 精确源码 [owner HTTPS #46265748134](https://github.com/kunlong-luo/lanveriq/actions/runs/46265748134) archive job 141355635175/native job 141355635261 均 SUCCESS，实际日志 MVP-14 OWNER WEB ... narrow layout PASS 及 MVP-13 SYNTHETIC OWNER WEB PASS；完整 L2（真实合成 PG18 双组、前缀/组交集、空集、双向游标、独立详情、404/无效参数、窄屏/键盘、刷新、离线/登出与拒绝）通过。46e54fa1 Server/RD-2 SUCCESS。93c1bdee helper #46266064632、native #46266064547、Next #46266064549、Pages #46266064566、RD-2 #46266064621 SUCCESS，Chromium #46266064608、HTTPS #46266064589 仍运行；该提交只改变本机预检及对应单测，不改变上述页面或业务源码。a3073067 四项 SUCCESS（docs #46266163135、source #46266163167、Next #46266163161、RD-2 #46266163121）。隔离业务 L2 已通过，仍须核实最终原生预检提交的完整回归，再进入本机执行卡。真实主机、实际本机严格 Caddy 路由与独立 L3 NOT RUN。
 - 当前 BLOCKED，71/100、13/16、G-01～10 OPEN；不修改退出标准，不提前实施 MVP-15。
 
 ### MVP-15 · Web 心跳与在线证据（TODO）
@@ -663,12 +664,12 @@
 | 字段 | 当前内容 |
 | --- | --- |
 | 基线/功能 | c4b98595；932ea58c 窄屏修复，46e54fa1 键盘测试，93c1bdee 原生入口预检。 |
-| 本轮 | MVP-14 **BLOCKED**；窄屏无溢出断言已通过，键盘等待重验中；补齐日常原生入口安全预检。 |
-| CI | 932ea58c 六项 SUCCESS、双模式键盘 FAIL、Server CANCELLED；46e54fa1 Server/RD-2 PASS，HTTPS 待验；93c1bdee CI 待验；5009fb7a 四项 PASS。详见 MVP-14 节。 |
+| 本轮 | MVP-14 **BLOCKED**；46e54fa1 完整隔离业务 L2 双模式 PASS，93c1bdee 本机入口预检回归待全部通过。 |
+| CI | 46e54fa1 HTTPS 双模式/Server/RD-2 PASS；93c1bdee 五项 SUCCESS、两项浏览器回归运行中；a3073067 四项 PASS；历史失败留证。详见 MVP-14 节。 |
 | 锁/风险 | 无依赖、后端、数据库或生产配置变更；本机临时/日常 renderer 精确 UUID GET，实际本机未运行。仅当前授权页组选项、同工作区详情。 |
 | 本机 | 新功能真实授权 UI、完整安全拒绝、收尾、独立 L3 NOT RUN。 |
 | 评分/上线 | **71/100；13/16（81.25%）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 继续 MVP-14：核实 46e54fa1/93c1bdee CI，保留失败证据；通过后所有人本机正向及安全收尾，不进入 MVP-15。 |
+| **下次唯一任务** | 继续 MVP-14：核实 93c1bdee 最终两项回归及文档，随后所有人本机执行卡与安全收尾；不进入 MVP-15。 |
 | 约束 | main only；不启生产、不安装真实主机、不发行，不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
