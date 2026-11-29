@@ -18,7 +18,7 @@
 
 ## 本机 MVP（个人开发环境，非生产 L3）
 
-**MVP-01～11 DONE（11/16，限定本机）。** GPUI 唯一桌面；MVP-08 KDE/X11 12/12；MVP-09 GUI mTLS/隔离断开/超时/收尾 PASS，共享后端停机/GUI 负例 NOT RUN；MVP-10 方案 A 合成 CSR、PG18 负测及原生/本机分层 PASS，真实注册 NOT RUN；G-08 两次恢复 FAIL 保留。MVP-11 方案 A 隔离签名 APT/授权/systemd PASS，实机安装及正式 broker NOT RUN。完整 SHA、CI 与限制见[任务账本](planning/local-mvp-tasks.md)。
+**MVP-01～12 DONE（12/16，限定本机）。** GPUI 唯一桌面；MVP-08 KDE/X11 12/12；MVP-09 GUI mTLS/隔离断开/超时/收尾 PASS，共享后端停机/GUI 负例 NOT RUN；MVP-10 方案 A 合成 CSR、PG18 负测及原生/本机分层 PASS，真实注册 NOT RUN；G-08 两次恢复 FAIL 保留。MVP-11 方案 A 隔离签名 APT/授权/systemd PASS，实机安装及正式 broker NOT RUN。完整 SHA、CI 与限制见[任务账本](planning/local-mvp-tasks.md)。
 
 ## 最近确实通过的关键验收
 
@@ -45,7 +45,7 @@
 
 ## 下一项退出目标（不等于批准上线）
 
-**MVP-12：BLOCKED。** 诊断修复 `25681686` 八项 CI SUCCESS：[原生 #46233505705](https://github.com/kunlong-luo/lanveriq/actions/runs/46233505705) 四 jobs、签名 APT 20/20、Polkit 隔离 PASS。方案 A 已批准：隔离安装分层证据可用于本机结项，KDE/X11 所有人 12/12 和诊断前后 PASS；验收器专项 CI PASS，待修复后原生全量 CI #46238570026。真实安装、可选数据删除、实际中断恢复、受审 broker、独立发行根/高水位、COSMIC L3 仍独立验收。G-05/G-09 OPEN。[发布门禁](planning/release-gap-register.md)。**71/100，Gate 0/10，NO-GO。**
+**MVP-12：DONE（方案 A，限定本机）。** KDE/X11 所有人 12/12、诊断前后 PASS；功能 `25681686` 八项 CI SUCCESS；修复 `874c6ce` [原生 #46238570026](https://github.com/kunlong-luo/lanveriq/actions/runs/46238570026) 四 jobs SUCCESS；隔离签名 APT/Polkit/systemd PASS。真实安装、可选数据删除、实际中断恢复、正式 broker、独立发行根/高水位、COSMIC L3 另验，G-05/G-09 OPEN。下一唯一任务 MVP-13（Web 授权本机登录与设备页面）。[发布门禁](planning/release-gap-register.md)。**71/100，Gate 0/10，NO-GO。**
 
 ## 证据、历史及维护
 
