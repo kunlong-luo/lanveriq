@@ -1,8 +1,12 @@
 # Lanveriq Changelog · 里程碑索引
 
-**HISTORICAL SUMMARY · 2026-11-26 · v0.1 NOT RELEASE READY。** 本页只记录可复核的重大能力与文档治理**里程碑**，不再复制每次 CI 的整段执行日志。唯一最新事实以 [CURRENT_STATUS](docs/CURRENT_STATUS.md)、唯一发行 Gate 以 [release-gap register](docs/planning/release-gap-register.md) 为准。
+**HISTORICAL SUMMARY · 2026-11-29 · v0.1 NOT RELEASE READY。** 本页只记录可复核的重大能力与文档治理**里程碑**，不再复制每次 CI 的整段执行日志。唯一最新事实以 [CURRENT_STATUS](docs/CURRENT_STATUS.md)、唯一发行 Gate 以 [release-gap register](docs/planning/release-gap-register.md) 为准。
 
 > **原始完整历史不丢失：** 2026-11-24 整理前约 86 KB 的逐次 CI、修复 SHA、历史设计与失败记录，可在 [固定 Git SHA 的旧版 CHANGELOG 全文](https://github.com/kunlong-luo/lanveriq/blob/80a743739b32333881b926c0f63e953299ad1ba7/CHANGELOG.md) 找回；每项真正功能的完整环境/命令/限制/失败原因仍在各 `docs/development/`、`docs/testing/`、`docs/security/` 日期报告和 [GitHub Actions](https://github.com/kunlong-luo/lanveriq/actions)。删除的是工作树里**重复的历史时间线**，不是源代码或 Git 历史证据。
+
+## 2026-11-29 — MVP-13 授权本机 Web 业务与安全收尾（限定 DONE）
+
+- 原生 Next dev、固定 loopback Caddy 受限入口、真实同源 Spring session/CSRF/RBAC 与设备列表；会话期限/显式恢复及 HMR 精确路径修复。[功能 52a49072](https://github.com/kunlong-luo/lanveriq/commit/52a490728e53ff14dca5b7ecfd3d5b00cf91d146) 九项 CI SUCCESS，含[真实 archive/native HTTPS 双组浏览器 #46256444791](https://github.com/kunlong-luo/lanveriq/actions/runs/46256444791) 与 [Linux #46256444783](https://github.com/kunlong-luo/lanveriq/actions/runs/46256444783)。所有人确认六项业务、四项安全收尾 PASS；本机跨组与独立 L3 NOT RUN，非生产批准。完整证据与历史失败见[单任务账本](docs/planning/local-mvp-tasks.md)。13/16（81.25%），工程 71/100，Gate 0/10，NO-GO。
 
 ## 2026-11-26 — G-05/G-09 GUI 生成实际 AgentConfig v1 空闲草稿（非安装）
 

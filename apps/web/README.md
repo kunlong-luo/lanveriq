@@ -10,9 +10,9 @@
 - CI 专用临时 Next.js 路由在受控 Linux runner 上已通过 Rust Agent→Caddy/mTLS→Spring/JPA→PostgreSQL18→授权 React DOM，**这不是正式产品登录和可开启的生产业务入口**。[最近真实隔离链路 L2](../../docs/testing/linux-readonly-os-cpu-ram-to-nextjs-l2-2026-11-24.md)。
 - 保留 TypeScript 类型、API 契约和受控浏览器安全负测。不开启真实 Agent 采集、生产联网、远控、FIDO 信任或证书签发。
 
-## MVP-13 本机正式路径（隔离真实链路 PASS，待本机验收）
+## MVP-13 本机正式路径（限定本机 DONE）
 
-普通 `/login`、`/devices` 和 Pages 仍断开。明确授权的非 root 本机模式 `bash apps/web/scripts/run-local-console-probe.sh --accept-local-owner-web` 从提交归档生成这两条正式形态路径，仅监听 127.0.0.1:3100；复用同源认证、授权设备投影和临时 edge proof。隔离构建、错误凭证 404、空 SSR 和详情路径拒绝已通过；[真实隔离 Caddy/Spring/PG18/Chromium #46241576797](https://github.com/kunlong-luo/lanveriq/actions/runs/46241576797) 已通过双组登录、RBAC、失联、登出及匿名拒绝。受影响回归均 PASS，仅所有人本机验收及收尾尚未完成；优先使用执行卡中的 `python3 scripts/local-owner-web.py run` 统一流程（自动启动、受限 Caddy 临时入口、负测、恢复；IDEA 及真实浏览器仍由所有人确认）；按[本机执行卡](../../docs/operations/mvp13-local-owner-web.md)进行，仅在明确批准的本机测试窗口运行，**不是生产部署方式**。见[任务账本](../../docs/planning/local-mvp-tasks.md)。
+普通 `/login`、`/devices` 和 Pages 仍断开。明确授权的非 root 本机模式 `bash apps/web/scripts/run-local-console-probe.sh --accept-local-owner-web` 从提交归档生成这两条正式形态路径，仅监听 127.0.0.1:3100；复用同源认证、授权设备投影和临时 edge proof。隔离构建、错误凭证 404、空 SSR 和详情路径拒绝已通过；[真实隔离 Caddy/Spring/PG18/Chromium #46241576797](https://github.com/kunlong-luo/lanveriq/actions/runs/46241576797) 已通过双组登录、RBAC、失联、登出及匿名拒绝。受影响回归均 PASS；2026-11-29 所有人六项业务及四项安全收尾 PASS，52a49072 九项 CI SUCCESS（含 archive/native HTTPS）；本机跨组 NOT RUN、隔离双组 PASS，不等于独立 L3。未来明确授权的重复验收可使用执行卡中的 `python3 scripts/local-owner-web.py run` 统一流程（自动启动、受限 Caddy 临时入口、负测、恢复；IDEA 及真实浏览器仍由所有人确认）；按[本机执行卡](../../docs/operations/mvp13-local-owner-web.md)进行，仅在明确批准的本机测试窗口运行，**不是生产部署方式**。见[任务账本](../../docs/planning/local-mvp-tasks.md)。
 
 ## 本机真实联调入口（明确授权）
 

@@ -18,7 +18,7 @@
 
 ## 本机 MVP（个人开发环境，非生产 L3）
 
-**MVP-01～12 DONE（12/16，限定本机）。** GPUI 唯一桌面；MVP-08 KDE/X11 12/12；MVP-09 GUI mTLS/隔离断开/超时/收尾 PASS，共享后端停机/GUI 负例 NOT RUN；MVP-10 方案 A 合成 CSR、PG18 负测及原生/本机分层 PASS，真实注册 NOT RUN；G-08 两次恢复 FAIL 保留。MVP-11 方案 A 隔离签名 APT/授权/systemd PASS，实机安装及正式 broker NOT RUN。完整 SHA、CI 与限制见[任务账本](planning/local-mvp-tasks.md)。
+**MVP-01～13 DONE（13/16，限定本机）。** GPUI 唯一桌面；MVP-08 KDE/X11 12/12；MVP-09 GUI mTLS/隔离断开/超时/收尾 PASS，共享后端停机/GUI 负例 NOT RUN；MVP-10 方案 A 合成 CSR、PG18 负测及原生/本机分层 PASS，真实注册 NOT RUN；G-08 两次恢复 FAIL 保留。MVP-11 方案 A 隔离签名 APT/授权/systemd PASS，实机安装及正式 broker NOT RUN。完整 SHA、CI 与限制见[任务账本](planning/local-mvp-tasks.md)。
 
 ## 最近确实通过的关键验收
 
@@ -45,7 +45,7 @@
 
 ## 下一项退出目标（不等于批准上线）
 
-**MVP-12 DONE（方案 A）**；**MVP-13 BLOCKED**：本机正式路径已生成，`8d36261d` 隔离构建/入口拒绝 CI SUCCESS；真实 HTTPS/PG18 Chromium [#46241576797](https://github.com/kunlong-luo/lanveriq/actions/runs/46241576797) SUCCESS，受影响回归均 PASS，本机直接负测已报告 PASS，共享 UI 回归 L2 #46253352644 SUCCESS；原生 dev/固定 loopback 入口与验收分离，隔离源码重载 #46254030563 SUCCESS，所有人六项本机业务 PASS；52a49072 九项 CI SUCCESS，仅安全收尾待验。详细证据、文档失败与交接见[任务账本](planning/local-mvp-tasks.md)。G-01～10 OPEN；71/100，NO-GO。
+**MVP-13 DONE（限定本机）**：`52a49072` 九项 CI SUCCESS，含[真实 archive/native HTTPS/PG18 双组浏览器 #46256444791](https://github.com/kunlong-luo/lanveriq/actions/runs/46256444791) 与 Linux 回归；所有人六项业务、四项收尾 PASS。本机跨组与独立 L3 NOT RUN。下一编号 MVP-14 TODO；维护者希望先独立优化全局 Web UI，另会话确认范围，不提前开发。详细证据、文档失败与交接见[任务账本](planning/local-mvp-tasks.md)。G-01～10 OPEN；71/100，NO-GO。
 
 ## 证据、历史及维护
 

@@ -1,6 +1,6 @@
 # Lanveriq 本机 MVP：一任务一会话执行与交接
 
-**LOCAL TASK LEDGER · 2026-11-27 · main · v0.1 NOT RELEASE READY。** 只针对设备所有人明确授权的 **Pop!_OS 24.04 个人开发机**，完成 `once → SQLite → 手动 send/mTLS → Spring/PostgreSQL 18 → Next.js` 的最小可见链路。它不是生产 Agent 安装、员工采集批准或发布 Gate。产品实施路线见 [Linux 计划](linux-v01-reuse-first-delivery-path-2026-11-24.md)，生产阻塞见 [G-01～G-10](release-gap-register.md)，唯一当前功能事实见 [CURRENT_STATUS](../CURRENT_STATUS.md)。
+**LOCAL TASK LEDGER · 2026-11-29 · main · v0.1 NOT RELEASE READY。** 只针对设备所有人明确授权的 **Pop!_OS 24.04 个人开发机**，完成 `once → SQLite → 手动 send/mTLS → Spring/PostgreSQL 18 → Next.js` 的最小可见链路。它不是生产 Agent 安装、员工采集批准或发布 Gate。产品实施路线见 [Linux 计划](linux-v01-reuse-first-delivery-path-2026-11-24.md)，生产阻塞见 [G-01～G-10](release-gap-register.md)，唯一当前功能事实见 [CURRENT_STATUS](../CURRENT_STATUS.md)。
 
 ## 新会话固定协议
 
@@ -27,12 +27,12 @@
 | **MVP-10** | 可视化离线设备注册及凭据准备（方案 A） | MVP-09 限定本机 DONE | **DONE（限定本机 MVP）**：维护者批准分层验收；CSR/PG18、原生全量及新增取消/迟到回复步骤、本机正向/取消终端 PASS；真实注册独立授权 NOT RUN |
 | **MVP-11** | 隔离测试签名 Agent/受限授权及 systemd 生命周期（方案 A） | MVP-10、隔离测试许可 | **DONE（限定本机 MVP）**：真实 systemd 启停、自启文件事务、原生签名 APT 授权 install/remove、取消/篡改/错签名/回放及模拟未决拒绝 L2 PASS；真实发行仍归 G-05 |
 | **MVP-12** | 客户端诊断、隔离安装与 KDE/X11 原生窗口（方案 A） | MVP-11 | **DONE（限定本机 MVP）**：方案 A 批准；所有人 12/12 和诊断前后 PASS，功能八项及修复后原生四 jobs SUCCESS；正式 G-05/G-09 不豁免 |
-| **MVP-13** | Web 正式形态的授权本机登录与设备页面 | MVP-12、MVP-07 | **BLOCKED** |
+| **MVP-13** | Web 正式形态的授权本机登录与设备页面 | MVP-12、MVP-07 | **DONE（限定本机 MVP）**：所有人六项业务、四项安全收尾 PASS；功能九项 CI SUCCESS，隔离双组 PASS，本机跨组/独立 L3 NOT RUN |
 | **MVP-14** | Web 设备详情、分组、搜索与筛选 | MVP-13 | **TODO** |
 | **MVP-15** | Web 授权心跳与真实在线状态 | MVP-14、另行接收批准 | **TODO** |
 | **MVP-16** | 完整本机用户流程及发布差距复核 | MVP-15 | **TODO** |
 
-**MVP-01～07 DONE（第一阶段 7/7）。** 2026-11-27 维护者批准客户端 UI 优先，新增 MVP-08～16 为后续任务清单；MVP-08～12 已限定本机结项（2026-11-29）；MVP-10 真实注册延期独立授权。MVP-11 方案 A 分层 CI 验收完成；正式 G-05 前置不豁免。MVP-12 方案 A 所有人观察和分层隔离证据齐备，修复后全量 CI SUCCESS。下一会话唯一任务 MVP-13，本轮停止。TODO 不批准网络/安装/注册/生产权限，前置 Gate 未通过须 BLOCKED。
+**MVP-01～07 DONE（第一阶段 7/7）。** 2026-11-27 维护者批准客户端 UI 优先，新增 MVP-08～16 为后续任务清单；MVP-08～12 已限定本机结项（2026-11-29）；MVP-10 真实注册延期独立授权。MVP-11 方案 A 分层 CI 验收完成；正式 G-05 前置不豁免。MVP-12 方案 A 所有人观察和分层隔离证据齐备，修复后全量 CI SUCCESS。MVP-13 已限定本机结项（13/16）；下一编号 MVP-14，维护者要求先独立规划全局 Web UI 优化，须另会话确认任务范围。本轮停止。TODO 不批准网络/安装/注册/生产权限，前置 Gate 未通过须 BLOCKED。
 
 ## 可执行任务卡
 
@@ -534,7 +534,7 @@
 
 - **2026-11-29 正式限定本机结项：DONE（方案 A）**。最终核实 [原生 #46238570026](https://github.com/kunlong-luo/lanveriq/actions/runs/46238570026) 精确修复 SHA `874c6ce563ee2c8ad8aa7efe3cfe10a139183ecf`，workflow SUCCESS（2026-11-29T07:45:52Z），candidate、dependency-audit、supply-chain-evidence、release-license-association 四 jobs 全 SUCCESS；优化 Release、图标、GUI-only deb 审计（未安装）、性能、Weston 隔离协议等步骤通过。记录提交 `9540294e86a72dafe63d6923f3146cb0e79203d1` 的文档 #46239259583、RD-2 #46239259598、源码预览 #46239259587、Next #46239259614 均 SUCCESS。此前所有人报告 2a2ff331 的 12/12、诊断前后确认、Ctrl+Q、exit 0 和锁匹配已记录；结合原功能 25681686 八项 SUCCESS 与隔离 APT 20/20、Polkit/systemd 分层证据，批准范围全部满足。实际宿主安装/升级/卸载、正式 broker 与独立发行根/高水位、用户可选数据删除、实际中断恢复、COSMIC 独立 L3 仍未完成，G-05/G-09 OPEN；保留既有 FAIL/NOT RUN，不作正式发行或生产授权。本机 MVP 12/16（75%），工程评分 71/100 不加分、发布 Gate 0/10、NO-GO。本轮仅结项文档；结项提交自身文档 CI 待核实。下一会话仅 MVP-13，本轮停止。
 
-### MVP-13 · Web 授权本机登录与设备页面（BLOCKED）
+### MVP-13 · Web 授权本机登录与设备页面（DONE，限定本机）
 
 - 复用 MVP-07 已验的同源 Spring session/CSRF/RBAC、Next.js 真实数据投影；仍仅本机受控验收，正式生产路由不得打开。验收匿名拒绝、登录/登出、跨组拒绝、失联清除、入口收尾。
 
@@ -591,6 +591,8 @@
 
 - **2026-11-29 本机业务验收完成（所有人报告）**：维护者明确报告六项验收全部通过，记录 LOGIN_DEVICE_LIST、REFRESH、OFFLINE_CLEAR、恢复联网不自动展示、LOGOUT_DENY、ANONYMOUS_EDGE（浏览器文档导航）均 OWNER_REPORTED_PASS。此前本机直接无/伪造 proof 404 报告保留；真实本机跨组未提供证据，NOT RUN，隔离双组双向拒绝 PASS 保留。不推定本机精确 SHA、独立 L3 或安全收尾已完成。52a49072 九项 CI 全 SUCCESS，含 Linux Batch A #46256444783 和 archive/native 双 job #46256444791；2d71fcd0 docs #46256771640、RD-2 #46256771614 SUCCESS。仅剩停止 Next 后 `pnpm dev:off` 的原配置恢复、五路径 503、私有入口清除及 Spring 三项恢复 false、默认后端运行证据；不重复业务或 CI，不删证书/数据库，不启动下一项。MVP-13 BLOCKED（仅收尾待确认），71/100、12/16、G-01～10 OPEN。
 
+- **2026-11-29 正式结项（限定本机 MVP，所有人报告）**：维护者明确确认六项业务及四项安全收尾全部通过。业务 LOGIN_DEVICE_LIST、REFRESH、OFFLINE_CLEAR、恢复联网不自动展示、LOGOUT_DENY、ANONYMOUS_EDGE 文档导航均 OWNER_REPORTED_PASS。收尾：`pnpm dev:off` 原始 Caddyfile 恢复、关闭 HTTPS 503 与私有入口清理（执行卡的 PASS 条件）；Next 停止/3100 关闭；专用 IDEA Local Web 停止；默认后端三个 Console/directory flags false 且启动正常，均 OWNER_REPORTED_PASS。未收到原始终端输出或独立主机连接，不推定本机精确 SHA、独立证书链复核或正式 L3；本机跨组 NOT RUN，隔离双组双向 404 PASS；本机原始/RSC 本轮重测未报告，隔离 L2 PASS，历史直接无/伪造 proof 404 证据保留。实际功能 [52a49072](https://github.com/kunlong-luo/lanveriq/commit/52a490728e53ff14dca5b7ecfd3d5b00cf91d146) 九项 SUCCESS：[archive/native owner HTTPS #46256444791](https://github.com/kunlong-luo/lanveriq/actions/runs/46256444791) 两 jobs 141326024165/141326024409、[Linux #46256444783](https://github.com/kunlong-luo/lanveriq/actions/runs/46256444783)、Server #46256444793、helper #46256444788、Next #46256444850、native #46256444796、Chromium #46256444799、Pages #46256444828、RD-2 #46256444837。前一会话期限修复 448ce7f3 八项 SUCCESS（含 #46255720046）；结项前文档 cb9d7c85 的 docs #46257426503、RD-2 #46257426532、source preview #46257426454、Next #46257426457 全 SUCCESS。浏览器扩展导致的 hydration 警告与受限调试资源 404 不作为授权缺陷；不放宽调试路径。实际功能及收尾达到限定本机退出条件，MVP-13 DONE，13/16（81.25%）；工程 71/100 不加分，G-01～10 OPEN，生产 OFF。无新源码、依赖、凭据、生产配置或发行件；历史 FAIL/NOT RUN 保留。下一编号 MVP-14 TODO；维护者希望先单独统一 Web 设计系统，另开会话确认范围，未实施，不另增本机编号，不自动开启入口。
+
 ### MVP-14 · Web 设备详情与搜索筛选（TODO）
 
 - 复用已有组范围查询、分页和白名单，禁止跨组、敏感字段、假库存与伪造状态；验收分页、空/错/拒绝态、键盘/窄屏。
@@ -607,13 +609,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线/功能 | 52a49072（精确 HMR 路径及 native HTTPS 浏览器回归）；448ce7f3（会话期限/恢复）；1ff229fd（原生开发入口）；e9b83d18（文档）。 |
-| 本轮 | 核实 archive/native 真实隔离 HTTPS 两 jobs 成功；维护者回报本机问题恢复；不增加业务功能。 |
-| CI | 52a49072 九项全 SUCCESS（owner Web #46256444791 两 jobs、Linux #46256444783）；2d71fcd0 两项 SUCCESS。 |
-| 锁/风险 | 不变更依赖、权限、生产配置；不能推定本机 SHA、完整验收或独立 L3。 |
-| 本机 | 所有人六项业务验收 PASS；仅关闭固定开发入口、恢复 Spring 默认 OFF 尚待证据；本机跨组 NOT RUN，隔离 L2 PASS。 |
-| 评分/上线 | **71/100；12/16（75%）；MVP-13 BLOCKED；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 完成 MVP-13 安全收尾，再据实结项；未提供证据不判 PASS。全局 UI 优化结项后另行确认，不提前进入 MVP-14。 |
-| 约束 | main only；不启生产、不安装真实主机、不发行，不自行降低退出条件。 |
+| 基线/功能 | 52a49072（native HMR/HTTPS）；448ce7f3（会话期限）；1ff229fd（原生开发入口）；cb9d7c85（结项前文档）。 |
+| 本轮 | 所有人确认六项业务及四项安全收尾 PASS；正式结项 MVP-13，未开始下一项。 |
+| CI | 52a49072 九项 SUCCESS（owner HTTPS #46256444791 两 jobs、Linux #46256444783）；cb9d7c85 四项 SUCCESS。 |
+| 锁/风险 | 不改源码、依赖、权限、生产配置；没有本机连接或原始收尾日志，不推定精确本机 SHA、独立 L3。 |
+| 本机 | LOGIN_DEVICE_LIST / REFRESH / OFFLINE_CLEAR / RECONNECT_NO_STALE / LOGOUT_DENY / ANONYMOUS_EDGE / CLEANUP 均 OWNER_REPORTED_PASS；本机跨组 NOT RUN，隔离 L2 PASS。 |
+| 评分/上线 | **71/100；13/16（81.25%）；MVP-13 DONE（限定本机）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
+| **下次唯一任务** | 按维护者意向，另会话确认全局 Web UI 设计系统优化的独立范围及与 MVP-14 的衔接；不改业务权限。下一编号 MVP-14（设备详情、搜索筛选）保持 TODO。 |
+| 约束 | main only；不启生产、不安装真实主机、不发行，不自行降低退出条件。本轮结束。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**

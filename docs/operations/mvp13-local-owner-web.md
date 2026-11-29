@@ -1,6 +1,6 @@
 # MVP-13 所有人本机 Web 验收执行卡
 
-**仅授权本机开发验收；非生产部署。** 已通过精确功能 [b85a8a92](https://github.com/kunlong-luo/lanveriq/commit/b85a8a9237e60c473697bc8075d35dcd9dd30c34) 的 [真实隔离 HTTPS/PG18/Chromium CI #46241576797](https://github.com/kunlong-luo/lanveriq/actions/runs/46241576797)。本机 NOT RUN；受影响 [Server #46241786231](https://github.com/kunlong-luo/lanveriq/actions/runs/46241786231)、[Linux #46241576744](https://github.com/kunlong-luo/lanveriq/actions/runs/46241576744) 及文档提交 e90ff3fd 四项 CI 已核实 SUCCESS，可进入明确批准的本机测试窗口。既有个人 PG18、已授权测试账号及既有可信 TLS/mTLS 证书必须有效，不签发新证书、不注册设备、不重采/重发、不写库存、不修改权限。所有其他业务和生产开关保持 OFF。
+**仅授权本机开发验收；非生产部署。** 已通过精确功能 [b85a8a92](https://github.com/kunlong-luo/lanveriq/commit/b85a8a9237e60c473697bc8075d35dcd9dd30c34) 的 [真实隔离 HTTPS/PG18/Chromium CI #46241576797](https://github.com/kunlong-luo/lanveriq/actions/runs/46241576797)。本机限定验收已 DONE（2026-11-29 所有人六项业务与四项收尾 PASS，非独立 L3；本机跨组 NOT RUN）；受影响 [Server #46241786231](https://github.com/kunlong-luo/lanveriq/actions/runs/46241786231)、[Linux #46241576744](https://github.com/kunlong-luo/lanveriq/actions/runs/46241576744) 及文档提交 e90ff3fd 四项 CI 已核实 SUCCESS，可进入明确批准的本机测试窗口。既有个人 PG18、已授权测试账号及既有可信 TLS/mTLS 证书必须有效，不签发新证书、不注册设备、不重采/重发、不写库存、不修改权限。所有其他业务和生产开关保持 OFF。
 
 ## 日常三入口（仅授权本机，不是部署）
 
@@ -19,7 +19,7 @@ python3 apps/web/scripts/local-owner-web.py configure \
 2. 首次按下方迁移节执行 `pnpm dev:setup`；以后 `cd apps/web && pnpm dev`（`dev:local` 别名），从实际工作树原生 Next dev 热更新，Ctrl+C 只停 Next，不重写 Caddy。`pnpm dev:preview` 仍断开真实数据。
 3. `cd apps/desktop && cargo +1.100.0 run --locked --offline`，现有 GPUI 窗口；不代表 Agent 自动联网或注册。
 
-退出先 Ctrl+C Web，再停止专用 IDEA 后端与桌面端；普通 IDEA 配置保持 false。固定 Caddy 路由不随前端停止而关闭，后端仍运行时真实本机 API 仍可能可达，受原 Spring 认证与 RBAC 保护。停止使用、正式验收或代理规则变更时，执行 `pnpm dev:off` 恢复原始关闭配置并删除私有 Caddy proof，核对五条 HTTPS 503。正式结项在关闭开发入口后用 `pnpm accept:local`（同一连接参数，仍需所有人报告及恢复 false 的有效运行证据）。仅在明确授权本机范围运行；无生产批准。
+退出先 Ctrl+C Web，再停止专用 IDEA 后端与桌面端；普通 IDEA 配置保持 false。固定 Caddy 路由不随前端停止而关闭，后端仍运行时真实本机 API 仍可能可达，受原 Spring 认证与 RBAC 保护。停止使用、正式验收或代理规则变更时，执行 `pnpm dev:off` 恢复原始关闭配置并删除私有 Caddy proof，核对五条 HTTPS 503。正式验收可使用 `pnpm accept:local`（同一连接参数，仍需所有人报告及恢复 false 的有效运行证据）；本次已由所有人确认 native 开发模式业务及关闭入口/默认后端收尾，结合隔离 L2 结项，无须重复开启入口。仅在明确授权本机范围运行；无生产批准。
 
 ### 从旧临时启动器迁移（一次）
 
