@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
 import Link from 'next/link';
 import { ArrowUpRight, Search, X } from 'lucide-react';
-import { findConsolePages } from '@/lib/console-navigation';
+import { findConsolePages } from '../lib/console-navigation';
 
 /**
  * NXT-22: local-only navigation search over the fixed public route allowlist.

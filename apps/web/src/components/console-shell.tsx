@@ -9,8 +9,8 @@ import {
   LayoutDashboard, Layers3, Menu, Monitor, Plus, Settings2, ShieldCheck, X,
   type LucideIcon,
 } from 'lucide-react';
-import { activeConsoleRoute, consoleRoutes, type ConsoleRoute } from '@/lib/console-navigation';
-import { ConsoleCommandPalette } from '@/components/console-command-palette';
+import { activeConsoleRoute, consoleRoutes, type ConsoleRoute } from '../lib/console-navigation';
+import { ConsoleCommandPalette } from './console-command-palette';
 
 const routeIcons: Record<ConsoleRoute['id'], LucideIcon> = {
   overview: LayoutDashboard,
