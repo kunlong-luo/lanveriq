@@ -91,8 +91,8 @@ ready=0
 for _ in {1..50}; do
   rc=0
   runuser -u nobody -- /bin/bash -c '
-    start=$(awk "{print \$22}" "/proc/$/stat")
-    pkcheck --action-id org.lanveriq.ci.lifecycle.install --process "$,$start,$(id -u)" </dev/null >/dev/null 2>&1
+    start=$(awk "{print \$22}" "/proc/$$/stat")
+    pkcheck --action-id org.lanveriq.ci.lifecycle.install --process "$$,$start,$(id -u)" </dev/null >/dev/null 2>&1
   ' || rc=$?
   if [[ "$rc" -eq 1 ]]; then ready=1; break; fi
   [[ "$rc" -eq 0 ]]
