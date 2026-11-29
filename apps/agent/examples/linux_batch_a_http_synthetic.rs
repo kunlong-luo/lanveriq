@@ -20,10 +20,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Heartbeat, HeartbeatLookupDisposition, LocalConnectionOutcome, TransportError,
         probe_local_connection,
     };
-    use rustls_pki_types::{CertificateDer, pem::PemObject};
-    use sha2::Digest;
     use ring::rand::SystemRandom;
     use ring::signature::{Ed25519KeyPair, KeyPair};
+    use rustls_pki_types::{CertificateDer, pem::PemObject};
+    use sha2::Digest;
     use std::{
         cell::Cell,
         env, fs,
@@ -110,7 +110,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             probe_local_connection(probe_origin, &wrong_ca, &wrong_pin, &identity, device).await,
             LocalConnectionOutcome::Unreachable
         );
-        println!("PASS: local MVP probe observed exact epoch; wrong pin, HTTP, device and CA denied");
+        println!(
+            "PASS: local MVP probe observed exact epoch; wrong pin, HTTP, device and CA denied"
+        );
         // A3: only this throwaway, explicitly approved CI example is wired
         // to the SQLite attempt coordinator. The installed Agent still has
         // no sender task, timer, credentials or networking enabled.
