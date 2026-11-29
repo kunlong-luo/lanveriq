@@ -92,6 +92,8 @@ Caddy 仅在已有 loopback Console 主机上临时配置如下行为，沿用�
 
 ## 3. 真实浏览器验收
 
+若页面长时间停在会话验证，先确认浏览器网络不是 Offline，硬刷新；448ce7f3 新增每次请求 10 秒期限与安全重试。失败不展示凭据或旧设备，点击重新验证后仍须 Spring 确认。若仍停在初始 SSR 状态，查看 Network 中 /api/v1/auth/session 的状态（401 是未登录的正常响应；无请求可能是脚本未加载；502/503 查后端和上游），不要回传响应正文、Cookie 或私有证明。
+
 - 未登录在规范 HTTPS 浏览器访问 /devices：303 至 /login，无设备 HTML；原始/RSC 请求 401；直接访问 127.0.0.1:3100/login 与 /devices（无 proof、伪造 proof）均 404。
 - 访问 https://console.lanveriq.internal/login，使用既有授权测试账号，登录自动进入 /devices，不需输入设备 UUID；核对授权设备与既有 MVP-05/07 记录（OS、CPU、内存只读，不分享实际标识或数据）。
 - 手动刷新正常；浏览器离线/恢复或后端失联后旧数据清除，不自动恢复，恢复服务后重新验证登出/登录。
