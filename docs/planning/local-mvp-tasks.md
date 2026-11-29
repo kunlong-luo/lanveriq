@@ -559,6 +559,8 @@
 
 - **三入口日常开发改进（维护者要求）**：统一 helper 新增一次性私有 XDG 连接参数 configure、免问卷 serve，Web `pnpm dev:local` / `pnpm accept:local` 分离日常启动与正式报告；IDEA 使用单独本机运行配置，正常默认 OFF，原生桌面仍 Cargo Run。复用原启动、负测和恢复，不引入新依赖或生产权限。4a2d1c27 前一轮七项 CI 已查 SUCCESS（helper #46246105550 含实际 Caddy adapter）；新增模式 CI 及主机尚待验，仍 MVP-13 BLOCKED。更新执行卡及工程规范，后续避免要求重复手工 CI 操作。
 
+- **统一项目级测试入口（维护者明确要求）**：功能 [cdffb7f2](https://github.com/kunlong-luo/lanveriq/commit/cdffb7f2b59cef7aaff82352358eed39c8a0a061) 新增 [tools/check.py](../../tools/check.py) 固定 L1 调度、v1 脱敏 JSON、失败即停和 NOT_RUN；复用四个组件原生测试命令并接入原有 CI，不移除专项守卫、bootJar、GUI/包审计、L2/L3，不修改产品权限或锁。可选本机 status 仅读取 443/8443/3100 监听信息，不是服务身份或认证证据，桌面 NOT_RUN。前一三入口功能 82c26351 七项 CI 全 SUCCESS；本次工具 [契约 #46246755628](https://github.com/kunlong-luo/lanveriq/actions/runs/46246755628)、[Web #46246755600](https://github.com/kunlong-luo/lanveriq/actions/runs/46246755600)、RD-2 #46246755724 SUCCESS；Server #46246755607、Agent #46246755623、GPUI #46246755605 首查 IN_PROGRESS。仅优化验证流程，不增加 MVP-13 业务范围；实际登录及完整收尾仍 NOT RUN，保持 BLOCKED。工程规范、AGENTS、双语 README 与测试策略已同步，后续不重复要求所有人执行同源码已通过 CI 的测试。
+
 ### MVP-14 · Web 设备详情与搜索筛选（TODO）
 
 - 复用已有组范围查询、分页和白名单，禁止跨组、敏感字段、假库存与伪造状态；验收分页、空/错/拒绝态、键盘/窄屏。

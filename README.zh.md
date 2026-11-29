@@ -52,6 +52,8 @@ docs/
 
 ## 开发者入口（不是用户安装说明）
 
+授权本机日常开发只需三个入口：IDEA 的 Local Web 后端、`cd apps/web && pnpm dev:local`、`cd apps/desktop && cargo +1.100.0 run --locked --offline`。连接参数按[本机执行卡](docs/operations/mvp13-local-owner-web.md)配置一次。GitHub Actions 通过 [tools/check.py](tools/check.py) 统一执行核心 L1；可选 `python3 tools/check.py status` 仅用于排障时只读检查监听状态，不代表认证或验收。详见[统一测试策略](docs/testing/strategy.md)。
+
 在合法隔离开发机上，Web 本地**断开式预览**：
 
 ```bash

@@ -52,7 +52,9 @@ Obsolete `docs/planning/backlog.md`, `roadmap.md`, `v0.1-batched-delivery-plan-2
 
 ## Developer preview — not endpoint installation
 
-From an authorized isolated development machine:
+For authorized real local development, use the three normal application launch entries: IDEA Local Web, `cd apps/web && pnpm dev:local`, and `cd apps/desktop && cargo +1.100.0 run --locked --offline`. Configure the local connection once using the [owner Web card](docs/operations/mvp13-local-owner-web.md). GitHub Actions runs the unified core L1 checks through [tools/check.py](tools/check.py); optional `python3 tools/check.py status` is read-only listener readiness, not acceptance. See [testing strategy](docs/testing/strategy.md).
+
+For a disconnected preview from an authorized isolated development machine:
 
 ```bash
 cd apps/web

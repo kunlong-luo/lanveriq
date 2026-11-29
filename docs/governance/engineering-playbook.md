@@ -22,6 +22,8 @@
 
 日常优先三入口：IDEA 专用本机后端配置、Web `pnpm dev:local`、原生桌面 Cargo Run；个人连接路径一次性保存于 XDG 私有目录，不进仓库。默认配置仍断开或拒绝，只有明确授权的本机入口临时接通。将依赖、构建、安全负测、临时入口与恢复自动化；不要求所有人重复执行已有精确 SHA 的 CI。真实登录、实机体验及不能自动证明的外部权限/收尾仍须据实确认。日常启动不等于验收通过；统一 `accept:local` 或相应本机工具按任务 DoD 收集一次脱敏报告。异常、未执行及生产 Gate 保留，禁止为简化流程关闭 TLS/RBAC 或扩大授权。见[本机 Web 执行卡](../operations/mvp13-local-owner-web.md)。
 
+核心 L1 统一为仓库根 `tools/check.py unit <web|server|agent|desktop>`（隔离 GitHub Actions 专用），沿用既有原生命令及组件 workflow；失败停止、未执行单列、结构化报告携带 SHA 和范围。其他专项安全/集成门禁原样保留。日常不运行完整测试；只有排障时可选 `python3 tools/check.py status`（仅监听状态，不启动服务/不代表认证或验收）。正式本机结果一次回传，禁止为了减少人工步骤而将 NOT_RUN 写为 PASS。详见[统一测试策略](../testing/strategy.md)。
+
 ## UI 与信任边界
 - Next.js 应始终表达无数据/未连接/权限不足/未验证状态；不编造在线设备数、操作成功或监控图。复用 [设计系统](../development/frontend-design-system.md)、Base UI，响应式、滚动、键盘、无障碍和减少动画须可验证。Craftwork 只作方向参考，不拷贝未授权素材。
 - Rust Agent 在数据库确认后才承认 ACK，未知提交必须保留待审状态；UI WSS 是提示，不代替服务端事务。mTLS/Host/Origin/RBAC/会话绑定在服务器端。

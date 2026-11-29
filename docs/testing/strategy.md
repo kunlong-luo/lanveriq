@@ -12,6 +12,14 @@
 
 **Important:** passing a synthetic network/DB test in GitHub Actions is **not** permission to enable default-OFF paths, real employee telemetry, production Agent, real admin login, or capture. Actual managed-device tests and privacy approval require separate authorization and evidence. The full PostgreSQL manual workflow, Agent PKI/mTLS isolated tests and browser workflows remain available; nothing in this plan weakens authentication/authorization or failure-mode expectations.
 
+## Unified execution and developer workflow (2026-11-29)
+
+Daily development: launch IDEA's dedicated local Web backend, `pnpm dev:local` in apps/web, and the existing native desktop Cargo Run. First-time connection setup is in the [local owner Web card](../operations/mvp13-local-owner-web.md). No mandatory repeat of already verified same-source CI. If troubleshooting, `python3 tools/check.py status` is a read-only loopback-listener report (443/8443/3100); missing listeners and desktop observation remain NOT_RUN. It does not start services, verify their identity, authenticate, test the database, or prove a window. A non-loopback listener fails this local check.
+
+[Unified runner](../../tools/check.py) invokes fixed core L1 commands inside the existing four path-filtered GitHub Actions jobs: `unit web`, `unit server`, `unit agent`, `unit desktop`. It requires a non-root GitHub Actions environment and exact checked-out CI SHA; no user-supplied shell/commands. Each native command retains its logs and exit code; the structured v1 report contains source SHA, kind, component scope, individual PASS/FAIL/NOT_RUN and production_approval=false. The first failed step makes the job fail and later core steps NOT_RUN. The core report is not the entire job: all existing specialized tests, route guards, bootJar, smoke, packaging/GUI audits and L2/L3 gates remain in their original workflows. Do not copy a core PASS to an unexecuted test. Native developer commands remain available for targeted debugging.
+
+Formal acceptance collects a single redacted task report using the applicable owner tool (Web `pnpm accept:local`); only genuinely host-dependent observations and verified cleanup need owner participation. No real credentials, private keys, raw device records or production authorization in reports.
+
 ## CI selection and reporting
 
 - The path-filtered `server-unit.yml`, `agent-unit.yml`, `web-unit.yml` continue on source changes. **Portable Agent L1 uses Linux** to avoid the ~5-minute native Windows rebuild on each transport edit; **`agent-windows-targeted.yml`** still runs Windows-native unit/Clippy/fmt on SCM/config/lifecycle/dependency changes and every explicit `acceptance/v0.1-*` milestone tag or dispatch. Keep unit evidence real (not echo-only), Java 25, Gradle, pinned Rust dependencies, frozen pnpm.
