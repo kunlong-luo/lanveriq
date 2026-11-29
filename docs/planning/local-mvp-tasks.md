@@ -4,7 +4,7 @@
 
 ## 新会话固定协议
 
-1. 必须先读 [AGENTS.md](../../AGENTS.md)、[CURRENT_STATUS](../CURRENT_STATUS.md) 和**本任务清单**，核对 `main` SHA、对应源码、真实 CI。只选**一个任务 ID**；原则上处理最早未完成的前置任务，不能因为用户另选任务就跳过它的身份/安全条件。**2026-11-29 维护者最终批准：** MVP-09 以记录的分层证据限定本机 DONE，保留 NOT RUN；此前 MVP-10 离线例外为历史，不在本次结项推进下一任务。真实注册授权、身份/CA 校验与其他安全前置条件不得跳过；本次结项处理仅适用 MVP-09。
+1. 必须先读 [AGENTS.md](../../AGENTS.md)、[CURRENT_STATUS](../CURRENT_STATUS.md) 和**本任务清单**，核对 `main` SHA、对应源码、真实 CI。只选**一个任务 ID**；原则上处理最早未完成的前置任务，不能因为用户另选任务就跳过它的身份/安全条件。**2026-11-29 维护者批准：** MVP-09 与 MVP-10 分别按记录的分层证据限定本机 DONE；MVP-10 采用方案 A，仅离线注册准备，真实注册延期独立授权，保留 NOT RUN/PENDING。MVP-11 独立 G-05 前置不可跳过；本次不实施下一任务。
 2. 只实现所选任务的**允许范围**，不额外新建分支、第二份任务文档、日期报告或无关功能；小步提交 `main`、不得强推。生产联网、自动采集、自动恢复、远控、正式证书签发及默认拒绝配置全部保持 OFF。
 3. 证据必须注明来源：`CI L1/L2`、`用户提供的本机终端日志`、`助手真实连接的本机操作`、`NOT RUN`。没有本机执行权限不可声称在 Pop!_OS 上运行成功。单项用户实机日志不等于完整 Pop!_OS L3 或生产验收。
 4. 会话结束前仅更新本文件**任务状态 + 末尾单条交接**；确有经验证的项目新事实时才精简更新 `CURRENT_STATUS.md`。状态只能为 `DONE` / `TODO` / `BLOCKED`；逐项记录 PASS/FAIL/PENDING/NOT RUN、实际命令、提交 SHA、CI URL、未验证项和下一项。**完成验收后停止，不自动推进第二个任务；阻塞也要停止并交接。**
@@ -24,7 +24,7 @@
 
 | **MVP-08** | GPUI 原生客户端替代验证、工作区与功能等价 | MVP-07 | **DONE（限定本机 MVP）**：KDE/X11 12/12、迁移后本机启动、唯一 GPUI 源码、原生 4/4 及受影响 CI 修复通过；发行审批独立 |
 | **MVP-09** | 服务器配置草稿及显式连接检测 | MVP-08 | **DONE（限定本机 MVP）**：维护者批准分层验收；GUI mTLS、错 pin、收尾 PASS；CI 11/11，本机隔离断开/超时及指定数据库/配置/服务前后比较 PASS |
-| **MVP-10** | 可视化设备注册及凭据准备 | MVP-09 限定本机 DONE | **BLOCKED**：合成模型/Agent/PG18、原生首轮全量、本机正向/取消终端 PASS；新增负测待验；真实注册未授权 |
+| **MVP-10** | 可视化离线设备注册及凭据准备（方案 A） | MVP-09 限定本机 DONE | **DONE（限定本机 MVP）**：维护者批准分层验收；CSR/PG18、原生全量及新增取消/迟到回复步骤、本机正向/取消终端 PASS；真实注册独立授权 NOT RUN |
 | **MVP-11** | 签名 Agent/受限 Polkit 安装及 systemd 生命周期 | MVP-10、独立 G-05 前提 | **TODO** |
 | **MVP-12** | 客户端诊断、安装包与本机窗口验收 | MVP-11 | **TODO** |
 | **MVP-13** | Web 正式形态的授权本机登录与设备页面 | MVP-12、MVP-07 | **TODO** |
@@ -32,7 +32,7 @@
 | **MVP-15** | Web 授权心跳与真实在线状态 | MVP-14、另行接收批准 | **TODO** |
 | **MVP-16** | 完整本机用户流程及发布差距复核 | MVP-15 | **TODO** |
 
-**MVP-01～07 DONE（第一阶段 7/7）。** 2026-11-27 维护者批准客户端 UI 优先，新增 MVP-08～16 为后续任务清单；MVP-08、MVP-09 已限定本机结项（2026-11-29）；此前 MVP-10 离线开发例外保留历史，下一会话仅继续 MVP-10 自身范围。TODO 不批准网络/安装/注册/生产权限，前置 Gate 未通过须 BLOCKED。
+**MVP-01～07 DONE（第一阶段 7/7）。** 2026-11-27 维护者批准客户端 UI 优先，新增 MVP-08～16 为后续任务清单；MVP-08～10 已限定本机结项（2026-11-29）；MVP-10 真实注册延期独立授权。下一会话仅核实 MVP-11 的独立 G-05 前置，未满足则 BLOCKED。TODO 不批准网络/安装/注册/生产权限，前置 Gate 未通过须 BLOCKED。
 
 ## 可执行任务卡
 
@@ -451,9 +451,9 @@
 
 - **2026-11-29 最终自动化回归收口**：e4856e05 [原生 #46213823931](https://github.com/kunlong-luo/lanveriq/actions/runs/46213823931) 完整 SUCCESS（全部 jobs；真实 X11 单次固定请求、优化 ELF、私有 Weston/Wayland 步骤通过），该 SHA 其他四项 CI SUCCESS；本机操作卡提交 69898b0c 的 [Agent #46214713621](https://github.com/kunlong-luo/lanveriq/actions/runs/46214713621)、docs #46214713600、RD2 #46214713605、preview #46214713620、Next #46214713595 全部 SUCCESS。自动化验收无剩余失败；真实 Pop!_OS 所有人验收仍 NOT RUN，唯一当前阻塞，不再无目的地增加离线测试。不得把合成父进程或历史 MVP-03 结果替代本轮 GUI 真实验收。MVP-09 BLOCKED；MVP-10 TODO，若要并行离线开发须维护者明确修改任务顺序且保留未验状态与生产门禁。
 
-### MVP-10 · 设备注册与凭据准备（BLOCKED：离线开发获批，真实注册前置未满足）
+### MVP-10 · 离线设备注册与凭据准备（DONE：维护者批准方案 A，限定本机）
 
-- 复用已有 Rust CSR、测试证书与 Spring 授权注册流程；仅经独立许可的单机测试 CA/管理员。只读/离线准备、明确授权每次操作；不持有明文私钥、不签发生产证书、不重注册 MVP-05 设备。验收身份匹配、重复/过期/错误证书拒绝和取消不写入。
+- **现行结项范围（2026-11-29 维护者批准方案 A）**：GPUI 显式同意的单次离线合成 CSR 生成与清理、取消/离页失效；Rust/模型测试、原生全量基线及实际新增原生负测步骤、隔离 PG18 签名叶身份匹配与重复/有效期/错误证书拒绝，加维护者本机正向及取消终端证据。真实注册、测试 CA/管理员和独立身份写入移至另行明确授权的验收事项，保留 NOT RUN，不改变注册安全条件或正式发行门禁。未观察的本机 GUI/目录比较不冒充 PASS；不持有明文私钥、不签发生产证书、不重注册 MVP-05 设备。
 
 - **2026-11-29 首步实现**：维护者明确同意调整任务顺序；保留 MVP-09 BLOCKED、8/16、71/100。新增 GPUI 设备注册页单次合成 CSR 演练：普通启动禁用；专用启动只接收固定匿名 stdio 请求，用户勾选仅合成材料说明后点击，返回固定 PREPARED/REJECTED；不会把演练显示为注册或凭据有效。Agent example 复用现有 `create_offline_p256_csr`，只在明确批准的合成会话中创建全新 mode-0700 临时目录内 P-256/PKCS#10，私钥不进入 GUI/日志；清理成功才返回 PREPARED。取消/离页丢弃状态、迟到结果无效，已经开始的短暂演练仍完成清理；不触碰既有身份、SQLite、服务、网络、CA、真实管理员或生产签发。开发专用同 UID 通道不是可信 broker。无新依赖、无锁变更。真实身份/证书匹配、重复/过期/错误证书拒绝的本轮端到端验收仍 NOT RUN；CI PENDING，不标 DONE，不进入 MVP-11。
 
@@ -472,6 +472,8 @@
 - **2026-11-29 自动化补齐取消与迟到响应**：远端基线 10185254 的 docs #46225651087、Next #46225651051、RD2 #46225651057、preview #46225651029 SUCCESS。保留本机正向和取消终端 PASS，不要求重复。新增 [5ab1bb69](https://github.com/kunlong-luo/lanveriq/commit/5ab1bb69fce2c6ae211359149bef3427b2dc45ac) 仅测试与 CI：复用已通过的专用 X11 固定请求夹具，独立 cancel-before 会话通过键盘触发真实取消控件、观察像素变化与无请求；leave-running 会话在请求已发而模拟回复未发时导航离开，通过已观测标题返回注册页，检查视图变化，再发延迟合成 PREPARED 并检查视图不变、无第二请求。独立私有 Xvfb，不生成 CSR、不访问网络/PKI，像素不是语义断言，不代表本机实测或真实注册；未覆盖进行中取消按钮、普通启动禁用的专用窗口实测。新增 [原生 CI #46225860609](https://github.com/kunlong-luo/lanveriq/actions/runs/46225860609) IN_PROGRESS，RD2 #46225860589 SUCCESS；原先 #46224866804 专用步骤与依赖/供应链 PASS，优化构建已进入性能测量，完整 workflow 尚 IN_PROGRESS。不得提前判定新步骤 PASS。实际本机 checkout SHA、独立临时目录前后比对、其他 GUI 观察未回传。真实注册仍需独立授权，不触碰已有身份/SQLite/PKI/服务，不开启生产；G-08 两次恢复 FAIL 保留，MVP-10 BLOCKED，71/100、9/16、Gate 0/10。
 
 - **2026-11-29 原生全量结果及注册前置复核**：远端基线 fbe73384 的 docs #46225915861、Next #46225915855、RD2 #46225915924、preview #46225915917 四项 SUCCESS。精确 SHA 4980dcee 的 [原生 #46224866804](https://github.com/kunlong-luo/lanveriq/actions/runs/46224866804) workflow completed/SUCCESS，candidate 141227530827、supply-chain 141227531035、dependency-audit 141227531063、release-license-association 141230744338 全部 SUCCESS；原生专用交互步骤执行 SUCCESS，原始日志六次合成窗口性能基线 PASS，非物理 L3、商业许可批准或生产发行。5ab1bb69 的 [新增负测 #46225860609](https://github.com/kunlong-luo/lanveriq/actions/runs/46225860609) supply-chain SUCCESS，candidate 与 dependency-audit IN_PROGRESS，新取消/离页步骤 PENDING。复核现有 LocalDeviceEnrollmentConfiguration：必须明确个人开发、非 web、固定本机专用 DB、真实测试管理员、独立批准、交互式终端、Flyway OFF、其他能力 OFF；prepare 会写入待注册设备、register 需要独立审核签名叶，均不是只读合成演练；不将继续任务当作授权，不复用或重注册 MVP-05 设备，不执行命令、不创建测试 CA 或管理员，不开放真实凭据与生产权限。后续只需补未验窗口/独立目录证据与新增 CI，真实注册需维护者明确批准独立测试身份及 CA/管理员范围，或明确调整本机结项范围（保留 NOT RUN，不改发行门禁）；当前不自行变更 DoD。G-08 两次恢复 FAIL 保留，71/100、9/16、Gate 0/10，MVP-10 BLOCKED。仅文档更新。
+
+- **2026-11-29 最终结项决议（维护者明确批准方案 A）**：仅本机离线注册准备与分层验收，真实注册延期独立授权，生产门禁不变。基线 b6906d25 四项 SUCCESS（docs #46226088736、Next #46226088759、RD2 #46226088802、preview #46226088742）。精确 SHA 5ab1bb69 的 [原生 #46225860609](https://github.com/kunlong-luo/lanveriq/actions/runs/46225860609) candidate job 141230653790 的原生正向专项及新增 `Exercise pre-start Cancel and navigation-invalidated late synthetic reply` 步骤均 completed/SUCCESS；后者执行两个独立私有 X11 场景，证明合成取消与离页迟到回复边界。dependency-audit 141230653576、supply-chain 141230653847 SUCCESS；优化构建仍 IN_PROGRESS，原始日志暂不可取（404），以实际步骤状态为证，不宣称全量 PASS。此前 4980dcee 原生 #46224866804 四 jobs SUCCESS，Agent #46215281675 重跑 CSR 2/2、PG18 #46224423938 实际 11 类/至少151 测试 PASS；维护者正向 `PASS: synthetic CSR rehearsal cleaned up; no registration` 与取消 `STOP: rehearsal not completed` 保留。接受该分层证据作为限定本机退出条件，不重复实机操作。实际本机 checkout SHA、独立目录前后比对、普通启动禁用/取消按钮和退出码/成功后离页/运行中取消的独立物理观察均未回传或 NOT RUN；强杀残留 NOT RUN；真实 CA、管理员、身份写入、真实注册及发行 L3 NOT RUN。G-08 第二 runner 恢复两次 FAIL 保留；不改发布 Gate、代码、锁、配置、现有身份、数据或权限。**MVP-10 DONE（限定本机）；10/16；71/100；G-01～10 OPEN；v0.1 NOT RELEASE READY。** 下一会话仅 MVP-11 独立 G-05 前置核查，未满足 BLOCKED，不自动安装或启动服务；本会话停止。
 
 ### MVP-11 · 安装授权与 systemd 生命周期（TODO）
 
@@ -501,13 +503,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线 | fbe73384；MVP-09 限定 DONE；MVP-10 合成源码 23f40413/da464e17。 |
-| 本轮 | 确认 4980dcee 原生全量 4/4 SUCCESS；复核真实注册独立授权前置。仅文档更新。 |
-| CI | fbe73384 四项 SUCCESS；4980dcee 原生 #46224866804 四 jobs SUCCESS；5ab1bb69 原生 #46225860609 新负测尚 PENDING；7850f38d PG18/业务链 PASS、G-08 恢复两次 FAIL 保留；新文档 CI 待验。 |
-| 锁/风险 | 未改代码、锁、数据、权限或生产配置；同 UID 开发通道非可信 broker；G-08 来源拒绝未解；真实注册写入不得擅自执行。 |
-| 本机 | 正向与取消终端结果 PASS（维护者提供，非独立 L3）；独立目录比对、checkout SHA、普通启动/取消按钮状态/离页/运行中取消未回传；真实注册 NOT RUN。 |
-| 评分/上线 | **71/100；9/16；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | MVP-10：核实新增原生负测 CI，补剩余本机证据；维护者明确批准独立本机测试注册范围或明确调整本机结项范围（不改变正式发行门禁）；未满足仍 BLOCKED，不重复已通过终端测试或 MVP-05 注册，不进入 MVP-11。 |
+| 基线 | b6906d25；维护者明确批准方案 A，MVP-10 本机离线准备限定 DONE。 |
+| 本轮 | 新增原生取消/离页迟到回复步骤 SUCCESS；按分层证据限定结项；仅文档与结项规则。 |
+| CI | b6906d25 四项 SUCCESS；4980dcee 原生 #46224866804 四 jobs SUCCESS；5ab1bb69 原生 #46225860609 正向及新增负测步骤 SUCCESS，优化构建待验；7850f38d PG18 PASS，G-08 恢复两次 FAIL 保留。新文档 CI 待验。 |
+| 锁/风险 | 未改产品代码、锁、数据、配置或权限；同 UID 开发通道非可信 broker；G-08 来源拒绝未解。 |
+| 本机 | 正向/取消终端 PASS（维护者证据，非独立 L3）；实际 SHA、独立目录比对、其余物理窗口观察 NOT RUN/未回传；真实注册延期独立授权 NOT RUN。 |
+| 评分/上线 | **71/100；10/16；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
+| **下次唯一任务** | MVP-11：核实独立 G-05 签名源/高水位与获批最小 Polkit broker 前置；未满足即 BLOCKED，不擅自安装或启动。记录 5ab1bb69 剩余 CI 结果作为遗留核查，不重开 MVP-10 或真实注册。 |
 | 约束 | main only；唯一 GPUI；保留通用安全实验与 Git 回退；不安装、签发、启动 Agent 或开放生产。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
