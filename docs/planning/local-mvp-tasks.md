@@ -549,6 +549,10 @@
 - **真实生成路由构建证据**：`817a9450` [#46241034832](https://github.com/kunlong-luo/lanveriq/actions/runs/46241034832) SUCCESS；发现 shell 的 `! grep` 在 errexit 中可能不使步骤失败，改成显式失败并限制精确路径。[8d36261d](https://github.com/kunlong-luo/lanveriq/commit/8d36261d65dcbb78843389b19ea8528ba3a280eb) [生成路由 #46241136304](https://github.com/kunlong-luo/lanveriq/actions/runs/46241136304) SUCCESS（job 141277956549 原始日志：实际 typecheck/build、/login 与 /devices 缺失或伪造 proof 404、含 RSC 查询拒绝、合法 proof 空 SSR/no-store/无凭证或秘密、详情即使有效 proof 也 404）；Next #46241136339、Chromium preview #46241136437、Pages #46241136305、RD-2 #46241136297 均 SUCCESS。仅隔离 loopback HTTP/SSR，非 Spring 授权和真实浏览器登录证据。
 - **真实认证 L2 已实施测试入口，结果待验**：[b85a8a92](https://github.com/kunlong-luo/lanveriq/commit/b85a8a9237e60c473697bc8075d35dcd9dd30c34) 增加 [独立 CI](../../.github/workflows/local-owner-web-https.yml)，复用既有真实 Caddy/Tomcat/PG18/Chromium 脚本及两个合成组夹具；独立 CI-only opt-in，临时 /login proof、/devices native forward_auth + proof；计划检查匿名无 HTML、真实表单登录、两组实际行、双向跨组 404、刷新、offline 清空、登出后 401、浏览器实际 POST 元数据；原模式不变、不修改部署 Caddyfile、无真实账号或 Agent、无生产数据。首次查询 [L2 #46241576797](https://github.com/kunlong-luo/lanveriq/actions/runs/46241576797) IN_PROGRESS（syntax/default isolation 已 PASS，Chromium 工具安装中）；Server #46241576791、Linux Batch A #46241576744、RD-2 #46241576751 首查 IN_PROGRESS。正式本机仍 NOT RUN；需精确 CI 完成再提供本机执行卡，不能将构建 PASS 代替 L2 或提前进入 MVP-14。
 
+- **真实 L2 验收 PASS（2026-11-29）**：功能 `b85a8a92` [#46241576797](https://github.com/kunlong-luo/lanveriq/actions/runs/46241576797) SUCCESS（job 141279352727 原始日志 08:15:30 UTC 明确 MVP-13 SYNTHETIC OWNER WEB PASS：精确 /login、/devices、真实 PG18 两组 2/1 行、双向跨组 404、手动刷新、offline 清除与恢复不自动显示、验证登出、匿名 edge 401；实际 Chromium trusted TLS/负 CA、真实 Origin/Fetch-Site、HttpOnly Strict Cookie、CSRF/rotation；Spring/Tomcat 双 mTLS/PG18 startup/default deny PASS）。不是所有人本机或正式生产登录。文档 `d692e3bf` docs #46241693582、Next #46241693562、RD-2 #46241693731、preview #46241693671 全 SUCCESS。
+- **受影响回归**：`b85a8a92` [Server #46241576791 FAIL](https://github.com/kunlong-luo/lanveriq/actions/runs/46241576791)，原始日志 job 141279353252：旧 Caddy Python 模板提取表达式未匹配新增 OWNER_WEB_MODE 参数；真实 L2 本身 SUCCESS。修正 [7383beeb](https://github.com/kunlong-luo/lanveriq/commit/7383beeb4bfdc1bed579ad928e0979aeb138b234) 保留旧三个组合并新增 owner 专用精确路径、forward_auth 在 proof 前、拒绝详情断言；[Server #46241786231](https://github.com/kunlong-luo/lanveriq/actions/runs/46241786231) 首查 IN_PROGRESS，RD-2 #46241786229 SUCCESS；原功能 Linux Batch A #46241576744 IN_PROGRESS。不得删失败记录或以新测试替代未通过 CI。
+- **剩余退出条件**：完成受影响 CI，按[本机执行卡](../operations/mvp13-local-owner-web.md)由所有人实际验证正式路径及入口收尾；如果无第二组授权设备，跨组以本轮隔离 L2 已通过的范围单列、本机 NOT RUN，禁止制造库存或擅自改授权。无新真实数据、Agent、证书、生产配置。MVP-13 仍 BLOCKED；不进入 MVP-14。
+
 ### MVP-14 · Web 设备详情与搜索筛选（TODO）
 
 - 复用已有组范围查询、分页和白名单，禁止跨组、敏感字段、假库存与伪造状态；验收分页、空/错/拒绝态、键盘/窄屏。
@@ -565,13 +569,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线/功能 | 2fdbea4e / cdcc1898；生成路径修正 8d36261d；真实 L2 测试入口 b85a8a92。 |
-| 本轮 | 修复文档超长；完成本机 opt-in 生成真实 /login、/devices，复用会话与设备组件；默认预览不挂载；L1 已通过。 |
-| CI | da7387ab 文档等四项 SUCCESS；8d36261d 生成路径 #46241136304 与其余四项 SUCCESS；b85a8a92 L2 #46241576797、Server #46241576791、Linux #46241576744、RD-2 #46241576751 首查 IN_PROGRESS。 |
-| 锁/风险 | 无新依赖/锁/产品后端变更；仅隔离测试脚本新增 CI-only 模式；生产开关及部署规则未改。 |
-| 本机 | NOT RUN；待真实 L2 结果后提供授权本机执行卡并实际确认匿名、登录、跨组、失联、登出与收尾；不重复旧 probe。 |
+| 基线/功能 | 2fdbea4e / cdcc1898 / 8d36261d / b85a8a92；回归断言修复 7383beeb。 |
+| 本轮 | 完成本机正式路径、真实隔离 HTTPS/PG18 双组浏览器 PASS，默认预览与生产门禁不变；新增本机执行卡。 |
+| CI | 8d36261d 五项 SUCCESS；b85a8a92 真实 L2 #46241576797 与 RD-2 SUCCESS、Server #46241576791 FAIL、Linux #46241576744 IN_PROGRESS；修正 7383beeb Server #46241786231 IN_PROGRESS；d692e3bf 文档四项 SUCCESS。 |
+| 锁/风险 | 无新依赖/锁/产品后端及部署配置改动；历史失败保留；所有人主机未连接。 |
+| 本机 | NOT RUN；受影响 CI 完成后依据本机执行卡，严格临时入口，验收并恢复全部关闭。 |
 | 评分/上线 | **71/100；12/16（75%）；MVP-13 BLOCKED；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 继续 MVP-13：核实真实 L2 精确 CI，处理失败，完成本机授权验收及收尾；不进入 MVP-14。 |
+| **下次唯一任务** | 继续 MVP-13，核实受影响回归、接收所有人本机证据、完成收尾并据实结项；不进入 MVP-14。 |
 | 约束 | main only；不启生产、不安装真实主机、不发行，不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**

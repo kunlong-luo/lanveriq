@@ -1,0 +1,63 @@
+# MVP-13 所有人本机 Web 验收执行卡
+
+**仅授权本机开发验收；非生产部署。** 已通过精确功能 [b85a8a92](https://github.com/kunlong-luo/lanveriq/commit/b85a8a9237e60c473697bc8075d35dcd9dd30c34) 的 [真实隔离 HTTPS/PG18/Chromium CI #46241576797](https://github.com/kunlong-luo/lanveriq/actions/runs/46241576797)。本机 NOT RUN；先核实受影响 Server/Linux CI 后再执行。既有个人 PG18、已授权测试账号及既有可信 TLS/mTLS 证书必须有效，不签发新证书、不注册设备、不重采/重发、不写库存、不修改权限。所有其他业务和生产开关保持 OFF。
+
+## 1. 从干净可追溯的 main 启动私有 Next.js
+
+先检查工作树、分支和正在监听的服务；不自动 stash/reset/删除残留目录。使用普通用户在仓库根执行：
+
+```bash
+git status --short
+git pull --ff-only origin main
+git rev-parse HEAD
+git merge-base --is-ancestor b85a8a9237e60c473697bc8075d35dcd9dd30c34 HEAD
+bash apps/web/scripts/run-local-console-probe.sh --accept-local-owner-web
+```
+
+启动器只使用提交归档，默认离线 frozen lockfile。遇到 STOP 先调查，依赖缺失时需另行允许在线安装。记录 Acceptance source，不回传 edge.caddy 的内容；它只保存在本次私有运行目录。3100 必须仅 loopback。
+
+## 2. 临时打开唯一规范 HTTPS 测试入口
+
+复用 MVP-07 已验收的本机 Spring 8443 TLS/mTLS、规范域名及 Caddy 受控配置。先确认当前有效配置/备份和恢复方法；只针对本项目临时启用 `LANVERIQ_CONSOLE_AUTH_ENABLED=true`、`LANVERIQ_CONSOLE_ORIGIN=https://console.lanveriq.internal`、`LANVERIQ_DEVICE_DIRECTORY_ENABLED=true`、`LANVERIQ_DEVICE_DIRECTORY_HTTP_ENABLED=true`。同时检查 JVM 参数无 false 覆盖；其他业务开关 OFF。
+
+Caddy 仅在已有 loopback Console 主机上临时配置如下行为，沿用真实的本机证书路径与上游 Host/SNI，不能复制 CI 证书或猜测当前主机配置：
+
+| 路径 | 行为 |
+| --- | --- |
+| /login | 清除来访 edge proof，再通过本次私有 edge.caddy 注入 proof，反代 127.0.0.1:3100；no-store |
+| /devices | 先通过既有可信 Spring mTLS `forward_auth` 到 /api/v1/auth/session；401 原样拒绝，不返回 Next HTML；认证成功后才注入本次 proof 并反代，no-store |
+| /_next/static/* | 只反代 loopback Next 静态资源，不转发入口 proof |
+| /api/v1/auth/csrf、session | 只允许 GET，转发既有可信 Spring |
+| /api/v1/auth/login、logout | 只允许 POST，转发既有可信 Spring |
+| /api/v1/devices | 只允许 GET，转发既有可信 Spring；后端执行组授权 |
+| 其他路径/方法 | 拒绝；不启用详情、监控、注册、远控、采集 |
+
+仅用本次启动器生成的 proof，禁止回传或复用。先 validate，再重载既有 Caddy；不要修改 Git 中部署参考文件，不放开非 loopback，不关闭 TLS 验证，不使用 curl -k。如果现有配置或证书路径无法确认，停止并只回传脱敏错误，不猜路径。
+
+## 3. 真实浏览器验收
+
+- 未登录在规范 HTTPS 访问 /devices：401，无设备 HTML；直接访问 127.0.0.1:3100/login 与 /devices（无 proof、伪造 proof）均 404。
+- 访问 https://console.lanveriq.internal/login，使用既有授权测试账号，登录自动进入 /devices，不需输入设备 UUID；核对授权设备与既有 MVP-05/07 记录（OS、CPU、内存只读，不分享实际标识或数据）。
+- 手动刷新正常；浏览器离线/恢复或后端失联后旧数据清除，不自动恢复，恢复服务后重新验证登出/登录。
+- 登出清除列表，session/list 401，再访问 /devices 401。
+- 本机无跨组测试目标则记 NOT RUN；隔离 L2 已有独立双组双向 404 PASS，禁止在本机造设备或修改权限。
+
+## 4. 强制收尾（即使任何步骤失败）
+
+先恢复原本关闭的 Caddy Console 配置，validate/reload，撤下临时 proof；恢复三个 Spring 功能开关 false 并重启本项目服务，确认其他门禁仍 OFF。停止 Next.js（Ctrl+C）；确认 3100 无监听、私有运行目录及 proof 清除，既有共享服务保持正常；规范 HTTPS /login、/devices、/api/v1/auth/session、/api/v1/auth/csrf、/api/v1/devices 恢复基线 503。失败立即停止本次验收并排查，不继续打开其他权限。
+
+回传以下脱敏结果，不回传账号密码、Cookie、证书私钥、edge proof、设备 UUID 或原始库存：
+
+```text
+MVP13_SOURCE=<git SHA>
+ANONYMOUS_EDGE=PASS/FAIL/NOT RUN
+DIRECT_3100_NEGATIVE=PASS/FAIL/NOT RUN
+LOGIN_DEVICE_LIST=PASS/FAIL/NOT RUN
+REFRESH=PASS/FAIL/NOT RUN
+OFFLINE_CLEAR=PASS/FAIL/NOT RUN
+LOGOUT_DENY=PASS/FAIL/NOT RUN
+LOCAL_CROSS_GROUP=PASS/FAIL/NOT RUN
+CLEANUP=PASS/FAIL/NOT RUN
+```
+
+**生产门禁保持关闭。** 任务状态以[任务账本](../planning/local-mvp-tasks.md)为准。
