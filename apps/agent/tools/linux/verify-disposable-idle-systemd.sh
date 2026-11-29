@@ -2,6 +2,8 @@
 # MVP-11 Plan A: disposable GitHub-hosted runner ONLY.
 # No installed package/unit, boot enable, real host, device data or network.
 set -Eeuo pipefail
+# Preserve failure semantics in the command substitutions capturing invocation IDs.
+shopt -s inherit_errexit
 if [[ ${EUID} -ne 0 || ${GITHUB_ACTIONS:-} != true || ${RUNNER_ENVIRONMENT:-} != github-hosted || ${LANVERIQ_IDLE_SYSTEMD_L2:-} != 1 || $# -ne 0 ]]; then
   echo 'NOT_APPROVED: requires explicitly authorized disposable GitHub-hosted CI' >&2
   exit 2
@@ -11,14 +13,16 @@ unit_source="$root/apps/agent/deploy/systemd/lanveriq-agent.service"
 binary="$root/apps/agent/target/release/lanveriq-agent"
 [[ -d /run/systemd/system && -f "$binary" && -x "$binary" && ! -L "$binary" ]]
 python3 "$root/apps/agent/tools/linux/verify-systemd-popos24.py" "$unit_source"
+# Require an explicit not-found result (some systemd versions return nonzero).
+load_state() { systemctl show -p LoadState --value "$1" || :; }
 # Refuse any runner that already has the real service.
-[[ "$(systemctl show -p LoadState --value lanveriq-agent.service)" == not-found ]]
+[[ "$(load_state lanveriq-agent.service)" == not-found ]]
 [[ ! -e /etc/lanveriq-agent/agent.toml && ! -e /usr/bin/lanveriq-agent ]]
 nonce=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
 [[ "$nonce" =~ ^[0-9a-f]{16}$ ]]
 unit="lanveriq-idle-ci-$nonce.service"
 state="lanveriq-idle-ci-$nonce"
-[[ "$(systemctl show -p LoadState --value "$unit")" == not-found ]]
+[[ "$(load_state "$unit")" == not-found ]]
 [[ ! -e "/var/lib/$state" && ! -L "/var/lib/$state" && ! -e "/var/lib/private/$state" ]]
 staging=$(mktemp -d -p /opt "lanveriq-idle-ci-$nonce.XXXXXXXX")
 cleanup() {
@@ -86,9 +90,11 @@ stop_and_verify() {
     echo 'FAIL: Agent remained active after explicit stop' >&2
     exit 1
   fi
-  journalctl --no-pager -o cat "_SYSTEMD_INVOCATION_ID=$invocation" | grep -F 'agent stopping' >/dev/null
   for _ in {1..50}; do
-    if [[ "$(systemctl show -p LoadState --value "$unit")" == not-found ]]; then return; fi
+    if [[ "$(load_state "$unit")" == not-found ]] &&
+        journalctl --no-pager -o cat "_SYSTEMD_INVOCATION_ID=$invocation" | grep -F 'agent stopping' >/dev/null; then
+      return
+    fi
     sleep 0.2
   done
   echo 'FAIL: transient unit not unloaded' >&2
@@ -99,5 +105,5 @@ stop_and_verify "$first"
 second=$(start_and_verify)
 [[ "$first" != "$second" ]]
 stop_and_verify "$second"
-[[ "$(systemctl show -p LoadState --value lanveriq-agent.service)" == not-found ]]
+[[ "$(load_state lanveriq-agent.service)" == not-found ]]
 echo 'PASS: actual Rust idle Agent in two distinct transient systemd invocations, nonroot, zero capabilities, no-new-privileges, separate network namespace, explicit graceful stops; no installed service or boot enable'

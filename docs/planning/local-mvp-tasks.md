@@ -498,7 +498,7 @@
 
 可先在现有 Issue #7 提交脱敏证据索引，独立保管部分关联 #6（不将 G-02 的任何合成结果当作 G-05 通过）；不新建任务文档。责任主体、提供方和实际环境尚未选定，不替维护者虚构批准。先独立核验上述材料，再按原任务授权开展隔离验收；若只是单人本机开发且无法取得独立条件，须维护者明确另行评审任务范围，当前不自行调整。未取得材料前保持 BLOCKED，不新增特权代码/签名根/安装脚本，不开新服务。仅文档更新，产品负测与真实安装 NOT RUN；10/16、71/100、0/10、生产 OFF。
 
-- **2026-11-29 方案 A 明确批准及首步实现**：基线 0b2d2eeb 四项 CI SUCCESS（docs #46226946689、Next #46226946721、RD2 #46226946717、preview #46226946734）。以上独立材料清单保留为正式发行事项，不再阻塞隔离源码研发。新增 [真实 idle Agent transient systemd 验收](../../apps/agent/tools/linux/verify-disposable-idle-systemd.sh)，只允许显式同意的 GitHub-hosted disposable Ubuntu runner；复用精确 unit 静态审计和锁定 Rust release ELF，独立随机 unit/目录、无永久安装；真实启动/停止/再次启动，核对非 root、NoNewPrivs、零能力、隔离网络 namespace、干净收尾；拒绝非 CI/缺许可，未触及实际宿主机。该脚本是隔离测试夹具，不是产品 broker、安装器或生产授权。新增 CI PENDING，未运行则不声称 PASS；APT/Polkit 历史证据保留，新的逐动作授权/取消/回放、真实包交易与 systemd 衔接、自启/禁用和卸载验收仍待补。无依赖锁/生产配置改变；10/16、71/100、G-01～10 OPEN、MVP-11 BLOCKED，不进入 MVP-12。
+- **2026-11-29 方案 A 明确批准及首步实现**：基线 0b2d2eeb 四项 CI SUCCESS（docs #46226946689、Next #46226946721、RD2 #46226946717、preview #46226946734）。以上独立材料清单保留为正式发行事项，不再阻塞隔离源码研发。新增 [真实 idle Agent transient systemd 验收](../../apps/agent/tools/linux/verify-disposable-idle-systemd.sh)，只允许显式同意的 GitHub-hosted disposable Ubuntu runner；复用精确 unit 静态审计和锁定 Rust release ELF，独立随机 unit/目录、无永久安装；真实启动/停止/再次启动，核对非 root、NoNewPrivs、零能力、隔离网络 namespace、干净收尾；拒绝非 CI/缺许可，未触及实际宿主机。该脚本是隔离测试夹具，不是产品 broker、安装器或生产授权。首步功能 [238dd92f](https://github.com/kunlong-luo/lanveriq/commit/238dd92f6097a9c433ba3fd765ce14270a1c8028) 的 [systemd L2 #46227474874](https://github.com/kunlong-luo/lanveriq/actions/runs/46227474874) IN_PROGRESS，docs #46227474759、RD2 #46227474778 SUCCESS，其余待验。复核 Bash 命令替换的 errexit 边界，补 inherit_errexit、not-found 兼容及停止日志轮询，防止子命令失败被吞掉；新修订 CI PENDING，未运行则不声称 PASS；APT/Polkit 历史证据保留，新的逐动作授权/取消/回放、真实包交易与 systemd 衔接、自启/禁用和卸载验收仍待补。无依赖锁/生产配置改变；10/16、71/100、G-01～10 OPEN、MVP-11 BLOCKED，不进入 MVP-12。
 
 ### MVP-12 · 客户端诊断与安装验收（TODO）
 
@@ -526,7 +526,7 @@
 | --- | --- |
 | 基线 | 0b2d2eeb 四项 SUCCESS；维护者明确批准 MVP-11 方案 A。 |
 | 本轮 | 更新本机限定范围及 DoD；新增真实 idle Rust Agent transient systemd 隔离验证，非产品安装。 |
-| CI | 新功能 CI PENDING；MVP-10 原生 #46225860609 四 jobs SUCCESS；G-08 两次恢复 FAIL 保留。 |
+| CI | 238dd92f #46227474874 IN_PROGRESS；docs #46227474759/RD2 #46227474778 SUCCESS；修订 CI PENDING。MVP-10 原生 #46225860609 四 jobs SUCCESS；G-08 两次恢复 FAIL 保留。 |
 | 锁/风险 | 无产品代码、锁、生产配置/身份/权限变更；正式发行独立批准未取得。 |
 | 本机 | 无真实宿主安装/启停/自启/卸载；真实注册与 L3 NOT RUN。 |
 | 评分/上线 | **71/100；10/16；MVP-11 BLOCKED；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
