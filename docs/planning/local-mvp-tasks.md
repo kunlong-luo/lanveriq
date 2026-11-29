@@ -589,6 +589,8 @@
 
 - **本机 HMR 修复回报及 CI 复核**：维护者在更新 HMR 代理指引后回复“好了”，记录本机故障恢复 OWNER_REPORTED，不推定完整登录生命周期、实际 WebSocket 101 或本机 SHA 已独立复核。52a49072 [owner Web HTTPS #46256444791](https://github.com/kunlong-luo/lanveriq/actions/runs/46256444791) 的 archive job 141326024165 与 native job 141326024409 均 SUCCESS；helper、Next、原生 dev、Pages、Chromium、Server、RD-2 均 SUCCESS，Linux Batch A #46256444783 尚 IN_PROGRESS；e9b83d18 docs #46256511160 与 RD-2 #46256511159 SUCCESS。仅继续完成本机刷新、offline 清空/恢复不自动显示、登出、匿名文档跳转及安全收尾；不重复已获证据的登录和构建，不新增功能。全局 UI 重构是结项后另行确认的工作，不计入 MVP-13。保持 BLOCKED。
 
+- **2026-11-29 本机业务验收完成（所有人报告）**：维护者明确报告六项验收全部通过，记录 LOGIN_DEVICE_LIST、REFRESH、OFFLINE_CLEAR、恢复联网不自动展示、LOGOUT_DENY、ANONYMOUS_EDGE（浏览器文档导航）均 OWNER_REPORTED_PASS。此前本机直接无/伪造 proof 404 报告保留；真实本机跨组未提供证据，NOT RUN，隔离双组双向拒绝 PASS 保留。不推定本机精确 SHA、独立 L3 或安全收尾已完成。52a49072 九项 CI 全 SUCCESS，含 Linux Batch A #46256444783 和 archive/native 双 job #46256444791；2d71fcd0 docs #46256771640、RD-2 #46256771614 SUCCESS。仅剩停止 Next 后 `pnpm dev:off` 的原配置恢复、五路径 503、私有入口清除及 Spring 三项恢复 false、默认后端运行证据；不重复业务或 CI，不删证书/数据库，不启动下一项。MVP-13 BLOCKED（仅收尾待确认），71/100、12/16、G-01～10 OPEN。
+
 ### MVP-14 · Web 设备详情与搜索筛选（TODO）
 
 - 复用已有组范围查询、分页和白名单，禁止跨组、敏感字段、假库存与伪造状态；验收分页、空/错/拒绝态、键盘/窄屏。
@@ -607,11 +609,11 @@
 | --- | --- |
 | 基线/功能 | 52a49072（精确 HMR 路径及 native HTTPS 浏览器回归）；448ce7f3（会话期限/恢复）；1ff229fd（原生开发入口）；e9b83d18（文档）。 |
 | 本轮 | 核实 archive/native 真实隔离 HTTPS 两 jobs 成功；维护者回报本机问题恢复；不增加业务功能。 |
-| CI | owner Web #46256444791 两 jobs SUCCESS；其余七项 SUCCESS，Linux Batch A #46256444783 IN_PROGRESS；e9b83d18 两项 SUCCESS。 |
+| CI | 52a49072 九项全 SUCCESS（owner Web #46256444791 两 jobs、Linux #46256444783）；2d71fcd0 两项 SUCCESS。 |
 | 锁/风险 | 不变更依赖、权限、生产配置；不能推定本机 SHA、完整验收或独立 L3。 |
-| 本机 | 已有登录/授权列表截图及故障恢复回报；刷新、离线、登出、匿名导航与关闭固定开发入口、恢复 Spring 默认 OFF 尚待证据。 |
+| 本机 | 所有人六项业务验收 PASS；仅关闭固定开发入口、恢复 Spring 默认 OFF 尚待证据；本机跨组 NOT RUN，隔离 L2 PASS。 |
 | 评分/上线 | **71/100；12/16（75%）；MVP-13 BLOCKED；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 完成 MVP-13 剩余本机操作与安全收尾、核实 Linux CI，再据实结项；未提供证据不判 PASS。全局 UI 优化结项后另行确认，不提前进入 MVP-14。 |
+| **下次唯一任务** | 完成 MVP-13 安全收尾，再据实结项；未提供证据不判 PASS。全局 UI 优化结项后另行确认，不提前进入 MVP-14。 |
 | 约束 | main only；不启生产、不安装真实主机、不发行，不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
