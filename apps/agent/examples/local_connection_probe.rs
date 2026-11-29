@@ -5,9 +5,9 @@ mod linux {
     use lanveriq_agent::transport::{LocalConnectionOutcome, probe_local_connection};
     use std::fs::{File, Metadata, symlink_metadata};
     use std::io::{BufRead, BufReader, Read, Write};
-    use std::process::{Command, Stdio};
     use std::os::unix::fs::MetadataExt;
     use std::path::{Path, PathBuf};
+    use std::process::{Command, Stdio};
     use uuid::Uuid;
 
     const LIMIT: u64 = 256 * 1024;
