@@ -1298,3 +1298,23 @@ body { background: var(--background); }
   .bc-console .bc-module-hero { padding: 20px; }
   .bc-console .bc-module-hero h1 { font-size: 24px; }
 }
+
+/* WEB-UI-01: 768px visual review found the full breadcrumb and search label
+ * competing for the same header width. Keep the desktop sidebar and native
+ * search dialog, but use the existing compact trigger in this tablet band. */
+@media (min-width: 751px) and (max-width: 950px) {
+  .bc-console .breadcrumb > span,
+  .bc-console .breadcrumb > svg,
+  .bc-console .bc-global-search span,
+  .bc-console .bc-global-search kbd { display: none; }
+  .bc-console .breadcrumb strong { white-space: nowrap; font-size: 17px; }
+  .bc-console .top-actions { flex-shrink: 0; gap: 8px; }
+  .bc-console .bc-global-search {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+}

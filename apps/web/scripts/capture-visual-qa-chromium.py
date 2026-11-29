@@ -198,6 +198,25 @@ def run():
                                 metrics["heading"]["width"] > 80,
                                 "collapsed page title on " + route + " " + label)
                         if route != "login":
+                            if 751 <= width <= 950:
+                                # Tablet keeps desktop navigation, but the title
+                                # must not wrap or collide with the search trigger.
+                                header = page.locator(".breadcrumb strong").evaluate("""el => {
+                                  const range = document.createRange();
+                                  range.selectNodeContents(el);
+                                  const search = document.querySelector(".bc-global-search");
+                                  return {
+                                    lines: range.getClientRects().length,
+                                    titleRight: el.getBoundingClientRect().right,
+                                    searchLeft: search.getBoundingClientRect().left,
+                                    searchWidth: search.getBoundingClientRect().width
+                                  };
+                                }""")
+                                require(header["lines"] == 1 and
+                                        header["titleRight"] < header["searchLeft"] and
+                                        header["searchWidth"] >= 44,
+                                        "tablet header title/search collision on " + route)
+                                metrics["tabletHeader"] = header
                             require(metrics["main"] is not None and
                                     metrics["main"]["width"] <= width + 2,
                                     "console main exceeds " + label)
