@@ -96,9 +96,13 @@ pub fn runtime_diagnostic(identity: HostIdentity, metadata: RuntimeMetadata) -> 
     }
     if metadata.graphics().attempted() {
         let graphics = metadata.graphics();
-        report = report.replace("cosmic_preflight=not_verified",
-            &format!("cosmic_preflight={}\ndesktop_session_claim={}\ndesktop_preflight={}",
-                     graphics.cosmic_diagnostic(), graphics.session_diagnostic(), graphics.diagnostic()));
+        for (key, unknown, value) in [
+            ("cosmic_preflight", "not_verified", graphics.cosmic_diagnostic()),
+            ("desktop_session_claim", "unverified", graphics.session_diagnostic()),
+            ("desktop_preflight", "not_verified", graphics.diagnostic()),
+        ] {
+            report = report.replace(&format!("{key}={unknown}\n"), &format!("{key}={value}\n"));
+        }
     }
     report
 }
@@ -175,6 +179,8 @@ pub const OFFLINE_DIAGNOSTIC: &str = concat!(
     "systemd_reload=unverified\n",
     "legacy_binary=unverified\n",
     "cosmic_preflight=not_verified\n",
+    "desktop_session_claim=unverified\n",
+    "desktop_preflight=not_verified\n",
     "official_signed_agent_package=NOT_APPROVED\n",
     "independent_publisher_root_and_highwater=NOT_VERIFIED\n",
     "reviewed_polkit_installer_broker=NOT_IMPLEMENTED\n",
@@ -229,6 +235,27 @@ mod tests {
         }
         for forbidden in ["=true", "native_readonly", "metadata_checked_not_l3", "/home/", "https://", "-----BEGIN"] {
             assert!(!OFFLINE_DIAGNOSTIC.contains(forbidden));
+        }
+    }
+
+    #[test]
+    fn unchecked_desktop_diagnostic_has_stable_explicit_unknown_fields() {
+        for identity in [HostIdentity::NotChecked, HostIdentity::Blocked,
+                         HostIdentity::PopOs24Amd64, HostIdentity::Other] {
+            let report = runtime_diagnostic(identity, RuntimeMetadata::default());
+            for (key, expected) in [
+                ("cosmic_preflight", "not_verified"),
+                ("desktop_session_claim", "unverified"),
+                ("desktop_preflight", "not_verified"),
+                ("install_authorized", "false"),
+                ("agent_start_authorized", "false"),
+                ("release_status", "NOT_RELEASE_READY"),
+            ] {
+                let mut matching = report.lines().filter_map(|line| line.split_once('='))
+                    .filter(|(actual, _)| *actual == key);
+                assert_eq!(matching.next(), Some((key, expected)));
+                assert_eq!(matching.next(), None);
+            }
         }
     }
 
