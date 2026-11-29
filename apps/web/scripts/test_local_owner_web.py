@@ -137,6 +137,47 @@ class OwnerTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 owner.render(bad, SNIPPET)
 
+    def test_internal_console_keeps_other_sites_and_tls_policy(self):
+        internal = HARDENED.replace(
+            b"tls /etc/caddy/tls/lanveriq/console.crt /etc/caddy/tls/lanveriq/console.key {",
+            b"tls internal {", 1)
+        start, end = owner.response_span(internal.decode())
+        out = owner.render(internal, SNIPPET)
+        self.assertTrue(out.startswith(internal[:start]))
+        self.assertTrue(out.endswith(internal[end:]))
+        with self.assertRaises(RuntimeError):
+            owner.render(internal.replace(b"protocols tls1.3", b"protocols tls1.2", 1), SNIPPET)
+        with self.assertRaises(RuntimeError):
+            owner.render(internal.replace(b"tls internal {", b"tls internal { \n        issuer acme", 1), SNIPPET)
+
+    def test_explicit_trust_refuses_failed_https_and_preserves_profile(self):
+        import os
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            config = root / "Caddyfile"
+            config.write_bytes(HARDENED.replace(
+                b"tls /etc/caddy/tls/lanveriq/console.crt /etc/caddy/tls/lanveriq/console.key {",
+                b"tls internal {", 1))
+            profile = root / "private" / "connection.json"
+            old = os.umask(0o077)
+            try:
+                owner.save_profile(profile, config, "caddy", None, True)
+                original = profile.read_bytes()
+                def docker(_, *args):
+                    if args[-1] == "/etc/caddy/Caddyfile":
+                        return config.read_bytes()
+                    return b"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"
+                with patch.object(owner, "mounted", return_value="id"), \
+                     patch.object(owner, "docker", side_effect=docker), \
+                     patch.object(owner, "validate"), patch.object(owner, "ports", return_value=True), \
+                     patch.object(owner.ssl, "SSLContext"), patch.object(owner, "baseline", return_value=False):
+                    with self.assertRaises(RuntimeError):
+                        owner.trust_local(profile, config, "caddy")
+                self.assertEqual(profile.read_bytes(), original)
+                self.assertEqual(list(profile.parent.iterdir()), [profile])
+            finally:
+                os.umask(old)
+
     def test_refuse_changed_baseline(self):
         for bad in (BASE.replace(b"127.0.0.1", b"0.0.0.0"),
                     BASE.replace(b"admin off", b"admin localhost:2019"),

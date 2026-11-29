@@ -59,7 +59,7 @@ def response_span(source):
     require(len(sites) == 1, "Expected one standalone Console HTTPS site")
     expected = (
         ("loopback bind", r"bind[ \t]+127\.0\.0\.1"),
-        ("Console certificate paths", r"tls[ \t]+/etc/caddy/tls/lanveriq/console\.crt[ \t]+/etc/caddy/tls/lanveriq/console\.key[ \t]+\{"),
+        ("Console TLS issuer", r"tls[ \t]+(?:internal|/etc/caddy/tls/lanveriq/console\.crt[ \t]+/etc/caddy/tls/lanveriq/console\.key)[ \t]+\{"),
         ("TLS 1.3 only", r"protocols[ \t]+tls1\.3"),
         ("TLS block end", r"\}"),
         ("closed HTTP 503 response", r'respond[ \t]+"Console not enabled"[ \t]+503'),
@@ -324,9 +324,67 @@ def read_profile(path):
     return value
 
 
+def trust_local(profile, config, container):
+    # Explicit owner action only. Trust the public root of the already
+    # configured local Caddy container, never a root supplied by HTTPS.
+    settings = read_profile(profile)
+    require(settings["caddyfile"] == str(config) and settings["container"] == container,
+            "Trust action requires the saved connection target")
+    cid = mounted(config, container)
+    original = config.read_bytes()
+    require(docker(container, "cat", "/etc/caddy/Caddyfile") == original,
+            "Container config does not match host")
+    source = original.decode("utf-8")
+    response_span(source)
+    site = re.search(r"(?m)^[ \t]*(?:https://)?console\.lanveriq\.internal[ \t]+\{", source)
+    start, _ = response_span(source)
+    require(site and re.search(r"(?m)^[ \t]*tls[ \t]+internal[ \t]+\{(?:[ \t]+#.*)?[ \t]*\r?$",
+                               source[site.end():start]), "Console must use tls internal")
+    validate(container)
+    require(ports(443, True), "Expected loopback Caddy")
+    pem = docker(container, "cat", "/data/caddy/pki/authorities/local/root.crt")
+    require(len(pem) < 32768 and re.fullmatch(
+        rb"-----BEGIN CERTIFICATE-----\r?\n[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE-----\s*",
+        pem), "Expected one public Caddy root certificate")
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.load_verify_locations(cadata=pem.decode("ascii"))
+    require(baseline(context), "Caddy root must verify closed Console HTTPS 503")
+    require(mounted(config, container) == cid and config.read_bytes() == original,
+            "Caddy configuration changed during trust check")
+    fingerprint = digest(ssl.PEM_cert_to_DER_cert(pem.decode("ascii")))
+    target = profile.parent / ("caddy-local-root-" + fingerprint + ".crt")
+    if target.exists() or target.is_symlink():
+        require(target.is_file() and not target.is_symlink()
+                and target.stat().st_uid == os.getuid() and not target.stat().st_mode & 0o077
+                and target.read_bytes() == pem, "Existing root file differs; manual review required")
+    else:
+        with target.open("xb") as stream:
+            stream.write(pem)
+    if settings["ca"] != str(target):
+        # Keep original settings and publish only a verified new profile.
+        original_profile = profile.read_bytes()
+        require(read_profile(profile) == settings, "Connection profile changed")
+        backup = profile.with_name("connection.before-trust-" + secrets.token_hex(8) + ".json")
+        with backup.open("xb") as stream:
+            stream.write(original_profile)
+        temporary = profile.with_name("connection.pending-" + secrets.token_hex(8) + ".json")
+        try:
+            with temporary.open("x") as stream:
+                json.dump({**settings, "ca": str(target)}, stream, indent=2)
+                stream.write("\n")
+            require(profile.read_bytes() == original_profile, "Connection profile changed")
+            os.replace(temporary, profile)
+        finally:
+            temporary.unlink(missing_ok=True)
+    print("PASS: Console HTTPS root verified and pinned in private connection profile")
+    print("ROOT_SHA256=" + fingerprint)
+    print("PUBLIC_CA=" + str(target))
+    print("Browser trust is separate; no system trust store was modified")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("configure", "serve", "run", "recover"))
+    parser.add_argument("action", choices=("configure", "serve", "run", "recover", "trust-local"))
     parser.add_argument("--caddyfile", type=Path)
     parser.add_argument("--container")
     parser.add_argument("--ca", type=Path, help="Existing trusted Console CA, if not in system trust")
@@ -349,10 +407,14 @@ def main():
     config = args.caddyfile.resolve(strict=True)
     require(config.is_file(), "Expected existing Caddyfile")
     require(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", args.container), "Invalid container name")
-    context = ssl.create_default_context(cafile=str(args.ca) if args.ca else None)
     state_root = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state")))
     require(state_root.is_absolute(), "Invalid XDG state root")
     state = state_root / "lanveriq/acceptance/mvp13-web-session"
+    if args.action == "trust-local":
+        require(not state.exists() and ports(3100, False), "Stop existing Web session first")
+        trust_local(profile, config, args.container)
+        return
+    context = ssl.create_default_context(cafile=str(args.ca) if args.ca else None)
     if args.action == "configure":
         require(not state.exists(), "Existing session; use recover first")
         mounted(config, args.container)
@@ -491,8 +553,12 @@ if __name__ == "__main__":
     signal.signal(signal.SIGTERM, terminate)
     try:
         main()
-    except ssl.SSLCertVerificationError:
-        print("STOP: Console TLS trust failed; use --ca with the existing approved CA; no bypass",
+    except ssl.SSLCertVerificationError as exc:
+        detail = {10: "certificate expired", 9: "certificate not yet valid",
+                  20: "issuer not trusted", 21: "issuer chain not trusted",
+                  62: "hostname mismatch"}.get(exc.verify_code, "verification failed")
+        print("STOP: Console TLS " + detail +
+              "; check existing approved CA or explicit trust-local for tls internal; no bypass",
               file=sys.stderr)
         sys.exit(1)
     except (Exception, KeyboardInterrupt) as exc:
