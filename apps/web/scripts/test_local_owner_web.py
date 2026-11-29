@@ -1,0 +1,99 @@
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location("owner", Path(__file__).with_name("local-owner-web.py"))
+owner = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(owner)
+
+BASE = b'''{
+    admin off
+}
+console.lanveriq.internal {
+    bind 127.0.0.1
+    tls /etc/caddy/tls/lanveriq/console.crt /etc/caddy/tls/lanveriq/console.key {
+        protocols tls1.3
+    }
+    respond "Console not enabled" 503
+}
+agent.lanveriq.internal {
+    respond "Agent not enabled" 503
+}
+'''
+SNIPPET = "/tmp/lanveriq-owner-web-" + "a" * 32 + ".caddy"
+
+
+class OwnerTests(unittest.TestCase):
+    def test_exact_routes(self):
+        out = owner.render(BASE, SNIPPET).decode()
+        self.assertEqual(out.split("agent.lanveriq.internal")[1],
+                         BASE.decode().split("agent.lanveriq.internal")[1])
+        self.assertEqual(out.count("import " + SNIPPET), 2)
+        self.assertIn("method GET\n        path /api/v1/auth/csrf /api/v1/auth/session /api/v1/devices", out)
+        self.assertIn("method POST\n        path /api/v1/auth/login /api/v1/auth/logout", out)
+        self.assertNotIn("/api/v1/*", out)
+        protected = out.split("handle /devices {")[1]
+        self.assertLess(protected.index("forward_auth"), protected.index("import " + SNIPPET))
+        self.assertNotIn("tls_insecure_skip_verify", out)
+        self.assertIn('respond "Not found" 404', out)
+
+    def test_refuse_changed_baseline(self):
+        for bad in (BASE.replace(b"127.0.0.1", b"0.0.0.0"),
+                    BASE.replace(b"admin off", b"admin localhost:2019"),
+                    BASE.replace(b'503', b'200', 1),
+                    BASE.replace(b"    bind", b"    respond /extra 200\n    bind"),
+                    BASE + BASE):
+            with self.assertRaises(RuntimeError):
+                owner.render(bad, SNIPPET)
+        with self.assertRaises(RuntimeError):
+            owner.render(BASE, "/etc/caddy/tls/lanveriq/edge.caddy")
+
+    def test_preserve_inode_and_concurrent_edit(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "Caddyfile"
+            p.write_bytes(BASE)
+            inode = p.stat().st_ino
+            changed = owner.render(BASE, SNIPPET)
+            owner.replace_checked(p, BASE, changed)
+            self.assertEqual(p.stat().st_ino, inode)
+            self.assertEqual(p.read_bytes(), changed)
+            with self.assertRaises(RuntimeError):
+                owner.replace_checked(p, BASE, b"wrong")
+            self.assertEqual(p.read_bytes(), changed)
+            owner.replace_checked(p, changed, BASE)
+
+    def test_anonymous_fail_closed(self):
+        expected = {"/login": 200, "/devices": 401, "/api/v1/auth/session": 401,
+                    "/api/v1/devices": 401, "/api/v1/auth/csrf": 200}
+        def response(_, path, method="GET", headers=None):
+            return expected.get(path, 404) if method == "GET" else 404
+        with patch.object(owner, "https_status", side_effect=response):
+            self.assertTrue(owner.negative(None))
+            expected["/devices"] = 200
+            self.assertFalse(owner.negative(None))
+
+    def test_recovery_refuses_unrelated_edit(self):
+        import json
+        import os
+        with tempfile.TemporaryDirectory() as d:
+            state = Path(d) / "state"
+            state.mkdir(mode=0o700)
+            config = Path(d) / "Caddyfile"
+            config.write_bytes(b"concurrent edit")
+            (state / "Caddyfile.original").write_bytes(BASE)
+            (state / "record.json").write_text(json.dumps({
+                "config": str(config), "container": "id", "snippet": SNIPPET,
+                "original": owner.digest(BASE),
+                "active": owner.digest(owner.render(BASE, SNIPPET))}))
+            with patch.object(owner, "mounted", return_value="id"), \
+                 patch.object(owner, "reload") as reload:
+                with self.assertRaises(RuntimeError):
+                    owner.recover(config, "caddy", state, None)
+                reload.assert_not_called()
+            self.assertEqual(config.read_bytes(), b"concurrent edit")
+
+
+if __name__ == "__main__":
+    unittest.main()

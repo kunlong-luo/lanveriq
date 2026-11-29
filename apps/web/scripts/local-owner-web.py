@@ -1,0 +1,388 @@
+#!/usr/bin/env python3
+"""Explicit local owner Web acceptance; never a deployment tool."""
+import argparse
+import hashlib
+import http.client
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import signal
+import socket
+import ssl
+import subprocess
+import sys
+import time
+
+HOST = "console.lanveriq.internal"
+HEADER = "X-Lanveriq-Local-Probe-Edge"
+PATHS = ("/login", "/devices", "/api/v1/auth/session",
+         "/api/v1/auth/csrf", "/api/v1/devices")
+MARKER = '    respond "Console not enabled" 503'
+TLS = "/etc/caddy/tls/lanveriq"
+UPSTREAM = f"""
+            transport http {{
+                tls
+                tls_client_auth {TLS}/proxy.crt {TLS}/proxy.key
+                tls_trust_pool file {TLS}/backend-ca.crt
+                tls_server_name spring-backend.lanveriq.internal
+                versions 1.1
+            }}
+            header_up Host {HOST}:443
+            header_up -X-Forwarded-Client-Cert
+            header_up -SSL-Client-Cert
+            header_up -X-Lanveriq-Verified-Client-*
+            header_up -{HEADER}
+"""
+
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def render(original, snippet):
+    require(re.fullmatch(r"/tmp/lanveriq-owner-web-[a-f0-9]{32}\.caddy", snippet),
+            "Invalid temporary snippet path")
+    source = original.decode("utf-8")
+    match = re.search(r"(?ms)^console\.lanveriq\.internal \{.*?^\}", source)
+    require(match and len(re.findall(r"(?m)^console\.lanveriq\.internal \{", source)) == 1,
+            "Unexpected Console block")
+    block = match.group()
+    require(block.count(MARKER) == 1 and "    bind 127.0.0.1\n" in block
+            and f"    tls {TLS}/console.crt {TLS}/console.key {{\n" in block
+            and re.search(r"(?m)^\s+protocols tls1\.3\s*$", block)
+            and re.fullmatch(
+                r"console\.lanveriq\.internal \{\n    bind 127\.0\.0\.1\n"
+                r"    tls /etc/caddy/tls/lanveriq/console\.crt /etc/caddy/tls/lanveriq/console\.key \{\n"
+                r"        protocols tls1\.3\n    \}\n"
+                r'    respond "Console not enabled" 503\n\}', block),
+            "Console baseline differs; do not guess configuration")
+    require(re.search(r"(?m)^\s*admin off\s*$", source), "Expected admin off")
+    require("MVP-13 TEMPORARY LOCAL ACCEPTANCE" not in source, "Existing temporary route")
+    routes = f"""
+    # MVP-13 TEMPORARY LOCAL ACCEPTANCE
+    @ownerGet {{
+        method GET
+        path /api/v1/auth/csrf /api/v1/auth/session /api/v1/devices
+    }}
+    handle @ownerGet {{
+        header Cache-Control "no-store"
+        reverse_proxy https://127.0.0.1:8443 {{
+{UPSTREAM}
+        }}
+    }}
+    @ownerPost {{
+        method POST
+        path /api/v1/auth/login /api/v1/auth/logout
+    }}
+    handle @ownerPost {{
+        header Cache-Control "no-store"
+        reverse_proxy https://127.0.0.1:8443 {{
+{UPSTREAM}
+        }}
+    }}
+    handle /login {{
+        header Cache-Control "no-store"
+        route {{
+            request_header -{HEADER}
+            reverse_proxy http://127.0.0.1:3100 {{
+                header_up Host 127.0.0.1:3100
+                import {snippet}
+            }}
+        }}
+    }}
+    handle /devices {{
+        header Cache-Control "no-store"
+        route {{
+            request_header -{HEADER}
+            forward_auth https://127.0.0.1:8443 {{
+                uri /api/v1/auth/session
+{UPSTREAM}
+            }}
+            reverse_proxy http://127.0.0.1:3100 {{
+                header_up Host 127.0.0.1:3100
+                import {snippet}
+            }}
+        }}
+    }}
+    handle /_next/static/* {{
+        reverse_proxy http://127.0.0.1:3100 {{
+            header_up Host 127.0.0.1:3100
+            header_up -{HEADER}
+        }}
+    }}
+    handle {{
+        respond "Not found" 404
+    }}
+"""
+    return (source[:match.start()] + block.replace(MARKER, routes)
+            + source[match.end():]).encode()
+
+
+def command(*args, data=None):
+    # Never echo command output: Caddy validation may contain private proof.
+    result = subprocess.run(args, input=data, capture_output=True, timeout=30)
+    require(result.returncode == 0, f"Command failed: {args[0]} {args[1]} (output withheld)")
+    return result.stdout
+
+
+def docker(container, *args, data=None):
+    return command("docker", "exec", "-i", container, *args, data=data)
+
+
+def mounted(config, container):
+    info = json.loads(command("docker", "inspect", container))[0]
+    require(info["State"]["Running"] and info["HostConfig"]["NetworkMode"] == "host",
+            "Expected running host-network Caddy")
+    require(info["Config"]["Image"].startswith("caddy:2.11."), "Expected Caddy 2.11")
+    require(any(m["Destination"] == "/etc/caddy/Caddyfile"
+                and Path(m["Source"]).resolve() == config for m in info["Mounts"]),
+            "Caddyfile bind mount mismatch")
+    return info["Id"]
+
+
+def validate(container):
+    docker(container, "caddy", "validate", "--config", "/etc/caddy/Caddyfile",
+           "--adapter", "caddyfile")
+
+
+def reload(container):
+    command("docker", "kill", "--signal=USR1", container)
+
+
+def replace_checked(config, expected, new):
+    # Preserve inode for the single-file Docker bind mount.
+    with config.open("r+b") as f:
+        require(f.read() == expected, "Shared Caddyfile changed; manual review required")
+        f.seek(0)
+        f.write(new)
+        f.truncate()
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def https_status(context, path, method="GET", headers=None):
+    # Force loopback, preserve canonical Host/SNI, never follow redirects.
+    with socket.create_connection(("127.0.0.1", 443), timeout=4) as raw:
+        with context.wrap_socket(raw, server_hostname=HOST) as tls:
+            conn = http.client.HTTPSConnection(HOST, timeout=4, context=context)
+            conn.sock = tls
+            conn.request(method, path, headers=headers or {})
+            response = conn.getresponse()
+            status = response.status
+            conn.close()
+            return status
+
+
+def direct_status(path, headers=None):
+    conn = http.client.HTTPConnection("127.0.0.1", 3100, timeout=3)
+    try:
+        conn.request("GET", path, headers=headers or {})
+        return conn.getresponse().status
+    finally:
+        conn.close()
+
+
+def wait_for(check, label, seconds=20):
+    for _ in range(seconds):
+        try:
+            if check():
+                return
+        except (OSError, http.client.HTTPException):
+            pass
+        time.sleep(1)
+    raise RuntimeError(label)
+
+
+def baseline(context):
+    return all(https_status(context, p) == 503 for p in PATHS)
+
+
+def negative(context):
+    expected = {"/login": 200, "/devices": 401,
+                "/api/v1/auth/session": 401, "/api/v1/devices": 401,
+                "/api/v1/auth/csrf": 200, "/api/v1/monitoring/overview": 404,
+                "/devices/not-a-device": 404}
+    return (all(https_status(context, p) == code for p, code in expected.items())
+            and https_status(context, "/devices", headers={HEADER: "0" * 64}) == 401
+            and https_status(context, "/api/v1/devices", "POST") == 404)
+
+
+def ports(port, expected):
+    rows = command("ss", "-H", "-ltn", f"( sport = :{port} )").decode().splitlines()
+    addresses = [r.split()[3] for r in rows]
+    return (bool(addresses) and all(a in (f"127.0.0.1:{port}",
+                 f"[::ffff:127.0.0.1]:{port}") for a in addresses)) if expected else not addresses
+
+
+def private_dir(path):
+    require(path.is_absolute() and path.is_dir() and not path.is_symlink()
+            and path.stat().st_uid == os.getuid() and not path.stat().st_mode & 0o077,
+            "Expected private owner directory")
+
+
+def recover(config, container, state, context):
+    private_dir(state)
+    record = json.loads((state / "record.json").read_text())
+    require(record["config"] == str(config) and record["container"] == mounted(config, container),
+            "Recovery target differs")
+    original = (state / "Caddyfile.original").read_bytes()
+    require(digest(original) == record["original"], "Backup digest mismatch")
+    snippet = record["snippet"]
+    require(re.fullmatch(r"/tmp/lanveriq-owner-web-[a-f0-9]{32}\.caddy", snippet),
+            "Invalid recovery snippet")
+    current = config.read_bytes()
+    if current != original:
+        require(digest(current) == record["active"], "Shared configuration changed; stop")
+        replace_checked(config, current, original)
+    require(docker(container, "cat", "/etc/caddy/Caddyfile") == original,
+            "Container config does not match backup")
+    validate(container)
+    reload(container)
+    wait_for(lambda: baseline(context), "Restored HTTPS 503 not verified")
+    docker(container, "rm", "-f", "--", snippet)
+    # Preserve the original backup and record rather than deleting history.
+    state.rename(state.with_name(state.name + ".closed-" + secrets.token_hex(6)))
+    print("PASS: Original Caddyfile, HTTPS 503 and private snippet cleanup")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("run", "recover"))
+    parser.add_argument("--caddyfile", required=True, type=Path)
+    parser.add_argument("--container", required=True)
+    parser.add_argument("--ca", type=Path, help="Existing trusted Console CA, if not in system trust")
+    parser.add_argument("--allow-online-install", action="store_true")
+    args = parser.parse_args()
+    require(os.getuid() != 0 and not os.environ.get("CI") and
+            os.environ.get("GITHUB_ACTIONS") != "true", "Explicit non-root local owner only")
+    os.umask(0o077)
+    config = args.caddyfile.resolve(strict=True)
+    require(config.is_file(), "Expected existing Caddyfile")
+    require(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", args.container), "Invalid container name")
+    context = ssl.create_default_context(cafile=str(args.ca) if args.ca else None)
+    state_root = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state")))
+    require(state_root.is_absolute(), "Invalid XDG state root")
+    state = state_root / "lanveriq/acceptance/mvp13-web-session"
+    if args.action == "recover":
+        recover(config, args.container, state, context)
+        print("NEXT: Stop any surviving owner Next.js; restore IDEA flags to false")
+        return
+    require(not state.exists(), "Existing session; use recover first")
+    require(sys.stdin.isatty(), "Interactive owner terminal required")
+    root = Path(command("git", "rev-parse", "--show-toplevel").decode().strip())
+    sha = command("git", "-C", str(root), "rev-parse", "HEAD").decode().strip()
+    require(command("git", "-C", str(root), "branch", "--show-current").strip() == b"main",
+            "Expected main branch")
+    rel = "apps/web/scripts/local-owner-web.py"
+    require(command("git", "-C", str(root), "show", f"{sha}:{rel}") ==
+            Path(__file__).read_bytes(), "Run committed helper only")
+    runtime = Path(os.environ["XDG_RUNTIME_DIR"])
+    private_dir(runtime)
+    work = runtime / "lanveriq/console-probe"
+    require(not work.exists() and ports(3100, False),
+            "Stop existing Next.js with Ctrl+C; inspect any leftover directory")
+    require(ports(443, True) and ports(8443, True), "Expected loopback Caddy and IDEA Spring")
+    cid = mounted(config, args.container)
+    original = config.read_bytes()
+    require(docker(args.container, "cat", "/etc/caddy/Caddyfile") == original,
+            "Container config does not match host")
+    snippet = "/tmp/lanveriq-owner-web-" + secrets.token_hex(16) + ".caddy"
+    updated = render(original, snippet)
+    docker(args.container, "sh", "-c",
+           'test -w /tmp && test -r "$1/proxy.crt" && test -r "$1/proxy.key" && test -r "$1/backend-ca.crt"',
+           "sh", TLS)
+    validate(args.container)
+    require(baseline(context), "Trusted HTTPS baseline must be 503 before opening")
+    print("PASS: Baseline, trusted HTTPS and Caddy preflight", flush=True)
+    launch = ["bash", str(root / "apps/web/scripts/run-local-console-probe.sh"),
+              "--accept-local-owner-web"]
+    if args.allow_online_install:
+        launch.append("--allow-online-install")
+    proc = subprocess.Popen(launch, cwd=root, start_new_session=True)
+    opened = False
+    observations = {}
+    try:
+        wait_for(lambda: proc.poll() is not None or (work / "edge.caddy").is_file()
+                 and ports(3100, True), "Next.js startup timeout", 600)
+        require(proc.poll() is None, "Next.js failed; see preceding launcher output")
+        private_dir(work)
+        proof_path = work / "edge.caddy"
+        require(not proof_path.is_symlink() and proof_path.stat().st_uid == os.getuid()
+                and not proof_path.stat().st_mode & 0o077, "Unsafe edge proof")
+        proof = proof_path.read_bytes()
+        require(re.fullmatch(rb"header_up X-Lanveriq-Local-Probe-Edge [a-f0-9]{64}\n", proof),
+                "Invalid edge proof")
+        require(command("git", "-C", str(root), "rev-parse", "HEAD").decode().strip() == sha,
+                "Source changed during launch")
+        wait_for(lambda: all(direct_status(p, h) == 404 for p in PATHS[:2]
+                 for h in ({}, {HEADER: "0" * 64})), "Direct Next.js negative failed")
+        print("PASS: Direct Next.js missing and forged proof denied")
+        state.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        state.mkdir(mode=0o700)
+        (state / "Caddyfile.original").write_bytes(original)
+        (state / "record.json").write_text(json.dumps({
+            "config": str(config), "container": cid, "snippet": snippet,
+            "original": digest(original), "active": digest(updated)}))
+        opened = True
+        docker(args.container, "sh", "-c", 'umask 077; set -C; cat > "$1"',
+               "sh", snippet, data=proof)
+        require(docker(args.container, "cat", snippet) == proof, "Private proof copy mismatch")
+        require(mounted(config, args.container) == cid, "Container changed")
+        replace_checked(config, original, updated)
+        require(docker(args.container, "cat", "/etc/caddy/Caddyfile") == updated,
+                "Container config mismatch")
+        validate(args.container)
+        reload(args.container)
+        wait_for(lambda: negative(context), "HTTPS anonymous/route negative failed")
+        print("PASS: HTTPS login shell, anonymous/forged/unsupported route denials")
+        print("Open a private browser: https://" + HOST + "/login")
+        print("Use the existing authorized test account; never enter it here.")
+        print("Report observations only; p=PASS, f=FAIL, n=NOT RUN.")
+        for key, label in (
+            ("LOGIN_DEVICE_LIST", "Login redirects to authorized real device list"),
+            ("REFRESH", "Manual refresh"),
+            ("OFFLINE_CLEAR", "Offline clears inventory; reconnect does not restore automatically"),
+            ("LOGOUT_DENY", "Logout clears list and denies session/list/devices"),
+            ("LOCAL_CROSS_GROUP", "Real pre-existing cross-group denial (otherwise n)"),
+        ):
+            answer = input(label + " [p/f/n]: ").strip().lower()
+            observations[key] = {"p": "OWNER_REPORTED_PASS", "f": "FAIL"}.get(answer, "NOT_RUN")
+    finally:
+        try:
+            if opened:
+                recover(config, args.container, state, context)
+        finally:
+            if proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGTERM)
+                try:
+                    proc.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                    proc.wait()
+            wait_for(lambda: ports(3100, False) and not work.exists(),
+                     "Next.js cleanup not verified")
+    print("MVP13_SOURCE=" + sha)
+    print("DIRECT_3100_NEGATIVE=PASS\nANONYMOUS_EDGE=PASS\nCADDY_NEXT_CLEANUP=PASS")
+    for key, value in observations.items():
+        print(key + "=" + value)
+    print("SPRING_CLEANUP=NOT_RUN: restore three IDEA flags false and restart")
+
+
+if __name__ == "__main__":
+    def terminate(_signum, _frame):
+        raise KeyboardInterrupt()
+    signal.signal(signal.SIGTERM, terminate)
+    try:
+        main()
+    except (Exception, KeyboardInterrupt) as exc:
+        # Only controlled RuntimeError messages are safe; no raw subprocess/TLS dumps.
+        print("STOP: " + (str(exc) if type(exc) is RuntimeError else type(exc).__name__),
+              file=sys.stderr)
+        sys.exit(1)

@@ -1,0 +1,20 @@
+name: Local owner Web helper (unit only)
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/scripts/local-owner-web.py'
+      - 'apps/web/scripts/test_local_owner_web.py'
+      - '.github/workflows/local-owner-web-helper.yml'
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Test renderer, denial checks and recovery guards (no host writes)
+        run: python3 apps/web/scripts/test_local_owner_web.py
