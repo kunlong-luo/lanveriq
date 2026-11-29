@@ -565,6 +565,8 @@
 
 - **2026-11-29 pnpm 稳定版升级（维护者要求）**：本机回传 GitHub SSH 22 连接关闭、Corepack pnpm 12.20.0 与原精确锁 12.0.0 冲突。npm 官方 latest 与上游 release 均为 12.23.0（11-22）。先以 87c87070 的 [锁迁移 CI #46247660188](https://github.com/kunlong-luo/lanveriq/actions/runs/46247660188) 实际生成并 frozen 安装，job 141298374412 明确 APPLICATION_LOCK_UNCHANGED=True、应用锁 SHA256 6ba396e916f5c125430f2f0054470471525592d87f041dad9aa58294a895e210。功能 [8ab5e9c9](https://github.com/kunlong-luo/lanveriq/commit/8ab5e9c9f57b36f2e5efd1a86a67edc135e66b57) 更新 packageManager、实际生成的 toolchain lock document、八个 CI pnpm pin、双语 README/Web README 与技术文档；应用依赖锁部分保持原字节，未关闭供应链或版本检查。该提交 docs #46247747062、RD-2 #46247747003 SUCCESS；Next #46247746991、生成路由 #46247747006、真实 owner Web #46247746973、Linux #46247747010、Chromium #46247747058、Pages #46247747108、preview #46247747038 首查 IN_PROGRESS。真实本机登录/收尾仍待验，MVP-13 BLOCKED，生产 OFF。
 
+- **本机 configure 拒绝与修复**：所有人报告 pnpm 12.23.0 frozen 安装及供应链检查 PASS；首次 configure 因 Console baseline differs 停止，实际差异尚未知，未证明主机配置发生变化。功能 246a2140 将逐字节格式比较改为按固定指令序列核对，仅容许无关格式差异，仍拒绝额外路由、TLS 降级、错误地址/证书，configure 追加宿主容器内容一致及 validate 只读检查；新 [helper #46249919343](https://github.com/kunlong-luo/lanveriq/actions/runs/46249919343)（含实际 Caddy adapter）及 RD-2 #46249919329 SUCCESS，其他回归进行中。前一 pnpm 升级 8ab5e9c9 九项 CI 全 SUCCESS，包括真实 owner Web L2 #46247746973。主机重新 configure 与实际浏览器/收尾仍待验；保持 BLOCKED，不降低门禁。
+
 ### MVP-14 · Web 设备详情与搜索筛选（TODO）
 
 - 复用已有组范围查询、分页和白名单，禁止跨组、敏感字段、假库存与伪造状态；验收分页、空/错/拒绝态、键盘/窄屏。

@@ -13,7 +13,7 @@ python3 apps/web/scripts/local-owner-web.py configure \
   --allow-online-install
 ```
 
-如系统信任库缺少既有 Console CA，可在首次配置时添加 `--ca /absolute/path/to/approved-ca.crt`。保存位置为 `$XDG_CONFIG_HOME/lanveriq/web-local/connection.json`（默认 ~/.config，目录 0700/文件 0600，拒绝覆盖）；仅路径、容器名及在线 frozen 依赖许可。未配置时拒绝启动。无固定个人路径进入仓库。
+如系统信任库缺少既有 Console CA，可在首次配置时添加 `--ca /absolute/path/to/approved-ca.crt`。保存位置为 `$XDG_CONFIG_HOME/lanveriq/web-local/connection.json`（默认 ~/.config，目录 0700/文件 0600，拒绝覆盖）；仅路径、容器名及在线 frozen 依赖许可。未配置时拒绝启动。 已知关闭站点支持空行、注释、Tab、CRLF 等格式差异；实际 bind、TLS 证书路径、TLS 1.3、503 及无额外路由仍严格核对。configure 只读核对宿主/容器配置一致并 validate，失败指出差异项，不打印配置或写入 profile。无固定个人路径进入仓库。
 
 1. IDEA 复制已验收运行配置，命名 Lanveriq Local Web，仅此配置三项 Console/directory flags true，其余 OFF；默认运行配置始终 false。启动该专用配置，不修改默认值。
 2. `cd apps/web && pnpm dev:local`，自动启动 committed archive、校验并临时接通真实 HTTPS，浏览器正常操作，无问卷；Ctrl+C 自动收尾。普通 `pnpm dev` 仍断开真实数据。
