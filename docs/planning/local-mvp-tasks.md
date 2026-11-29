@@ -606,6 +606,11 @@
 - 第二轮结果复核：e9060362 Chromium #46259062110 SUCCESS（实际 11 路由、320–1440px/520px 短窗口、键盘/焦点、断开与 reduced motion，隔离设备表键盘滚动与筛选重置；15 张截图及重点文字 4.5:1 实测通过，[截图/manifest 制品 15309033989](https://github.com/kunlong-luo/lanveriq/actions/runs/46259062110/artifacts/15309033989)，非人工审阅）；owner HTTPS #46259062147 archive job 141334305651 与 native 141334305857 均 SUCCESS。原功能六项 SUCCESS、原 native FAIL 留证；fbcf023d 的 native #46259157188、Next #46259157078、Pages #46259157073、RD-2 #46259157136 SUCCESS，Chromium #46259157126 复跑尚未完成。文档 4c845f2e 已记录先前结果，CI 首查 IN_PROGRESS。
 - 尚未人工审阅截图、完成全页面对比度或真实本机 L3；其他历史通用 CSS 尚未全部收敛。专项 BLOCKED，保持 71/100、13/16、MVP-14 TODO 和全部生产门禁关闭。
 
+- 第三轮基线 0c2d22f：fbcf023 的五项 CI 全 SUCCESS，Chromium #46259157126 PASS；文档 4c845f2e 与 0c2d22f 各四项 SUCCESS（后者 docs #46259319508、Next #46259319522、RD-2 #46259319523、source #46259319512）。
+- [b788417a](https://github.com/kunlong-luo/lanveriq/commit/b788417af23ce4c20daacbea0846e77eb3f94851) 收敛既有通用按钮、输入、Base UI Select、表格、Tabs、状态标签；删除两份 CSS 中废弃 native-select 适配，统一状态 foreground/background tokens（online/stale/offline/unknown 显式分离）、禁用态、44px 控件及焦点，表格正文 13px/辅助 12px。新增隔离 Chromium 实际状态文字对比度与控件/表格尺寸检查、设计展示标签/导航辅助文字对比度采样。未修改 TSX 业务数据、认证、权限、依赖或生产设置。native #46260052116、generated #46260051951、Pages #46260051963、RD-2 #46260051930 SUCCESS；Next #46260051945 FAIL，job 141337425788 的新增源契约正则重复转义（实际断言失败，不是已证实产品故障）；Chromium #46260051998、owner HTTPS #46260052010 首查 IN_PROGRESS。
+- [b6f5aea5](https://github.com/kunlong-luo/lanveriq/commit/b6f5aea5883196d0192f30e7892744e1e513c45d) 仅修正源契约正则转义，不改变断言范围或产品源码。Next #46260125297、native #46260125250、Pages #46260125354、Chromium #46260125254、RD-2 #46260125293 首查尚未完成。待核实原功能浏览器/HTTPS 与修复后测试 CI，保留原 FAIL。
+- 第三轮尚未人工审阅截图；全量对比度、其他历史通用 CSS 收敛、实际本机与独立 L3 尚未完成，保持 WEB-UI-01 BLOCKED、71/100、13/16、MVP-14 TODO、全部生产门禁关闭。
+
 ### MVP-14 · Web 设备详情与搜索筛选（TODO）
 
 - 复用已有组范围查询、分页和白名单，禁止跨组、敏感字段、假库存与伪造状态；验收分页、空/错/拒绝态、键盘/窄屏。
@@ -622,13 +627,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线/功能 | 052d747c 首轮修复；e9060362 第二轮登录/设计展示与对比度；fbcf023d native 测试修复。 |
-| 本轮 | WEB-UI-01：复核首轮八项 SUCCESS，移除旧登录专属样式和插画，设计系统 V3，同步实际设备工作区与重点对比度验收。 |
-| CI | 052d747 八项、2ec4d78 四项 SUCCESS；e906036 六项 SUCCESS（Chromium/HTTPS 均 PASS）、native FAIL（旧文本 marker）；fbcf023 修复后 native/Next/Pages/RD-2 SUCCESS，Chromium 重跑待验。 |
-| 锁/风险 | 共享展示及测试变化，不改 auth/API/RBAC/依赖/生产；尚有历史通用 CSS。 |
-| 本机 | 未开启真实入口；人工截图审阅、全页面对比度、真实本机及独立 L3 NOT RUN。 |
+| 基线/功能 | 0c2d22f；第三轮组件样式 b788417a；源契约正则修复 b6f5aea5。 |
+| 本轮 | WEB-UI-01：统一现有按钮/输入/Select/表格/Tabs/状态标签，移除废弃 native-select CSS，扩大真实浏览器对比度与控件尺寸采样。 |
+| CI | 前轮 fbcf023 五项、两次文档各四项 SUCCESS；b788417 四项 SUCCESS、Next FAIL（测试正则转义），Chromium/HTTPS 待验；b6f5aea 修复 CI 首查未完成。 |
+| 锁/风险 | 仅 CSS、测试及文档，不改变真实业务数据、认证、权限、API、依赖锁、生产配置；其他历史 CSS 尚待审计。 |
+| 本机 | 未开启真实入口；人工截图审阅、全量对比度、实际本机及独立 L3 NOT RUN。 |
 | 评分/上线 | **71/100；13/16（81.25%）；MVP-13 DONE（限定本机）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | WEB-UI-01 BLOCKED：复核 fbcf023 的最后 Chromium 与文档 CI，继续收敛通用 CSS、完成剩余视觉/对比度审阅。MVP-14 保持 TODO。 |
+| **下次唯一任务** | WEB-UI-01 BLOCKED：复核 b788417 浏览器/HTTPS 和 b6f5aea 修复 CI，处理失败；继续剩余 CSS 与视觉审阅，达退出条件才结项。MVP-14 TODO。 |
 | 约束 | main only；不启生产、不安装真实主机、不发行，不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
