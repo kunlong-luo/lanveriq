@@ -5,6 +5,10 @@ import { Activity, Fingerprint, LockKeyhole, LogOut, Monitor, RefreshCcw } from 
 import { LoginFrame } from './components/login-preview';
 import { ConsoleShell } from './components/console-shell';
 import { DeviceDirectory, type DirectoryState } from './components/device-directory';
+import { DeviceDetailTabs } from './components/device-detail-tabs';
+import { Input } from './components/ui/input';
+import { ConsoleSelect } from './components/ui/console-select';
+import type { ScopedDirectoryOptions, ScopedDeviceDetail } from './lib/console-device-projection';
 import { Card, CardHeader, CardDescription, CardTitle } from './components/ui/card';
 import { createStagedNextConsoleAuth } from './lib/staged-console-auth';
 import { createStagedConsoleReader, type BrowserFetch } from './lib/staged-console-read';
@@ -37,6 +41,8 @@ export type SyntheticRouteView = (typeof views)[number]['id'];
 type Status = 'checking' | 'working' | 'ready' | 'signed_out' | 'locked' |
   'forbidden' | 'throttled' | 'unavailable';
 const emptyDirectory: DirectoryState = {kind: 'unconnected'};
+type OwnerQuery = Readonly<{options: ScopedDirectoryOptions; previous: readonly (string | undefined)[]}>;
+const initialOwnerQuery: OwnerQuery = {options:{}, previous:[]};
 export const SESSION_REQUEST_TIMEOUT_MS = 10000;
 
 // Timeout is separate from the operation controller: the caller still
@@ -62,6 +68,16 @@ export function StagedConsoleRouteBoundary({view, localOwner = false}: Readonly<
   const [principal, setPrincipal] = useState('');
   const [directory, setDirectory] = useState<DirectoryState>(emptyDirectory);
   const [overview, setOverview] = useState<ScopedConsoleOverview | null>(null);
+  const [ownerQuery, setOwnerQuery] = useState<OwnerQuery>(initialOwnerQuery);
+  const [ownerDetail, setOwnerDetail] = useState<ScopedDeviceDetail | null>(null);
+  const focusResult = useRef(false);
+  const resultHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (status === 'ready' && focusResult.current) {
+      focusResult.current = false;
+      resultHeading.current?.focus();
+    }
+  }, [status]);
   const username = useRef<HTMLInputElement>(null);
   const password = useRef<HTMLInputElement>(null);
   const epoch = useRef(0);
@@ -72,6 +88,8 @@ export function StagedConsoleRouteBoundary({view, localOwner = false}: Readonly<
     setPrincipal('');
     setDirectory(emptyDirectory);
     setOverview(null);
+    setOwnerQuery(initialOwnerQuery);
+    setOwnerDetail(null);
     if (username.current) username.current.value = '';
     if (password.current) password.current.value = '';
   }
@@ -100,13 +118,14 @@ export function StagedConsoleRouteBoundary({view, localOwner = false}: Readonly<
     return epoch.current === token && !controller.signal.aborted;
   }
 
-  async function loadAuthorized(login: string, token: number, controller: AbortController) {
+  async function loadAuthorized(login: string, token: number, controller: AbortController,
+    requested: OwnerQuery = initialOwnerQuery) {
     if (localOwner && view === 'login') {
       if (current(token, controller)) window.location.replace('/devices');
       return;
     }
     const {reader, auth} = clients(controller);
-    const page = await reader.list();
+    const page = await reader.list(localOwner ? requested.options : {});
     if (!current(token, controller)) return;
     if (page.kind !== 'ready') {
       erase();
@@ -115,7 +134,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false}: Readonly<
       return;
     }
     if (localOwner) {
-      // MVP-13 reads only the directory, not monitoring or device detail.
+      // Owner directory reads never load monitoring.
       // A second session check rejects an identity change during the read.
       const confirmed = await auth.session();
       if (!current(token, controller)) return;
@@ -126,6 +145,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false}: Readonly<
       }
       setPrincipal(login);
       setDirectory(page);
+      setOwnerQuery(requested);
       setStatus('ready');
       return;
     }
@@ -244,6 +264,48 @@ export function StagedConsoleRouteBoundary({view, localOwner = false}: Readonly<
     }
   }
 
+  async function ownerRead(requested: OwnerQuery, deviceId?: string) {
+    if (!localOwner || view !== 'devices' || status !== 'ready') return;
+    const previous = principal;
+    focusResult.current = true;
+    const {token, controller} = startOperation();
+    setStatus('working');
+    try {
+      const {auth, reader} = clients(controller);
+      const session = await auth.session();
+      if (!current(token, controller)) return;
+      if (session.kind !== 'authenticated' || session.login !== previous) {
+        erase();
+        setStatus(session.kind === 'signed_out' ? 'signed_out' : 'locked');
+        return;
+      }
+      if (deviceId === undefined) {
+        await loadAuthorized(previous, token, controller, requested);
+        return;
+      }
+      const result = await reader.scopedDetail(deviceId);
+      if (!current(token, controller)) return;
+      if (result.kind !== 'ready' && result.kind !== 'not_found') {
+        erase();
+        setStatus(result.kind);
+        return;
+      }
+      const confirmed = await auth.session();
+      if (!current(token, controller)) return;
+      if (confirmed.kind !== 'authenticated' || confirmed.login !== previous) {
+        erase();
+        setStatus(confirmed.kind === 'signed_out' ? 'signed_out' : 'locked');
+        return;
+      }
+      setPrincipal(previous);
+      setOwnerQuery(requested);
+      setOwnerDetail(result);
+      setStatus('ready');
+    } catch {
+      if (current(token, controller)) {erase(); setStatus('unavailable');}
+    }
+  }
+
   async function logout() {
     if (status !== 'ready' && status !== 'locked' &&
         !(localOwner && (status === 'unavailable' || status === 'forbidden' || status === 'throttled'))) return;
@@ -322,7 +384,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false}: Readonly<
             <p role="status" aria-live="polite">{message}</p>
           </div>
           <div className="bc-assets-workspace-actions">
-            {status === 'ready' && <button type="button" className="secondary-action" onClick={refresh}>
+            {status === 'ready' && !ownerDetail && <button type="button" className="secondary-action" onClick={refresh}>
               <RefreshCcw size={16} aria-hidden="true"/> 手动刷新</button>}
             {logoutButton}
             {status === 'signed_out' && <a className="primary-action" href="/login">前往登录</a>}
@@ -330,9 +392,21 @@ export function StagedConsoleRouteBoundary({view, localOwner = false}: Readonly<
         </header>
         {status === 'ready' && <section aria-label="当前已授权设备">
           <p>当前测试账号：{principal}</p>
-          <div className="bc-section-label"><div><span>01 / DEVICE DIRECTORY</span><h2>设备清单</h2></div>
-            <span className="bc-aside-note">仅展示经服务端授权的数据范围</span></div>
-          <DeviceDirectory state={directory} allowDetailNavigation={false}/>
+          {ownerDetail ? <>
+            <button type="button" className="secondary-action" onClick={() => ownerRead(ownerQuery)}>返回设备清单</button>
+            <h2 tabIndex={-1} ref={resultHeading}>设备详情</h2>
+            {ownerDetail.kind === 'ready' ? <>
+              <Card><CardHeader><CardTitle>{ownerDetail.row.label}</CardTitle>
+                <CardDescription>设备组：{ownerDetail.row.group} · 连接状态：待确认</CardDescription></CardHeader></Card>
+              <DeviceDetailTabs row={ownerDetail.row}/>
+            </> : <p role="status">设备不存在或当前账号无权访问。</p>}
+          </> : <>
+            <div className="bc-section-label"><div><span>01 / DEVICE DIRECTORY</span><h2 tabIndex={-1} ref={resultHeading}>设备清单</h2></div>
+              <span className="bc-aside-note">仅展示经服务端授权的数据范围</span></div>
+            {directory.kind === 'ready' && <DeviceDirectory state={directory} allowDetailNavigation={false}
+              onOpenDetail={id => void ownerRead(ownerQuery, id)}
+              scopedControls={<OwnerDirectoryControls page={directory} request={ownerQuery} onRead={ownerRead}/>}/>}
+          </>}
           <p className="freshness-note">只展示服务端授权的当前页。在线状态待确认，不根据注册状态推断。</p>
         </section>}
       </section>
@@ -406,4 +480,55 @@ export function StagedConsoleRouteBoundary({view, localOwner = false}: Readonly<
         全页跳转或会话失效会重新清空当前界面。</p>
     </section>}
   </main>;
+}
+
+/** The form is mounted only for a freshly verified page; no stored rows or credentials. */
+function OwnerDirectoryControls({page, request, onRead}: Readonly<{
+  page: Extract<DirectoryState,{kind:'ready'}>;
+  request: OwnerQuery;
+  onRead: (request: OwnerQuery) => void;
+}>) {
+  const [prefix, setPrefix] = useState(request.options.labelPrefix ?? '');
+  const [group, setGroup] = useState(request.options.groupId ?? '');
+  const [limit, setLimit] = useState(String(request.options.limit ?? 50));
+  const groups = new Map<string,string>();
+  for (const row of page.rows) if (row.groupId) groups.set(row.groupId,row.group);
+  if (group && !groups.has(group) && group === request.options.groupId) groups.set(group,'当前筛选设备组');
+  const validPrefix = Array.from(prefix.trim()).length <= 64 &&
+    Array.from(prefix).every(char => {
+      const point = char.codePointAt(0)!;
+      return point > 31 && !(point >= 127 && point <= 159) && !(point >= 0xd800 && point <= 0xdfff);
+    });
+  return <div>
+    <form className="directory-controls" onSubmit={event => {
+      event.preventDefault();
+      if (!validPrefix || (group && !groups.has(group))) return;
+      onRead({options:{limit:Number(limit),labelPrefix:prefix.trim() || undefined,groupId:group || undefined},previous:[]});
+    }}>
+      <label className="directory-search"><span className="sr-only">设备名称前缀</span>
+        <Input aria-label="设备名称前缀" placeholder="按设备名称前缀搜索" value={prefix}
+          onChange={event => setPrefix(event.target.value)} aria-invalid={!validPrefix}/></label>
+      <div className="directory-select"><ConsoleSelect label="服务端设备组筛选" value={group}
+        disabled={false} onChange={setGroup} options={[{value:'',label:'全部授权设备组'},
+          ...Array.from(groups,([value,label])=>({value,label}))]}/></div>
+      <div className="directory-sort"><ConsoleSelect label="每页条数" value={limit} disabled={false}
+        onChange={value => {if (['1','20','50','100'].includes(value)) setLimit(value);}}
+        options={['1','20','50','100'].map(value=>({value,label:value+' 条/页'}))}/></div>
+      <button type="submit" className="primary-action" disabled={!validPrefix}>应用筛选</button>
+      <button type="button" className="secondary-action" onClick={()=>onRead(initialOwnerQuery)}>重置查询</button>
+    </form>
+    <p className="freshness-note">名称按前缀匹配；设备组选项仅来自当前授权页。筛选或调整每页条数后从第一页查询。</p>
+    {!validPrefix && <p role="alert">名称前缀最多 64 个字符，不能包含控制字符。</p>}
+    <div className="top-actions" aria-label="服务端分页">
+      <button type="button" className="secondary-action" disabled={!request.previous.length} onClick={() => {
+        if (!request.previous.length) return;
+        onRead({options:{...request.options,after:request.previous.at(-1)},previous:request.previous.slice(0,-1)});
+      }}>上一页</button>
+      <span aria-live="polite">第 {request.previous.length+1} 页</span>
+      <button type="button" className="secondary-action" disabled={!page.hasMore || !page.nextCursor} onClick={() => {
+        if (!page.hasMore || !page.nextCursor) return;
+        onRead({options:{...request.options,after:page.nextCursor},previous:[...request.previous,request.options.after]});
+      }}>下一页</button>
+    </div>
+  </div>;
 }

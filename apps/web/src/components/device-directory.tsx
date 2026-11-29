@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowRight, LockKeyhole, Search, ShieldAlert, WifiOff, RefreshCcw, X } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from './ui/card';
@@ -84,8 +84,9 @@ const feedback = {
 } as const;
 
 export function DeviceDirectory({
-  state, allowDetailNavigation = true,
-}: Readonly<{ state: DirectoryState; allowDetailNavigation?: boolean }>) {
+  state, allowDetailNavigation = true, scopedControls, onOpenDetail,
+}: Readonly<{ state: DirectoryState; allowDetailNavigation?: boolean;
+  scopedControls?: ReactNode; onOpenDetail?: (id: string) => void }>) {
   const [search, setSearch] = useState('');
   const [group, setGroup] = useState('');
   const [sortMode, setSortMode] = useState<DirectorySort>('server');
@@ -114,10 +115,10 @@ export function DeviceDirectory({
   }, [group, activeGroup]);
 
   const visible = useMemo(
-    () => sortAuthorizedDirectoryPage(
+    () => scopedControls ? rows : sortAuthorizedDirectoryPage(
       filterDirectoryRows(rows, search, activeGroup), sortMode,
     ),
-    [rows, search, activeGroup, sortMode],
+    [rows, search, activeGroup, sortMode, scopedControls],
   );
   const hasFilters = isReady && (search.trim().length > 0 || activeGroup !== '');
   function resetFilters() {
@@ -132,11 +133,11 @@ export function DeviceDirectory({
       <div>
         <CardTitle>设备列表</CardTitle>
         <CardDescription aria-live={isReady ? 'polite' : 'off'}>
-          {isReady ? `仅本次授权页：匹配 ${visible.length} / ${rows.length} 条` :
+          {isReady ? scopedControls ? `当前服务端授权页：${rows.length} 条` : `仅本次授权页：匹配 ${visible.length} / ${rows.length} 条` :
             '仅支持已授权的只读设备查询'}
         </CardDescription>
       </div>
-      <div className="directory-controls">
+      {scopedControls ?? <div className="directory-controls">
         <label className="directory-search">
           <Search size={16} aria-hidden="true" />
           <span className="sr-only">搜索终端名称、系统或设备组</span>
@@ -172,7 +173,7 @@ export function DeviceDirectory({
           className="directory-clear-filters" aria-label="清除设备搜索和设备组筛选">
           <X size={15} aria-hidden="true"/> 清除筛选
         </button>}
-      </div>
+      </div>}
     </CardHeader>
     {state.kind !== 'ready' ? (
       <CardContent className="directory-feedback" role="status" aria-live="polite">
@@ -185,7 +186,7 @@ export function DeviceDirectory({
     ) : visible.length === 0 ? (
       <CardContent className="directory-feedback" role="status">
         <span className="state-icon"><Search size={23} aria-hidden="true" /></span>
-        <strong>{rows.length === 0 ? '当前授权范围没有设备' : '没有匹配的设备'}</strong>
+        <strong>{scopedControls ? '当前查询没有匹配设备' : rows.length === 0 ? '当前授权范围没有设备' : '没有匹配的设备'}</strong>
         <p>{rows.length === 0
           ? '这是已验证的空列表，不等于服务断开；不会填充示例设备。'
           : '请调整本页的搜索词或设备组筛选条件。'}</p>
@@ -216,7 +217,10 @@ export function DeviceDirectory({
               {statusLabel[row.connectivity]}</span></TableCell>
             <TableCell>{row.heartbeat ?? '尚无已接收心跳'}</TableCell>
             <TableCell>{row.queue === null ? '未上报' : `${row.queue} 条`}</TableCell>
-            <TableCell>{isCanonicalUuid(row.id) && allowDetailNavigation
+            <TableCell>{isCanonicalUuid(row.id) && onOpenDetail ?
+              <button type="button" aria-label={`查看${row.label}的详情`} className="device-detail-link"
+                onClick={() => onOpenDetail(row.id)}><ArrowRight size={18} aria-hidden="true"/></button>
+              : isCanonicalUuid(row.id) && allowDetailNavigation
               ? <Link href={`/devices/${row.id}`} aria-label={`查看${row.label}的详情`}
                   className="device-detail-link"><ArrowRight size={18} /></Link>
               : <span>{isCanonicalUuid(row.id) ? '详情未开放' : '不可用'}</span>}</TableCell>
@@ -225,9 +229,9 @@ export function DeviceDirectory({
       </CardContent>
     )}
     <div className="directory-foot">
-      <span>{isReady ? '仅本次已授权页面：搜索、设备组筛选与排序不会查询或推断其他页面' :
+      <span>{isReady ? scopedControls ? '服务器按设备 ID 升序返回当前授权页；不推断全局总数' : '仅本次已授权页面：搜索、设备组筛选与排序不会查询或推断其他页面' :
         '等待 PostgreSQL 18 / HTTPS / 浏览器会话验收'}</span>
-      {isReady && state.hasMore && <span>后续分页待授权接入</span>}
+      {isReady && state.hasMore && !scopedControls && <span>后续分页待授权接入</span>}
     </div>
   </Card>;
 }

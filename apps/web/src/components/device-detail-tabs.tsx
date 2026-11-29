@@ -2,7 +2,8 @@
 
 import { Tabs } from '@base-ui/react/tabs';
 import { Activity, Cpu, Network } from 'lucide-react';
-import { EvidenceNotice, type EvidenceStatus } from './ui/evidence-state';
+import { EvidenceNotice, EvidenceValue, type EvidenceStatus } from './ui/evidence-state';
+import type { DirectoryRow } from './device-directory';
 import { Card, CardHeader, CardTitle, CardDescription } from './ui/card';
 
 const tabs = [
@@ -36,11 +37,11 @@ const descriptions: Record<TabId, { status: EvidenceStatus; title: string; messa
  * activation. Only visual classes and safe read-only messages live here.
  * No data fetch, browser storage or inferred device health.
  */
-export function DeviceDetailTabs() {
+export function DeviceDetailTabs({row}: Readonly<{row?: DirectoryRow}> = {}) {
   return <Card className="detail-tabs-card">
     <Tabs.Root defaultValue="hardware" className="bc-device-tabs">
       <CardHeader><CardTitle>设备资产与健康</CardTitle>
-        <CardDescription>这些标签页仅提供正式只读详情页的布局。</CardDescription>
+        <CardDescription>{row ? '仅展示本次服务端授权的白名单字段。' : '这些标签页仅提供正式只读详情页的布局。'}</CardDescription>
       </CardHeader>
       <Tabs.List className="detail-tab-list" aria-label="设备详情分类" activateOnFocus>
         {tabs.map(({ id, label, Icon }) =>
@@ -52,8 +53,17 @@ export function DeviceDetailTabs() {
       {tabs.map(({ id }) => {
         const detail = descriptions[id];
         return <Tabs.Panel key={id} value={id} className="detail-tab-content">
-          <EvidenceNotice status={detail.status} title={detail.title}
-            description={detail.message} />
+          {row && id === 'hardware' ? <dl className="detail-summary-grid">
+            {([
+              ['操作系统', row.os],
+              ['系统版本', row.osVersion],
+              ['CPU', row.cpu],
+              ['内存', row.memoryBytes == null ? null : `${(row.memoryBytes / 1_000_000_000).toLocaleString('zh-CN', {maximumFractionDigits:1})} GB`],
+            ] as const).map(([label,value]) => <div className="detail-summary-item" key={label}>
+              <dt>{label}</dt><dd>{value || <EvidenceValue status="unverified" context={label}/>}</dd>
+            </div>)}
+          </dl> : <EvidenceNotice status={detail.status} title={detail.title}
+            description={detail.message} />}
         </Tabs.Panel>;
       })}
     </Tabs.Root>
