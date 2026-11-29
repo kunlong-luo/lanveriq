@@ -95,7 +95,7 @@ jobs:
           "$RUNNER_TEMP/lanveriq-nxt02-playwright/bin/python" scripts/verify-preview-chromium.py
           LANVERIQ_NXT18_VISUAL_DIR="$RUNNER_TEMP/lanveriq-nxt18-visual-qa" \
             "$RUNNER_TEMP/lanveriq-nxt02-playwright/bin/python" scripts/capture-visual-qa-chromium.py
-          echo "PASS: real Chromium Next.js preview and 15 screenshots; no backend login approval."
+          echo "PASS: real Chromium Next.js preview and complete disconnected route screenshot matrix; no backend login approval."
       - name: Publish disconnected-only NXT-18 visual QA artifact
         uses: actions/upload-artifact@v4
         with:

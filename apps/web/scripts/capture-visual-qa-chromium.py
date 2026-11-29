@@ -12,10 +12,16 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 BASE = "http://127.0.0.1:3100"
-ROUTES = ("overview", "devices", "monitoring", "design-system", "login")
+# Keep this explicit disconnected route set aligned with verify-preview-chromium.
+# The format-valid UUID is an existing synthetic path, not a real device.
+ROUTES = ("overview", "devices", "monitoring", "alerts", "enrollment",
+          "policies", "reports", "settings", "design-system", "login",
+          "devices/00000000-0000-7000-8000-000000000001")
 VIEWPORTS = (
+    (320, 720, "compact-mobile"),
     (390, 844, "mobile"),
     (768, 1024, "tablet"),
+    (1280, 900, "desktop-1280"),
     (1440, 900, "desktop"),
 )
 
@@ -82,7 +88,13 @@ def measure_primary_contrast(page, route):
                      "h1", ".bc-console .breadcrumb strong",
                      ".bc-console .footer", ".bc-console .nav-item.selected",
                      ".bc-console .directory-feedback p", ".bc-nav-planned",
-                     ".bc-state-tag", ".bc-design-rule")
+                     ".bc-state-tag", ".bc-design-rule",
+                     ".bc-module-description", ".bc-planned-empty p",
+                     ".bc-module-next p", ".bc-feature-number",
+                     ".metric-hint", ".metric-card-unconnected",
+                     ".bc-chart-footnote", ".lv-evidence-description",
+                     ".bc-assets-footnote", ".section-aside",
+                     ".sidebar-notice small", ".disabled-actions p")
     results = page.evaluate("""(selectors) => {
       const parse = value => {
         const match = value.match(/^rgba?\\(([^)]+)\\)$/);
@@ -176,7 +188,7 @@ def run():
                             require(metrics["main"] is not None and
                                     metrics["main"]["width"] <= width + 2,
                                     "console main exceeds " + label)
-                            if width == 390:
+                            if width <= 750:
                                 require(metrics["sidebar"]["display"] == "none" and
                                         page.get_by_role(
                                             "button", name="打开导航").is_visible(),
@@ -191,7 +203,7 @@ def run():
                                 if width == 1440:
                                     require(metrics["directory"]["y"] < 750,
                                             "asset list fell below desktop first viewport")
-                        filename = label + "-" + route + ".png"
+                        filename = label + "-" + route.replace("/", "-") + ".png"
                         page.screenshot(
                             path=str(output / filename),
                             full_page=True,
@@ -224,16 +236,17 @@ def run():
     )
     (output / "README.txt").write_text(
         "Lanveriq NXT-18 isolated UI screenshots.\n"
-        "All 15 captures are disconnected public-preview pages only; "
+        f"All {len(records)} captures are disconnected public-preview pages only; "
         "no synthetic device fixtures, credentials or business data.\n"
         "The accompanying manifest contains layout geometry and design tokens.\n"
         "Screenshots are for visual review, NOT automated pixel-diff approval.\n",
         encoding="utf-8",
     )
     require(len(records) == len(ROUTES) * len(VIEWPORTS),
-            "not all 15 visual captures completed")
-    print("NXT-18 VISUAL QA PASS: 15 screenshot captures, 3 responsive "
-          "viewports, isolated requests, disconnected states and layout metrics.")
+            "not all visual captures completed")
+    print(f"NXT-18 VISUAL QA PASS: {len(records)} screenshot captures, "
+          f"{len(ROUTES)} routes, {len(VIEWPORTS)} responsive viewports, "
+          "isolated requests, disconnected states and layout metrics.")
 
 
 if __name__ == "__main__":

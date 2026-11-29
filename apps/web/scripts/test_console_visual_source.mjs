@@ -174,3 +174,17 @@ test('WEB-UI-01 current Base UI controls have no legacy native-select adapter an
   assert.match(theme, /\.bc-console \.lv-select-trigger:disabled\s*\{[^}]*cursor: not-allowed/);
   assert.match(theme, /\.bc-console \.directory-clear-filters:focus-visible/);
 });
+
+test('WEB-UI-01 retired overview illustrations are absent from the live theme', () => {
+  const legacy = read('src/app/lanveriq-bc.css');
+  const theme = read('src/app/console-polish.css');
+  for (const retired of ['.hero-artwork', '.hero-art-note', '.hero-art-core', '.hero-art-orbit-outer',
+    '.bc-illustration-', '.bc-laptop-', '.bc-hero-slogan']) {
+    assert.ok(!legacy.includes(retired) && !theme.includes(retired), 'retired selector: ' + retired);
+  }
+  const capture = read('scripts/capture-visual-qa-chromium.py');
+  for (const route of ['overview','devices','monitoring','alerts','enrollment','policies','reports','settings','design-system','login',
+    'devices/00000000-0000-7000-8000-000000000001']) {
+    assert.ok(capture.includes('"' + route + '"'), 'missing visual review route: ' + route);
+  }
+});

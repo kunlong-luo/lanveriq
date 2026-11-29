@@ -241,26 +241,6 @@ body { background: var(--background); }
   background: var(--lv-surface);
   box-shadow: 0 12px 35px rgba(23,34,53,.035);
 }
-.bc-overview .overview-hero::before {
-  opacity: .8;
-  background:
-    linear-gradient(90deg,rgba(77,95,201,.055) 1px,transparent 1px),
-    linear-gradient(rgba(77,95,201,.055) 1px,transparent 1px);
-  background-size: 56px 56px;
-  mask-image: linear-gradient(90deg,transparent 35%,#000 100%);
-}
-.bc-overview .overview-hero::after {
-  content: "";
-  position: absolute;
-  pointer-events: none;
-  right: -130px;
-  top: -200px;
-  width: 510px;
-  height: 510px;
-  border: 1px solid rgba(77,95,201,.11);
-  border-radius: 50%;
-  box-shadow: 0 0 0 64px rgba(77,95,201,.028),0 0 0 130px rgba(77,95,201,.018);
-}
 .lv-hero-guardrails {
   display: flex;
   flex-wrap: wrap;
@@ -314,7 +294,6 @@ body { background: var(--background); }
   line-height: 1.75;
   font-size: 13px;
 }
-.bc-overview .bc-hero-slogan { display: none; }
 .bc-overview .hero-actions {
   margin-top: auto;
   padding-top: 25px;
@@ -1254,4 +1233,67 @@ body { background: var(--background); }
 @media (prefers-reduced-motion: reduce) {
   .bc-console .primary-action, .bc-console .secondary-action,
   .bc-console .directory-clear-filters { transition: none; }
+}
+
+/* WEB-UI-01: planned and disconnected pages use the operational surface too.
+ * Empty states and preview warnings remain truthful; no API or state changes. */
+.bc-console .bc-module-hero {
+  min-height: 0;
+  padding: 24px;
+}
+.bc-console .bc-module-hero h1 { font-size: 26px; line-height: 1.3; }
+.bc-console .bc-module-description,
+.bc-console .bc-planned-empty p,
+.bc-console .bc-module-next p,
+.bc-console .bc-feature-number,
+.bc-console .section-index,
+.bc-console .section-aside,
+.bc-console .metric-hint,
+.bc-console .metric-card-unconnected,
+.bc-console .bc-chart-footnote,
+.bc-console .connectivity-legend,
+.bc-console .placeholder-stack span,
+.bc-console .lv-evidence-value,
+.bc-console .detail-summary-item small,
+.bc-console .disabled-actions p,
+.bc-console .bc-assets-footnote,
+.bc-console .sidebar-notice small,
+.bc-mobile-sheet .sidebar-notice small { color: var(--lv-secondary); }
+.bc-console .bc-module-next,
+.bc-console .bc-assets-footnote {
+  background: var(--lv-surface);
+  border-color: var(--lv-line);
+  border-radius: var(--lv-panel-radius);
+}
+.bc-console .bc-module-next strong,
+.bc-console .bc-planned-empty h2,
+.bc-console .detail-summary-item strong,
+.bc-console .disabled-actions strong { color: var(--lv-ink); }
+.bc-console .bc-module-notice,
+.bc-console .bc-module-tag,
+.bc-console .bc-readonly-pill,
+.bc-console .read-only-pill,
+.bc-console .bc-assets-access-state {
+  color: var(--lv-secondary);
+  background: var(--lv-neutral-bg);
+  border-color: var(--lv-line);
+}
+.bc-console .bc-planned-icon {
+  color: var(--lv-focus);
+  background: var(--lv-hover);
+  border-radius: var(--lv-panel-radius);
+}
+.bc-console .bc-feature-card { min-height: 0; }
+.bc-console .lv-evidence-notice--chart { background: var(--lv-surface); }
+.bc-console .disabled-actions .danger-action:disabled {
+  background: var(--lv-neutral-bg);
+  color: var(--lv-neutral-ink);
+  border-color: var(--lv-line);
+  border-radius: var(--lv-control-radius);
+  opacity: 1;
+  cursor: not-allowed;
+}
+@media (max-width: 750px) {
+  .bc-console .bc-module-hero { padding: 20px; }
+  .bc-console .bc-module-hero h1 { font-size: 24px; }
 }
