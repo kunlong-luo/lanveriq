@@ -563,6 +563,8 @@
 
 - **统一入口回归复核（2026-11-29）**：cdffb7f2 的 Server #46246755607、Agent #46246755623、Web #46246755600、契约 #46246755628、RD-2 #46246755724 均 SUCCESS；GPUI #46246755605 仍 IN_PROGRESS（dependency-audit、supply-chain-evidence jobs SUCCESS；candidate job 141295537144 的离线模型与构建步骤 SUCCESS，原生交互回归进行中）。文档 3b7f94e1 的 docs #46246897299、Next #46246897350、RD-2 #46246897333、preview #46246897363 全 SUCCESS。三入口已具备本机联调前置，不要求维护者重复编译/单测。下一项仅为既有真实本机登录、刷新、断网、登出与安全恢复；使用一次统一 accept:local 报告。不新增测试框架或业务范围；MVP-13 仍 BLOCKED，实际新 helper 主机执行 NOT RUN。
 
+- **2026-11-29 pnpm 稳定版升级（维护者要求）**：本机回传 GitHub SSH 22 连接关闭、Corepack pnpm 12.20.0 与原精确锁 12.0.0 冲突。npm 官方 latest 与上游 release 均为 12.23.0（11-22）。先以 87c87070 的 [锁迁移 CI #46247660188](https://github.com/kunlong-luo/lanveriq/actions/runs/46247660188) 实际生成并 frozen 安装，job 141298374412 明确 APPLICATION_LOCK_UNCHANGED=True、应用锁 SHA256 6ba396e916f5c125430f2f0054470471525592d87f041dad9aa58294a895e210。功能 [8ab5e9c9](https://github.com/kunlong-luo/lanveriq/commit/8ab5e9c9f57b36f2e5efd1a86a67edc135e66b57) 更新 packageManager、实际生成的 toolchain lock document、八个 CI pnpm pin、双语 README/Web README 与技术文档；应用依赖锁部分保持原字节，未关闭供应链或版本检查。该提交 docs #46247747062、RD-2 #46247747003 SUCCESS；Next #46247746991、生成路由 #46247747006、真实 owner Web #46247746973、Linux #46247747010、Chromium #46247747058、Pages #46247747108、preview #46247747038 首查 IN_PROGRESS。真实本机登录/收尾仍待验，MVP-13 BLOCKED，生产 OFF。
+
 ### MVP-14 · Web 设备详情与搜索筛选（TODO）
 
 - 复用已有组范围查询、分页和白名单，禁止跨组、敏感字段、假库存与伪造状态；验收分页、空/错/拒绝态、键盘/窄屏。
