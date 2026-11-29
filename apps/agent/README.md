@@ -30,6 +30,8 @@ MVP-09 本机专用源码入口 `cargo +1.100.0 run --locked --example local_con
 
 仅已批准的 MVP-03 本机测试环境。先确认现有 Caddy Agent 监听仅为 loopback:443、测试身份仍有效、服务端 CA DER SHA256 与之前独立核对的批准记录一致；**不能用当前文件自行计算的值当作批准来源**。如入口已关闭、CA 记录不可用、身份并非普通用户可读的既有 0600 合并 PEM，则停止并记录 BLOCKED，不创建身份、不改权限、不改 Caddy/Spring 默认开关。不要把 PEM、UUID、指纹、私有路径或终端历史提交到 Git/聊天。
 
+本机维护规范：测试 Spring TLS 配置可持久化在用户 XDG config 根下的 `lanveriq/server/{tls,secrets}`，目录 0700、秘密 0600；保留系统原件及独立信任域。经维护者单独批准，可将现有已注册叶和匹配私钥合并为 owner-only 0600 PEM（不重新签发或注册），保留原指纹；新增私钥副本需受保护，不是默认探测器行为。可将**独立已批准**的公共 CA DER SHA256 单独保存为 `lanveriq/agent/edge-ca.sha256`（owner-only 0600），后续读取并重新比较证书 DER，禁止启动时从当前证书自动生成批准值或自动更新 pin；CA 变更须重新审批。每次显式批准检测仍必要。检查 Edge、Proxy、Backend、客户端证书及 CA 有效期；过期停止，不绕过。开发构建使用 `umask 022`，固定 debug 二进制须由当前用户持有、普通文件且无组/其他写权限；不得放宽启动守卫。一键启动与续期工具尚未实现。
+
 在项目根目录下，先 `git status --short` 确认无相关本地改动；不自动清理。普通用户运行以下 Bash；提示的值仅从已批准的本机记录取得。
 
 ```bash
@@ -52,7 +54,7 @@ actual="$(openssl x509 -in "$ca" -outform DER | sha256sum | cut -d' ' -f1)"
 [[ "$(stat -c '%u:%a' "$identity")" == "$(id -u):600" ]] || { echo "STOP: identity custody mismatch"; exit 1; }
 (cd apps/desktop && cargo +1.100.0 build --locked --offline)
 cd apps/agent
-cargo +1.100.0 run --locked --offline --example local_connection_probe -- \
+cargo +1.100.0 run --quiet --locked --offline --example local_connection_probe -- \
   --approve-local-probe --desktop-session --ca-pem "$ca" --ca-sha256 "$pin" \
   --identity-pem "$identity" --device-id "$device"
 BASH

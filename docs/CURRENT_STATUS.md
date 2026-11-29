@@ -1,6 +1,6 @@
 # Lanveriq 当前状态 / Current status
 
-**LIVE-FACT · 2026-11-28 · `main` · v0.1 NOT RELEASE READY。** 本页只保留**目前有效的项目事实与下一步决策**；每次 CI 的详细失败、修复、确切命令留在[有日期的验收报告](README.md)和 [GitHub Actions](https://github.com/kunlong-luo/lanveriq/actions)，不在此反复追加整段历史。
+**LIVE-FACT · 2026-11-29 · `main` · v0.1 NOT RELEASE READY。** 本页只保留**目前有效的项目事实与下一步决策**；每次 CI 的详细失败、修复、确切命令留在[有日期的验收报告](README.md)和 [GitHub Actions](https://github.com/kunlong-luo/lanveriq/actions)，不在此反复追加整段历史。
 
 > **未获批准的生产能力全部关闭：** 生产联网、设备/员工采集、自动恢复、远控、官方 FIDO 来源提升信任和 CA 证书签发均为 **OFF**。目前无正式签名的一键 Agent 安装包、有效的用户端 root 安装 broker、获许可 Pop!_OS 24.04 COSMIC 实机 L3、管理员 WebAuthn MFA、生产 CA、独立外部 WORM/可信时间与法务/SRE 签收。**G-01–G-10 OPEN。**
 
@@ -11,14 +11,14 @@
 | [`apps/web`](../apps/web/README.md) | **唯一 Web Console**：Next.js 16.4.5、React 19、Tailwind 4、Base UI | [Pages](https://kunlong-luo.github.io/lanveriq/) 是断开业务的演示；真实接口仅临时本机授权验收或隔离 CI L2 |
 | [`apps/server`](../apps/server/README.md) | Java 25、Spring Boot 4.2.0、Gradle、JPA/Hibernate、Flyway、PostgreSQL 18.7 | mTLS/PG18 合成事务；真实 CA、正式管理员登录/MFA 仍锁定 |
 | [`apps/agent`](../apps/agent/README.md) | Rust 1.100、SQLx SQLite、rustls mTLS | 手动 once/send 已合 main；用户提供 Pop!_OS once/SQLite 日志，send 本机 HTTP200/精确 ACK PASS（维护者日志）；生产默认 OFF |
-| [`apps/desktop`](../apps/desktop/README.md) | GPUI Kit 0.11.0 / GPUI 0.3.14 / Rust 1.100 | 只读兼容性/安装资格；**无实际 GUI 安装/服务启动/联网** |
+| [`apps/desktop`](../apps/desktop/README.md) | GPUI Kit 0.11.0 / GPUI 0.3.14 / Rust 1.100 | 本机单次 mTLS 已验；**无实际 GUI 安装/服务启动/生产联网** |
 | [`deploy`](../deploy/caddy/Caddyfile.reference) | Caddy mTLS、LAN/WAN 负测、RustDesk 隔离候选 | 无公网生产路由、远控 RD-2 保持 OFF |
 
 不存在 `apps/web-next`、第二套 Vite Web 或 Maven 后端。目录责任和裁剪依据以 [README 结构地图](../README.zh.md)、[目录治理审计](governance/repository-layout-audit-2026-11-24.md) 为准。
 
 ## 本机 MVP（个人开发环境，非生产 L3）
 
-**MVP-01～08 DONE（8/16）；MVP-09 BLOCKED（历史自动化 PASS，本机 CLI PASS、GUI FAIL）；MVP-10 离线开发已获批准。** GPUI 唯一桌面；MVP-08 KDE/X11 12/12。MVP-09 [隔离 mTLS #46211646260](https://github.com/kunlong-luo/lanveriq/actions/runs/46211646260) 成功/拒绝/断开、超时 #46212362218 PASS；[原生 #46213823931](https://github.com/kunlong-luo/lanveriq/actions/runs/46213823931) 全量 PASS；[本机操作卡](../apps/agent/README.md#mvp-09-本机连接检测最终验收)。2026-11-29 维护者批准延期 MVP-09 所有人验收，先做 MVP-10 离线合成注册准备，不改变真实身份/CA/安装/生产门禁。MVP-10 新增合成 CSR 演练源码；真实注册 NOT RUN。11-29 维护者本机回测：已注册身份 CLI mTLS PASS，GUI 先因 0775 拒绝，修正后无障碍重复 ID panic；本轮标签作用域修复待 CI 与 KDE/X11 复验。临时入口收尾未确认。见[任务账本](planning/local-mvp-tasks.md)。
+**MVP-01～08 DONE（8/16）；MVP-09 BLOCKED（本机 GUI mTLS PASS，结项证据待补）；MVP-10 离线例外保留。** GPUI 唯一桌面；MVP-08 KDE/X11 12/12。11-29 维护者报告修复 `8997c8a0` 后七页无崩溃、专用 GUI 单次 epoch PASS、旧结果清除、Caddy GET/POST 恢复 503；[原生 CI #46218702853](https://github.com/kunlong-luo/lanveriq/actions/runs/46218702853) 全量成功，该 SHA 11/11 SUCCESS。隔离错 CA/断开/超时 [#46212362218](https://github.com/kunlong-luo/lanveriq/actions/runs/46212362218) PASS；本机错误 pin、断开、Spring 开关恢复尚缺明确回报，完整前后基线不可比（NOT RUN）。不重开入口；待确认后按任务规则结项。MVP-10 合成 CSR 源码已存在，真实注册 NOT RUN。见[任务账本](planning/local-mvp-tasks.md)。
 
 ## 最近确实通过的关键验收
 

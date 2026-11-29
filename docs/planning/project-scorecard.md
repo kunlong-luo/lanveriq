@@ -1,6 +1,6 @@
 # Lanveriq 工程成熟度自评（非发布许可）
 
-**ACTIVE · 2026-11-28 · `main` · 工程 71/100 · 发布 Gate 0/10 已关闭 · v0.1 NOT RELEASE READY。** 维护者自定义刻度，不是行业基准、独立审计、安全认证或上市批准。只由[唯一 G-01～G-10 发布门禁](release-gap-register.md)决定正式发行。
+**ACTIVE · 2026-11-29 · `main` · 工程 71/100 · 发布 Gate 0/10 已关闭 · v0.1 NOT RELEASE READY。** 维护者自定义刻度，不是行业基准、独立审计、安全认证或上市批准。只由[唯一 G-01～G-10 发布门禁](release-gap-register.md)决定正式发行。
 
 ## 当前评分（100 分）
 
@@ -22,7 +22,7 @@
 
 **2026-11-26 G-05/G-09（不加分）：** [APT 双 runner #45746180961 PASS](https://github.com/kunlong-luo/lanveriq/actions/runs/45746180961)、[Tauri #45746181071 PASS](https://github.com/kunlong-luo/lanveriq/actions/runs/45746181071)、[GUI-only `.deb` #45746180976 PASS](https://github.com/kunlong-luo/lanveriq/actions/runs/45746180976) 修复了旧构建闭包漂移；新增[基于真实 Rust AgentConfig v1 的离线 GUI 配置草稿](../development/desktop-tauri-agent-idle-config-ui-2026-11-26.md)（`a70c4243`，[Tauri #45748162585 两 job PASS](https://github.com/kunlong-luo/lanveriq/actions/runs/45748162585)）。尚无可供正式用户使用的安装授权，**评分维持 71/100、Gate 0/10**。
 
-**本机 MVP（8/16 DONE，不加分）：** [Linux L2 #45969893816](https://github.com/kunlong-luo/lanveriq/actions/runs/45969893816) SUCCESS；维护者真实业务及 GPUI KDE/X11 十二项功能 PASS，非独立 L3。最终GPUI [全量CI #46130643220](https://github.com/kunlong-luo/lanveriq/actions/runs/46130643220) PASS、[最终许可材料 #46131903709](https://github.com/kunlong-luo/lanveriq/actions/runs/46131903709) PASS且独立复核；专有方向已选，开发/发行分离获批；本机补证、唯一源码入口、迁移后原生4/4及受影响CI修复通过，权属许可归独立发行Gate，自动验收不重复。**71/100，Gate 0/10；MVP-08 DONE，MVP-09 BLOCKED（本机范围已批准，验收未完成），MVP-10 离线开发获批，11～16 TODO。MVP-09 全部自动化 PASS，本机延期；MVP-10 合成 CSR 演练源码待 CI，不增加评分。** 详见[任务账本](local-mvp-tasks.md)及[此前评分与证据](https://github.com/kunlong-luo/lanveriq/blob/ec6a84b674bf368436448525ceadda8d7fd75ce0/docs/planning/project-scorecard.md)。
+**本机 MVP（8/16 DONE，不加分）：** [Linux L2 #45969893816](https://github.com/kunlong-luo/lanveriq/actions/runs/45969893816) SUCCESS；维护者真实业务及 GPUI KDE/X11 十二项功能 PASS，非独立 L3。最终GPUI [全量CI #46130643220](https://github.com/kunlong-luo/lanveriq/actions/runs/46130643220) PASS、[最终许可材料 #46131903709](https://github.com/kunlong-luo/lanveriq/actions/runs/46131903709) PASS且独立复核；专有方向已选，开发/发行分离获批；本机补证、唯一源码入口、迁移后原生4/4及受影响CI修复通过，权属许可归独立发行Gate，自动验收不重复。**71/100，Gate 0/10；MVP-08 DONE，MVP-09 BLOCKED（本机范围已批准，验收未完成），MVP-10 离线开发获批，11～16 TODO。MVP-09 本机 GUI mTLS/503 收尾及 CI 11/11 PASS，负例待确认，基线 NOT RUN；不加分。** 详见[任务账本](local-mvp-tasks.md)及[此前评分与证据](https://github.com/kunlong-luo/lanveriq/blob/ec6a84b674bf368436448525ceadda8d7fd75ce0/docs/planning/project-scorecard.md)。
 
 ## 生产发布能力：NO-GO（0/10 已关闭）
 
