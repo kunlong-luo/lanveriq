@@ -18,7 +18,7 @@
 
 ## 本机 MVP（个人开发环境，非生产 L3）
 
-**MVP-01～11 DONE（11/16，限定本机）。** GPUI 唯一桌面；MVP-08 KDE/X11 12/12；MVP-09 GUI mTLS、错 pin、隔离断开/超时、前后比较及收尾 PASS，共享后端停机/GUI 负例 NOT RUN。MVP-10 维护者批准方案 A：合成 CSR/清理、PG18 [#46224423938](https://github.com/kunlong-luo/lanveriq/actions/runs/46224423938) 负测、原生 [#46224866804](https://github.com/kunlong-luo/lanveriq/actions/runs/46224866804) 4/4、本机正向/取消终端 PASS；新增 [#46225860609](https://github.com/kunlong-luo/lanveriq/actions/runs/46225860609) 四 jobs SUCCESS（含取消/迟到回复）。独立本机观察/目录比对及真实注册 NOT RUN，注册另行授权。Linux L2 #46224423987 业务/注册 PASS、G-08 恢复两次 FAIL。MVP-11 方案 A 限定 DONE：systemd/自启 #46228305005、真实签名 APT/授权/负测 #46229663324 PASS；实机安装及正式 broker NOT RUN。见[任务账本](planning/local-mvp-tasks.md)。
+**MVP-01～11 DONE（11/16，限定本机）。** GPUI 唯一桌面；MVP-08 KDE/X11 12/12；MVP-09 GUI mTLS/隔离断开/超时/收尾 PASS，共享后端停机/GUI 负例 NOT RUN；MVP-10 方案 A 合成 CSR、PG18 负测及原生/本机分层 PASS，真实注册 NOT RUN；G-08 两次恢复 FAIL 保留。MVP-11 方案 A 隔离签名 APT/授权/systemd PASS，实机安装及正式 broker NOT RUN。完整 SHA、CI 与限制见[任务账本](planning/local-mvp-tasks.md)。
 
 ## 最近确实通过的关键验收
 
@@ -45,7 +45,7 @@
 
 ## 下一项退出目标（不等于批准上线）
 
-**MVP-12：BLOCKED。** 既有原生 [#46229663295](https://github.com/kunlong-luo/lanveriq/actions/runs/46229663295) 四 jobs PASS；本轮诊断字段修复已提交 `25681686`，新 CI 与本机观察待验；限定安装与窗口退出范围待明确，不授权真实安装。G-05/G-09 OPEN：独立发行根/高水位、受审 broker、COSMIC L3 仍缺。见[发布门禁](planning/release-gap-register.md)。**71/100，Gate 0/10，NO-GO。**
+**MVP-12：BLOCKED。** 诊断修复 `25681686` 八项 CI SUCCESS：[原生 #46233505705](https://github.com/kunlong-luo/lanveriq/actions/runs/46233505705) 四 jobs、签名 APT 20/20、Polkit 隔离 PASS。待本机观察及限定退出范围；真实安装、受审 broker、独立发行根/高水位、COSMIC L3 未批准。G-05/G-09 OPEN。[发布门禁](planning/release-gap-register.md)。**71/100，Gate 0/10，NO-GO。**
 
 ## 证据、历史及维护
 
