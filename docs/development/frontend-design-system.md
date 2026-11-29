@@ -63,7 +63,7 @@
 
 ## MVP-14 · 授权设备查询与详情（实施中，尚未结项）
 
-受控本机及隔离验收专用，复用现有表格、Base UI Select/Tabs、Card、EvidenceNotice 和统一 tokens；设备名称采用服务端前缀搜索，组筛选以 UUID 权限交集为准，UUID 升序游标分页，筛选重置游标，不伪造全局排序或总数。详情独立授权 GET 并按既有白名单展示，未知/拒绝/空/加载/错误分离，登出、失联及过期会话清除授权数据；网络字段受限，在线状态待确认。68d46f90/917ffdac 接线同工作区详情（无新增 Next 路由）、当前授权页组选择及服务端双向游标；复用 44px 控件、Card 与 Tabs，真实 UI、窄屏与键盘验收待 CI；普通预览不接线，不放宽生产权限。实际执行证据见[任务账本](../planning/local-mvp-tasks.md)。
+受控本机及隔离验收专用，复用现有表格、Base UI Select/Tabs、Card、EvidenceNotice 和统一 tokens；设备名称采用服务端前缀搜索，组筛选以 UUID 权限交集为准，UUID 升序游标分页，筛选重置游标，不伪造全局排序或总数。详情独立授权 GET 并按既有白名单展示，未知/拒绝/空/加载/错误分离，登出、失联及过期会话清除授权数据；网络字段受限，在线状态待确认。68d46f90/917ffdac 接线同工作区详情（无新增 Next 路由）、当前授权页组选择及服务端双向游标；复用 44px 控件、Card 与 Tabs，932ea58c 约束 owner 工作区 Grid 最小宽度，46e54fa1 真实键盘滚动等待；原窄屏返回断言失败，真实 UI/窄屏/键盘重验待 CI；普通预览不接线，不放宽生产权限。实际执行证据见[任务账本](../planning/local-mvp-tasks.md)。
 
 ## Historical checkpoints (2026-10 to early 2026-11; not active instructions)
 

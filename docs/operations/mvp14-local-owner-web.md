@@ -1,6 +1,6 @@
 # MVP-14 所有人本机 Web 设备详情与查询执行卡
 
-**准备稿：BLOCKED，新增功能隔离 CI 未全部完成，暂勿开启本机真实入口。** 执行前以[任务账本](../planning/local-mvp-tasks.md)确认精确功能 SHA 的完整 L1/L2 通过及本机执行条件。不是生产部署或授权新增采集。
+**准备稿：BLOCKED，917ffdac 双模式窄屏断言 FAIL，932ea58c/46e54fa1 修复重验未完成，暂勿开启本机真实入口。** 执行前以[任务账本](../planning/local-mvp-tasks.md)确认精确功能 SHA 的完整 L1/L2 通过及本机执行条件。不是生产部署或授权新增采集。
 
 ## 范围与复用
 沿用 [MVP-13](mvp13-local-owner-web.md) 已准备的规范 HTTPS、私有 loopback Caddy、独立 IDEA Local Web、原可信 CA/代理 mTLS、既有授权管理员和已存在设备。该卡中的历史 MVP-13 路径范围不被追溯修改；MVP-14 只在临时/日常本机 renderer 额外允许 GET /api/v1/devices/{canonical UUID}，详情在 /devices 工作区切换，直接 /devices/{id} 不成为真实本机详情路由。禁止新增设备/权限/库存、后台采集、心跳接收、远控、注册、证书签发及生产入口。

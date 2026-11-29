@@ -644,6 +644,8 @@
 - [917ffdac](https://github.com/kunlong-luo/lanveriq/commit/917ffdac1058e5dad23b7db0c09d7bd399418ecf)：扩展真实双组 PG18/Chromium owner 测试（前缀、组过滤、空集、limit=1 双向分页、详情、跨组/未知 404、无效 limit、窄屏、登出详情 401）；复用设计 tokens、44px 详情按钮，扩展本机 renderer 匿名详情/POST/子路径拒绝与关闭态检查。CI 尚未完整执行：Next #46263808533、helper #46263808527、native #46263808543、generated #46263808494、Pages #46263808488、RD-2 #46263808493、server #46263808499 IN_PROGRESS；[owner HTTPS #46263808571](https://github.com/kunlong-luo/lanveriq/actions/runs/46263808571)、Chromium #46263808487 PENDING。隔离 HTTPS harness 原有合成 API wildcard 与本机严格路径不同，不将其替代本机入口验证。真实浏览器完整新增验收、所有人本机及独立 L3 尚未证实；后续先核实精确 SHA 所有 jobs，修复失败并补安全收尾/执行卡。
 - CI 再查：68d46f90 八项 SUCCESS（新增复核 Chromium #46263644499、原 HTTPS #46263644541），Linux #46263644522 IN_PROGRESS；917ffdac 七项 SUCCESS（Next/native/generated/helper/Pages/RD-2/server），Chromium #46263808487 与 archive/native HTTPS #46263808571 IN_PROGRESS（两 jobs 141349229090、141349229381 的语法及默认隔离步骤已 PASS，实际业务步骤未完成）。交接文档 e29e9a57 四项 SUCCESS（docs #46263904956、Next #46263905006、RD-2 #46263904989、source #46263904918）。
 - 新增 [MVP-14 本机执行卡](../operations/mvp14-local-owner-web.md)，仅在新增功能精确 CI 通过后执行，复用原配置、既有账号/数据及原入口启停工具；旧 MVP-13 固定入口先关闭再按新源码生成，不放宽生产边界。无多设备或跨组样本则明确 NOT RUN，不能伪造库存或自行降低退出条件。
+- 917ffdac 最终八项 SUCCESS（含 Chromium #46263808487）；owner HTTPS #46263808571 archive job 141349229090/native job 141349229381 均 FAIL，原断言 mvp14_return_page_narrow 合并原行与文档宽度，之前搜索/分组/双向分页/详情/拒绝断言已执行通过，但不算完整 L2。68d46f90 Linux #46263644522 attempt 1 跨 Runner 恢复 job 141349715498 FAIL（source SHA/run/runner-host/fingerprint mismatch；具体字段未证实），其两个真实业务 job PASS。保持原恢复校验原样，仅重跑失败 job；同 SHA [attempt 2](https://github.com/kunlong-luo/lanveriq/actions/runs/46263644522/attempts/2) 三 jobs SUCCESS，恢复 job 141355044825 PASS，不删除首轮失败证据，不宣称独立管理域。68d46f90 九项 CI 最新 SUCCESS。
+- [932ea58c](https://github.com/kunlong-luo/lanveriq/commit/932ea58c3e41ee1edc49026e5a3e79632398bc55)：owner 工作区明确 minmax(0,1fr)/min-width:0 及容器内滚动，窄屏控件单列，不隐藏页面 overflow 以掩盖问题；把原页/游标、文档无溢出及表格可滚动拆成独立断言，失败仅输出无业务数据的尺寸诊断。[46e54fa1](https://github.com/kunlong-luo/lanveriq/commit/46e54fa188adb6f4dc16c412e499a46d076351e8) 仅改键盘测试，真实焦点/方向键后等待浏览器实际 scrollLeft>0（复用既有 fixture 等待模式，不降低标准）。没有修改认证、后端、入口或依赖。932ea58c Next #46265683362、native #46265683352、generated #46265683301、Pages #46265683305、RD-2 #46265683344 SUCCESS；Server #46265683300、Chromium #46265683379、owner HTTPS #46265683346 待最终复核。46e54fa1 owner HTTPS #46265748134、Server #46265748113、RD-2 #46265748104 已触发未最终复核。502403ad docs #46264056449/RD-2 #46264056508 SUCCESS。本机执行卡仍禁止提前开启真实入口。
 - 当前 BLOCKED，71/100、13/16、G-01～10 OPEN；不修改退出标准，不提前实施 MVP-15。
 
 ### MVP-15 · Web 心跳与在线证据（TODO）
@@ -658,13 +660,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线/功能 | c4b98595；b81d03e5 适配，68d46f90 页面接线，917ffdac 增量测试/样式。 |
-| 本轮 | MVP-14 **BLOCKED**；受控页面查询/分组/分页/独立详情及本机 GET renderer 已接线，新增真实浏览器测试待验。 |
-| CI | b81d03e5 八项 SUCCESS；68d46f90 八项 SUCCESS、Linux 进行中；917ffdac 七项 SUCCESS、两项浏览器验收进行中；e29e9a57 四项 SUCCESS。详见 MVP-14 节。 |
+| 基线/功能 | c4b98595；b81d03e5 适配，68d46f90 页面，917ffdac 增量测试，932ea58c 窄屏修复，46e54fa1 键盘测试。 |
+| 本轮 | MVP-14 **BLOCKED**；修复窄屏工作区及分离断言；真实业务双模式重验待完成。 |
+| CI | 68d46f90 九项最新 SUCCESS（Linux 恢复首轮 FAIL、原样重跑 PASS）；917ffdac 八项 SUCCESS、owner HTTPS 双模式 FAIL；932ea58c/46e54fa1 待最终核实；502403ad 文档/RD-2 PASS。详见 MVP-14 节。 |
 | 锁/风险 | 无依赖、后端、数据库或生产配置变更；本机临时/日常 renderer 精确 UUID GET，实际本机未运行。仅当前授权页组选项、同工作区详情。 |
 | 本机 | 新功能真实授权 UI、完整安全拒绝、收尾、独立 L3 NOT RUN。 |
 | 评分/上线 | **71/100；13/16（81.25%）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 继续 MVP-14：核实 68d46f90/917ffdac CI，修复真实 PG18/Chromium 及安全测试失败，所有人本机正向与收尾验收；不进入 MVP-15。 |
+| **下次唯一任务** | 继续 MVP-14：核实 932ea58c/46e54fa1 新 CI，保留失败证据；通过后所有人本机正向及安全收尾，不进入 MVP-15。 |
 | 约束 | main only；不启生产、不安装真实主机、不发行，不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
