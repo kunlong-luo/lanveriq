@@ -45,7 +45,7 @@
 
 ## 下一项退出目标（不等于批准上线）
 
-**MVP-11 / G-05/G-09：** 前置核查 BLOCKED；复用 APT/gpgv、Polkit/D-Bus、systemd，隔离 CI 不是独立批准。须取得独立发行根、可信时间/高水位、签名工件和受审 broker；COSMIC L3 仍未验。发行前置见[发布门禁](planning/release-gap-register.md)。**71/100，Gate 0/10，NO-GO。**
+**MVP-11 / G-05/G-09：** BLOCKED；复用 APT/gpgv、Polkit/D-Bus、systemd。缺独立发行根、可信时间/高水位、签名工件、受审 broker 和 COSMIC L3。发行前置见[发布门禁](planning/release-gap-register.md)。**71/100，Gate 0/10，NO-GO。**
 
 ## 证据、历史及维护
 
