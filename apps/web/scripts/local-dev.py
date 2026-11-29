@@ -59,6 +59,8 @@ def enable(config, container, state, context):
                       "Container config mismatch")
         owner.validate(container)
         owner.reload(container)
+        owner.wait_for(lambda: owner.https_status(context, "/login") == 502,
+                       "Trusted developer edge did not become active")
     except (Exception, KeyboardInterrupt):
         owner.recover(config, container, state, context, daily=True)
         raise

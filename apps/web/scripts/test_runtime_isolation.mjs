@@ -136,3 +136,17 @@ test('no source code is executed: dangerous module body is never evaluated', t =
 export function Preview(){return null}`);
   assert.doesNotThrow(() => verifyRuntimeIsolation(root));
 });
+
+test('development-only suffix is not a normal entry but cannot be imported by one', t => {
+  const {root, write} = fixture(t);
+  write('src/app/(auth)/login/page.owner.tsx', "export { Boundary as default } from '@/staged-console-route-boundary'");
+  assert.doesNotThrow(() => verifyRuntimeIsolation(root));
+  write('src/app/page.tsx', "export { default } from './(auth)/login/page.owner.tsx'");
+  assert.throws(() => verifyRuntimeIsolation(root), /Protected staged Console module reachable/);
+});
+
+test('arbitrary other owner suffixes are not exempt from isolation', t => {
+  const {root, write} = fixture(t);
+  write('src/app/unknown/page.owner.tsx', "export { Boundary as default } from '@/staged-console-route-boundary'");
+  assert.throws(() => verifyRuntimeIsolation(root), /Protected staged Console module reachable/);
+});
