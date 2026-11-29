@@ -65,7 +65,10 @@ def run(mode):
         for path in ("/overview", "/devices/unknown", "/api/v1/devices"):
             assert request(path, PROOF)[0] == 404
         marker = "LANVERIQ-DEV-SOURCE-RELOAD"
-        modified = original.replace(b"LANVERIQ / PRIVATE BY DESIGN", marker.encode())
+        original_label = b"LANVERIQ / WORKSPACE"
+        assert original.count(original_label) == 1
+        assert marker not in request("/login", PROOF)[1]
+        modified = original.replace(original_label, marker.encode(), 1)
         assert modified != original
         source.write_bytes(modified)
         wait_for(lambda: marker in request("/login", PROOF)[1], proc)
