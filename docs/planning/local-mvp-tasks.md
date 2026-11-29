@@ -425,7 +425,7 @@
 
 - **真实检测退出条件（历史授权待定记录；以下边界仍生效）**：固定 origin `https://agent.lanveriq.internal`（443），核实本机 loopback 目的 IP、已有测试服务归属、明确批准的服务端公共 CA 指纹及使用范围；Caddy Agent 入口要求 TLS1.3 + 已批准 mTLS 客户端身份，禁止 GUI 读取私钥、关闭验证、使用系统根自动回退或导入/签发新证书（MVP-10）。必须明确批准是否仅使用 MVP-03 已有测试身份及其受限操作方式，不将未经授权的证书/私钥路径写入 Git。先确认可验证的无业务写入探测协议、限定超时、无代理/重定向；成功仅表示该次连接，拒绝/超时/断开清除旧结果，不将其当作设备在线、注册、授权或业务 ACK；禁止修改 SQLite、注册、采集、服务和生产开关。无上述批准时本机真实连接及负测 NOT RUN，保持 BLOCKED；可继续检查隔离 CI，不进入 MVP-10。
 
-- **2026-11-29 维护者明确批准本机范围**：复用 MVP-03 已有测试服务器、CA 和身份，唯一目标 agent.lanveriq.internal:443 → 127.0.0.1，手动 mTLS；生产权限关闭。尚无本机实际 CA 指纹/文件验证或新 GUI 实机证据。基线 c7b23d92；e3c9d3f3 的 [Linux #46208232315](https://github.com/kunlong-luo/lanveriq/actions/runs/46208232315)、[Windows #46208232310](https://github.com/kunlong-luo/lanveriq/actions/runs/46208232310)、APT #46208232330、模型 #46208232318 SUCCESS；c7b23d92 的 [docs #46208335411](https://github.com/kunlong-luo/lanveriq/actions/runs/46208335411)、[Next #46208335381](https://github.com/kunlong-luo/lanveriq/actions/runs/46208335381)、RD2 #46208335408、preview #46208335805 SUCCESS，历史失败保留。新增只读 probe_local_connection 复用 Agent TLS1.3、现有 credential-epoch GET 严格分类、单一 CA DER SHA256 pin、固定 IPv4 loopback 解析、禁代理/重定向/重试、5s connect/12s 总期限；不返回身份/UUID/指纹、不触碰 outbox。隔离真实链增加成功、错误 CA/pin/device/HTTP、断开测试；CI PENDING。GUI 仍禁用直接网络与私钥读，先验证受限探测边界；本机真实连接、超时和无副作用仍 NOT RUN。不得以本机范围批准替代实际可信 CA 核对，不进入 MVP-10。
+- **2026-11-29 维护者明确批准本机范围**：复用 MVP-03 已有测试服务器、CA 和身份，唯一目标 agent.lanveriq.internal:443 → 127.0.0.1，手动 mTLS；生产权限关闭。尚无本机实际 CA 指纹/文件验证或新 GUI 实机证据。基线 c7b23d92；e3c9d3f3 的 [Linux #46208232315](https://github.com/kunlong-luo/lanveriq/actions/runs/46208232315)、[Windows #46208232310](https://github.com/kunlong-luo/lanveriq/actions/runs/46208232310)、APT #46208232330、模型 #46208232318 SUCCESS；c7b23d92 的 [docs #46208335411](https://github.com/kunlong-luo/lanveriq/actions/runs/46208335411)、[Next #46208335381](https://github.com/kunlong-luo/lanveriq/actions/runs/46208335381)、RD2 #46208335408、preview #46208335805 SUCCESS，历史失败保留。新增只读 probe_local_connection 复用 Agent TLS1.3、现有 credential-epoch GET 严格分类、单一 CA DER SHA256 pin、固定 IPv4 loopback 解析、禁代理/重定向/重试、5s connect/12s 总期限；不返回身份/UUID/指纹、不触碰 outbox。隔离真实链增加成功、错误 CA/pin/device/HTTP、断开测试；CI PENDING。独立非发行 example local_connection_probe 提供显式批准参数、既有测试 UUID/CA pin/绝对 PEM 路径；拒绝 root、相对路径、非普通文件、叶 symlink、非 owner-only 身份及超限输入；以打开的文件描述符核对 inode/owner/大小，输出固定状态，不触碰服务/SQLite。此入口只供维护者手动运行，不打包、不从 GUI 调用，输入须为维护者控制的已批准路径，不能用于任意外部路径。GUI 仍禁用直接网络与私钥读，先验证受限探测边界；本机真实连接、超时和无副作用仍 NOT RUN。不得以本机范围批准替代实际可信 CA 核对，不进入 MVP-10。
 
 ### MVP-10 · 设备注册与凭据准备（TODO）
 
@@ -465,7 +465,7 @@
 | 锁/风险 | 747f0bf406a772c1253f7ffd67452c8d9cc5ac7cdd9c584541c5110ad1eed887 不变；22 registry许可缺项与正式发行审批OPEN。 |
 | 本机 | MVP-08 KDE/X11 12/12 owner PASS 保留；MVP-09 新 GUI 及真实连接/证书拒绝/超时断开 NOT RUN，非独立 L3。 |
 | 评分/上线 | **71/100；8/16；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | MVP-09：核实新增探测 CI，核对实际已有测试 CA 指纹/身份；完成手动本机探测入口、成功/拒绝/断开/超时与无副作用、GUI 边界，未满足保持 BLOCKED。不进入 MVP-10。 |
+| **下次唯一任务** | MVP-09：核实新增探测 CI，核对实际已有测试 CA 指纹/身份；验收已新增的手动本机探测入口、成功/拒绝/断开/超时与无副作用、GUI 边界，未满足保持 BLOCKED。不进入 MVP-10。 |
 | 约束 | main only；唯一 GPUI；保留通用安全实验与Git回退；不安装、签发、启动Agent或开放生产。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**

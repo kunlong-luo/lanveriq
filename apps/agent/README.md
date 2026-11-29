@@ -24,6 +24,8 @@
 
 ## 维护者开发测试（不是普通用户操作）
 
+MVP-09 本机专用源码入口 `cargo +1.100.0 run --locked --example local_connection_probe -- --help`，不是普通用户安装器、GUI broker 或 systemd 子命令。仅明确批准的 MVP-03 既有测试 CA、独立核对的 CA DER SHA256、owner-only 合并身份 PEM 与已激活测试 UUID；不新建/复制证书。调用须给出 `--approve-local-probe --ca-pem <absolute> --ca-sha256 <lowercase-hex> --identity-pem <absolute> --device-id <existing-test-uuid>`。固定 HTTPS/127.0.0.1:443，TLS1.3/mTLS，仅 GET credential-epoch，无业务写入；输出固定状态码，不输出证书/UUID/指纹，成功只是该次观察。先核对本机服务归属和可信 CA，普通用户不使用此入口。CI/本机证据见[任务账本](../../docs/planning/local-mvp-tasks.md)，不代表 GUI 网络已开放。
+
 ```bash
 cd apps/agent
 cargo fmt --all -- --check
