@@ -64,15 +64,51 @@ BASH
 
 ### MVP-10 合成 CSR 演练（非真实注册）
 
-仅在同一自有开发 checkout、普通非 root 用户执行。先确认工作区干净，不自动清理，已有依赖须可离线构建。无需提供 CA、设备 UUID、管理员会话、口令或身份路径：
+仅在同一自有开发 checkout、普通非 root 用户执行。先确认工作区干净，不自动清理；已有依赖须可离线构建。无需提供 CA、设备 UUID、管理员会话、口令或身份路径：
 
 ```bash
+git status --short
 git pull --ff-only origin main
 (cd apps/desktop && cargo +1.100.0 build --locked --offline)
+```
+
+从仓库根目录检查生成的固定 debug 客户端不是符号链接且属于当前用户；若仅该构建产物有组/其他用户写权限，可移除这些写权限，不修改目录、系统文件或已有身份权限：
+
+```bash
+BIN=apps/desktop/target/debug/lanveriq-desktop-gpui-candidate
+test -f "$BIN" && test ! -L "$BIN" && test -O "$BIN" && chmod go-w -- "$BIN"
+```
+
+若任何检查失败则停止。下面命令每次开启独立单次开发会话，不安装、不启动 Agent 服务：
+
+```bash
 (cd apps/agent && cargo +1.100.0 run --locked --offline --example linux_enrollment_rehearsal -- --approve-synthetic-rehearsal)
 ```
 
-进入「设备注册」，勾选仅使用临时合成材料并点击「演练准备」。专用 Agent example 使用现有 P-256/PKCS#10 helper，在 `/tmp` 创建全新 owner-private 合成目录，清理成功才返回固定 PREPARED；不使用现有设备、SQLite、网络或证书签发。正常退出后固定 PASS 只代表合成演练，不是注册成功。未开始就取消不会创建材料；已开始后取消或离页清除 GUI 结果，短暂演练继续清理；异常强制终止不能保证临时文件清除，不输出或复用材料。真实注册和导入继续禁用，必须另行授权和验收。普通启动不启用演练。
+专项本机验收（每次正常退出窗口，勿强杀）：
+
+1. 普通客户端启动时，设备注册页演练控件不可用；真实注册和导入始终不可用。
+2. 专用会话进入设备注册，未勾选同意时不能触发演练；勾选后点击「取消演练」，再次确认演练按钮禁用，正常退出应返回固定 STOP/退出 2（没有完成演练，不是成功）。若实际观察不一致则记录 FAIL。
+3. 新开专用会话，明确同意仅使用临时合成材料并点击「演练准备」。成功只显示合成 CSR 演练及清理完成、未注册；不能再次启动。离页再返回时旧结果清除；正常退出应有固定 PASS。
+4. 每次会话前后，普通用户可在同一个 Bash shell 仅比较属于自己的临时合成目录集合；不要输出路径、CSR 或密钥，不自动删除任何目录。无并发同类演练时，比较一致表示未观察到新增残留，并不证明从未创建材料或完成安全擦除。
+
+```bash
+csr_dirs() {
+  (set -o pipefail
+   find /tmp -maxdepth 1 -type d -uid "$(id -u)" -name 'lanveriq-synthetic-enrollment.*' -print0 |
+     LC_ALL=C sort -z | sha256sum)
+}
+before=$(csr_dirs) || exit 1
+# 在另一终端完成一次上述专用会话并正常退出，再执行：
+after=$(csr_dirs) || exit 1
+if [ "$before" = "$after" ]; then
+  echo "PASS: synthetic temporary directory set unchanged"
+else
+  echo "STOP: temporary directory set changed; inspect privately"
+fi
+```
+
+Agent example 使用现有 P-256/PKCS#10 helper，仅在 `/tmp` 创建全新 owner-private 合成目录，清理成功才返回固定 PREPARED。不访问现有设备、SQLite、网络或证书签发。取消前不会创建材料；已开始后取消或离页清除 GUI 结果，短暂演练继续清理；异常强制终止不能保证临时文件清除，不输出或复用材料。运行中取消若无法及时观察须标 NOT RUN。只回报上述逐项 PASS/FAIL/NOT RUN、固定终端结果、无新增残留及源码 SHA。真实注册需要独立授权与验收；合成成功不是身份有效、上线或独立 L3。
 
 ```bash
 cd apps/agent
