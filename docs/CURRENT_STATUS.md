@@ -18,7 +18,7 @@
 
 ## 本机 MVP（个人开发环境，非生产 L3）
 
-**MVP-01～08 DONE（8/16）；MVP-09 BLOCKED（本机 GUI mTLS PASS，结项证据待补）；MVP-10 离线例外保留。** GPUI 唯一桌面；MVP-08 KDE/X11 12/12。11-29 维护者报告修复 `8997c8a0` 后七页无崩溃、专用 GUI 单次 epoch PASS、旧结果清除、Caddy GET/POST 恢复 503；[原生 CI #46218702853](https://github.com/kunlong-luo/lanveriq/actions/runs/46218702853) 全量成功，该 SHA 11/11 SUCCESS。隔离错 CA/断开/超时 [#46212362218](https://github.com/kunlong-luo/lanveriq/actions/runs/46212362218) PASS；本机错误 pin、断开、Spring 开关恢复尚缺明确回报，完整前后基线不可比（NOT RUN）。不重开入口；待确认后按任务规则结项。MVP-10 合成 CSR 源码已存在，真实注册 NOT RUN。见[任务账本](planning/local-mvp-tasks.md)。
+**MVP-01～08 DONE（8/16）；MVP-09 BLOCKED（核心功能及收尾 PASS，完整结项证据受限）；MVP-10 离线例外保留。** GPUI 唯一桌面；MVP-08 KDE/X11 12/12。11-29 维护者报告修复 `8997c8a0` 后七页无崩溃、专用 GUI 单次 epoch PASS、旧结果清除、Caddy GET/POST 恢复 503；[原生 CI #46218702853](https://github.com/kunlong-luo/lanveriq/actions/runs/46218702853) 全量成功，该 SHA 11/11 SUCCESS。隔离错 CA/断开/超时 [#46212362218](https://github.com/kunlong-luo/lanveriq/actions/runs/46212362218) PASS；本机错误 pin 拒绝、Spring 两 JVM 开关 false、Caddy 503 收尾 PASS；本机断开及完整前后基线 NOT RUN。GET 只读源码复核，不重开入口；严格结项待维护者批准证据范围。MVP-10 合成 CSR 源码已存在，真实注册 NOT RUN。见[任务账本](planning/local-mvp-tasks.md)。
 
 ## 最近确实通过的关键验收
 
