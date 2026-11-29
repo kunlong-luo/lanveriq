@@ -26,10 +26,11 @@ For copyable development and synthetic-only commands, begin with the [Chinese RE
 | --- | --- |
 | `$XDG_CONFIG_HOME`（`$HOME/.config`） | `lanveriq/` 用户配置 |
 | `$XDG_DATA_HOME`（`$HOME/.local/share`） | `lanveriq/pki/` 本机测试 CA、`enrollment/` 注册材料、`agent/` 持久化 SQLite |
-| `$XDG_STATE_HOME`（`$HOME/.local/state`） | `lanveriq/` 日志和运行状态 |
+| `$XDG_STATE_HOME`（`$HOME/.local/state`） | `lanveriq/` 日志和运行状态；`lanveriq/acceptance/` 持久化验收脚本与脱敏摘要 |
 | `$XDG_CACHE_HOME`（`$HOME/.cache`） | `lanveriq/` 可清理缓存 |
+| `$XDG_RUNTIME_DIR`（由用户会话提供） | `lanveriq/` 临时运行文件，注销/重启可能清除 |
 
-只接受绝对 XDG 根；按职责命名，不再新建阶段编号目录或 `~/lanveriq-dev`。测试 PKI 目录 0700、私钥 0600，系统运行配置仍沿用现有 `/etc/lanveriq`、`/var/lib/lanveriq` 和代理部署路径。已有 `pki` 内部结构保留，勿擅自重排。迁移前检查引用、停止 SQLite 写入者、保留 WAL/SHM 或使用 SQLite 一致性备份、验证内容和权限后才退役旧路径；禁止直接覆盖或删除待发送数据。此为路径规范，不代表历史脚本、安装器或实机数据均已迁移。
+只接受绝对 XDG 根；按职责命名，不再新建阶段编号目录或 `~/lanveriq-dev`。本机验收持久化目录 `acceptance/` 为 0700，脚本 0700、before/after 摘要记录 0600；仅保存必要摘要与脱敏状态，禁止保存数据库明文导出、私钥副本或向 Git/聊天提交私有摘要。已存在基线不得覆盖，旧临时目录不自动迁移或删除。测试 PKI 目录 0700、私钥 0600，系统运行配置仍沿用现有 `/etc/lanveriq`、`/var/lib/lanveriq` 和代理部署路径。已有 `pki` 内部结构保留，勿擅自重排。迁移前检查引用、停止 SQLite 写入者、保留 WAL/SHM 或使用 SQLite 一致性备份、验证内容和权限后才退役旧路径；禁止直接覆盖或删除待发送数据。此为路径规范，不代表历史脚本、安装器或实机数据均已迁移。
 
 ## 本机目录与命名规范（2026-11-27，维护者确认）
 
