@@ -575,6 +575,8 @@
 
 - **本机浏览器证书/布局回报及修复**：维护者截图真实 /login 全宽表单、浏览器 Not secure、未登录 /devices 401；其后报告浏览器 CA 配置完成（未独立确认地址栏状态），两个页面仍需优化。2eb6e8d0 复用原 B+C LoginFrame 和 ConsoleShell（仅设备导航启用，其他模块明确未开放），原认证/会话、离线清空、权限范围、禁用公开预览不变；Caddy forward_auth 仅对 GET 文档导航、非 RSC 的 Spring 401 返回固定 /login 303，其他拒绝与 API 401 保留，不转发未授权 HTML。新增布局和匿名文档/RSC 回归，helper #46253127509（实际 adapter）、RD-2 #46253127456 SUCCESS；完整构建与真实隔离 HTTPS 浏览器 #46253127448 等尚进行中，本机新界面未验。MVP-13 继续 BLOCKED，不改生产门禁。
 
+- **UI 回归首轮补记**：2eb6e8d0 generated build #46253127465、Server #46253127440 SUCCESS；Next #46253127432 原日志 job 141315643066 的 Vitest 无法解析共享 shell 的 @/lib 别名，Pages/Chromium/owner L2 首轮 FAIL，未将失败视为通过。3c91c816 改两处共享组件相对导入，不增加依赖；补充 owner L2 workflow 路径触发确保共享布局/样式/本机 renderer 改动也重跑。新 CI 待完成。
+
 ### MVP-14 · Web 设备详情与搜索筛选（TODO）
 
 - 复用已有组范围查询、分页和白名单，禁止跨组、敏感字段、假库存与伪造状态；验收分页、空/错/拒绝态、键盘/窄屏。

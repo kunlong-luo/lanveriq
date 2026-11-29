@@ -4,6 +4,12 @@ on:
     branches: [main]
     paths:
       - 'apps/web/src/staged-console-route-boundary.tsx'
+      - 'apps/web/src/staged-console-route-boundary.test.tsx'
+      - 'apps/web/src/components/login-preview.tsx'
+      - 'apps/web/src/components/console-shell.tsx'
+      - 'apps/web/src/components/console-command-palette.tsx'
+      - 'apps/web/src/app/*.css'
+      - 'apps/web/scripts/local-owner-web.py'
       - 'apps/web/src/lib/staged-console-*.ts'
       - 'apps/web/scripts/install-local-owner-web.mjs'
       - 'apps/server/scripts/verify-agent-upstream-tls.sh'
