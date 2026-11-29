@@ -17,8 +17,9 @@ import time
 
 HOST = "console.lanveriq.internal"
 HEADER = "X-Lanveriq-Local-Probe-Edge"
+DETAIL_PROBE = "/api/v1/devices/00000000-0000-7000-8000-000000000000"
 PATHS = ("/login", "/devices", "/api/v1/auth/session",
-         "/api/v1/auth/csrf", "/api/v1/devices")
+         "/api/v1/auth/csrf", "/api/v1/devices", DETAIL_PROBE)
 TLS = "/etc/caddy/tls/lanveriq"
 UPSTREAM = f"""
             transport http {{
@@ -290,14 +291,16 @@ def negative(context):
     expected = {"/login": 200, "/devices": 401,
                 "/api/v1/auth/session": 401, "/api/v1/devices": 401,
                 "/api/v1/auth/csrf": 200, "/api/v1/monitoring/overview": 404,
-                "/devices/not-a-device": 404}
+                "/devices/not-a-device": 404, DETAIL_PROBE: 401,
+                "/api/v1/devices/not-a-device": 404, DETAIL_PROBE + "/inventory": 404}
     return (all(https_status(context, p) == code for p, code in expected.items())
             and https_status(context, "/devices", headers={"Sec-Fetch-Mode": "navigate",
                             "Sec-Fetch-Dest": "document"}) == 303
             and https_status(context, "/devices", headers={"Sec-Fetch-Mode": "navigate",
                             "Sec-Fetch-Dest": "document", "RSC": "1"}) == 401
             and https_status(context, "/devices", headers={HEADER: "0" * 64}) == 401
-            and https_status(context, "/api/v1/devices", "POST") == 404)
+            and https_status(context, "/api/v1/devices", "POST") == 404
+            and https_status(context, DETAIL_PROBE, "POST") == 404)
 
 
 def ports(port, expected):

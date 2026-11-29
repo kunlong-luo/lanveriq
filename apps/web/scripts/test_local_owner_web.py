@@ -229,7 +229,7 @@ class OwnerTests(unittest.TestCase):
 
     def test_anonymous_fail_closed(self):
         expected = {"/login": 200, "/devices": 401, "/api/v1/auth/session": 401,
-                    "/api/v1/devices": 401, "/api/v1/auth/csrf": 200}
+                    "/api/v1/devices": 401, "/api/v1/auth/csrf": 200, owner.DETAIL_PROBE: 401}
         def response(_, path, method="GET", headers=None):
             if path == "/devices" and headers and headers.get("Sec-Fetch-Mode") == "navigate" and not headers.get("RSC"):
                 return 303

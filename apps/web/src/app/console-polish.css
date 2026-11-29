@@ -1318,3 +1318,12 @@ body { background: var(--background); }
     padding: 0;
   }
 }
+
+/* MVP-14: scoped workspace uses the same WEB-UI-01 tokens. */
+.bc-console .scoped-directory-controls { min-width: 0; width: 100%; }
+.bc-console .scoped-directory-controls .top-actions { flex-wrap: wrap; }
+.bc-console button.device-detail-link { min-width:44px; min-height:44px; border:0; background:transparent; cursor:pointer; }
+.bc-console button.device-detail-link:hover { background:var(--lv-unknown-bg); }
+.bc-console button.device-detail-link:focus-visible { outline:2px solid var(--lv-focus); outline-offset:2px; }
+.bc-console .detail-summary-item dt { color:var(--lv-secondary); font-size:12px; }
+.bc-console .detail-summary-item dd { color:var(--lv-ink); margin:0; overflow-wrap:anywhere; }

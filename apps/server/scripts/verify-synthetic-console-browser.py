@@ -11,7 +11,7 @@ import re
 import sys
 import subprocess
 from pathlib import Path
-from urllib.parse import urlparse, urlsplit
+from urllib.parse import urlparse, urlsplit, parse_qs
 
 CONSOLE = "https://console.lanveriq.internal"
 PROBE = CONSOLE + "/__synthetic_browser_probe"
@@ -1278,6 +1278,7 @@ def verify_local_owner_web(browser, password, db_container):
         expected = [{"SyntheticBrowserA-1", "SyntheticBrowserA-2"}, {"SyntheticBrowserB-1"}]
         stage = "scope"
         device_ids = []
+        group_ids = []
         for i, page in enumerate(pages):
             directory = strict_json(fetch(page, "/api/v1/devices?limit=50"), 200,
                                     "owner_web_scoped_list")
@@ -1296,9 +1297,91 @@ def verify_local_owner_web(browser, password, db_container):
             require(re.fullmatch(r"[0-9a-f-]{36}", device_id) is not None,
                     "owner_web_device_id")
             device_ids.append(device_id)
+            group_ids.append(items[0]["group_id"])
         for i, page in enumerate(pages):
             denied = fetch(page, "/api/v1/devices/" + device_ids[1-i])
             require(denied["status"] == 404, "owner_web_cross_group_http_404")
+        stage = "mvp14_scoped_read"
+        def apply_query(page, **parameters):
+            with page.expect_response(lambda response:
+                    urlsplit(response.url).path == "/api/v1/devices" and
+                    all(parse_qs(urlsplit(response.url).query).get(key) == [str(value)]
+                        for key, value in parameters.items()) and response.status == 200):
+                page.get_by_role("button", name="应用筛选", exact=True).click()
+            page.locator('[data-local-owner-state="ready"]').wait_for()
+
+        for i, page in enumerate(pages):
+            # Cross-group filter must remain an intersection, not a grant.
+            foreign = strict_json(fetch(page, "/api/v1/devices?group_id=" + group_ids[1-i]),
+                                  200, "mvp14_cross_group_filter")
+            require(foreign.get("items") == [] and foreign.get("next_cursor") is None,
+                    "mvp14_cross_group_empty")
+            unknown_id = "00000000-0000-7000-8000-000000000000"
+            denied = fetch(page, "/api/v1/devices/" + device_ids[1-i])
+            absent = fetch(page, "/api/v1/devices/" + unknown_id)
+            require(denied["status"] == absent["status"] == 404 and
+                    denied["json"] == absent["json"] == None,
+                    "mvp14_indistinguishable_detail_denial")
+            require(fetch(page, "/api/v1/devices?limit=101")["status"] == 400,
+                    "mvp14_invalid_limit_denied")
+
+        a.get_by_role("textbox", name="设备名称前缀").fill("SyntheticBrowserA-2")
+        apply_query(a, label_prefix="SyntheticBrowserA-2")
+        require(a.get_by_text("SyntheticBrowserA-2", exact=True).count() == 1 and
+                a.get_by_text("SyntheticBrowserA-1", exact=True).count() == 0,
+                "mvp14_prefix_dom")
+        a.get_by_role("textbox", name="设备名称前缀").fill("SyntheticBrowserB")
+        apply_query(a, label_prefix="SyntheticBrowserB")
+        require(a.get_by_text("当前查询没有匹配设备", exact=True).count() == 1 and
+                a.get_by_text("SyntheticBrowserA-2", exact=True).count() == 0,
+                "mvp14_empty_clears_rows")
+        a.get_by_role("button", name="重置查询", exact=True).click()
+        a.locator('[data-local-owner-state="ready"]').wait_for()
+        a.get_by_role("combobox", name="服务端设备组筛选").click()
+        # The option label comes from the current authorized server page.
+        a.get_by_role("option").filter(has_not_text="全部授权设备组").click()
+        a.get_by_role("combobox", name="每页条数").click()
+        a.get_by_role("option", name="1 条/页", exact=True).click()
+        apply_query(a, group_id=group_ids[0], limit=1)
+        first = a.locator(".device-row-heading strong").inner_text()
+        require(first in expected[0] and a.locator(".device-row-heading").count() == 1,
+                "mvp14_first_page")
+        a.get_by_role("button", name="下一页", exact=True).click()
+        a.locator('[data-local-owner-state="ready"]').wait_for()
+        second = a.locator(".device-row-heading strong").inner_text()
+        require(second in expected[0] and second != first and
+                a.get_by_role("button", name="下一页", exact=True).is_disabled(),
+                "mvp14_next_page")
+        a.get_by_role("button", name="上一页", exact=True).click()
+        a.locator('[data-local-owner-state="ready"]').wait_for()
+        require(a.locator(".device-row-heading strong").inner_text() == first,
+                "mvp14_previous_page")
+        with a.expect_response(lambda response:
+                re.fullmatch(r"/api/v1/devices/[0-9a-f-]{36}", urlsplit(response.url).path) and
+                response.status == 200):
+            a.get_by_role("button", name="查看" + first + "的详情", exact=True).click()
+        a.locator('[data-local-owner-state="ready"]').wait_for()
+        require(a.get_by_role("heading", name="设备详情", exact=True).count() == 1 and
+                a.get_by_text(first, exact=True).count() == 1 and
+                a.get_by_text("连接状态：待确认", exact=False).count() == 1 and
+                a.locator(".device-table").count() == 0,
+                "mvp14_authorized_detail_dom")
+        a.get_by_role("tab", name="网络", exact=True).focus()
+        a.get_by_role("tab", name="网络", exact=True).press("Enter")
+        require(a.get_by_text("网络信息受限", exact=True).count() == 1,
+                "mvp14_network_restricted")
+        a.set_viewport_size({"width": 390, "height": 720})
+        require(a.evaluate("document.documentElement.scrollWidth <= window.innerWidth"),
+                "mvp14_detail_narrow_no_document_overflow")
+        a.get_by_role("button", name="返回设备清单", exact=True).click()
+        a.locator('[data-local-owner-state="ready"]').wait_for()
+        require(a.locator(".device-row-heading strong").inner_text() == first and
+                a.evaluate("document.documentElement.scrollWidth <= window.innerWidth"),
+                "mvp14_return_page_narrow")
+        a.set_viewport_size({"width": 1280, "height": 900})
+        a.get_by_role("button", name="重置查询", exact=True).click()
+        a.locator('[data-local-owner-state="ready"]').wait_for()
+        print("MVP-14 OWNER WEB: real prefix/group/cursor reads, detail and cross-group/invalid rejection, narrow layout PASS")
         stage = "refresh"
         with a.expect_response(lambda response: response.url ==
                                CONSOLE + "/api/v1/devices?limit=50" and response.status == 200):
@@ -1327,6 +1410,8 @@ def verify_local_owner_web(browser, password, db_container):
                                  "owner_web_logout_session")
             strict_anonymous_401(fetch(page, "/api/v1/devices"),
                                  "owner_web_logout_devices")
+            strict_anonymous_401(fetch(page, "/api/v1/devices/" + device_ids[i]),
+                                 "mvp14_logout_detail")
             response = page.goto(CONSOLE + "/devices", wait_until="domcontentloaded")
             require(response is not None and response.status == 200 and
                     page.url == CONSOLE + "/login" and response.request.redirected_from is not None and

@@ -499,7 +499,7 @@ function OwnerDirectoryControls({page, request, onRead}: Readonly<{
       const point = char.codePointAt(0)!;
       return point > 31 && !(point >= 127 && point <= 159) && !(point >= 0xd800 && point <= 0xdfff);
     });
-  return <div>
+  return <div className="scoped-directory-controls">
     <form className="directory-controls" onSubmit={event => {
       event.preventDefault();
       if (!validPrefix || (group && !groups.has(group))) return;
