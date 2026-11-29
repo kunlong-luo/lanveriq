@@ -10,6 +10,10 @@
 - CI 专用临时 Next.js 路由在受控 Linux runner 上已通过 Rust Agent→Caddy/mTLS→Spring/JPA→PostgreSQL18→授权 React DOM，**这不是正式产品登录和可开启的生产业务入口**。[最近真实隔离链路 L2](../../docs/testing/linux-readonly-os-cpu-ram-to-nextjs-l2-2026-11-24.md)。
 - 保留 TypeScript 类型、API 契约和受控浏览器安全负测。不开启真实 Agent 采集、生产联网、远控、FIDO 信任或证书签发。
 
+## MVP-13 本机正式路径（进行中，尚未接入）
+
+候选多页面会话已增加 offline/中断锁定与状态回归测试；普通 `/login`、`/devices` 继续断开。复用现有同源认证、授权设备投影及临时 edge proof，仍需明确本机模式及真实浏览器验收，见[任务账本](../../docs/planning/local-mvp-tasks.md)。不得将旧 probe 或普通预览视为正式页面验收。
+
 ## 开发者本地预览（不是终端安装）
 
 要求 Node.js 24、Corepack/pnpm 12；在本目录运行：

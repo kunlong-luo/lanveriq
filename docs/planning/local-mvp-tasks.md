@@ -27,7 +27,7 @@
 | **MVP-10** | 可视化离线设备注册及凭据准备（方案 A） | MVP-09 限定本机 DONE | **DONE（限定本机 MVP）**：维护者批准分层验收；CSR/PG18、原生全量及新增取消/迟到回复步骤、本机正向/取消终端 PASS；真实注册独立授权 NOT RUN |
 | **MVP-11** | 隔离测试签名 Agent/受限授权及 systemd 生命周期（方案 A） | MVP-10、隔离测试许可 | **DONE（限定本机 MVP）**：真实 systemd 启停、自启文件事务、原生签名 APT 授权 install/remove、取消/篡改/错签名/回放及模拟未决拒绝 L2 PASS；真实发行仍归 G-05 |
 | **MVP-12** | 客户端诊断、隔离安装与 KDE/X11 原生窗口（方案 A） | MVP-11 | **DONE（限定本机 MVP）**：方案 A 批准；所有人 12/12 和诊断前后 PASS，功能八项及修复后原生四 jobs SUCCESS；正式 G-05/G-09 不豁免 |
-| **MVP-13** | Web 正式形态的授权本机登录与设备页面 | MVP-12、MVP-07 | **TODO** |
+| **MVP-13** | Web 正式形态的授权本机登录与设备页面 | MVP-12、MVP-07 | **BLOCKED** |
 | **MVP-14** | Web 设备详情、分组、搜索与筛选 | MVP-13 | **TODO** |
 | **MVP-15** | Web 授权心跳与真实在线状态 | MVP-14、另行接收批准 | **TODO** |
 | **MVP-16** | 完整本机用户流程及发布差距复核 | MVP-15 | **TODO** |
@@ -534,9 +534,14 @@
 
 - **2026-11-29 正式限定本机结项：DONE（方案 A）**。最终核实 [原生 #46238570026](https://github.com/kunlong-luo/lanveriq/actions/runs/46238570026) 精确修复 SHA `874c6ce563ee2c8ad8aa7efe3cfe10a139183ecf`，workflow SUCCESS（2026-11-29T07:45:52Z），candidate、dependency-audit、supply-chain-evidence、release-license-association 四 jobs 全 SUCCESS；优化 Release、图标、GUI-only deb 审计（未安装）、性能、Weston 隔离协议等步骤通过。记录提交 `9540294e86a72dafe63d6923f3146cb0e79203d1` 的文档 #46239259583、RD-2 #46239259598、源码预览 #46239259587、Next #46239259614 均 SUCCESS。此前所有人报告 2a2ff331 的 12/12、诊断前后确认、Ctrl+Q、exit 0 和锁匹配已记录；结合原功能 25681686 八项 SUCCESS 与隔离 APT 20/20、Polkit/systemd 分层证据，批准范围全部满足。实际宿主安装/升级/卸载、正式 broker 与独立发行根/高水位、用户可选数据删除、实际中断恢复、COSMIC 独立 L3 仍未完成，G-05/G-09 OPEN；保留既有 FAIL/NOT RUN，不作正式发行或生产授权。本机 MVP 12/16（75%），工程评分 71/100 不加分、发布 Gate 0/10、NO-GO。本轮仅结项文档；结项提交自身文档 CI 待核实。下一会话仅 MVP-13，本轮停止。
 
-### MVP-13 · Web 授权本机登录与设备页面（TODO）
+### MVP-13 · Web 授权本机登录与设备页面（BLOCKED）
 
 - 复用 MVP-07 已验的同源 Spring session/CSRF/RBAC、Next.js 真实数据投影；仍仅本机受控验收，正式生产路由不得打开。验收匿名拒绝、登录/登出、跨组拒绝、失联清除、入口收尾。
+
+- **2026-11-29 开始实施与前置核实**：基线 [0c9c1fad](https://github.com/kunlong-luo/lanveriq/commit/0c9c1fad6a1b7aaecf4bc4d125c7aefebba5b649)，结项提交精确 SHA 四 workflow 已查询 completed/SUCCESS：[文档 #46239632115](https://github.com/kunlong-luo/lanveriq/actions/runs/46239632115)、[RD-2 #46239632189](https://github.com/kunlong-luo/lanveriq/actions/runs/46239632189)、[源码预览 #46239632094](https://github.com/kunlong-luo/lanveriq/actions/runs/46239632094)、[Next #46239632151](https://github.com/kunlong-luo/lanveriq/actions/runs/46239632151)；原生 #46238570026 四 jobs SUCCESS。MVP-12 前置满足。MVP-07 历史 L2 和所有人报告见上方任务卡，不作为本轮正式页面通过证据。
+- **源码检查及第一步功能**：[4b341c7f](https://github.com/kunlong-luo/lanveriq/commit/4b341c7f0cc77c85f6620e857019e684dca3ec94) 仅修改 [多页面候选](../../apps/web/src/staged-console-route-boundary.tsx) 及[单测](../../apps/web/src/staged-console-route-boundary.test.tsx)，监听 offline，复用原清除、取消请求、epoch 及锁定路径；checking 等不确定状态在中断后要求明确登出，已确认 signed_out 保持。新增八个状态转换断言，尚未证明真实浏览器事件。普通 /login 和 /devices 仍静态断开；现有同源 staged auth/read、设备白名单投影、TanStack Query 缓存策略、DeviceDirectory 和本机临时 probe 可复用；普通运行时守卫仍禁止挂载 staged transport，未修改门禁、依赖锁、后端、数据库或生产配置。该修复为准备步骤，不是正式页面接入。
+- **精确功能 CI 首次查询**：[Next fast #46240174019](https://github.com/kunlong-luo/lanveriq/actions/runs/46240174019)、[Chromium preview #46240174036](https://github.com/kunlong-luo/lanveriq/actions/runs/46240174036)、[Pages #46240174050](https://github.com/kunlong-luo/lanveriq/actions/runs/46240174050) IN_PROGRESS；[RD-2 #46240174032](https://github.com/kunlong-luo/lanveriq/actions/runs/46240174032) SUCCESS。本轮无工作区/本机执行通道；正式页面实际认证/跨组/失联/收尾 NOT RUN，不将普通 preview 或旧 probe 当作正式页面验收。
+- **下一退出条件**：复用既有 Spring session/CSRF/RBAC 和设备投影，设计明确本机 opt-in、非 root、loopback 和规范 HTTPS Caddy 临时入口（沿用一次性 edge proof、no-store、匿名/伪造 proof 拒绝）；只在受控本机模式接入真实 /login、/devices，普通及 Pages 保持断开；不需要手输设备 UUID 才能列出授权组清单。不引入新 auth 框架，不开放 monitoring/详情/分页新功能、不修改生产默认值。必须运行精确 SHA 单测/typecheck/build、默认/静态守卫和真实隔离 Chromium + Spring/PG18 两组 RBAC 负测，再由所有人实际验证登录、匿名拒绝、登出后拒绝、失联清空和入口收尾。缺验收则 BLOCKED；不进入 MVP-14，71/100、12/16、G-01～10 OPEN。
 
 ### MVP-14 · Web 设备详情与搜索筛选（TODO）
 
@@ -554,13 +559,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线/功能 | 9540294e / 25681686；验收器修复 874c6ce；本机报告 2a2ff331。 |
-| 本轮 | MVP-12 方案 A 限定本机 DONE；所有人 KDE/X11 12/12、诊断前后、Ctrl+Q PASS、exit 0；隔离安装/升级/卸载与生命周期分层证据 PASS。 |
-| CI | 功能八项 SUCCESS；874c6ce 原生 #46238570026 四 jobs、helper #46238570028、RD-2 #46238570007 SUCCESS；9540294e 文档 #46239259583、RD-2 #46239259598、源码预览 #46239259587、Next #46239259614 SUCCESS；结项提交 CI 待核实。 |
-| 锁/风险 | 本轮仅文档；未独立复算本机 ELF；不把所有人报告视为正式 L3，不变更产品/锁/权限。 |
-| 本机 | 方案 A 全部人工验收 PASS，无需重复；真实宿主安装、正式 broker、COSMIC L3 等 G-05/G-09 独立验收 NOT RUN 或未完成。 |
-| 评分/上线 | **71/100；12/16（75%）；MVP-12 DONE（限定本机）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | MVP-13：Web 正式形态的授权本机登录与设备页面；新会话先核实 main、结项 CI 和任务卡，遵守真实会话与默认拒绝边界。 |
-| 约束 | main only；不安装真实主机、不部署 ReviewLab、不开放生产、不发行；本轮停止，不实施 MVP-13。 |
+| 基线/功能 | 0c9c1fad / 4b341c7f；MVP-12 结项 CI 四项 SUCCESS。 |
+| 本轮 | MVP-13 源码核查及候选 offline/session 中断锁定修复；正式 /login 和 /devices 仍未挂载。 |
+| CI | #46240174032 RD-2 SUCCESS；#46240174019 Next、#46240174036 Chromium、#46240174050 Pages IN_PROGRESS（首次查询）；本轮 L2 真实认证 NOT RUN。 |
+| 锁/风险 | 无新依赖、锁、后端、数据库或生产开关；未放宽普通运行时隔离。 |
+| 本机 | 无执行通道，正式页面登录/匿名/跨组/断网/登出/收尾 NOT RUN；不要重跑旧探针冒充。 |
+| 评分/上线 | **71/100；12/16（75%）；MVP-13 BLOCKED；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
+| **下次唯一任务** | 继续 MVP-13：核实功能 CI，完成受控本机正式路径接入、负测及本机验收，不进入 MVP-14。 |
+| 约束 | main only；不启生产、不安装真实主机、不发行，不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
