@@ -1,8 +1,10 @@
+import pathlib
 import subprocess
+import tempfile
 import unittest
 from unittest.mock import patch
 from owner_kde_x11_review import (verify_session, report, parse_answers, owner_exit_code, ALL_CHECKS, UI_CHECKS, STATUS,
-                                  LINK_INPUTS, verify_link_inputs, default_cc_lookup)
+                                  LINK_INPUTS, verify_link_inputs, default_cc_lookup, checked_source)
 from owner_cosmic_review import verify_session as cosmic_session
 
 class KdeReview(unittest.TestCase):
@@ -15,6 +17,34 @@ class KdeReview(unittest.TestCase):
         return verify_session(uid,euid,self.system,"x86_64",
                               self.env if env is None else env,
                               lambda session:self.raw if raw is None else raw)
+    def test_checked_source_resolves_tracked_helper_from_desktop_root(self):
+        # Use actual Git path semantics in a disposable repository; no host GUI.
+        with tempfile.TemporaryDirectory() as directory:
+            repo = pathlib.Path(directory)
+            desktop = repo / "apps" / "desktop"
+            desktop.mkdir(parents=True)
+            def git(*args):
+                return subprocess.run(["git", "-C", str(repo), *args], check=True,
+                    text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout.strip()
+            git("init", "-q")
+            git("-c", "user.name=CI", "-c", "user.email=ci@example.invalid",
+                "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-qm", "initial")
+            with patch("owner_cosmic_review.ROOT", desktop):
+                with self.assertRaisesRegex(ValueError, "未纳入版本控制"):
+                    checked_source()
+                helper = desktop / "tools" / "owner_kde_x11_review.py"
+                helper.parent.mkdir()
+                helper.write_text("# synthetic fixture\\n", encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "存在本地改动"):
+                    checked_source()
+                git("add", "apps/desktop/tools/owner_kde_x11_review.py")
+                git("-c", "user.name=CI", "-c", "user.email=ci@example.invalid",
+                    "-c", "commit.gpgsign=false", "commit", "-qm", "tracked helper")
+                self.assertEqual(checked_source(), git("rev-parse", "HEAD"))
+                helper.write_text("# changed fixture\\n", encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "存在本地改动"):
+                    checked_source()
+
     def test_actual_kde_scope_and_cosmic_refusal(self):
         self.assertEqual(str(self.verify()),"/tmp/.X11-unix/X0")
         with self.assertRaises(ValueError):

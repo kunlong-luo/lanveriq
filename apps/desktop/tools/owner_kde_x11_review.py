@@ -112,10 +112,11 @@ def check_nodes(socket, uid):
 
 def checked_source():
     head = source_identity()
-    path = "../tools/owner_kde_x11_review.py"
+    # command() runs from the desktop root, not from the tools directory.
+    path = "tools/owner_kde_x11_review.py"
     require(not command(["git","status","--porcelain","--untracked-files=normal","--",path]),
             "KDE 检查工具存在本地改动")
-    require(command(["git","ls-files","--error-unmatch",path]), "KDE 检查工具未纳入版本控制")
+    require(command(["git","ls-files","--",path]) == path, "KDE 检查工具未纳入版本控制")
     return head
 
 def report(head, lock, binary, code, answers, method):
