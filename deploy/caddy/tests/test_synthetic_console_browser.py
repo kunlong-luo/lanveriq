@@ -567,7 +567,7 @@ class SyntheticChromiumGateTest(unittest.TestCase):
         # of the checked-in reference; no Caddy, Docker, browser or listener.
         source = HARNESS.read_text(encoding="utf-8")
         match = re.search(
-            r'''python3 - "\$CADDY_REFERENCE" "\$BROWSER_MODE" "\$NEXTJS_MODE" <<'PY'\n(.*?)\nPY''',
+            r'''python3 - "\$CADDY_REFERENCE" "\$BROWSER_MODE" "\$NEXTJS_MODE" "\$OWNER_WEB_MODE" <<'PY'\n(.*?)\nPY''',
             source, re.DOTALL,
         )
         self.assertIsNotNone(match)
@@ -578,12 +578,14 @@ class SyntheticChromiumGateTest(unittest.TestCase):
         self.assertEqual(original.count(marker), 1)
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "Caddyfile.synthetic"
-            for browser_mode, nextjs_mode in (("0", "0"), ("1", "0"), ("1", "1")):
-                with self.subTest(browser=browser_mode, nextjs=nextjs_mode):
+            for browser_mode, nextjs_mode, owner_mode in (
+                ("0", "0", "0"), ("1", "0", "0"), ("1", "1", "0"), ("1", "1", "1")
+            ):
+                with self.subTest(browser=browser_mode, nextjs=nextjs_mode, owner=owner_mode):
                     path.write_text(original, encoding="utf-8")
                     subprocess.run(
                         [sys.executable, "-c", renderer, str(path),
-                         browser_mode, nextjs_mode],
+                         browser_mode, nextjs_mode, owner_mode],
                         check=True, capture_output=True, text=True,
                     )
                     result = path.read_text(encoding="utf-8")
@@ -599,6 +601,19 @@ class SyntheticChromiumGateTest(unittest.TestCase):
                     self.assertEqual(
                         "reverse_proxy http://127.0.0.1:3100" in result,
                         nextjs_mode == "1")
+                    self.assertEqual("handle /login {" in result, owner_mode == "1")
+                    self.assertEqual("handle /devices {" in result, owner_mode == "1")
+                    self.assertEqual("handle /_next/static/* {" in result, owner_mode == "1")
+                    self.assertEqual("handle /synthetic-console-route/* {" in result,
+                                     nextjs_mode == "1" and owner_mode == "0")
+                    if owner_mode == "1":
+                        self.assertNotIn("handle /devices/*", result)
+                        device_page = result.split("handle /devices {", 1)[1].split("handle /_next/static/* {", 1)[0]
+                        self.assertIn("request_header -X-Lanveriq-Local-Probe-Edge", device_page)
+                        self.assertIn("uri /api/v1/auth/session", device_page)
+                        self.assertLess(device_page.index("forward_auth "), device_page.index("reverse_proxy http://127.0.0.1:3100"))
+                        self.assertIn("header_up X-Lanveriq-Local-Probe-Edge {$LANVERIQ_SYNTHETIC_EDGE_SECRET}", device_page)
+                        self.assertIn('respond "Not found" 404', result)
                     self.assertIn(
                         "header_up Host console.lanveriq.internal:443", result)
                     self.assertIn(
