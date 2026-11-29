@@ -4,10 +4,12 @@ on:
   push:
     paths:
       - 'apps/agent/**'
+      - 'tools/check.py'
       - '.github/workflows/agent-unit.yml'
   pull_request:
     paths:
       - 'apps/agent/**'
+      - 'tools/check.py'
       - '.github/workflows/agent-unit.yml'
 
 permissions:
@@ -36,16 +38,8 @@ jobs:
         run: |
           test -f Cargo.lock
           cargo +1.100.0 metadata --locked --no-deps --format-version 1 > /dev/null
-      - name: Rustfmt
-        run: cargo +1.100.0 fmt --all -- --check
-      - name: Unit tests only (no OS/systemd/E2E)
-        run: cargo +1.100.0 test --workspace --locked
-      - name: Local MVP probe input boundary unit test (no network)
-        run: cargo +1.100.0 test --locked --example local_connection_probe
-      - name: Synthetic enrollment rehearsal and cleanup (no network)
-        run: cargo +1.100.0 test --locked --example linux_enrollment_rehearsal
-      - name: Clippy static checks
-        run: cargo +1.100.0 clippy --workspace --all-targets --locked -- -D warnings
+      - name: Core L1 format, unit, examples and Clippy (standard report)
+        run: python3 ../../tools/check.py unit agent
       - name: Preserve committed Cargo.lock
         uses: actions/upload-artifact@v4
         with:

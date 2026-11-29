@@ -6,6 +6,7 @@ on:
       - 'apps/desktop/src/**'
       - 'apps/desktop/Cargo.*'
       - 'apps/desktop/tools/**'
+      - 'tools/check.py'
       - '.github/workflows/desktop-gpui-candidate.yml'
       - 'tools/gpui_release_license.py'
       - 'tools/test_gpui_release_license.py'
@@ -81,8 +82,7 @@ jobs:
             libssl-dev libzstd-dev libasound2-dev vulkan-validationlayers libvulkan1
       - name: Test offline model and build candidate (no GUI execution or install)
         run: |
-          cargo +1.100.0 test --locked --lib
-          cargo +1.100.0 test --locked --bin lanveriq-desktop-gpui-candidate
+          python3 ../../tools/check.py unit desktop
           test "$(id -u)" -ne 0
           cargo +1.100.0 test --locked --lib host_identity::tests::live_ubuntu_identity_only -- --ignored --exact
           cargo +1.100.0 test --locked --lib runtime_metadata::tests::live_ubuntu_runtime_readonly -- --ignored --exact

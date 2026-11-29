@@ -1,0 +1,24 @@
+name: Unified development check contract (unit only)
+on:
+  push:
+    paths:
+      - 'tools/check.py'
+      - 'tools/test_check.py'
+      - '.github/workflows/development-check.yml'
+  pull_request:
+    paths:
+      - 'tools/check.py'
+      - 'tools/test_check.py'
+      - '.github/workflows/development-check.yml'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools -p test_check.py -v
+      - run: python3 tools/check.py status

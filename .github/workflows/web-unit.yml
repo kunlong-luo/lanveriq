@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - 'apps/web/**'
+      - 'tools/check.py'
       - '.github/workflows/web-unit.yml'
       - 'docs/README.md'
       - 'docs/CURRENT_STATUS.md'
@@ -20,6 +21,7 @@ on:
   pull_request:
     paths:
       - 'apps/web/**'
+      - 'tools/check.py'
       - '.github/workflows/web-unit.yml'
       - 'docs/README.md'
       - 'docs/CURRENT_STATUS.md'
@@ -90,14 +92,8 @@ jobs:
         run: |
           python3 -m py_compile scripts/verify-preview-chromium.py
           python3 -m unittest discover -s scripts -p 'test_*.py'
-      - name: Run synthetic-only Next.js component tests
-        working-directory: apps/web
-        run: pnpm test
-      - name: Typecheck and build production Next.js candidate
-        working-directory: apps/web
-        run: |
-          pnpm typecheck
-          pnpm build
+      - name: Core L1 component tests, typecheck and build (standard report)
+        run: python3 tools/check.py unit web
       - name: Smoke-test actual production Next.js preview HTTP routes
         working-directory: apps/web
         run: node scripts/verify-built-pages.mjs
