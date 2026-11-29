@@ -3,7 +3,7 @@
 # No synthetic CI gate override, repository edits, DB writes or Caddy changes.
 set -euo pipefail
 umask 077
-if [[ "${1:-}" != "--accept-local-owner-test" || "$#" -gt 2 ||
+if [[ ( "${1:-}" != "--accept-local-owner-test" && "${1:-}" != "--accept-local-owner-web" ) || "$#" -gt 2 ||
       ( "$#" == 2 && "${2:-}" != "--allow-online-install" ) ||
       "${GITHUB_ACTIONS:-}" == true || -n "${CI:-}" || "$EUID" == 0 ]]; then
     echo "REFUSED: explicit non-root local-owner acceptance only" >&2
@@ -53,6 +53,9 @@ else
     }
 fi
 pnpm run verify:routes
+if [[ "$1" == "--accept-local-owner-web" ]]; then
+    node scripts/install-local-owner-web.mjs --local-owner-archive
+else
 mkdir -m 700 src/app/local-console-probe
 cat > src/local-console-probe-edge.ts <<'EOF'
 import { timingSafeEqual } from 'node:crypto';
@@ -294,6 +297,8 @@ export function LocalConsoleProbe() {
 }
 EOF
 
+fi
+
 # Native Node assertions check the actual generated proof helper before serving.
 node --input-type=module <<'EOF'
 import assert from 'node:assert/strict';
@@ -315,6 +320,10 @@ LANVERIQ_LOCAL_PROBE_EDGE_SECRET="$(openssl rand -hex 32)"
 printf 'header_up X-Lanveriq-Local-Probe-Edge %s\n' \
     "$LANVERIQ_LOCAL_PROBE_EDGE_SECRET" > "$work/edge.caddy"
 echo "Private Caddy snippet ready: $work/edge.caddy (do not print its contents)"
-echo "After installing the snippet and reloading Caddy, open the canonical HTTPS probe."
+if [[ "$1" == "--accept-local-owner-web" ]]; then
+    echo "Local owner Web: only /login and /devices through the approved canonical HTTPS edge."
+else
+    echo "After installing the snippet and reloading Caddy, open the canonical HTTPS probe."
+fi
 echo "Stop with Ctrl-C; remove the temporary Caddy route and snippet separately."
 pnpm exec next start --hostname 127.0.0.1 --port 3100

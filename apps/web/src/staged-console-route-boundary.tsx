@@ -14,7 +14,9 @@ import { isConsistentScopedDirectoryPage, parseScopedConsoleOverview, type Scope
  *
  * This component is intentionally unreachable from committed src/app and
  * src/components. The fourth-gated disposable CI installer alone creates
- * three separate Next.js App Router pages referencing it.
+ * three separate Next.js App Router pages referencing it. MVP-13 also reuses
+ * this component in a separately generated owner-only archive; committed
+ * /login and /devices remain inert.
  *
  * Each actual document navigation starts with an empty SSR shell and a
  * fresh Spring Session GET. No identity, device or metric is transferred via
@@ -39,7 +41,12 @@ export function invalidateRouteSession(status: Status): Status {
   return status === 'signed_out' ? 'signed_out' : 'locked';
 }
 
-export function StagedConsoleRouteBoundary({view}: Readonly<{view: SyntheticRouteView}>) {
+export function StagedConsoleRouteBoundary({view, localOwner = false}: Readonly<{
+  view: SyntheticRouteView | 'login'; localOwner?: boolean;
+}>) {
+  if (localOwner ? view !== 'login' && view !== 'devices' : view === 'login') {
+    throw new Error('Invalid isolated Console route');
+  }
   const [query] = useState(createConsoleQueryClient);
   const [status, setStatus] = useState<Status>('checking');
   const [principal, setPrincipal] = useState('');
@@ -65,7 +72,7 @@ export function StagedConsoleRouteBoundary({view}: Readonly<{view: SyntheticRout
     const sameOrigin = window.location.origin;
     return {
       auth: createStagedNextConsoleAuth(CONSOLE, sameOrigin, browserFetch,
-        async () => {erase();}),
+        async () => {if (requestController.current === controller && !controller.signal.aborted) erase();}),
       reader: createStagedConsoleReader(CONSOLE, sameOrigin, browserFetch),
     };
   }
@@ -84,13 +91,32 @@ export function StagedConsoleRouteBoundary({view}: Readonly<{view: SyntheticRout
   }
 
   async function loadAuthorized(login: string, token: number, controller: AbortController) {
-    const {reader} = clients(controller);
+    if (localOwner && view === 'login') {
+      if (current(token, controller)) window.location.replace('/devices');
+      return;
+    }
+    const {reader, auth} = clients(controller);
     const page = await reader.list();
     if (!current(token, controller)) return;
     if (page.kind !== 'ready') {
       erase();
       setStatus(page.kind === 'signed_out' || page.kind === 'forbidden' ||
         page.kind === 'throttled' ? page.kind : 'unavailable');
+      return;
+    }
+    if (localOwner) {
+      // MVP-13 reads only the directory, not monitoring or device detail.
+      // A second session check rejects an identity change during the read.
+      const confirmed = await auth.session();
+      if (!current(token, controller)) return;
+      if (confirmed.kind !== 'authenticated' || confirmed.login !== login) {
+        erase();
+        setStatus(confirmed.kind === 'signed_out' ? 'signed_out' : 'locked');
+        return;
+      }
+      setPrincipal(login);
+      setDirectory(page);
+      setStatus('ready');
       return;
     }
     const response = await reader.overview();
@@ -165,7 +191,8 @@ export function StagedConsoleRouteBoundary({view}: Readonly<{view: SyntheticRout
 
   async function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (status !== 'signed_out' && status !== 'unavailable') return;
+    if (localOwner ? view !== 'login' || status !== 'signed_out' :
+        status !== 'signed_out' && status !== 'unavailable') return;
     const name = username.current?.value ?? '';
     const secret = password.current?.value ?? '';
     const {token, controller} = startOperation();
@@ -188,6 +215,7 @@ export function StagedConsoleRouteBoundary({view}: Readonly<{view: SyntheticRout
 
   async function refresh() {
     if (status !== 'ready') return;
+    const previous = principal;
     const {token, controller} = startOperation();
     setStatus('working');
     try {
@@ -198,6 +226,7 @@ export function StagedConsoleRouteBoundary({view}: Readonly<{view: SyntheticRout
         setStatus(session.kind === 'signed_out' ? 'signed_out' : 'unavailable');
         return;
       }
+      if (localOwner && session.login !== previous) {erase(); setStatus('locked'); return;}
       await loadAuthorized(session.login, token, controller);
     } catch {
       if (current(token, controller)) {erase(); setStatus('unavailable');}
@@ -205,12 +234,27 @@ export function StagedConsoleRouteBoundary({view}: Readonly<{view: SyntheticRout
   }
 
   async function logout() {
-    if (status !== 'ready' && status !== 'locked') return;
+    if (status !== 'ready' && status !== 'locked' &&
+        !(localOwner && (status === 'unavailable' || status === 'forbidden' || status === 'throttled'))) return;
     const {token, controller} = startOperation();
     setStatus('working');
     try {
-      const result = await clients(controller).auth.logout();
+      const {auth, reader} = clients(controller);
+      const result = await auth.logout();
       if (!current(token, controller)) return;
+      if (localOwner && result === 'signed_out') {
+        const session = await auth.session();
+        if (!current(token, controller)) return;
+        const page = await reader.list();
+        if (!current(token, controller)) return;
+        if (session.kind !== 'signed_out' || page.kind !== 'signed_out') {
+          erase(); setStatus('locked'); return;
+        }
+        erase();
+        if (view === 'devices') window.location.replace('/login');
+        else setStatus('signed_out');
+        return;
+      }
       erase();
       setStatus(result === 'signed_out' ? 'signed_out' : 'locked');
     } catch {
@@ -218,6 +262,43 @@ export function StagedConsoleRouteBoundary({view}: Readonly<{view: SyntheticRout
     }
   }
 
+  if (localOwner) {
+    const isLogin = view === 'login';
+    const waiting = status === 'checking' || status === 'working';
+    const canLogin = isLogin && status === 'signed_out';
+    const canLogout = !waiting && status !== 'signed_out';
+    return <main className={isLogin ? 'login-screen bc-login-screen' : 'page bc-assets-page'}
+      data-local-owner-view={view} data-local-owner-state={status}>
+      <section className={isLogin ? 'login-card bc-login-form' : 'bc-assets-workspace-title'}>
+        <div className="login-brand"><Activity size={24} aria-hidden="true"/><strong>Lanveriq</strong></div>
+        <p className="eyebrow">LOCAL OWNER / READ ONLY</p>
+        <h1>{isLogin ? '管理员登录' : '终端资产'}</h1>
+        <p className="login-intro">仅本机授权验收，生产入口及设备操作关闭。</p>
+        <p role="status" aria-live="polite">{waiting ? '正在验证会话，旧数据已清除。' :
+          status === 'ready' ? '已验证当前设备组权限。' :
+          status === 'signed_out' ? '未登录或凭据未通过，不显示设备。' :
+          status === 'locked' ? '会话已锁定，请验证登出。' :
+          '会话或服务不可用，未保留授权数据。'}</p>
+        {canLogin && <form className="login-fields" onSubmit={login} autoComplete="off">
+          <label htmlFor="local-owner-user">本机测试管理员账号</label>
+          <input id="local-owner-user" ref={username} required maxLength={255} autoComplete="off"/>
+          <label htmlFor="local-owner-password">密码</label>
+          <input id="local-owner-password" ref={password} type="password" required maxLength={4096} autoComplete="new-password"/>
+          <button type="submit" className="primary-action">安全登录</button>
+        </form>}
+        {!isLogin && status === 'signed_out' && <a className="primary-action" href="/login">前往登录</a>}
+        {canLogout && <button type="button" className="secondary-action" onClick={logout}>
+          <LogOut size={16} aria-hidden="true"/> 安全登出并清除数据</button>}
+      </section>
+      {!isLogin && status === 'ready' && <section aria-label="当前已授权设备">
+        <div className="title-row"><p>当前测试账号：{principal}</p>
+          <button type="button" className="secondary-action" onClick={refresh}>
+            <RefreshCcw size={16} aria-hidden="true"/> 手动刷新</button></div>
+        <DeviceDirectory state={directory} allowDetailNavigation={false}/>
+        <p className="freshness-note">只展示服务端授权的当前页。在线状态待确认，不根据注册状态推断。</p>
+      </section>}
+    </main>;
+  }
   const currentView = views.find(item => item.id === view)!;
   return <main className="page" data-route-view={view}
     data-route-state={status} data-route-principal={status === 'ready' ? principal : ''}>

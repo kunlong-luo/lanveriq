@@ -43,3 +43,19 @@ describe('MVP-13 interrupted route session', () => {
     expect(invalidateRouteSession('signed_out')).toBe('signed_out');
   });
 });
+
+
+describe('MVP-13 local owner pages', () => {
+  it.each(['login', 'devices'] as const)('SSR has no credentials or device data on %s', view => {
+    const html = renderToStaticMarkup(<StagedConsoleRouteBoundary view={view} localOwner/>);
+    expect(html).toContain('data-local-owner-state="checking"');
+    expect(html).not.toContain('id="local-owner-password"');
+    expect(html).not.toContain('当前测试账号');
+    expect(html).not.toContain('设备列表');
+    expect(html).not.toContain('/api/v1/');
+  });
+  it('rejects views outside the explicit local scope', () => {
+    expect(() => renderToStaticMarkup(<StagedConsoleRouteBoundary view="overview" localOwner/>)).toThrow();
+    expect(() => renderToStaticMarkup(<StagedConsoleRouteBoundary view="login"/>)).toThrow();
+  });
+});
