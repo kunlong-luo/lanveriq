@@ -18,7 +18,7 @@
 
 ## 本机 MVP（个人开发环境，非生产 L3）
 
-**MVP-01～09 DONE（9/16，限定本机）；MVP-10 BLOCKED（真实注册未授权）。** GPUI 唯一桌面；MVP-08 KDE/X11 12/12；MVP-09 本机单次 GUI mTLS、错 pin、隔离断开/超时、前后比较及安全收尾 PASS；共享后端停机/GUI 负例 NOT RUN。[原生 #46218702853](https://github.com/kunlong-luo/lanveriq/actions/runs/46218702853) 四 jobs PASS。MVP-10 合成 CSR 模型 [#46215281577](https://github.com/kunlong-luo/lanveriq/actions/runs/46215281577)、原生 [#46215281523](https://github.com/kunlong-luo/lanveriq/actions/runs/46215281523) PASS，非专用窗口演练；Agent 首轮取消、重跑待验。新增注册过期/未生效叶事务负测 `7850f38d`，PG18 CI 待验；本机演练/真实注册 NOT RUN。见[任务账本](planning/local-mvp-tasks.md)。
+**MVP-01～09 DONE（9/16，限定本机）；MVP-10 BLOCKED（真实注册未授权）。** GPUI 唯一桌面；MVP-08 KDE/X11 12/12；MVP-09 本机单次 GUI mTLS、错 pin、隔离断开/超时、前后比较及安全收尾 PASS；共享后端停机/GUI 负例 NOT RUN。[原生 #46218702853](https://github.com/kunlong-luo/lanveriq/actions/runs/46218702853) 四 jobs PASS。MVP-10 合成 CSR 模型 [#46215281577](https://github.com/kunlong-luo/lanveriq/actions/runs/46215281577)、原生 [#46215281523](https://github.com/kunlong-luo/lanveriq/actions/runs/46215281523) PASS，非专用窗口演练；Agent [#46215281675](https://github.com/kunlong-luo/lanveriq/actions/runs/46215281675) 重跑 PASS（CSR 2/2）；`7850f38d` 注册过期/未生效叶负测 [PG18 #46224423938](https://github.com/kunlong-luo/lanveriq/actions/runs/46224423938) PASS；隔离 L2 全量待验，本机演练/真实注册 NOT RUN。见[任务账本](planning/local-mvp-tasks.md)。
 
 ## 最近确实通过的关键验收
 
