@@ -26,7 +26,7 @@
 | **MVP-09** | 服务器配置草稿及显式连接检测 | MVP-08 | **DONE（限定本机 MVP）**：维护者批准分层验收；GUI mTLS、错 pin、收尾 PASS；CI 11/11，本机隔离断开/超时及指定数据库/配置/服务前后比较 PASS |
 | **MVP-10** | 可视化离线设备注册及凭据准备（方案 A） | MVP-09 限定本机 DONE | **DONE（限定本机 MVP）**：维护者批准分层验收；CSR/PG18、原生全量及新增取消/迟到回复步骤、本机正向/取消终端 PASS；真实注册独立授权 NOT RUN |
 | **MVP-11** | 隔离测试签名 Agent/受限授权及 systemd 生命周期（方案 A） | MVP-10、隔离测试许可 | **DONE（限定本机 MVP）**：真实 systemd 启停、自启文件事务、原生签名 APT 授权 install/remove、取消/篡改/错签名/回放及模拟未决拒绝 L2 PASS；真实发行仍归 G-05 |
-| **MVP-12** | 客户端诊断、隔离安装与 KDE/X11 原生窗口（方案 A） | MVP-11 | **BLOCKED**：方案 A 已批准；诊断功能八项 CI SUCCESS，所有人窗口/诊断待验；正式 G-05/G-09 不豁免 |
+| **MVP-12** | 客户端诊断、隔离安装与 KDE/X11 原生窗口（方案 A） | MVP-11 | **BLOCKED**：方案 A 已批准；诊断功能八项 CI SUCCESS，所有人 12/12 PASS，额外诊断前后确认及修复后 CI 待核实；正式 G-05/G-09 不豁免 |
 | **MVP-13** | Web 正式形态的授权本机登录与设备页面 | MVP-12、MVP-07 | **TODO** |
 | **MVP-14** | Web 设备详情、分组、搜索与筛选 | MVP-13 | **TODO** |
 | **MVP-15** | Web 授权心跳与真实在线状态 | MVP-14、另行接收批准 | **TODO** |
@@ -528,6 +528,8 @@
 
 - **2026-11-29 本机验收器阻塞修复**：维护者先报告候选目录存在本地改动或未跟踪文件，处理后又报告通用 STOP，未生成通过证据。核对源码发现 KDE checked_source 通过以 desktop ROOT 为 cwd 的 command() 错用 ../tools/owner_kde_x11_review.py，Git 无法确认实际跟踪文件。修复 [874c6ce](https://github.com/kunlong-luo/lanveriq/commit/874c6ce563ee2c8ad8aa7efe3cfe10a139183ecf)，改为 tools/owner_kde_x11_review.py，精确检查跟踪路径；增加临时真实 Git 仓库回归，检查未跟踪、干净跟踪、修改拒绝，不放宽候选目录干净约束。仅验收器与测试，无产品源码/依赖锁/权限变化。新 CI 初查 [KDE helper #46238570028](https://github.com/kunlong-luo/lanveriq/actions/runs/46238570028)、[原生 #46238570026](https://github.com/kunlong-luo/lanveriq/actions/runs/46238570026)、[RD-2 #46238570007](https://github.com/kunlong-luo/lanveriq/actions/runs/46238570007) IN_PROGRESS；本机实际失败原因仍待重试确认。所有人使用干净 desktop 子树、git pull --ff-only 后重跑原验收器，回传脱敏报告和诊断前后结果；其他模块本机配置无需清除。MVP-12 BLOCKED，生产门禁不变。
 
+- **2026-11-29 所有人本机报告 PASS（方案 A，非独立 L3）**：维护者回传 schema lanveriq.gpui.owner-kde-x11-review-v2，source_sha `2a2ff331ea19d822ce0746f179ea498f0b5941b9`，lock_sha256 `747f0bf406a772c1253f7ffd67452c8d9cc5ac7cdd9c584541c5110ad1eed887` 与该源码 Cargo.lock.sha256 完全匹配，ELF SHA-256 `3f206e802ff8e1acee02556cffe36543b489a4bc1021e0eab21f13467adf45b8` 为所有人报告（未独立复算）。Pop!_OS 24.04 x86_64 KDE_X11、logind 和 X11 socket CHECKED；12/12 OWNER_REPORTED_PASS（window/navigation/configuration/metadata/setup/diagnostics/resize_scroll/keyboard/chinese_ime/appearance/compact_navigation/scoped_actions），Ctrl+Q PASS、exit_code=0、安装/发行授权 false。此前验收器 STOP 已经成功重试。COSMIC NOT RUN、硬件 GPU/物理 DPI/真实 compositor 协议未验证、系统主题事件/窗口管理器关闭 NOT_TESTED、独立 L3 NOT_APPROVED。具体诊断检测前后固定字段的额外观察未单独回传，不把通用 diagnostics PASS 自动当作额外字段逐项 PASS。compare 25681686...2a2ff331 仅验收器/测试与四份文档，无产品源码/锁变化。修复 SHA 874c6ce 的 [KDE helper #46238570028](https://github.com/kunlong-luo/lanveriq/actions/runs/46238570028) 和 [RD-2 #46238570007](https://github.com/kunlong-luo/lanveriq/actions/runs/46238570007) SUCCESS；[原生 #46238570026](https://github.com/kunlong-luo/lanveriq/actions/runs/46238570026) 仍 IN_PROGRESS，dependency-audit/supply-chain 两 jobs SUCCESS，candidate 原生 X11/键盘/缩放步骤已 PASS；报告 SHA [文档 #46238617900](https://github.com/kunlong-luo/lanveriq/actions/runs/46238617900)、[RD-2 #46238617919](https://github.com/kunlong-luo/lanveriq/actions/runs/46238617919) SUCCESS。保留 BLOCKED 至补充诊断前后确认及 CI 最终状态，不重复所有人 12 项；无主机安装/权限变更，评分不变。
+
 ### MVP-13 · Web 授权本机登录与设备页面（TODO）
 
 - 复用 MVP-07 已验的同源 Spring session/CSRF/RBAC、Next.js 真实数据投影；仍仅本机受控验收，正式生产路由不得打开。验收匿名拒绝、登录/登出、跨组拒绝、失联清除、入口收尾。
@@ -548,13 +550,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线/功能 | 30cf2baf / 25681686；功能 CI 八项全 SUCCESS。 |
-| 本轮 | 方案 A 已批准；修复 KDE 所有人验收器路径缺陷 874c6ce，新增真实 Git 回归；本机重试待验。 |
-| CI | 既有原生 #46233505705 四 jobs、APT #46233505743 20/20、Polkit #46233505709、只读 #46233505763 PASS；基线文档 #46234473991、RD-2 #46234473993、源码预览 #46234474014、Next #46234473984 SUCCESS；方案 A 文档提交 de583791 四项 SUCCESS（#46234718750、#46234718882、#46234718761、#46234718769）；此次仅补验收记录。 |
-| 锁/风险 | 本轮仅验收器/测试和账本；新 CI #46238570028、#46238570026、#46238570007 初查 IN_PROGRESS。无产品源码、锁、安装授权、生产默认开关变化。分层证据不是正式产品授权升级/真实恢复。 |
-| 本机 | 所有人 KDE/X11 12 项及诊断前后检查 NOT RUN，仍须实际 PASS；真实宿主安装、可选数据删除、实际中断恢复、COSMIC L3 归 G-05/G-09。 |
+| 基线/功能 | 2a2ff331 / 25681686；验收器修复 874c6ce。 |
+| 本轮 | 所有人 KDE/X11 12/12 PASS、Ctrl+Q、exit 0；锁摘要匹配；旧 STOP 重试成功。 |
+| CI | 功能八项 SUCCESS；874c6ce helper #46238570028、RD-2 #46238570007 SUCCESS，原生 #46238570026 IN_PROGRESS；2a2ff331 文档 #46238617900、RD-2 #46238617919 SUCCESS。 |
+| 锁/风险 | 本轮仅记录证据；未独立复算本机 ELF；不把所有人报告视为正式 L3；新文档 CI 待核实。 |
+| 本机 | 12 项 PASS；额外诊断检测前后固定字段尚未单独确认；真实安装、COSMIC L3 等 G-05/G-09 独立验收 NOT RUN。 |
 | 评分/上线 | **71/100；11/16；MVP-12 BLOCKED；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | MVP-12：核实 874c6ce CI，重跑所有人验收并取得脱敏报告及诊断前后 PASS，核实文档 CI 后结项；不进入 MVP-13。 |
+| **下次唯一任务** | MVP-12：确认诊断前后额外观察及修复后 CI，按方案 A 结项；无需重复已通过的 12 项，不进入 MVP-13。 |
 | 约束 | main only；不安装真实主机、不部署 ReviewLab、不开放生产、不发行；本轮停止。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
