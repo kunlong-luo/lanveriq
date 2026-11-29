@@ -603,6 +603,7 @@
 - 第二轮复核：052d747 的八项 CI 全部 SUCCESS（Chromium #46258538470、owner HTTPS #46258538443、Pages #46258538505 均已完成）；[隔离截图制品](https://github.com/kunlong-luo/lanveriq/actions/runs/46258538470/artifacts/15309516125) 已确认存在（15309516125，非人工视觉验收）。交接文档 2ec4d78 的 docs #46258665744、Next #46258665755、RD-2 #46258665714、source preflight #46258665928 四项 SUCCESS。
 - 第二轮功能 [e9060362](https://github.com/kunlong-luo/lanveriq/commit/e90603629d92cd15900eb2d1d91be4cb0215e810) 将登录专属布局/CSS 从旧 B+C 层迁入唯一 console-polish，删除装饰插画、保留共享 LoginFrame 与安全说明，统一真实设备标题/行及设计展示 V3（12/8px），追加源码契约与隔离 Chromium 重点可见文字实际前景/不透明背景 4.5:1 检查及 manifest；遇透明度/渐变不可测时拒绝，不等于全页面 WCAG 审计。Next #46259062112、generated #46259062134、Pages #46259062163、RD-2 #46259062152 SUCCESS；[native #46259062137](https://github.com/kunlong-luo/lanveriq/actions/runs/46259062137) FAIL（job 141334305435，旧宣传文字不再存在，源码替换断言失败，后续生产构建负测 skipped）；[Chromium #46259062110](https://github.com/kunlong-luo/lanveriq/actions/runs/46259062110) 与 [owner HTTPS #46259062147](https://github.com/kunlong-luo/lanveriq/actions/runs/46259062147) 首查 IN_PROGRESS。
 - [fbcf023d](https://github.com/kunlong-luo/lanveriq/commit/fbcf023db6544cbcf3cba8b043efda5e198e7102) 仅修复 native 热更新测试：新版唯一文案替换、变更前 marker 不存在，保留真实源文件改动、路由拒绝、进程存活及恢复。RD-2 #46259157136 SUCCESS；native #46259157188、Next #46259157078、Pages #46259157073、Chromium #46259157126 首查未完成。该测试修复不改变产品源码；业务回归归 e9060362，仍须核实。
+- 第二轮结果复核：e9060362 Chromium #46259062110 SUCCESS（实际 11 路由、320–1440px/520px 短窗口、键盘/焦点、断开与 reduced motion，隔离设备表键盘滚动与筛选重置；15 张截图及重点文字 4.5:1 实测通过，[截图/manifest 制品 15309033989](https://github.com/kunlong-luo/lanveriq/actions/runs/46259062110/artifacts/15309033989)，非人工审阅）；owner HTTPS #46259062147 archive job 141334305651 与 native 141334305857 均 SUCCESS。原功能六项 SUCCESS、原 native FAIL 留证；fbcf023d 的 native #46259157188、Next #46259157078、Pages #46259157073、RD-2 #46259157136 SUCCESS，Chromium #46259157126 复跑尚未完成。文档 4c845f2e 已记录先前结果，CI 首查 IN_PROGRESS。
 - 尚未人工审阅截图、完成全页面对比度或真实本机 L3；其他历史通用 CSS 尚未全部收敛。专项 BLOCKED，保持 71/100、13/16、MVP-14 TODO 和全部生产门禁关闭。
 
 ### MVP-14 · Web 设备详情与搜索筛选（TODO）
@@ -623,11 +624,11 @@
 | --- | --- |
 | 基线/功能 | 052d747c 首轮修复；e9060362 第二轮登录/设计展示与对比度；fbcf023d native 测试修复。 |
 | 本轮 | WEB-UI-01：复核首轮八项 SUCCESS，移除旧登录专属样式和插画，设计系统 V3，同步实际设备工作区与重点对比度验收。 |
-| CI | 052d747 八项、2ec4d78 四项 SUCCESS；e906036 四项 SUCCESS、native FAIL（旧文本 marker）、Chromium/HTTPS IN_PROGRESS；fbcf023 修复测试，RD-2 SUCCESS，其余首查未完成。 |
+| CI | 052d747 八项、2ec4d78 四项 SUCCESS；e906036 六项 SUCCESS（Chromium/HTTPS 均 PASS）、native FAIL（旧文本 marker）；fbcf023 修复后 native/Next/Pages/RD-2 SUCCESS，Chromium 重跑待验。 |
 | 锁/风险 | 共享展示及测试变化，不改 auth/API/RBAC/依赖/生产；尚有历史通用 CSS。 |
 | 本机 | 未开启真实入口；人工截图审阅、全页面对比度、真实本机及独立 L3 NOT RUN。 |
 | 评分/上线 | **71/100；13/16（81.25%）；MVP-13 DONE（限定本机）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | WEB-UI-01 BLOCKED：复核 e906036 的 Chromium/HTTPS 与 fbcf023 的修复 CI，处理任何失败，再完成剩余样式/视觉审阅。MVP-14 保持 TODO。 |
+| **下次唯一任务** | WEB-UI-01 BLOCKED：复核 fbcf023 的最后 Chromium 与文档 CI，继续收敛通用 CSS、完成剩余视觉/对比度审阅。MVP-14 保持 TODO。 |
 | 约束 | main only；不启生产、不安装真实主机、不发行，不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**

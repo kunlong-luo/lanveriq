@@ -45,7 +45,7 @@
 
 ## 下一项退出目标（不等于批准上线）
 
-**MVP-13 DONE（限定本机）**：`52a49072` 九项 CI SUCCESS，含[真实 archive/native HTTPS/PG18 双组浏览器 #46256444791](https://github.com/kunlong-luo/lanveriq/actions/runs/46256444791) 与 Linux 回归；所有人六项业务、四项收尾 PASS。本机跨组与独立 L3 NOT RUN。下一编号 MVP-14 TODO。[WEB-UI-01](development/frontend-design-system.md) 独立专项：052d747 八项 SUCCESS；e906036 登录样式收敛/重点文字对比度检查，四项 SUCCESS，native FAIL 后 fbcf023 修复测试，余 CI 待验；BLOCKED，详见账本。详细证据、文档失败与交接见[任务账本](planning/local-mvp-tasks.md)。G-01～10 OPEN；71/100，NO-GO。
+**MVP-13 DONE（限定本机）**：`52a49072` 九项 CI SUCCESS，含[真实 archive/native HTTPS/PG18 双组浏览器 #46256444791](https://github.com/kunlong-luo/lanveriq/actions/runs/46256444791) 与 Linux 回归；所有人六项业务、四项收尾 PASS。本机跨组与独立 L3 NOT RUN。下一编号 MVP-14 TODO。[WEB-UI-01](development/frontend-design-system.md) 独立专项：052d747 八项 SUCCESS；e906036 登录样式收敛/重点对比度及 HTTPS PASS（六项 SUCCESS），native FAIL 后 fbcf023 修复并 PASS，最后 Chromium 重跑待验；BLOCKED，详见账本。详细证据、文档失败与交接见[任务账本](planning/local-mvp-tasks.md)。G-01～10 OPEN；71/100，NO-GO。
 
 ## 证据、历史及维护
 
