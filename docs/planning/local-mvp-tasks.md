@@ -32,7 +32,7 @@
 | **MVP-15** | Web 授权心跳与真实在线状态 | MVP-14、另行接收批准 | **TODO** |
 | **MVP-16** | 完整本机用户流程及发布差距复核 | MVP-15 | **TODO** |
 
-**MVP-01～07 DONE（第一阶段 7/7）。** 2026-11-27 维护者批准客户端 UI 优先，新增 MVP-08～16 为后续任务清单；MVP-08～12 已限定本机结项（2026-11-29）；MVP-10 真实注册延期独立授权。MVP-11 方案 A 分层 CI 验收完成；正式 G-05 前置不豁免。MVP-12 方案 A 所有人观察和分层隔离证据齐备，修复后全量 CI SUCCESS。MVP-13 已限定本机结项（13/16）；下一编号 MVP-14，维护者要求先独立规划全局 Web UI 优化，须另会话确认任务范围。本轮停止。TODO 不批准网络/安装/注册/生产权限，前置 Gate 未通过须 BLOCKED。
+**MVP-01～07 DONE（第一阶段 7/7）。** 2026-11-27 维护者批准客户端 UI 优先，新增 MVP-08～16 为后续任务清单；MVP-08～12 已限定本机结项（2026-11-29）；MVP-10 真实注册延期独立授权。MVP-11 方案 A 分层 CI 验收完成；正式 G-05 前置不豁免。MVP-12 方案 A 所有人观察和分层隔离证据齐备，修复后全量 CI SUCCESS。MVP-13 已限定本机结项（13/16）；下一编号 MVP-14 TODO；维护者已批准先实施非编号 WEB-UI-01（独立专项，未完成），不得提前实施 MVP-14。TODO 不批准网络/安装/注册/生产权限，前置 Gate 未通过须 BLOCKED。
 
 ## 可执行任务卡
 
@@ -593,6 +593,13 @@
 
 - **2026-11-29 正式结项（限定本机 MVP，所有人报告）**：维护者明确确认六项业务及四项安全收尾全部通过。业务 LOGIN_DEVICE_LIST、REFRESH、OFFLINE_CLEAR、恢复联网不自动展示、LOGOUT_DENY、ANONYMOUS_EDGE 文档导航均 OWNER_REPORTED_PASS。收尾：`pnpm dev:off` 原始 Caddyfile 恢复、关闭 HTTPS 503 与私有入口清理（执行卡的 PASS 条件）；Next 停止/3100 关闭；专用 IDEA Local Web 停止；默认后端三个 Console/directory flags false 且启动正常，均 OWNER_REPORTED_PASS。未收到原始终端输出或独立主机连接，不推定本机精确 SHA、独立证书链复核或正式 L3；本机跨组 NOT RUN，隔离双组双向 404 PASS；本机原始/RSC 本轮重测未报告，隔离 L2 PASS，历史直接无/伪造 proof 404 证据保留。实际功能 [52a49072](https://github.com/kunlong-luo/lanveriq/commit/52a490728e53ff14dca5b7ecfd3d5b00cf91d146) 九项 SUCCESS：[archive/native owner HTTPS #46256444791](https://github.com/kunlong-luo/lanveriq/actions/runs/46256444791) 两 jobs 141326024165/141326024409、[Linux #46256444783](https://github.com/kunlong-luo/lanveriq/actions/runs/46256444783)、Server #46256444793、helper #46256444788、Next #46256444850、native #46256444796、Chromium #46256444799、Pages #46256444828、RD-2 #46256444837。前一会话期限修复 448ce7f3 八项 SUCCESS（含 #46255720046）；结项前文档 cb9d7c85 的 docs #46257426503、RD-2 #46257426532、source preview #46257426454、Next #46257426457 全 SUCCESS。浏览器扩展导致的 hydration 警告与受限调试资源 404 不作为授权缺陷；不放宽调试路径。实际功能及收尾达到限定本机退出条件，MVP-13 DONE，13/16（81.25%）；工程 71/100 不加分，G-01～10 OPEN，生产 OFF。无新源码、依赖、凭据、生产配置或发行件；历史 FAIL/NOT RUN 保留。下一编号 MVP-14 TODO；维护者希望先单独统一 Web 设计系统，另开会话确认范围，未实施，不另增本机编号，不自动开启入口。
 
+### WEB-UI-01 · Web 全局设计系统统一（BLOCKED，非编号专项）
+
+- 2026-11-29 维护者明确批准在 MVP-13 与 MVP-14 之间独立实施；基线 [87c83ec0](https://github.com/kunlong-luo/lanveriq/commit/87c83ec02fa50510774e0a3caea30883ea915850)。先行规范 [18ea1a26](https://github.com/kunlong-luo/lanveriq/commit/18ea1a261f548edd4018d8b630b90b4975e373da)，唯一规范 [frontend-design-system](../development/frontend-design-system.md)；范围登录、导航、工作区、设备表、共享控件和响应式，不新增详情/分页/搜索能力、不改业务逻辑、API、权限、依赖或生产配置。
+- 首轮 [e66f0804](https://github.com/kunlong-luo/lanveriq/commit/e66f08047a1440b685c2346b13a4f20d91e33953) 只改共享 CSS：语义 tokens、扁平化登录与 overview、紧凑导航、卡片/设备表、Base UI popup 与证据组件样式。真实隔离 [owner HTTPS #46258325214](https://github.com/kunlong-luo/lanveriq/actions/runs/46258325214)、[Chromium #46258325172](https://github.com/kunlong-luo/lanveriq/actions/runs/46258325172)、Pages #46258325188、生成路由 #46258325217、native dev #46258325196、RD-2 #46258325234 六项 SUCCESS；[Next #46258325206](https://github.com/kunlong-luo/lanveriq/actions/runs/46258325206) FAIL，job 141331995521 的文档检查发现既有 scorecard 超 5500 UTF-8 bytes（后续 L1 步骤 skipped）；先行设计文档 #46258210443/#46258210430 FAIL 也保留。
+- 修复功能 [052d747c](https://github.com/kunlong-luo/lanveriq/commit/052d747caf22008ec7bbee2d075ab9113ccd5b4e)：评分文档只精简重复历史、保留固定基线链接，不降低 guard、不改分；显式禁用导航样式、移除旧渐变契约、增加源级 tokens/禁用/授权边界与 Chromium 登录背景/圆角/触控尺寸断言。实际 [Next #46258538453](https://github.com/kunlong-luo/lanveriq/actions/runs/46258538453)、[docs #46258538457](https://github.com/kunlong-luo/lanveriq/actions/runs/46258538457)、native #46258538456、generated routes #46258538434、RD-2 #46258538464 SUCCESS；[Chromium #46258538470](https://github.com/kunlong-luo/lanveriq/actions/runs/46258538470)、[owner HTTPS #46258538443](https://github.com/kunlong-luo/lanveriq/actions/runs/46258538443)、[Pages #46258538505](https://github.com/kunlong-luo/lanveriq/actions/runs/46258538505) 首查 IN_PROGRESS。不得用上一功能 SHA 的成功取代本轮验收；人工截图审阅、对比度全量、真实本机及独立 L3 NOT RUN。仍需核对精确功能 SHA 的所有相关 CI、视觉与完整业务回归，继续收敛历史 CSS；不自行降低退出条件。
+- WEB-UI-01 当前 BLOCKED（验收未完整），MVP-13 原 DONE 证据保留，MVP-14 TODO，71/100、13/16、G-01～10 OPEN，生产 OFF。未开启所有人真实入口、未操作本机服务/数据库、未创建发行件。
+
 ### MVP-14 · Web 设备详情与搜索筛选（TODO）
 
 - 复用已有组范围查询、分页和白名单，禁止跨组、敏感字段、假库存与伪造状态；验收分页、空/错/拒绝态、键盘/窄屏。
@@ -609,13 +616,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线/功能 | 52a49072（native HMR/HTTPS）；448ce7f3（会话期限）；1ff229fd（原生开发入口）；cb9d7c85（结项前文档）。 |
-| 本轮 | 所有人确认六项业务及四项安全收尾 PASS；正式结项 MVP-13，未开始下一项。 |
-| CI | 52a49072 九项 SUCCESS（owner HTTPS #46256444791 两 jobs、Linux #46256444783）；cb9d7c85 四项 SUCCESS。 |
-| 锁/风险 | 不改源码、依赖、权限、生产配置；没有本机连接或原始收尾日志，不推定精确本机 SHA、独立 L3。 |
-| 本机 | LOGIN_DEVICE_LIST / REFRESH / OFFLINE_CLEAR / RECONNECT_NO_STALE / LOGOUT_DENY / ANONYMOUS_EDGE / CLEANUP 均 OWNER_REPORTED_PASS；本机跨组 NOT RUN，隔离 L2 PASS。 |
+| 基线/功能 | 87c83ec0；设计 18ea1a26；样式 e66f0804；修复及测试 052d747c。 |
+| 本轮 | WEB-UI-01 独立设计规范、共享 CSS 首轮实现、专项测试与评分文档精简；未完成最终验收。 |
+| CI | e66f080 六项 SUCCESS，Next #46258325206 FAIL（scorecard 超限）；052d747 Next/docs/RD-2/native/generated SUCCESS，Chromium/HTTPS/Pages 首查 IN_PROGRESS；详见专项卡。 |
+| 锁/风险 | 仅展示 CSS、测试及文档；不改业务、依赖锁、权限或生产配置；历史 CSS 尚需收敛。 |
+| 本机 | 本轮无主机访问或所有人新观察；人工截图、对比度全量、真实本机与独立 L3 NOT RUN。 |
 | 评分/上线 | **71/100；13/16（81.25%）；MVP-13 DONE（限定本机）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 按维护者意向，另会话确认全局 Web UI 设计系统优化的独立范围及与 MVP-14 的衔接；不改业务权限。下一编号 MVP-14（设备详情、搜索筛选）保持 TODO。 |
-| 约束 | main only；不启生产、不安装真实主机、不发行，不自行降低退出条件。本轮结束。 |
+| **下次唯一任务** | WEB-UI-01：核实精确 SHA 全部受影响 CI、审阅截图/窄屏及共享组件收敛；通过专项退出条件再结项。MVP-14 保持 TODO。 |
+| 约束 | main only；不启生产、不安装真实主机、不发行，不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
