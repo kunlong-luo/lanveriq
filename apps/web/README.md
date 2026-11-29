@@ -6,13 +6,13 @@
 
 ## 当前确切能力
 
-- 开发机和公开 [GitHub Pages](https://kunlong-luo.github.io/lanveriq/) 只能浏览**断开真实服务的静态展示**；不要输入真实账号密码。
+- 普通开发预览和公开 [GitHub Pages](https://kunlong-luo.github.io/lanveriq/) 只能浏览**断开真实服务的静态展示**；不要输入真实账号密码。
 - CI 专用临时 Next.js 路由在受控 Linux runner 上已通过 Rust Agent→Caddy/mTLS→Spring/JPA→PostgreSQL18→授权 React DOM，**这不是正式产品登录和可开启的生产业务入口**。[最近真实隔离链路 L2](../../docs/testing/linux-readonly-os-cpu-ram-to-nextjs-l2-2026-11-24.md)。
 - 保留 TypeScript 类型、API 契约和受控浏览器安全负测。不开启真实 Agent 采集、生产联网、远控、FIDO 信任或证书签发。
 
-## MVP-13 本机正式路径（进行中，尚未接入）
+## MVP-13 本机正式路径（已生成，待真实链路验收）
 
-候选多页面会话已增加 offline/中断锁定与状态回归测试；普通 `/login`、`/devices` 继续断开。复用现有同源认证、授权设备投影及临时 edge proof，仍需明确本机模式及真实浏览器验收，见[任务账本](../../docs/planning/local-mvp-tasks.md)。不得将旧 probe 或普通预览视为正式页面验收。
+普通 `/login`、`/devices` 和 Pages 仍断开。明确授权的非 root 本机模式 `bash apps/web/scripts/run-local-console-probe.sh --accept-local-owner-web` 从提交归档生成这两条正式形态路径，仅监听 127.0.0.1:3100；复用同源认证、授权设备投影和临时 edge proof。隔离构建、错误凭证 404、空 SSR 和详情路径拒绝已通过；真实 Caddy/Spring/PG18/Chromium CI 待验。本机运行及临时 Caddy/Spring 配置仍须等待独立验收步骤，**此命令不是生产部署方式，也不是立即执行指令**。见[任务账本](../../docs/planning/local-mvp-tasks.md)。
 
 ## 开发者本地预览（不是终端安装）
 

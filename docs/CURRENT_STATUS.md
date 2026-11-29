@@ -45,7 +45,7 @@
 
 ## 下一项退出目标（不等于批准上线）
 
-**MVP-12 DONE（方案 A）**；**MVP-13 BLOCKED**：候选会话加固 `4b341c7f` 四项 CI SUCCESS，正式路径接入、真实认证及本机收尾未验收。详细证据、文档失败与交接见[任务账本](planning/local-mvp-tasks.md)。G-01～10 OPEN；71/100，NO-GO。
+**MVP-12 DONE（方案 A）**；**MVP-13 BLOCKED**：本机正式路径已生成，`8d36261d` 隔离构建/入口拒绝 CI SUCCESS；真实 HTTPS/PG18 Chromium 与本机收尾待验。详细证据、文档失败与交接见[任务账本](planning/local-mvp-tasks.md)。G-01～10 OPEN；71/100，NO-GO。
 
 ## 证据、历史及维护
 

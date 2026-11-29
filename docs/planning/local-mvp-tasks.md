@@ -545,6 +545,10 @@
 
 - **2026-11-29 CI 复核**：功能 `4b341c7f` Next fast #46240174019、RD-2 #46240174032、Chromium preview #46240174036、Pages #46240174050 全 SUCCESS；普通预览并非正式认证。文档 `2fdbea4e` [docs #46240269994 FAIL](https://github.com/kunlong-luo/lanveriq/actions/runs/46240269994)、[Next #46240270043 FAIL](https://github.com/kunlong-luo/lanveriq/actions/runs/46240270043)，原始日志均为 CURRENT_STATUS 超 8000 字节；RD-2 #46240270004、源码预览 #46240270012 SUCCESS。精简 LIVE 状态，不放宽守卫，保留失败；修复 CI 待查。
 
+- **文档修复与正式路径实现（2026-11-29）**：`da7387ab` [docs #46240814303](https://github.com/kunlong-luo/lanveriq/actions/runs/46240814303)、[Next #46240814299](https://github.com/kunlong-luo/lanveriq/actions/runs/46240814299)、RD-2 #46240814317、源码预览 #46240814405 全 SUCCESS。功能 [cdcc1898](https://github.com/kunlong-luo/lanveriq/commit/cdcc18989042fa75ada47458b4f385d9a8ec38d7) 扩展现有 [会话组件](../../apps/web/src/staged-console-route-boundary.tsx) 和单测，复用 [本机启动器](../../apps/web/scripts/run-local-console-probe.sh) 与新增 [生成器](../../apps/web/scripts/install-local-owner-web.mjs)；显式非 root 本机归档 opt-in `--accept-local-owner-web` 生成 /login、/devices，普通源码仍断开；真实会话确认后跳转，列表前后校验身份，失联锁定、手动刷新、登出后 session/list 401 确认；不取 monitoring 或详情，不新增依赖、锁、生产权限、后端产品逻辑。cdcc1898 Next #46240916534、Chromium preview #46240917059、Pages #46240916421、RD-2 #46240916477 全 SUCCESS。
+- **真实生成路由构建证据**：`817a9450` [#46241034832](https://github.com/kunlong-luo/lanveriq/actions/runs/46241034832) SUCCESS；发现 shell 的 `! grep` 在 errexit 中可能不使步骤失败，改成显式失败并限制精确路径。[8d36261d](https://github.com/kunlong-luo/lanveriq/commit/8d36261d65dcbb78843389b19ea8528ba3a280eb) [生成路由 #46241136304](https://github.com/kunlong-luo/lanveriq/actions/runs/46241136304) SUCCESS（job 141277956549 原始日志：实际 typecheck/build、/login 与 /devices 缺失或伪造 proof 404、含 RSC 查询拒绝、合法 proof 空 SSR/no-store/无凭证或秘密、详情即使有效 proof 也 404）；Next #46241136339、Chromium preview #46241136437、Pages #46241136305、RD-2 #46241136297 均 SUCCESS。仅隔离 loopback HTTP/SSR，非 Spring 授权和真实浏览器登录证据。
+- **真实认证 L2 已实施测试入口，结果待验**：[b85a8a92](https://github.com/kunlong-luo/lanveriq/commit/b85a8a9237e60c473697bc8075d35dcd9dd30c34) 增加 [独立 CI](../../.github/workflows/local-owner-web-https.yml)，复用既有真实 Caddy/Tomcat/PG18/Chromium 脚本及两个合成组夹具；独立 CI-only opt-in，临时 /login proof、/devices native forward_auth + proof；计划检查匿名无 HTML、真实表单登录、两组实际行、双向跨组 404、刷新、offline 清空、登出后 401、浏览器实际 POST 元数据；原模式不变、不修改部署 Caddyfile、无真实账号或 Agent、无生产数据。首次查询 [L2 #46241576797](https://github.com/kunlong-luo/lanveriq/actions/runs/46241576797) IN_PROGRESS（syntax/default isolation 已 PASS，Chromium 工具安装中）；Server #46241576791、Linux Batch A #46241576744、RD-2 #46241576751 首查 IN_PROGRESS。正式本机仍 NOT RUN；需精确 CI 完成再提供本机执行卡，不能将构建 PASS 代替 L2 或提前进入 MVP-14。
+
 ### MVP-14 · Web 设备详情与搜索筛选（TODO）
 
 - 复用已有组范围查询、分页和白名单，禁止跨组、敏感字段、假库存与伪造状态；验收分页、空/错/拒绝态、键盘/窄屏。
@@ -561,13 +565,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线/功能 | 0c9c1fad / 4b341c7f；MVP-12 结项 CI 四项 SUCCESS。 |
-| 本轮 | MVP-13 源码核查及候选 offline/session 中断锁定修复；正式 /login 和 /devices 仍未挂载。 |
-| CI | 4b341c7f 四项 SUCCESS；2fdbea4e docs/Next FAIL（状态文档超长），RD-2/preview SUCCESS；修复 CI 待查；正式 L2 NOT RUN。 |
-| 锁/风险 | 无新依赖、锁、后端、数据库或生产开关；未放宽普通运行时隔离。 |
-| 本机 | 无执行通道，正式页面登录/匿名/跨组/断网/登出/收尾 NOT RUN；不要重跑旧探针冒充。 |
+| 基线/功能 | 2fdbea4e / cdcc1898；生成路径修正 8d36261d；真实 L2 测试入口 b85a8a92。 |
+| 本轮 | 修复文档超长；完成本机 opt-in 生成真实 /login、/devices，复用会话与设备组件；默认预览不挂载；L1 已通过。 |
+| CI | da7387ab 文档等四项 SUCCESS；8d36261d 生成路径 #46241136304 与其余四项 SUCCESS；b85a8a92 L2 #46241576797、Server #46241576791、Linux #46241576744、RD-2 #46241576751 首查 IN_PROGRESS。 |
+| 锁/风险 | 无新依赖/锁/产品后端变更；仅隔离测试脚本新增 CI-only 模式；生产开关及部署规则未改。 |
+| 本机 | NOT RUN；待真实 L2 结果后提供授权本机执行卡并实际确认匿名、登录、跨组、失联、登出与收尾；不重复旧 probe。 |
 | 评分/上线 | **71/100；12/16（75%）；MVP-13 BLOCKED；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 继续 MVP-13：核实功能 CI，完成受控本机正式路径接入、负测及本机验收，不进入 MVP-14。 |
+| **下次唯一任务** | 继续 MVP-13：核实真实 L2 精确 CI，处理失败，完成本机授权验收及收尾；不进入 MVP-14。 |
 | 约束 | main only；不启生产、不安装真实主机、不发行，不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
