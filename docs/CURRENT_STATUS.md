@@ -45,7 +45,7 @@
 
 ## 下一项退出目标（不等于批准上线）
 
-**MVP-12：BLOCKED。** 诊断修复 `25681686` 八项 CI SUCCESS：[原生 #46233505705](https://github.com/kunlong-luo/lanveriq/actions/runs/46233505705) 四 jobs、签名 APT 20/20、Polkit 隔离 PASS。方案 A 已批准：隔离安装分层证据可用于本机结项，仍待 KDE/X11 窗口及脱敏诊断观察。真实安装、可选数据删除、实际中断恢复、受审 broker、独立发行根/高水位、COSMIC L3 仍独立验收。G-05/G-09 OPEN。[发布门禁](planning/release-gap-register.md)。**71/100，Gate 0/10，NO-GO。**
+**MVP-12：BLOCKED。** 诊断修复 `25681686` 八项 CI SUCCESS：[原生 #46233505705](https://github.com/kunlong-luo/lanveriq/actions/runs/46233505705) 四 jobs、签名 APT 20/20、Polkit 隔离 PASS。方案 A 已批准：隔离安装分层证据可用于本机结项，KDE/X11 所有人 12/12 和诊断前后 PASS；验收器专项 CI PASS，待修复后原生全量 CI #46238570026。真实安装、可选数据删除、实际中断恢复、受审 broker、独立发行根/高水位、COSMIC L3 仍独立验收。G-05/G-09 OPEN。[发布门禁](planning/release-gap-register.md)。**71/100，Gate 0/10，NO-GO。**
 
 ## 证据、历史及维护
 
