@@ -561,6 +561,8 @@
 
 - **统一项目级测试入口（维护者明确要求）**：功能 [cdffb7f2](https://github.com/kunlong-luo/lanveriq/commit/cdffb7f2b59cef7aaff82352358eed39c8a0a061) 新增 [tools/check.py](../../tools/check.py) 固定 L1 调度、v1 脱敏 JSON、失败即停和 NOT_RUN；复用四个组件原生测试命令并接入原有 CI，不移除专项守卫、bootJar、GUI/包审计、L2/L3，不修改产品权限或锁。可选本机 status 仅读取 443/8443/3100 监听信息，不是服务身份或认证证据，桌面 NOT_RUN。前一三入口功能 82c26351 七项 CI 全 SUCCESS；本次工具 [契约 #46246755628](https://github.com/kunlong-luo/lanveriq/actions/runs/46246755628)、[Web #46246755600](https://github.com/kunlong-luo/lanveriq/actions/runs/46246755600)、RD-2 #46246755724 SUCCESS；Server #46246755607、Agent #46246755623、GPUI #46246755605 首查 IN_PROGRESS。仅优化验证流程，不增加 MVP-13 业务范围；实际登录及完整收尾仍 NOT RUN，保持 BLOCKED。工程规范、AGENTS、双语 README 与测试策略已同步，后续不重复要求所有人执行同源码已通过 CI 的测试。
 
+- **统一入口回归复核（2026-11-29）**：cdffb7f2 的 Server #46246755607、Agent #46246755623、Web #46246755600、契约 #46246755628、RD-2 #46246755724 均 SUCCESS；GPUI #46246755605 仍 IN_PROGRESS（dependency-audit、supply-chain-evidence jobs SUCCESS；candidate job 141295537144 的离线模型与构建步骤 SUCCESS，原生交互回归进行中）。文档 3b7f94e1 的 docs #46246897299、Next #46246897350、RD-2 #46246897333、preview #46246897363 全 SUCCESS。三入口已具备本机联调前置，不要求维护者重复编译/单测。下一项仅为既有真实本机登录、刷新、断网、登出与安全恢复；使用一次统一 accept:local 报告。不新增测试框架或业务范围；MVP-13 仍 BLOCKED，实际新 helper 主机执行 NOT RUN。
+
 ### MVP-14 · Web 设备详情与搜索筛选（TODO）
 
 - 复用已有组范围查询、分页和白名单，禁止跨组、敏感字段、假库存与伪造状态；验收分页、空/错/拒绝态、键盘/窄屏。
@@ -577,13 +579,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线/功能 | 2fdbea4e / cdcc1898 / 8d36261d / b85a8a92；回归断言修复 7383beeb。 |
-| 本轮 | 完成本机正式路径、真实隔离 HTTPS/PG18 双组浏览器 PASS，默认预览与生产门禁不变；新增本机执行卡。 |
-| CI | 8d36261d 五项 SUCCESS；b85a8a92 真实 L2 #46241576797、Linux #46241576744、RD-2 SUCCESS；历史 Server #46241576791 FAIL，修正 7383beeb Server #46241786231 SUCCESS；e90ff3fd 文档四项 SUCCESS。 |
+| 基线/功能 | b85a8a92（真实 L2）；7383beeb（回归修复）；82c26351（三入口）；cdffb7f2（统一 L1）；3b7f94e1（规范）。 |
+| 本轮 | 统一核心 L1 与三应用启动入口；复核真实隔离 HTTPS/PG18 双组浏览器及受影响 CI；仅留实机业务及收尾。 |
+| CI | b85a8a92 L2 #46241576797、Linux #46241576744 SUCCESS；历史 Server FAIL 已修复。82c26351 七项 SUCCESS；cdffb7f2 五项 SUCCESS、GPUI #46246755605 原生完整回归 IN_PROGRESS，模型/构建步骤 PASS；3b7f94e1 文档四项 SUCCESS。 |
 | 锁/风险 | 无新依赖/锁/产品后端及部署配置改动；历史失败保留；所有人主机未连接。 |
 | 本机 | 所有人报告启动/无及伪造 proof 404 PASS，手工 snippet 写入 FAIL；实际登录及收尾 NOT RUN。优先统一 helper，保留旧失败备份。 |
 | 评分/上线 | **71/100；12/16（75%）；MVP-13 BLOCKED；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 继续 MVP-13，接收所有人实际本机证据、核实收尾及文档 CI，据实结项；不进入 MVP-14。 |
+| **下次唯一任务** | 继续 MVP-13：用 pnpm accept:local 收集一次实际本机报告，核实 Spring 恢复、待完成 GPUI CI 和文档 CI，据实结项；不增加验证工具范围，不进入 MVP-14。 |
 | 约束 | main only；不启生产、不安装真实主机、不发行，不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
