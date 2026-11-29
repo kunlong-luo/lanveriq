@@ -263,6 +263,93 @@ pub enum CredentialEpochDisposition {
     Quarantine,
 }
 
+/// Local MVP observation only: no transport handle, store, ACK or trust grant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LocalConnectionOutcome {
+    Observed,
+    Rejected,
+    Timeout,
+    Unreachable,
+}
+
+/// Explicitly approved CA DER fingerprint, exactly one certificate. This is a
+/// consistency check against an independently reviewed pin, not CA approval.
+fn local_probe_ca_matches(ca_pem: &[u8], approved_ca_sha256: &str) -> bool {
+    if approved_ca_sha256.len() != 64 || ca_pem.len() > 256 * 1024 {
+        return false;
+    }
+    let mut certs = CertificateDer::pem_slice_iter(ca_pem);
+    let Some(Ok(cert)) = certs.next() else {
+        return false;
+    };
+    certs.next().is_none()
+        && format!("{:x}", sha2::Sha256::digest(cert.as_ref())) == approved_ca_sha256
+}
+
+/// One manual, fixed-loopback GET to the existing credential-epoch endpoint.
+/// The TLS hostname remains unchanged; no DNS, proxies, redirects, retry,
+/// client identity disclosure in output, enrollment, or database writes here.
+/// Only the owner-approved local development caller may supply test material.
+pub async fn probe_local_connection(
+    origin: &str,
+    ca_pem: &[u8],
+    approved_ca_sha256: &str,
+    identity_pem: &[u8],
+    device_id: Uuid,
+) -> LocalConnectionOutcome {
+    if origin != AGENT_ORIGIN
+        || device_id.is_nil()
+        || identity_pem.len() > 256 * 1024
+        || !local_probe_ca_matches(ca_pem, approved_ca_sha256)
+    {
+        return LocalConnectionOutcome::Rejected;
+    }
+    let Ok(transport) = AgentTlsTransport::build(origin, ca_pem, identity_pem, true) else {
+        return LocalConnectionOutcome::Rejected;
+    };
+    match tokio::time::timeout(
+        Duration::from_secs(12),
+        transport.observe_current_credential_epoch(device_id),
+    )
+    .await
+    {
+        Ok(Ok(CredentialEpochDisposition::ObservedOnly(_))) => LocalConnectionOutcome::Observed,
+        Err(_) => LocalConnectionOutcome::Timeout,
+        Ok(Err(TransportError::Network(error))) if error.is_timeout() => {
+            LocalConnectionOutcome::Timeout
+        }
+        Ok(Err(TransportError::Network(_))) => LocalConnectionOutcome::Unreachable,
+        _ => LocalConnectionOutcome::Rejected,
+    }
+}
+
+#[cfg(test)]
+mod local_connection_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn unapproved_inputs_never_reach_network() {
+        for origin in [
+            "http://agent.lanveriq.internal",
+            "https://wrong.lanveriq.internal",
+            "https://agent.lanveriq.internal:443",
+            AGENT_ORIGIN,
+        ] {
+            assert_eq!(
+                probe_local_connection(
+                    origin,
+                    b"bad-ca",
+                    &"0".repeat(64),
+                    b"bad-key",
+                    Uuid::now_v7(),
+                )
+                .await,
+                LocalConnectionOutcome::Rejected
+            );
+        }
+    }
+}
+
 /// Pure response classifier, not an HTTP call. A mismatched/extra field,
 /// unknown epoch or inconsistent fingerprint can never become identity.
 /// HTTP 404/429/5xx are unresolved, not permission to create a new pin.
@@ -595,6 +682,15 @@ impl AgentTlsTransport {
         ca_pem: &[u8],
         client_identity_pem: &[u8],
     ) -> Result<Self, TransportError> {
+        Self::build(origin, ca_pem, client_identity_pem, false)
+    }
+
+    fn build(
+        origin: &str,
+        ca_pem: &[u8],
+        client_identity_pem: &[u8],
+        local_probe: bool,
+    ) -> Result<Self, TransportError> {
         if origin != AGENT_ORIGIN {
             return Err(TransportError::InvalidOrigin);
         }
@@ -614,7 +710,7 @@ impl AgentTlsTransport {
             .ok_or(TransportError::InvalidTlsMaterial)?
             .map_err(|_| TransportError::InvalidTlsMaterial)?;
         let client_leaf_sha256 = format!("{:x}", sha2::Sha256::digest(leaf.as_ref()));
-        let client = reqwest::Client::builder()
+        let builder = reqwest::Client::builder()
             .tls_backend_rustls()
             .tls_certs_only([ca])
             .identity(identity)
@@ -628,9 +724,19 @@ impl AgentTlsTransport {
             .tls_version_max(reqwest::tls::Version::TLS_1_3)
             .connect_timeout(Duration::from_secs(5))
             .timeout(Duration::from_secs(12))
-            .pool_max_idle_per_host(1)
-            .build()
-            .map_err(TransportError::Tls)?;
+            .pool_max_idle_per_host(1);
+        let builder = if local_probe {
+            builder
+                .resolve(
+                    "agent.lanveriq.internal",
+                    std::net::SocketAddr::from(([127, 0, 0, 1], 443)),
+                )
+                .retry(reqwest::retry::never())
+                .pool_max_idle_per_host(0)
+        } else {
+            builder
+        };
+        let client = builder.build().map_err(TransportError::Tls)?;
         Ok(Self {
             client,
             client_leaf_sha256,

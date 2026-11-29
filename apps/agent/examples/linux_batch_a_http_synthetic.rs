@@ -17,8 +17,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     use lanveriq_agent::store::{InventoryStage, OutboxStore};
     use lanveriq_agent::transport::{
         ActivationRequest, AgentTlsTransport, CredentialEpochDisposition, DeliveryDisposition,
-        Heartbeat, HeartbeatLookupDisposition, TransportError,
+        Heartbeat, HeartbeatLookupDisposition, LocalConnectionOutcome, TransportError,
+        probe_local_connection,
     };
+    use rustls_pki_types::{CertificateDer, pem::PemObject};
+    use sha2::Digest;
     use ring::rand::SystemRandom;
     use ring::signature::{Ed25519KeyPair, KeyPair};
     use std::{
@@ -62,6 +65,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     identity.extend_from_slice(b"\n");
     identity.extend_from_slice(&fs::read(pki.join("agent.key"))?);
     let client = AgentTlsTransport::new("https://agent.lanveriq.internal", &ca, &identity)?;
+    let ca_der = CertificateDer::pem_slice_iter(&ca)
+        .next()
+        .ok_or("missing disposable CA")??;
+    let ca_pin = format!("{:x}", sha2::Sha256::digest(ca_der.as_ref()));
     if args[1] == "accepted" {
         let activation = ActivationRequest::synthetic(device);
         assert_disposition(
@@ -69,6 +76,41 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             client.send_activation(&activation).await?,
             DeliveryDisposition::Accepted,
         )?;
+        let probe_origin = "https://agent.lanveriq.internal";
+        assert_eq!(
+            probe_local_connection(probe_origin, &ca, &ca_pin, &identity, device).await,
+            LocalConnectionOutcome::Observed
+        );
+        assert_eq!(
+            probe_local_connection(probe_origin, &ca, &"0".repeat(64), &identity, device).await,
+            LocalConnectionOutcome::Rejected
+        );
+        assert_eq!(
+            probe_local_connection(
+                "http://agent.lanveriq.internal",
+                &ca,
+                &ca_pin,
+                &identity,
+                device,
+            )
+            .await,
+            LocalConnectionOutcome::Rejected
+        );
+        let wrong_device = Uuid::parse_str("00000000-0000-7000-8000-000000000002")?;
+        assert_eq!(
+            probe_local_connection(probe_origin, &ca, &ca_pin, &identity, wrong_device).await,
+            LocalConnectionOutcome::Rejected
+        );
+        let wrong_ca = fs::read(pki.join("untrusted-ca.crt"))?;
+        let wrong_der = CertificateDer::pem_slice_iter(&wrong_ca)
+            .next()
+            .ok_or("missing disposable wrong CA")??;
+        let wrong_pin = format!("{:x}", sha2::Sha256::digest(wrong_der.as_ref()));
+        assert_eq!(
+            probe_local_connection(probe_origin, &wrong_ca, &wrong_pin, &identity, device).await,
+            LocalConnectionOutcome::Unreachable
+        );
+        println!("PASS: local MVP probe observed exact epoch; wrong pin, HTTP, device and CA denied");
         // A3: only this throwaway, explicitly approved CI example is wired
         // to the SQLite attempt coordinator. The installed Agent still has
         // no sender task, timer, credentials or networking enabled.
@@ -577,6 +619,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
              Spring ACK cleared only revision 2 across restart; future revision 3 remained queued."
         );
     } else if args[1] == "offline" {
+        assert_eq!(
+            probe_local_connection(
+                "https://agent.lanveriq.internal",
+                &ca,
+                &ca_pin,
+                &identity,
+                device,
+            )
+            .await,
+            LocalConnectionOutcome::Unreachable
+        );
+        println!("PASS: local MVP probe reports disconnected Caddy, not stale success");
         if env::var("LANVERIQ_SYNTHETIC_LINUX_READONLY_SAMPLE").as_deref() != Ok("1") {
             return Err("offline inventory probe requires explicit CI-only sample gate".into());
         }

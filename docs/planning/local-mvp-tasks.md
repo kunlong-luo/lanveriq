@@ -23,7 +23,7 @@
 | **MVP-07** | 浏览器显示真实 Pop!_OS/CPU/内存及拒绝态 | MVP-06 | **DONE（限定本机 MVP）**：os_version 修复；本机真实列表/详情、刷新、断网、停止/恢复后端、登出及安全收尾 PASS；功能 SHA 七项 CI SUCCESS |
 
 | **MVP-08** | GPUI 原生客户端替代验证、工作区与功能等价 | MVP-07 | **DONE（限定本机 MVP）**：KDE/X11 12/12、迁移后本机启动、唯一 GPUI 源码、原生 4/4 及受影响 CI 修复通过；发行审批独立 |
-| **MVP-09** | 服务器配置草稿及显式连接检测 | MVP-08 | **BLOCKED**：离线模型 PASS；原生回归待完成，独立目的地/CA/身份授权未取得 |
+| **MVP-09** | 服务器配置草稿及显式连接检测 | MVP-08 | **BLOCKED**：本机范围已获批准；探测代码与真实本机验收待验证 |
 | **MVP-10** | 可视化设备注册及凭据准备 | MVP-09 | **TODO** |
 | **MVP-11** | 签名 Agent/受限 Polkit 安装及 systemd 生命周期 | MVP-10、独立 G-05 前提 | **TODO** |
 | **MVP-12** | 客户端诊断、安装包与本机窗口验收 | MVP-11 | **TODO** |
@@ -414,7 +414,7 @@
 
 - **2026-11-28 正式本机结项 DONE**：迁移 SHA `190d5615` 的 [原生全量 #46138003740](https://github.com/kunlong-luo/lanveriq/actions/runs/46138003740) completed/success、四 jobs SUCCESS；实际日志 job 140957516239 确认七导航、主题、resize、Ctrl+Q、96 canonical SVG 原字节观察/12 retained 未观察、Release ELF SHA256 `4b4c29168b5232ff5d81c2f709694347d4f2080107d62fb1bcc21eef873f4b4a`、临时 GUI-only Debian 归档、clean Ubuntu OCI 92 base/9 planned/0 removals/五直接 ABI floor/dpkg unchanged、六次 X11 和合成 Weston xdg-shell PASS；job 140960229425 实际许可证据关联 PASS，artifact 15260856321（元数据/日志核实，未独立解包）。该迁移 SHA 其余17项 CI SUCCESS、3项原失败已由 `db7014b8` 的 Debian #46138179640 / 示例 #46138179639 及 `0df20d1e` [selected icon #46138844130](https://github.com/kunlong-luo/lanveriq/actions/runs/46138844130) 成功替代；后者原历史测试2/2与新选择测试及96/12源级检查 PASS，同 SHA docs #46138844084、RD2 #46138844067 SUCCESS。compare 190d5615..0df20d1e 仅7个工具/工作流/账本文件，无 Rust 产品源码或锁变动；不把不同 SHA 的结果伪称同一运行。用户此前12/12 owner报告及迁移后新版窗口启动确认满足限定本机验收。MVP-08 DONE，8/16；工程71/100不变，Gate0/10。独立L3、COSMIC实机、物理GPU/DPI、Windows/macOS、正式权属/许可（22缺项）、签名安装、发行均未批准。下一唯一任务 MVP-09，先离线草稿；实际连接需独立批准目的地及可信CA。此次只结项，不执行MVP09。
 
-### MVP-09 · 服务器配置与连接检测（BLOCKED：独立连接授权未取得）
+### MVP-09 · 服务器配置与连接检测（BLOCKED：真实本机验收尚未取得）
 
 - 复用现有 AgentConfig/固定 HTTPS/mTLS 与受限路径约定。先离线验证草稿、禁止 URL 凭据/任意文件读写；任何显式本机连接检测需独立批准目的地与可信 CA，拒绝错误主机/证书、超时与非 HTTPS。无后台探测、不自动保存秘密或启用采集。验收真实成功/拒绝/断开和无副作用。
 
@@ -423,7 +423,9 @@
 - **2026-11-28 继续验收与真实 AgentConfig 兼容性合约**：基线 `fea6df4e`；原功能 `d2306128` [APT OCI #46139222421](https://github.com/kunlong-luo/lanveriq/actions/runs/46139222421) SUCCESS，原生 #46139222474 IN_PROGRESS（9/10 SUCCESS）；文档 SHA fea6df4e 的 [docs #46139312034](https://github.com/kunlong-luo/lanveriq/actions/runs/46139312034)、Next #46139311986、RD2 #46139311980、preview #46139311976 均 SUCCESS。新增测试专用黄金样本及 AgentConfig::parse 负测，轻量 CI 编译桌面真实模型并逐字节比较五种草稿，Agent L1 对同一 fixture 执行真正 TOML 严格解析并拒绝 server/CA/key/network/capture 字段；精确功能 [4da3ee40](https://github.com/kunlong-luo/lanveriq/commit/4da3ee40645f0ae49cc40b41a2448b0f4585d4fd)：[桌面字节合约 #46139684782](https://github.com/kunlong-luo/lanveriq/actions/runs/46139684782) 实际 job 140962624130 的五种草稿逐字节比较步骤 SUCCESS，整体 SUCCESS；[Agent L1 #46139684792](https://github.com/kunlong-luo/lanveriq/actions/runs/46139684792) IN_PROGRESS；[docs #46139684844](https://github.com/kunlong-luo/lanveriq/actions/runs/46139684844) SUCCESS、[RD2 #46139684777](https://github.com/kunlong-luo/lanveriq/actions/runs/46139684777) SUCCESS。其它受影响运行：[Windows #46139684793](https://github.com/kunlong-luo/lanveriq/actions/runs/46139684793) IN_PROGRESS、[APT OCI #46139684806](https://github.com/kunlong-luo/lanveriq/actions/runs/46139684806) IN_PROGRESS、[Next #46139684875](https://github.com/kunlong-luo/lanveriq/actions/runs/46139684875) SUCCESS、[preview #46139684769](https://github.com/kunlong-luo/lanveriq/actions/runs/46139684769) SUCCESS。不改产品代码、Cargo.lock、运行配置或权限。
 - **2026-11-29 最终离线回归与 Windows 夹具修复**：原功能 [d2306128](https://github.com/kunlong-luo/lanveriq/commit/d2306128488040c8c5ffa050c154a4854ebdc3cc) 的全部 10 项 CI SUCCESS，原生 [#46139222474](https://github.com/kunlong-luo/lanveriq/actions/runs/46139222474) 四 jobs SUCCESS，实际 job 140961232893 日志确认模型 26+4、两项真实元数据单测、七页键盘导航/主题/窄宽窗口/Ctrl+Q、Release/私有 Weston；非真实配置页单独操作或物理 L3。测试功能 [4da3ee40](https://github.com/kunlong-luo/lanveriq/commit/4da3ee40645f0ae49cc40b41a2448b0f4585d4fd) 七项 SUCCESS，包括 [Agent L1 #46139684792](https://github.com/kunlong-luo/lanveriq/actions/runs/46139684792) job 140962624201 的新增解析合约 PASS（lib 65/0），[桌面字节 #46139684782](https://github.com/kunlong-luo/lanveriq/actions/runs/46139684782)、[APT OCI #46139684806](https://github.com/kunlong-luo/lanveriq/actions/runs/46139684806)。唯一 [Windows #46139684793](https://github.com/kunlong-luo/lanveriq/actions/runs/46139684793) FAIL：job 140962624014，63 passed/1 failed，config::tests::desktop_preview_contract_uses_real_agent_parser 在夹具分段断言 left=1/right=5；与 CRLF 检出造成 LF 分隔符不匹配一致。修复仅归一化测试夹具分隔，并显式将 LF/CRLF 原文分别交给未修改的真实生产解析器，验证五种合法草稿与六种未授权字段组合；保留原失败证据。修复功能 [e3c9d3f3](https://github.com/kunlong-luo/lanveriq/commit/e3c9d3f3870048a60848f509259ebb35bc7a8caa)：[桌面模型 #46208232318](https://github.com/kunlong-luo/lanveriq/actions/runs/46208232318) SUCCESS、RD2 #46208232316 与 preview #46208232343 SUCCESS；[Agent #46208232315](https://github.com/kunlong-luo/lanveriq/actions/runs/46208232315)、[Windows #46208232310](https://github.com/kunlong-luo/lanveriq/actions/runs/46208232310)、[APT OCI #46208232330](https://github.com/kunlong-luo/lanveriq/actions/runs/46208232330) IN_PROGRESS；[docs #46208232311](https://github.com/kunlong-luo/lanveriq/actions/runs/46208232311) 与 [Next #46208232284](https://github.com/kunlong-luo/lanveriq/actions/runs/46208232284) FAIL（实际日志 CURRENT_STATUS.md 超出 8000 bytes，实测 8020）；精简状态页至 7579 bytes，保留原任务证据，不改守卫或阈值；文档修复新 CI PENDING。不改产品解析器、依赖、TLS、GUI、真实配置、权限或生产开关。文档 15d5b091 的 [docs #46139736328](https://github.com/kunlong-luo/lanveriq/actions/runs/46139736328) 等四项 SUCCESS。真实连接独立授权仍未取得；不重复已完成原生验收、不进入 MVP-10。
 
-- **真实检测退出条件（未批准，不执行）**：固定 origin `https://agent.lanveriq.internal`（443），核实本机 loopback 目的 IP、已有测试服务归属、明确批准的服务端公共 CA 指纹及使用范围；Caddy Agent 入口要求 TLS1.3 + 已批准 mTLS 客户端身份，禁止 GUI 读取私钥、关闭验证、使用系统根自动回退或导入/签发新证书（MVP-10）。必须明确批准是否仅使用 MVP-03 已有测试身份及其受限操作方式，不将未经授权的证书/私钥路径写入 Git。先确认可验证的无业务写入探测协议、限定超时、无代理/重定向；成功仅表示该次连接，拒绝/超时/断开清除旧结果，不将其当作设备在线、注册、授权或业务 ACK；禁止修改 SQLite、注册、采集、服务和生产开关。无上述批准时本机真实连接及负测 NOT RUN，保持 BLOCKED；可继续检查隔离 CI，不进入 MVP-10。
+- **真实检测退出条件（历史授权待定记录；以下边界仍生效）**：固定 origin `https://agent.lanveriq.internal`（443），核实本机 loopback 目的 IP、已有测试服务归属、明确批准的服务端公共 CA 指纹及使用范围；Caddy Agent 入口要求 TLS1.3 + 已批准 mTLS 客户端身份，禁止 GUI 读取私钥、关闭验证、使用系统根自动回退或导入/签发新证书（MVP-10）。必须明确批准是否仅使用 MVP-03 已有测试身份及其受限操作方式，不将未经授权的证书/私钥路径写入 Git。先确认可验证的无业务写入探测协议、限定超时、无代理/重定向；成功仅表示该次连接，拒绝/超时/断开清除旧结果，不将其当作设备在线、注册、授权或业务 ACK；禁止修改 SQLite、注册、采集、服务和生产开关。无上述批准时本机真实连接及负测 NOT RUN，保持 BLOCKED；可继续检查隔离 CI，不进入 MVP-10。
+
+- **2026-11-29 维护者明确批准本机范围**：复用 MVP-03 已有测试服务器、CA 和身份，唯一目标 agent.lanveriq.internal:443 → 127.0.0.1，手动 mTLS；生产权限关闭。尚无本机实际 CA 指纹/文件验证或新 GUI 实机证据。基线 c7b23d92；e3c9d3f3 的 [Linux #46208232315](https://github.com/kunlong-luo/lanveriq/actions/runs/46208232315)、[Windows #46208232310](https://github.com/kunlong-luo/lanveriq/actions/runs/46208232310)、APT #46208232330、模型 #46208232318 SUCCESS；c7b23d92 的 [docs #46208335411](https://github.com/kunlong-luo/lanveriq/actions/runs/46208335411)、[Next #46208335381](https://github.com/kunlong-luo/lanveriq/actions/runs/46208335381)、RD2 #46208335408、preview #46208335805 SUCCESS，历史失败保留。新增只读 probe_local_connection 复用 Agent TLS1.3、现有 credential-epoch GET 严格分类、单一 CA DER SHA256 pin、固定 IPv4 loopback 解析、禁代理/重定向/重试、5s connect/12s 总期限；不返回身份/UUID/指纹、不触碰 outbox。隔离真实链增加成功、错误 CA/pin/device/HTTP、断开测试；CI PENDING。GUI 仍禁用直接网络与私钥读，先验证受限探测边界；本机真实连接、超时和无副作用仍 NOT RUN。不得以本机范围批准替代实际可信 CA 核对，不进入 MVP-10。
 
 ### MVP-10 · 设备注册与凭据准备（TODO）
 
@@ -458,12 +460,12 @@
 | 字段 | 当前内容 |
 | --- | --- |
 | 基线 | MVP-08 结项 a8b2b1c0；MVP-09 离线功能 [d2306128](https://github.com/kunlong-luo/lanveriq/commit/d2306128488040c8c5ffa050c154a4854ebdc3cc)，唯一 apps/desktop GPUI。 |
-| 本轮 | MVP-08 DONE；MVP-09 BLOCKED：原生与 Linux 离线合约 PASS；Windows 新夹具失败已修复，回归 PENDING；独立连接授权未取得；10～16 TODO。 |
-| CI | d2306128：10/10 SUCCESS（原生 #46139222474 四 jobs PASS）；4da3ee40：7/8 SUCCESS（Agent #46139684792、桌面 #46139684782 PASS；Windows #46139684793 FAIL，保留原始证据）；e3c9d3f3 模型 PASS，Agent/Windows/APT IN_PROGRESS，docs/Next FAIL（简洁页超限），已精简待新 CI；15d5b091 文档四项 PASS。 |
+| 本轮 | MVP-09 本机范围已明确批准；只读 loopback 探测源码已新增，真实 CI 与本机验收待证；10～16 TODO。 |
+| CI | 原生 10/10、Linux/Windows 夹具修复、文档修复 PASS；新探测 CI PENDING。 |
 | 锁/风险 | 747f0bf406a772c1253f7ffd67452c8d9cc5ac7cdd9c584541c5110ad1eed887 不变；22 registry许可缺项与正式发行审批OPEN。 |
 | 本机 | MVP-08 KDE/X11 12/12 owner PASS 保留；MVP-09 新 GUI 及真实连接/证书拒绝/超时断开 NOT RUN，非独立 L3。 |
 | 评分/上线 | **71/100；8/16；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 继续 MVP-09：核实跨平台夹具修复 CI；取得固定本机目的地、可信 CA、既有测试身份受限使用的明确授权，随后实现并验收一次性无写入检测及拒绝/断开/超时。不进入 MVP-10。 |
+| **下次唯一任务** | MVP-09：核实新增探测 CI，核对实际已有测试 CA 指纹/身份；完成手动本机探测入口、成功/拒绝/断开/超时与无副作用、GUI 边界，未满足保持 BLOCKED。不进入 MVP-10。 |
 | 约束 | main only；唯一 GPUI；保留通用安全实验与Git回退；不安装、签发、启动Agent或开放生产。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**

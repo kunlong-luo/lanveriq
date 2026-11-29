@@ -18,7 +18,7 @@
 
 ## 本机 MVP（个人开发环境，非生产 L3）
 
-**MVP-01～08 DONE（8/16）；MVP-09 BLOCKED（真实连接授权未取得）。** 唯一 GPUI；MVP-08 KDE/X11 所有人 12/12。MVP-09 功能 d2306128 [原生 #46139222474](https://github.com/kunlong-luo/lanveriq/actions/runs/46139222474) 4/4 PASS、全部 10 项 CI PASS；4da3ee40 [Agent L1 #46139684792](https://github.com/kunlong-luo/lanveriq/actions/runs/46139684792) 与桌面草稿合约 PASS，Windows 测试夹具修复待验。真实连接及新配置页本机交互 NOT RUN，独立批准前不联网；发行 Gate OPEN。完整证据见[任务账本](planning/local-mvp-tasks.md)与 [ADR-0014](architecture/adrs/0014-gpui-desktop-candidate.md)。
+**MVP-01～08 DONE（8/16）；MVP-09 BLOCKED（本机范围已批准，真实验收待证）。** 唯一 GPUI；MVP-08 KDE/X11 所有人 12/12。MVP-09 功能 d2306128 [原生 #46139222474](https://github.com/kunlong-luo/lanveriq/actions/runs/46139222474) 4/4 PASS、全部 10 项 CI PASS；4da3ee40 [Agent L1 #46139684792](https://github.com/kunlong-luo/lanveriq/actions/runs/46139684792) 与桌面草稿合约 PASS，Windows 测试夹具修复 PASS。新增只读 loopback mTLS 探测待验；真实 CA 核对、连接及新 GUI 本机交互 NOT RUN；发行 Gate OPEN。完整证据见[任务账本](planning/local-mvp-tasks.md)与 [ADR-0014](architecture/adrs/0014-gpui-desktop-candidate.md)。
 
 ## 最近确实通过的关键验收
 
