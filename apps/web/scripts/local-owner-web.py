@@ -381,6 +381,10 @@ if __name__ == "__main__":
     signal.signal(signal.SIGTERM, terminate)
     try:
         main()
+    except ssl.SSLCertVerificationError:
+        print("STOP: Console TLS trust failed; use --ca with the existing approved CA; no bypass",
+              file=sys.stderr)
+        sys.exit(1)
     except (Exception, KeyboardInterrupt) as exc:
         # Only controlled RuntimeError messages are safe; no raw subprocess/TLS dumps.
         print("STOP: " + (str(exc) if type(exc) is RuntimeError else type(exc).__name__),

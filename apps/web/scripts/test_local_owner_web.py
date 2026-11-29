@@ -74,6 +74,32 @@ class OwnerTests(unittest.TestCase):
             expected["/devices"] = 200
             self.assertFalse(owner.negative(None))
 
+    def test_recovery_restores_before_removing_proof(self):
+        import json
+        with tempfile.TemporaryDirectory() as d:
+            state = Path(d) / "state"
+            state.mkdir(mode=0o700)
+            config = Path(d) / "Caddyfile"
+            changed = owner.render(BASE, SNIPPET)
+            config.write_bytes(changed)
+            (state / "Caddyfile.original").write_bytes(BASE)
+            (state / "record.json").write_text(json.dumps({
+                "config": str(config), "container": "id", "snippet": SNIPPET,
+                "original": owner.digest(BASE), "active": owner.digest(changed)}))
+            def docker(_, *args):
+                if args[0] == "cat":
+                    return config.read_bytes()
+                self.assertEqual(args, ("rm", "-f", "--", SNIPPET))
+                self.assertEqual(config.read_bytes(), BASE)
+            with patch.object(owner, "mounted", return_value="id"), \
+                 patch.object(owner, "docker", side_effect=docker), \
+                 patch.object(owner, "validate"), patch.object(owner, "reload"), \
+                 patch.object(owner, "baseline", return_value=True):
+                owner.recover(config, "caddy", state, None)
+            self.assertFalse(state.exists())
+            self.assertEqual(config.read_bytes(), BASE)
+            self.assertEqual(len(list(Path(d).glob("state.closed-*"))), 1)
+
     def test_recovery_refuses_unrelated_edit(self):
         import json
         import os

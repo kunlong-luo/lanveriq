@@ -555,6 +555,8 @@
 
 - **2026-11-29 最终自动化前置复核**：精确功能 b85a8a92 [Linux Batch A #46241576744](https://github.com/kunlong-luo/lanveriq/actions/runs/46241576744) 与真实 owner Web L2 #46241576797、RD-2 #46241576751 均 SUCCESS；修复 7383beeb [Server #46241786231](https://github.com/kunlong-luo/lanveriq/actions/runs/46241786231)、RD-2 #46241786229 SUCCESS，保留首轮 Server FAIL。文档基线 e90ff3fd 的 [docs #46241958287](https://github.com/kunlong-luo/lanveriq/actions/runs/46241958287)、[Next #46241958279](https://github.com/kunlong-luo/lanveriq/actions/runs/46241958279)、RD-2 #46241958371、preview #46241958344 全 SUCCESS。至此相关自动化前置均通过，不再扩大实现范围；唯一剩余退出条件为所有人按本机执行卡回传实际浏览器和安全收尾证据，本机仍 NOT RUN，状态 BLOCKED、71/100、12/16，生产门禁不变。
 
+- **2026-11-29 所有人本机部分证据及流程简化**：维护者回传 ab45a4b8 源码、Next 3100/Caddy 443/Spring 8443 loopback、无及伪造 proof 的 /login、/devices 均 HTTP 404；offline pnpm 缓存缺失，经允许在线 frozen 安装后启动。主机无 curl，改用 Python。手工 Caddy 备份成功，但容器证书目录写临时 snippet 失败（实际原因未证实），未获得真实登录或收尾证据；保留旧备份。维护者批准优化流程。新增 [统一 helper](../../apps/web/scripts/local-owner-web.py)（3e86a0bf）：显式非 root/非 CI、主机特定精确关闭配置、既有可信 CA、启动 Next、容器 /tmp 私有凭证、方法白名单、匿名负测、摘要保护恢复及所有人脱敏报告；初版 [单元 #46245929950](https://github.com/kunlong-luo/lanveriq/actions/runs/46245929950) SUCCESS，RD-2 #46245929931 SUCCESS。IDEA 仍由所有人操作，真实登录、跨组/失联/登出、实际恢复未验；不降低退出条件。后续本机验收优先统一工具，保留手工执行卡作为备用；无新产品依赖、无生产门禁变化。
+
 ### MVP-14 · Web 设备详情与搜索筛选（TODO）
 
 - 复用已有组范围查询、分页和白名单，禁止跨组、敏感字段、假库存与伪造状态；验收分页、空/错/拒绝态、键盘/窄屏。
@@ -575,7 +577,7 @@
 | 本轮 | 完成本机正式路径、真实隔离 HTTPS/PG18 双组浏览器 PASS，默认预览与生产门禁不变；新增本机执行卡。 |
 | CI | 8d36261d 五项 SUCCESS；b85a8a92 真实 L2 #46241576797、Linux #46241576744、RD-2 SUCCESS；历史 Server #46241576791 FAIL，修正 7383beeb Server #46241786231 SUCCESS；e90ff3fd 文档四项 SUCCESS。 |
 | 锁/风险 | 无新依赖/锁/产品后端及部署配置改动；历史失败保留；所有人主机未连接。 |
-| 本机 | NOT RUN；自动化前置已齐，按本机执行卡进行授权验收并恢复全部关闭。 |
+| 本机 | 所有人报告启动/无及伪造 proof 404 PASS，手工 snippet 写入 FAIL；实际登录及收尾 NOT RUN。优先统一 helper，保留旧失败备份。 |
 | 评分/上线 | **71/100；12/16（75%）；MVP-13 BLOCKED；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
 | **下次唯一任务** | 继续 MVP-13，接收所有人实际本机证据、核实收尾及文档 CI，据实结项；不进入 MVP-14。 |
 | 约束 | main only；不启生产、不安装真实主机、不发行，不自行降低退出条件。 |

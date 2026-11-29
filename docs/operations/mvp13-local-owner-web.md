@@ -2,7 +2,22 @@
 
 **仅授权本机开发验收；非生产部署。** 已通过精确功能 [b85a8a92](https://github.com/kunlong-luo/lanveriq/commit/b85a8a9237e60c473697bc8075d35dcd9dd30c34) 的 [真实隔离 HTTPS/PG18/Chromium CI #46241576797](https://github.com/kunlong-luo/lanveriq/actions/runs/46241576797)。本机 NOT RUN；受影响 [Server #46241786231](https://github.com/kunlong-luo/lanveriq/actions/runs/46241786231)、[Linux #46241576744](https://github.com/kunlong-luo/lanveriq/actions/runs/46241576744) 及文档提交 e90ff3fd 四项 CI 已核实 SUCCESS，可进入明确批准的本机测试窗口。既有个人 PG18、已授权测试账号及既有可信 TLS/mTLS 证书必须有效，不签发新证书、不注册设备、不重采/重发、不写库存、不修改权限。所有其他业务和生产开关保持 OFF。
 
-## 1. 从干净可追溯的 main 启动私有 Next.js
+## 推荐：统一交互式验收（本机专用，非部署）
+
+复用已经准备的 IDEA 测试配置（下面第 2 节），先启动 Spring；停止之前手工启动的 Next.js（Ctrl+C），不要自动删除残留目录或旧失败备份。普通用户从 main 仓库根运行：
+
+```bash
+python3 apps/web/scripts/local-owner-web.py run \
+  --container YOUR_CADDY_CONTAINER \
+  --caddyfile /absolute/path/to/the/actual/Caddyfile \
+  --allow-online-install
+```
+
+省略最后一项则仅允许离线 frozen lockfile。系统信任库未安装既有 Console CA 时追加 `--ca /absolute/path/to/approved-ca.crt`；不使用 insecure 或自动信任。当前 helper 仅接受已核实的 host-network Caddy 2.11、admin off、精确关闭的 loopback Console 站点、既有 /etc/caddy/tls/lanveriq 证书布局；不适配未知部署。启动、端口、已关闭 HTTPS 基线、私有 proof 正负测、备份、容器 /tmp 私有 snippet、严格路径和方法、validate/SIGUSR1、HTTPS 匿名拒绝及收尾由工具负责。真实登录、列表、刷新、离线清除、登出按第 3 节浏览器操作，在终端逐项输入 p/f/n；真实跨组没有目标填 n。正常退出/Ctrl+C 尝试自动恢复 Caddy 并关闭本次 Next.js；异常杀死时使用相同参数将 run 换成 recover（无需 allow-online-install），再人工停止残留 Next.js。摘要不匹配时拒绝覆盖他人改动；保留私有原始备份。IDEA 三项恢复 false 并重启仍需所有人完成，工具不读取 IDEA 密钥或管理共享后端进程。输出报告中 SPRING_CLEANUP=NOT_RUN 不能替代最终 CLEANUP。
+
+首次 helper 单元 CI [#46245929950](https://github.com/kunlong-luo/lanveriq/actions/runs/46245929950) SUCCESS（功能 3e86a0bf）；实际主机运行/恢复仍待验。上一轮手工启动和无/伪造 proof 404 为所有人报告；手工写入证书挂载目录失败、原因未证实，保留旧备份，不自动删除。优先使用 helper，不再复制长脚本。
+
+## 1. 手工备用：从干净可追溯的 main 启动私有 Next.js
 
 先检查工作树、分支和正在监听的服务；不自动 stash/reset/删除残留目录。使用普通用户在仓库根执行：
 
