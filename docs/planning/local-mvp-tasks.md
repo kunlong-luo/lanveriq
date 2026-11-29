@@ -569,6 +569,8 @@
 
 - **实际本机配置差异已定位**：所有人提供关闭的三站点 Caddyfile，Console 另有固定 no-store/nosniff/no-referrer header 块，非安全配置错误。9a7708d2 允许并原样保留该块，其他未知头部/降级/额外路由仍拒绝；新增同结构三站点 fixture、逐字节保留测试及真实 Caddy adapter loopback/strict SNI 检查，[helper #46250089626](https://github.com/kunlong-luo/lanveriq/actions/runs/46250089626) 与 RD-2 #46250089613 SUCCESS，其他回归首查 IN_PROGRESS。本机重新启动尚未验证，不改变 MVP-13 BLOCKED 或生产门禁。
 
+- **2026-11-29 本机 TLS 阻塞及批准的改进**：维护者确认 pnpm 12.23.0、profile 已保存、3100 无监听残留目录已归档；Console HTTPS OpenSSL 报 issuer 未信任及叶过期（Nov 28 08:09:24 UTC），旧测试 Edge CA Dec 4 03:52:01 UTC 到期。维护者批准仅 Console 改用既有 Caddy internal PKI；外部 Caddyfile 由维护者一次性修改，保留 loopback/strict SNI/TLS1.3/安全头/503、Agent 与 Enroll 不动。909b8c85 增加 internal 模式与显式 trust-local：匹配既有容器/配置、固定公开根、真实 HTTPS 503 后才保存指纹根和私有 profile，原 profile 备份，不自动修改系统/浏览器信任；细分 TLS 失败提示。新 CI #46251307936 及其他回归首查 IN_PROGRESS；实际主机迁移、浏览器及收尾 NOT RUN。Proxy/Backend/Agent 原独立 mTLS 不修改，短期到期仍需维护；不自动扩展信任/签发生产证书。MVP-13 BLOCKED。
+
 ### MVP-14 · Web 设备详情与搜索筛选（TODO）
 
 - 复用已有组范围查询、分页和白名单，禁止跨组、敏感字段、假库存与伪造状态；验收分页、空/错/拒绝态、键盘/窄屏。

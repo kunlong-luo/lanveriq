@@ -21,6 +21,18 @@ python3 apps/web/scripts/local-owner-web.py configure \
 
 退出先 Ctrl+C Web，再停止专用 IDEA 后端与桌面端；普通 IDEA 配置保持 false。不得将停止进程等同于已完成正式验收，正式结项使用 `pnpm accept:local`（同一连接配置，仍需所有人报告及恢复 false 的有效运行证据）。异常恢复从项目根执行 `python3 apps/web/scripts/local-owner-web.py recover`，不猜测现存配置。仅在明确授权本机范围运行；无生产批准。此日常入口为复用已验收 helper 的新增模式，实际主机仍待验。
 
+## Console 本机自动 TLS（维护者批准 2026-11-29）
+
+短期测试 Edge CA 及 Console 叶会过期。仅 Console 可改为既有 Caddy 持久化 internal PKI，保持 loopback、TLS1.3、三项安全响应头和默认 503。一次性备份并人工编辑实际外部 Caddyfile 的 Console TLS 块为：
+
+```caddy
+tls internal {
+    protocols tls1.3
+}
+```
+
+不修改 Agent/Enroll、Proxy/Backend mTLS 或产品 CA；不自动删除原证书、重置 Docker 卷、关闭验证或信任未知证书。先 `docker exec YOUR_CADDY_CONTAINER caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile`，成功后 `docker kill --signal=USR1 YOUR_CADDY_CONTAINER`。如果已有连接 profile，从 apps/web 执行 `python3 scripts/local-owner-web.py trust-local`：仅显式所有人操作，核对容器与 host 配置、closed Console internal TLS、loopback、固定 Caddy 持久化公开根路径、真实 HTTPS 503，保存 fingerprint 命名的公开根和私有连接配置；保留原 profile 备份。不自动导入系统/浏览器信任，不接受网络返回的未验证根。浏览器若不信任，所有人须根据打印的 PUBLIC_CA 路径及 ROOT_SHA256 显式审核、导入既有开发根（只在开发机/专用浏览器）。以后 `pnpm dev:local` 复用固定根；根轮换须重新明确审核。Caddy 必须持久化原 /data，不得每次启动重建 CA。后端 mTLS 的短期证书仍需独立维护，不声称已统一自动续期。现有手工叶模式仍受支持。
+
 ## 推荐：统一交互式验收（本机专用，非部署）
 
 复用已经准备的 IDEA 测试配置（下面第 2 节），先启动 Spring；停止之前手工启动的 Next.js（Ctrl+C），不要自动删除残留目录或旧失败备份。普通用户从 main 仓库根运行：

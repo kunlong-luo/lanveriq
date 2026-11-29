@@ -16,7 +16,7 @@
 
 ## 本机真实联调入口（明确授权）
 
-一次性按[执行卡](../../docs/operations/mvp13-local-owner-web.md)保存私有连接参数，启动 IDEA 专用 Local Web 后端后，在本目录运行 `pnpm dev:local`。自动接通本机 HTTPS 并执行入口负测，无问卷；Ctrl+C 恢复临时 Caddy 与 Next.js，随后停止专用后端。正式本机报告用 `pnpm accept:local`；普通 `pnpm dev` 仍为断开数据预览。不是生产部署，不新增真实权限。
+一次性按[执行卡](../../docs/operations/mvp13-local-owner-web.md)保存私有连接参数，启动 IDEA 专用 Local Web 后端后，在本目录运行 `pnpm dev:local`。自动接通本机 HTTPS 并执行入口负测，无问卷；Ctrl+C 恢复临时 Caddy 与 Next.js，随后停止专用后端。正式本机报告用 `pnpm accept:local`；普通 `pnpm dev` 仍为断开数据预览。若明确批准 Console 使用既有 Caddy internal TLS，按执行卡一次性迁移并运行 `python3 scripts/local-owner-web.py trust-local` 保存验证过的公开根；不影响独立后端 mTLS。不是生产部署，不新增真实权限。
 
 ## 开发者本地预览（不是终端安装）
 
