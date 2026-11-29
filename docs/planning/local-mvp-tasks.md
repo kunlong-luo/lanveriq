@@ -429,6 +429,8 @@
 
 - **2026-11-29 隔离探测最终回归及超时补证**：精确功能 [bf4beb80](https://github.com/kunlong-luo/lanveriq/commit/bf4beb809f56852b8d0eb833dc41542027249b38) 的 [Agent L1 #46211646251](https://github.com/kunlong-luo/lanveriq/actions/runs/46211646251) SUCCESS（job 141186480570 实际 lib 66/0，维护者 example 权限输入 1/0）；[隔离 L2 #46211646260](https://github.com/kunlong-luo/lanveriq/actions/runs/46211646260) 三 jobs SUCCESS，job 141186523181 明确记录 exact epoch 成功、错 pin/HTTP/device/CA 拒绝、实际 Caddy 断开无陈旧成功；既有 TLS1.2、错 upstream CA 负测亦 PASS。docs/RD2 SUCCESS；前两轮格式 FAIL、首轮 L2 cancelled 留证。当前文档基线 54590567 两项 CI SUCCESS。新增隔离 TLS 停滞夹具：仅在既有 disposable Linux CI 停止其自己的 Caddy 后监听固定 loopback 443，不读取 PKI、无 HTTP 响应，真实 probe-timeout 必须返回 Timeout 且小于 14s，夹具退出再恢复 Caddy；功能 [456b2d86](https://github.com/kunlong-luo/lanveriq/commit/456b2d86a521146a53ebf6f9b70b920c416899c9) 的 [隔离 L2 #46212362218](https://github.com/kunlong-luo/lanveriq/actions/runs/46212362218) 尚未确认通过。无新生产代码/依赖/权限。实际本机 CA 与身份路径、真连接、GUI 交互尚无证据；维护者专用 example 不等于 GUI 网络功能。仍 BLOCKED，不进入 MVP-10。
 
+- **2026-11-29 超时 CI PASS 与 GPUI 单次交互源码**：功能 456b2d86 七项 CI SUCCESS；[隔离 L2 #46212362218](https://github.com/kunlong-luo/lanveriq/actions/runs/46212362218) job 141188679053 原始日志确认 exact epoch、错误 pin/HTTP/device/CA、断开和 stalled TLS deadline 全部 PASS。新增本机开发专用 `--desktop-session`，Agent example 只启动当前源码 checkout 固定 debug GPUI，普通非 root、非组/其他可写二进制；匿名 stdio 单一固定请求/四种固定结果，不传地址/路径/UUID/证书/私钥。GUI 普通启动仍不可检测；专用会话需校验草稿后显式点击，最多一次，离页/清空/重新校验使已开始结果失效，异步迟到不恢复成功；正在进行的已授权请求最长原有 12s 网络期限，不声称取消已发送请求。无后台探测、无 GUI 文件读取/进程执行/网络库、无安装或服务变更。静态守卫仅增加独立固定 stdio 模块，保留进程/文件/网络拒绝及负测；新增真实模型/固定协议测试。新 CI PENDING；本机专用会话及 UI 实机交互未验，仍 BLOCKED，不进入 MVP-10。
+
 ### MVP-10 · 设备注册与凭据准备（TODO）
 
 - 复用已有 Rust CSR、测试证书与 Spring 授权注册流程；仅经独立许可的单机测试 CA/管理员。只读/离线准备、明确授权每次操作；不持有明文私钥、不签发生产证书、不重注册 MVP-05 设备。验收身份匹配、重复/过期/错误证书拒绝和取消不写入。
@@ -462,12 +464,12 @@
 | 字段 | 当前内容 |
 | --- | --- |
 | 基线 | MVP-08 结项 a8b2b1c0；MVP-09 离线功能 [d2306128](https://github.com/kunlong-luo/lanveriq/commit/d2306128488040c8c5ffa050c154a4854ebdc3cc)，唯一 apps/desktop GPUI。 |
-| 本轮 | MVP-09 本机范围已批准；真实隔离 mTLS 探测成功/拒绝/断开 PASS；新增停滞 TLS 超时补证待 CI，维护者本机与 GUI 未验；10～16 TODO。 |
-| CI | 原生 10/10、Linux/Windows 夹具/文档修复 PASS；1f4472f6/cdaa7117 Rustfmt FAIL 留证；bf4beb80 Agent #46211646251 SUCCESS、L2 #46211646260 三 jobs SUCCESS，docs/RD2 PASS；超时补证 PENDING。 |
+| 本轮 | MVP-09 隔离真实 mTLS/超时 PASS；新增本机开发专用 GPUI 单次连接交互，CI 与本机验收待证；10～16 TODO。 |
+| CI | 456b2d86 七项 SUCCESS，L2 #46212362218 日志含 stalled TLS PASS；新增 GUI/Agent 通道 CI PENDING。 |
 | 锁/风险 | 747f0bf406a772c1253f7ffd67452c8d9cc5ac7cdd9c584541c5110ad1eed887 不变；22 registry许可缺项与正式发行审批OPEN。 |
 | 本机 | MVP-08 KDE/X11 12/12 owner PASS 保留；MVP-09 新 GUI 及真实连接/证书拒绝/超时断开 NOT RUN，非独立 L3。 |
 | 评分/上线 | **71/100；8/16；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | MVP-09：核实超时补证 CI；维护者在已批准本机核对实际 CA pin 与身份、执行非发行 example 并提交脱敏结果；完成 GUI 受限连接交互与本机验收。未满足保持 BLOCKED，不进入 MVP-10。 |
+| **下次唯一任务** | MVP-09：核实新 GUI/Agent 通道 CI；实际已批准 CA pin/身份核对，使用 --desktop-session 本机验收成功/拒绝/断开、清空/离页与无副作用；未满足保持 BLOCKED，不进入 MVP-10。 |
 | 约束 | main only；唯一 GPUI；保留通用安全实验与Git回退；不安装、签发、启动Agent或开放生产。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**

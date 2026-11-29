@@ -29,45 +29,8 @@ jobs:
         run: rustup toolchain install 1.100.0 --profile minimal
       - name: Verify candidate has no product or privileged interfaces
         run: |
-          python3 - <<'PY'
-          import pathlib, tomllib
-          p = tomllib.loads(pathlib.Path("Cargo.toml").read_text())
-          assert p["package"]["publish"] is False
-          assert set(p["dependencies"]) == {"gpui-kit", "sysinfo"}
-          assert p["dependencies"]["sysinfo"] == {"version": "=0.31.4", "default-features": False, "features": ["system"]}
-          d = p["dependencies"]["gpui-kit"]
-          assert d["version"] == "=0.11.0" and d["default-features"] is False
-          assert set(d["features"]) == {"component", "assets", "x11"}
-          assert not pathlib.Path("build.rs").exists()
-          summary = pathlib.Path("src/system_summary.rs").read_text()
-          assert "RefreshKind::new()" in summary and ".with_ram()" in summary
-          assert all(token not in summary for token in ("new_all", "refresh_all", "refresh_processes", "with_processes", "Networks::", "Disks::", "Users::", "host_name", "Components::"))
-          for path in pathlib.Path("src").rglob("*.rs"):
-              data = path.read_text()
-              for token in ("std::net", "unsafe {", "reqwest::", "zbus::", "tokio::", "include_bytes!", "include_str!", "OpenOptions", "File::create", "std::io::Write"):
-                  assert token not in data, (path, token)
-              if path == pathlib.Path("src/host_identity.rs"):
-                  assert data.count("std::fs") == 1 and "std::fs::File::open(path)" in data
-                  assert '"/proc/self/status"' in data and '"/etc/os-release"' in data
-                  assert "file.take(16_385)" in data and "ordinary_user" in data
-              elif path == pathlib.Path("src/runtime_metadata.rs"):
-                  assert data.count("std::process") == 1 and data.count("Command::new") == 1
-                  assert 'Command::new("/usr/bin/timeout")' in data
-                  assert '"/usr/bin/dpkg-query"' in data and '"/usr/bin/systemctl"' in data
-                  assert '"--kill-after=1s", "3s"' in data and "out.take(4097)" in data
-                  assert ".env_clear()" in data and ".stderr(Stdio::null())" in data
-                  assert data.count("std::fs") == 1 and 'std::fs::symlink_metadata("/usr/local/bin/lanveriq-agent")' in data
-                  assert not any(t in data for t in ('"/bin/sh"', '"/bin/bash"', '"sudo"', '"start"', '"stop"', '"enable"', '"install"', '"daemon-reload"'))
-              else:
-                  assert "std::fs" not in data, path
-              if path != pathlib.Path("src/runtime_metadata.rs"):
-                  assert "std::process" not in data and "Command::new" not in data and "std::env" not in data, path
-              else:
-                  assert data.count("std::env") == 3
-                  for name in ("XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "WAYLAND_DISPLAY"):
-                      assert f'std::env::var("{name}")' in data
-          assert ".disabled(true)" in pathlib.Path("src/main.rs").read_text()
-          PY
+          python3 tools/verify_gpui_readonly.py
+          python3 -m unittest discover -s tools -p test_verify_gpui_readonly.py
       - name: Require committed candidate lock and exact digest (not product approval)
         run: |
           git ls-files --error-unmatch Cargo.lock

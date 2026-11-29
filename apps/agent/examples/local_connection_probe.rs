@@ -4,7 +4,8 @@ mod linux {
     use clap::Parser;
     use lanveriq_agent::transport::{LocalConnectionOutcome, probe_local_connection};
     use std::fs::{File, Metadata, symlink_metadata};
-    use std::io::Read;
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::process::{Command, Stdio};
     use std::os::unix::fs::MetadataExt;
     use std::path::{Path, PathBuf};
     use uuid::Uuid;
@@ -16,6 +17,9 @@ mod linux {
         /// Explicit approval for this one local test; never persisted.
         #[arg(long)]
         approve_local_probe: bool,
+        /// Launch the fixed nonrelease debug desktop with one anonymous request pipe.
+        #[arg(long)]
+        desktop_session: bool,
         /// Existing approved public server CA PEM; absolute operator-owned path.
         #[arg(long)]
         ca_pem: PathBuf,
@@ -70,6 +74,13 @@ mod linux {
         if uid == 0 || !args.approve_local_probe || args.device_id.is_nil() {
             return LocalConnectionOutcome::Rejected;
         }
+        if args.desktop_session {
+            return desktop_session(&args, uid).await;
+        }
+        observe(&args, uid).await
+    }
+
+    async fn observe(args: &Args, uid: u32) -> LocalConnectionOutcome {
         let Some(ca) = read_approved_file(&args.ca_pem, false, uid) else {
             return LocalConnectionOutcome::Rejected;
         };
@@ -86,10 +97,79 @@ mod linux {
         .await
     }
 
+    fn request_matches(reader: impl Read) -> bool {
+        let mut request = Vec::new();
+        BufReader::new(reader)
+            .take(32)
+            .read_until(b'\n', &mut request)
+            .is_ok()
+            && request == b"LANVERIQ_LOCAL_PROBE_V1\n"
+    }
+
+    fn reply(outcome: LocalConnectionOutcome) -> &'static [u8] {
+        match outcome {
+            LocalConnectionOutcome::Observed => b"OBSERVED\n",
+            LocalConnectionOutcome::Rejected => b"REJECTED\n",
+            LocalConnectionOutcome::Timeout => b"TIMEOUT\n",
+            LocalConnectionOutcome::Unreachable => b"UNREACHABLE\n",
+        }
+    }
+
+    async fn desktop_session(args: &Args, uid: u32) -> LocalConnectionOutcome {
+        // No caller-selected executable or shell. This is the local source
+        // checkout's known debug build, not an installed trusted broker.
+        let executable = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../desktop/target/debug/lanveriq-desktop-gpui-candidate");
+        let Ok(meta) = symlink_metadata(&executable) else {
+            return LocalConnectionOutcome::Rejected;
+        };
+        if !meta.is_file() || meta.uid() != uid || meta.mode() & 0o022 != 0 {
+            return LocalConnectionOutcome::Rejected;
+        }
+        let Ok(mut child) = Command::new(executable)
+            .arg("--local-probe-session")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+        else {
+            return LocalConnectionOutcome::Rejected;
+        };
+        // No private files are read or network used before this one request.
+        let accepted = child.stdout.take().is_some_and(request_matches);
+        let outcome = if accepted {
+            observe(args, uid).await
+        } else {
+            LocalConnectionOutcome::Rejected
+        };
+        if let Some(mut input) = child.stdin.take() {
+            let _ = input.write_all(reply(outcome));
+            // Close pipe so GUI can validate the complete fixed response.
+        }
+        let _ = child.wait();
+        outcome
+    }
+
     #[cfg(test)]
     mod tests {
         use super::*;
         use std::os::unix::fs::{PermissionsExt, symlink};
+
+        #[test]
+        fn fixed_gui_request_and_redacted_reply() {
+            assert!(request_matches(&b"LANVERIQ_LOCAL_PROBE_V1\n"[..]));
+            for bad in [
+                &b""[..],
+                &b"LANVERIQ_LOCAL_PROBE_V1"[..],
+                &b"LANVERIQ_LOCAL_PROBE_V1 extra\n"[..],
+                &b"https://agent.lanveriq.internal\n"[..],
+            ] {
+                assert!(!request_matches(bad));
+            }
+            assert_eq!(reply(LocalConnectionOutcome::Observed), b"OBSERVED\n");
+            assert_eq!(reply(LocalConnectionOutcome::Rejected), b"REJECTED\n");
+            assert_eq!(reply(LocalConnectionOutcome::Timeout), b"TIMEOUT\n");
+            assert_eq!(reply(LocalConnectionOutcome::Unreachable), b"UNREACHABLE\n");
+        }
 
         #[test]
         fn private_input_requires_regular_owner_only_absolute_file() {

@@ -45,6 +45,20 @@ class GPUIReadonlyTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             guard.validate(self.root)
 
+    def test_probe_channel_cannot_spawn_or_read_files(self):
+        for source in ("use std::process::Command;", "use std::fs::File;", "use std::net::TcpStream;"):
+            target = self.root / "src/probe_channel.rs"
+            original = target.read_text()
+            target.write_text(original + "\n" + source)
+            with self.assertRaises(AssertionError):
+                guard.validate(self.root)
+            target.write_text(original)
+
+    def test_probe_protocol_not_extensible(self):
+        self.mutate("src/probe_channel.rs", "reader.take(32)", "reader.take(4096)")
+        with self.assertRaises(AssertionError):
+            guard.validate(self.root)
+
     def test_shell_rejected(self):
         self.mutate("src/runtime_metadata.rs", 'Command::new("/usr/bin/timeout")', 'Command::new("/bin/sh")')
         with self.assertRaises(AssertionError):

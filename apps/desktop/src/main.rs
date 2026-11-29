@@ -16,6 +16,7 @@ use lanveriq_desktop_gpui_candidate::{IdleInterval, Page, ThemePreference, Works
 use lanveriq_desktop_gpui_candidate::review::{runtime_review_gates, Notice, runtime_diagnostic};
 use lanveriq_desktop_gpui_candidate::host_identity::HostIdentity;
 use lanveriq_desktop_gpui_candidate::runtime_metadata::inspect_runtime;
+use lanveriq_desktop_gpui_candidate::probe_channel::{ProbeState, session_requested, request_once};
 
 mod candidate_assets;
 mod system_summary;
@@ -26,6 +27,7 @@ actions!(lanveriq_desktop, [Quit]);
 struct Desktop {
     workspace: Workspace,
     inspecting: bool,
+    local_probe: ProbeState,
     system_summary: SystemSummary,
     ime_probe: Option<Entity<InputState>>,
     appearance: ThemePreference,
@@ -53,6 +55,7 @@ impl Desktop {
         Self {
             workspace: Workspace::default(),
             inspecting: false,
+            local_probe: ProbeState::new(session_requested()),
             system_summary: SystemSummary::default(),
             ime_probe: None,
             appearance,
@@ -171,6 +174,8 @@ impl Render for Desktop {
             collapsed: compact,
             handler: std::rc::Rc::new(cx.listener(move |this, _, window, cx| {
                 if this.workspace.page() != destination {
+                    // Drop connection evidence when leaving the page; no new request.
+                    this.local_probe.invalidate();
                     // Drop the entire editing entity on leaving About.
                     this.ime_probe = if destination == Page::About {
                         Some(cx.new(|cx| InputState::new(window, cx)
@@ -244,18 +249,39 @@ impl Render for Desktop {
                 .child(div().flex().flex_wrap().gap_2()
                     .child(Button::new("validate-server-draft").primary().label("校验草稿")
                         .on_click(cx.listener(|this, _, _, cx| {
+                            this.local_probe.invalidate();
                             this.workspace.validate_server_draft(AGENT_DRAFT_ORIGIN);
                             cx.notify();
                         })))
                     .child(Button::new("clear-server-draft").label("清空草稿")
                         .disabled(draft == ServerDraft::Unconfigured)
                         .on_click(cx.listener(|this, _, _, cx| {
+                            this.local_probe.invalidate();
                             this.workspace.clear_server_draft();
                             cx.notify();
                         }))))
                 .child(Label::new(draft.label()))
-                .child(hint("离线通过不代表服务器在线、证书可信或设备注册。真实检测需独立批准目的地与可信 CA。", cx))
-                .child(hint("不写配置、不读取密钥、不联网，离开本页重置。", cx)));
+                .child(hint("离线通过不代表服务器在线、证书可信或设备注册。", cx))
+                .child(hint("不写配置、不读取密钥，离开本页重置。", cx)))
+                .child(panel(cx)
+                    .child(section_title("本机连接检测 · 单次授权"))
+                    .child(hint("仅维护者专用会话可发起一次检测；固定 HTTPS、本机 loopback、既有测试身份。", cx))
+                    .child(Label::new(self.local_probe.label()))
+                    .child(Button::new("local-mtls-probe").primary()
+                        .label(if self.local_probe == ProbeState::Running { "正在检测…" } else { "本机检测" })
+                        .disabled(!self.local_probe.can_begin(draft))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if !this.local_probe.begin(this.workspace.server_draft()) { return; }
+                            cx.notify();
+                            cx.spawn(async move |this, cx| {
+                                let outcome = cx.background_spawn(async { request_once() }).await;
+                                this.update(cx, |this, cx| {
+                                    this.local_probe.finish(outcome);
+                                    cx.notify();
+                                }).ok();
+                            }).detach();
+                        })))
+                    .child(hint("普通启动不可用；清空或离页后不显示旧结果，重新检测须重新启动专用会话。", cx)));
         }
         if page == Page::About {
             let appearance = self.appearance;
@@ -431,7 +457,7 @@ impl Render for Desktop {
                         .p(if compact { px(12.) } else { px(24.) }).child(content)))
                 .child(div().flex_shrink_0().flex().flex_wrap().items_center().justify_between()
                     .gap_2().px_3().py_2().border_t_1().border_color(cx.theme().border)
-                    .child(hint("离线候选 · 仅本机只读 · 安装及联网未授权", cx))
+                    .child(hint("非发行候选 · 安装与生产联网未授权", cx))
                     .child(hint("v0.1.0", cx))))
     }
 }

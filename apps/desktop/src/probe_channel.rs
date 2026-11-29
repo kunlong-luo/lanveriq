@@ -1,0 +1,142 @@
+//! Local owner development channel, not a trusted authority or installed broker.
+//! Ordinary launches stay offline; only fixed anonymous stdio messages cross
+//! the process boundary. No credential, file path, command or address fields.
+use crate::ServerDraft;
+use std::io::{Read, Write};
+
+const REQUEST: &[u8] = b"LANVERIQ_LOCAL_PROBE_V1\n";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ProbeState {
+    Unavailable,
+    Ready,
+    Running,
+    Observed,
+    Rejected,
+    Timeout,
+    Unreachable,
+    Consumed,
+}
+
+impl ProbeState {
+    pub fn new(session: bool) -> Self {
+        if session { Self::Ready } else { Self::Unavailable }
+    }
+    pub fn can_begin(self, draft: ServerDraft) -> bool {
+        self == Self::Ready && draft == ServerDraft::ValidOffline
+    }
+    pub fn begin(&mut self, draft: ServerDraft) -> bool {
+        if !self.can_begin(draft) { return false; }
+        *self = Self::Running;
+        true
+    }
+    pub fn finish(&mut self, result: Self) {
+        if *self == Self::Running {
+            *self = match result {
+                Self::Observed | Self::Rejected | Self::Timeout | Self::Unreachable => result,
+                _ => Self::Rejected,
+            };
+        }
+    }
+    pub fn invalidate(&mut self) {
+        if !matches!(*self, Self::Unavailable | Self::Ready) {
+            *self = Self::Consumed;
+        }
+    }
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Unavailable => "未启动维护者检测会话 · 未连接",
+            Self::Ready => "等待手动检测 · 未连接",
+            Self::Running => "检测中 · 尚未确认连接",
+            Self::Observed => "本次 mTLS 身份观察通过 · 非在线证明",
+            Self::Rejected => "检测被拒绝 · 未连接",
+            Self::Timeout => "检测超时 · 未连接",
+            Self::Unreachable => "TLS 或网络失败 · 未连接",
+            Self::Consumed => "本次会话已使用或结果已清除 · 未连接",
+        }
+    }
+}
+
+pub fn session_requested() -> bool {
+    let mut args = std::env::args_os().skip(1);
+    args.next().is_some_and(|arg| arg == "--local-probe-session") && args.next().is_none()
+        && matches!(crate::host_identity::inspect_host_identity(), crate::host_identity::HostIdentity::PopOs24Amd64 | crate::host_identity::HostIdentity::Other)
+}
+
+fn decode(reply: &[u8]) -> ProbeState {
+    match reply {
+        b"OBSERVED\n" => ProbeState::Observed,
+        b"REJECTED\n" => ProbeState::Rejected,
+        b"TIMEOUT\n" => ProbeState::Timeout,
+        b"UNREACHABLE\n" => ProbeState::Unreachable,
+        _ => ProbeState::Rejected,
+    }
+}
+
+fn exchange(mut writer: impl Write, reader: impl Read) -> ProbeState {
+    if writer.write_all(REQUEST).and_then(|()| writer.flush()).is_err() {
+        return ProbeState::Rejected;
+    }
+    let mut bytes = Vec::new();
+    if reader.take(32).read_to_end(&mut bytes).is_err() {
+        return ProbeState::Rejected;
+    }
+    decode(&bytes)
+}
+
+/// Invoke once, only from an explicitly started session and explicit click.
+/// Parent closes its write pipe after one bounded mTLS operation.
+pub fn request_once() -> ProbeState {
+    exchange(std::io::stdout().lock(), std::io::stdin().lock())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ordinary_launch_and_unvalidated_draft_cannot_start() {
+        assert!(!ProbeState::new(false).begin(ServerDraft::ValidOffline));
+        let mut state = ProbeState::new(true);
+        assert!(!state.begin(ServerDraft::Unconfigured));
+        assert!(!state.begin(ServerDraft::Rejected));
+        assert!(state.begin(ServerDraft::ValidOffline));
+        assert!(!state.begin(ServerDraft::ValidOffline));
+        state.finish(ProbeState::Observed);
+        assert_eq!(state, ProbeState::Observed);
+        assert!(!state.begin(ServerDraft::ValidOffline));
+    }
+
+    #[test]
+    fn stale_completion_and_navigation_never_restore_success() {
+        let mut state = ProbeState::new(true);
+        assert!(state.begin(ServerDraft::ValidOffline));
+        state.invalidate();
+        state.finish(ProbeState::Observed);
+        assert_eq!(state, ProbeState::Consumed);
+        assert!(!state.begin(ServerDraft::ValidOffline));
+        let mut state = ProbeState::new(true);
+        assert!(state.begin(ServerDraft::ValidOffline));
+        state.finish(ProbeState::Timeout);
+        state.invalidate();
+        assert_eq!(state, ProbeState::Consumed);
+    }
+
+    #[test]
+    fn fixed_message_and_exact_bounded_reply_only() {
+        for (reply, expected) in [
+            (&b"OBSERVED\n"[..], ProbeState::Observed),
+            (&b"REJECTED\n"[..], ProbeState::Rejected),
+            (&b"TIMEOUT\n"[..], ProbeState::Timeout),
+            (&b"UNREACHABLE\n"[..], ProbeState::Unreachable),
+            (&b"OBSERVED\nEXTRA"[..], ProbeState::Rejected),
+            (&b"OBSERVED"[..], ProbeState::Rejected),
+            (&b""[..], ProbeState::Rejected),
+            (&b"OBSERVED\n                                "[..], ProbeState::Rejected),
+        ] {
+            let mut written = Vec::new();
+            assert_eq!(exchange(&mut written, reply), expected);
+            assert_eq!(written, REQUEST);
+        }
+    }
+}

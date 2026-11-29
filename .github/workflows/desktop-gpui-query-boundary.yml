@@ -8,6 +8,9 @@ on:
       - 'apps/desktop/src/graphics.rs'
       - 'apps/desktop/src/review.rs'
       - 'apps/desktop/src/lib.rs'
+      - 'apps/desktop/src/probe_channel.rs'
+      - 'apps/desktop/tools/verify_gpui_readonly.py'
+      - 'apps/desktop/tools/test_verify_gpui_readonly.py'
       - 'apps/agent/src/transport.rs'
       - 'apps/agent/src/config.rs'
       - 'apps/agent/tests/fixtures/desktop-config-v1.txt'
@@ -37,6 +40,10 @@ jobs:
           assert "if origin != AGENT_ORIGIN {" in agent
           assert "if origin == AGENT_DRAFT_ORIGIN {" in desktop
           PY
+      - name: Verify source boundary and negative mutations
+        run: |
+          python3 apps/desktop/tools/verify_gpui_readonly.py
+          python3 -m unittest discover -s apps/desktop/tools -p test_verify_gpui_readonly.py
       - name: Install pinned Rust and compile actual dependency-free library test harness
         run: |
           rustup toolchain install 1.100.0 --profile minimal

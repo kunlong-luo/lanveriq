@@ -45,8 +45,17 @@ def validate(root=DESKTOP):
             assert not any(t in data for t in ('"/bin/sh"', '"/bin/bash"', '"sudo"', '"start"', '"stop"', '"enable"', '"install"', '"daemon-reload"'))
         else:
             assert "std::fs" not in data, path
-        if path != pathlib.Path("src/runtime_metadata.rs"):
+        if path == pathlib.Path("src/probe_channel.rs"):
+            # Exactly the nonrelease inherited stdio protocol; no command,
+            # path, secret, socket or user-supplied payload accepted.
+            assert "std::process" not in data and "Command::new" not in data
+            assert data.count("std::env") == 1 and "std::env::args_os().skip(1)" in data
+            assert data.count("std::io::stdout()") == data.count("std::io::stdin()") == 1
+            assert 'b"LANVERIQ_LOCAL_PROBE_V1\\n"' in data and 'reader.take(32)' in data
+            assert '"--local-probe-session"' in data
+        elif path != pathlib.Path("src/runtime_metadata.rs"):
             assert "std::process" not in data and "Command::new" not in data and "std::env" not in data, path
+            assert "std::io::stdin()" not in data and "std::io::stdout()" not in data
         else:
             assert data.count("std::env") == 3
             for name in ("XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "WAYLAND_DISPLAY"):
