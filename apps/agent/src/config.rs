@@ -87,14 +87,18 @@ mod tests {
     fn desktop_preview_contract_uses_real_agent_parser() {
         // The lightweight desktop CI independently compiles the actual model
         // and compares all five generated previews byte-for-byte with this fixture.
-        let fixture = include_str!("../tests/fixtures/desktop-config-v1.txt");
+        // Normalize only fixture framing: Windows Git checkout can use CRLF.
+        // Exercise the unmodified production parser with both line endings.
+        let fixture = include_str!("../tests/fixtures/desktop-config-v1.txt").replace("\r\n", "\n");
         let previews: Vec<_> = fixture.split("---\n").collect();
         let expected = [15, 30, 60, 120, 300];
         assert_eq!(previews.len(), expected.len());
         for (source, seconds) in previews.into_iter().zip(expected) {
-            let parsed = AgentConfig::parse(source).unwrap();
-            assert_eq!(parsed.schema_version, 1);
-            assert_eq!(parsed.runtime.cycle_seconds, seconds);
+            for line_ending in ["\n", "\r\n"] {
+                let parsed = AgentConfig::parse(&source.replace('\n', line_ending)).unwrap();
+                assert_eq!(parsed.schema_version, 1);
+                assert_eq!(parsed.runtime.cycle_seconds, seconds);
+            }
             // A UI draft is not permission to extend the persisted v1 schema.
             for extra in [
                 "server_url = \"https://agent.lanveriq.internal\"\n",
@@ -104,10 +108,13 @@ mod tests {
                 "capture_enabled = true\n",
                 "\n[server]\norigin = \"https://agent.lanveriq.internal\"\n",
             ] {
-                assert!(matches!(
-                    AgentConfig::parse(&format!("{source}{extra}")),
-                    Err(ConfigError::Parse(_))
-                ));
+                for line_ending in ["\n", "\r\n"] {
+                    let invalid = format!("{source}{extra}").replace('\n', line_ending);
+                    assert!(matches!(
+                        AgentConfig::parse(&invalid),
+                        Err(ConfigError::Parse(_))
+                    ));
+                }
             }
         }
     }
