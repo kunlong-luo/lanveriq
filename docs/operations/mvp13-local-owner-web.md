@@ -33,6 +33,10 @@ tls internal {
 
 不修改 Agent/Enroll、Proxy/Backend mTLS 或产品 CA；不自动删除原证书、重置 Docker 卷、关闭验证或信任未知证书。先 `docker exec YOUR_CADDY_CONTAINER caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile`，成功后 `docker kill --signal=USR1 YOUR_CADDY_CONTAINER`。如果已有连接 profile，从 apps/web 执行 `python3 scripts/local-owner-web.py trust-local`：仅显式所有人操作，核对容器与 host 配置、closed Console internal TLS、loopback、固定 Caddy 持久化公开根路径、真实 HTTPS 503，保存 fingerprint 命名的公开根和私有连接配置；保留原 profile 备份。不自动导入系统/浏览器信任，不接受网络返回的未验证根。浏览器若不信任，所有人须根据打印的 PUBLIC_CA 路径及 ROOT_SHA256 显式审核、导入既有开发根（只在开发机/专用浏览器）。以后 `pnpm dev:local` 复用固定根；根轮换须重新明确审核。Caddy 必须持久化原 /data，不得每次启动重建 CA。后端 mTLS 的短期证书仍需独立维护，不声称已统一自动续期。现有手工叶模式仍受支持。
 
+## 本机产品 UI 与入口体验
+
+2eb6e8d0 恢复共享 B+C 登录双栏及控制台外壳；未开放模块不可导航。Caddy 只将浏览器 GET 文档导航（非 RSC）的认证 401 改为固定 `/login` 303，原始请求/RSC/API 拒绝不变；后端会话仍是权威，匿名 HTML 不转发到设备页。使用旧版 serve 的维护者应先 Ctrl+C 等待原配置恢复，再 pull 并启动；不用重设 CA。维护者已报告浏览器信任配置完成，实际安全标识及新版页面仍待确认。
+
 ## 推荐：统一交互式验收（本机专用，非部署）
 
 复用已经准备的 IDEA 测试配置（下面第 2 节），先启动 Spring；停止之前手工启动的 Next.js（Ctrl+C），不要自动删除残留目录或旧失败备份。普通用户从 main 仓库根运行：
