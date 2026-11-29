@@ -59,7 +59,7 @@ docs/
 ```bash
 cd apps/web
 corepack enable
-corepack prepare pnpm@12.0.0 --activate
+corepack install
 pnpm install --frozen-lockfile
 pnpm test
 pnpm dev
