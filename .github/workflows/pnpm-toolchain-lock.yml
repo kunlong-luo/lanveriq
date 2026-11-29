@@ -1,0 +1,65 @@
+name: pnpm toolchain lock migration evidence
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/pnpm-toolchain-lock.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/setup@v3
+        with:
+          version: '12.23.0'
+          runtime: node@24.22.3
+          install: false
+          cache: false
+      - name: Generate exact toolchain lock in disposable archive (no project dependency upgrade)
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(pnpm --version)" = "12.23.0"
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          git archive "$GITHUB_SHA" apps/web | tar -x -C "$work"
+          cd "$work/apps/web"
+          cp pnpm-lock.yaml original-lock.yaml
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path("package.json")
+          data = json.loads(p.read_text())
+          data["packageManager"] = "pnpm@12.23.0"
+          p.write_text(json.dumps(data, indent=2) + "\n")
+          PY
+          pnpm install --lockfile-only --ignore-scripts
+          python3 - <<'PY'
+          import hashlib
+          from pathlib import Path
+          old = Path("original-lock.yaml").read_bytes()
+          new = Path("pnpm-lock.yaml").read_bytes()
+          marker = b"\n---\n"
+          assert old.startswith(b"---\n") and new.startswith(b"---\n")
+          a, sep, tail = old.partition(marker)
+          b, new_sep, new_tail = new.partition(marker)
+          assert sep and new_sep
+          print("APPLICATION_LOCK_UNCHANGED=" + str(tail == new_tail))
+          print("APPLICATION_LOCK_SHA256=" + hashlib.sha256(new_tail).hexdigest())
+          print("TOOLCHAIN_LOCK_BEGIN")
+          print(b.decode())
+          print("TOOLCHAIN_LOCK_END")
+          if tail != new_tail:
+              import difflib
+              print("".join(list(difflib.unified_diff(tail.decode().splitlines(True), new_tail.decode().splitlines(True)))[:200]))
+              raise SystemExit("Application lock changed; inspect before adopting")
+          PY
+          pnpm install --frozen-lockfile --ignore-scripts
+          echo 'PASS: pnpm 12.23.0 generated and consumed lock without application lock drift'
