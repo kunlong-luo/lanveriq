@@ -100,8 +100,10 @@ def response_span(source):
     return span
 
 
-def render(original, snippet):
-    require(re.fullmatch(r"/tmp/lanveriq-owner-web-[a-f0-9]{32}\.caddy", snippet),
+def render(original, snippet, daily=False):
+    pattern = (r"/data/lanveriq-owner-dev-[a-f0-9]{32}\.caddy" if daily
+               else r"/tmp/lanveriq-owner-web-[a-f0-9]{32}\.caddy")
+    require(re.fullmatch(pattern, snippet),
             "Invalid temporary snippet path")
     source = original.decode("utf-8")
     start, end = response_span(source)
@@ -172,6 +174,23 @@ def render(original, snippet):
         respond "Not found" 404
     }}
 """
+    if daily:
+        # HMR is development-only and same-origin. Do not proxy arbitrary
+        # /_next endpoints or attach the private page proof to this socket.
+        hmr = """
+    @ownerHmr {
+        path /_next/webpack-hmr
+        method GET
+        header Origin https://console.lanveriq.internal
+    }
+    handle @ownerHmr {
+        reverse_proxy http://127.0.0.1:3100 {
+            header_up Host 127.0.0.1:3100
+            header_up -X-Lanveriq-Local-Probe-Edge
+        }
+    }
+"""
+        routes = routes.replace("    handle /_next/static/* {", hmr + "    handle /_next/static/* {")
     return (source[:start] + routes + source[end:]).encode()
 
 
@@ -281,7 +300,7 @@ def private_dir(path):
             "Expected private owner directory")
 
 
-def recover(config, container, state, context):
+def recover(config, container, state, context, daily=False):
     private_dir(state)
     record = json.loads((state / "record.json").read_text())
     require(record["config"] == str(config) and record["container"] == mounted(config, container),
@@ -289,8 +308,9 @@ def recover(config, container, state, context):
     original = (state / "Caddyfile.original").read_bytes()
     require(digest(original) == record["original"], "Backup digest mismatch")
     snippet = record["snippet"]
-    require(re.fullmatch(r"/tmp/lanveriq-owner-web-[a-f0-9]{32}\.caddy", snippet),
-            "Invalid recovery snippet")
+    pattern = (r"/data/lanveriq-owner-dev-[a-f0-9]{32}\.caddy" if daily
+               else r"/tmp/lanveriq-owner-web-[a-f0-9]{32}\.caddy")
+    require(re.fullmatch(pattern, snippet), "Invalid recovery snippet")
     current = config.read_bytes()
     if current != original:
         require(digest(current) == record["active"], "Shared configuration changed; stop")

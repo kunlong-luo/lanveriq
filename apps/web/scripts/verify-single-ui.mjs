@@ -24,7 +24,13 @@ export function verifySingleUi(root) {
   if (!existsSync(manifestPath)) throw new Error('Canonical Next.js manifest missing at apps/web');
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
   assert.equal(manifest.name, '@lanveriq/web');
-  assert.match(manifest.scripts?.dev ?? '', /^next dev --hostname 127\.0\.0\.1 --port 3100$/);
+  const nativePreview = 'next dev --hostname 127.0.0.1 --port 3100';
+  if (manifest.scripts?.dev === 'python3 scripts/local-dev.py serve') {
+    assert.equal(manifest.scripts['dev:preview'], nativePreview);
+    assert.equal(manifest.scripts['dev:local'], manifest.scripts.dev);
+  } else {
+    assert.equal(manifest.scripts?.dev, nativePreview, 'canonical next dev command required');
+  }
   assert.match(manifest.scripts?.build ?? '', /^next build$/);
   assert.ok(manifest.dependencies?.next?.startsWith('16.'), 'canonical Next.js dependency missing');
   assert.ok(!Object.keys({ ...manifest.dependencies, ...manifest.devDependencies }).some(

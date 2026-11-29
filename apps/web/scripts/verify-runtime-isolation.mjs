@@ -18,9 +18,18 @@ function within(path, parent) {
   return path === parent || path.startsWith(parent + sep);
 }
 
+// Only these three exact dev-suffix entry points are excluded as roots.
+ // If a normal entry imports one, protectedModule still rejects the graph.
+const ownerEntries = new Set([
+  'src/app/layout.owner.tsx',
+  'src/app/(auth)/login/page.owner.tsx',
+  'src/app/(console)/devices/page.owner.tsx',
+]);
 function protectedModule(rel) {
   const path = rel.replaceAll('\\', '/');
-  return path === 'src/lib/staged-console-auth.ts' ||
+  return ownerEntries.has(path) || path === 'src/local-dev-page.tsx' ||
+    path === 'src/local-dev-proof.ts' || path === 'src/proxy.owner.ts' ||
+    path === 'src/lib/staged-console-auth.ts' ||
     path === 'src/lib/staged-console-read.ts' ||
     path === 'src/staged-console-workspace.tsx' ||
     path === 'src/staged-console-route-boundary.tsx' ||
@@ -152,7 +161,8 @@ export function verifyRuntimeIsolation(root) {
       if (resolved) visit(resolved, [...stack, rel]);
     }
   };
-  const starts = roots.flatMap(entries);
+  const starts = roots.flatMap(entries).filter(file =>
+    !ownerEntries.has(relative(project, file).replaceAll('\\', '/')));
   for (const start of starts) visit(realpathSync(start), []);
   return { checkedEntries: starts.length, checkedModules: seen.size };
 }
