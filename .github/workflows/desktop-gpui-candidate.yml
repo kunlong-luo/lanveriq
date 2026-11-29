@@ -139,6 +139,11 @@ jobs:
           set -o pipefail
           timeout --kill-after=5s 100s xvfb-run -a -s "-screen 0 1280x800x24 -nolisten tcp" \
             dbus-run-session -- /usr/bin/python3 tools/probe_interaction_smoke.py | tee candidate-probe-interaction.txt
+      - name: Exercise native synthetic CSR consent and single-shot channel (no PKI or network)
+        run: |
+          set -o pipefail
+          timeout --kill-after=5s 100s xvfb-run -a -s "-screen 0 1280x800x24 -nolisten tcp" \
+            dbus-run-session -- /usr/bin/python3 tools/enrollment_interaction_smoke.py | tee candidate-enrollment-interaction.txt
       - name: Archive bounded interaction results (no pixels or binaries)
         if: always()
         uses: actions/upload-artifact@v4
@@ -148,6 +153,7 @@ jobs:
             apps/desktop/candidate-ui-interaction.json
             apps/desktop/candidate-ui-interaction.txt
             apps/desktop/candidate-probe-interaction.txt
+            apps/desktop/candidate-enrollment-interaction.txt
           if-no-files-found: ignore
           retention-days: 7
       - name: Inspect observed X11 libraries and installed APT dependency graph (no install)
