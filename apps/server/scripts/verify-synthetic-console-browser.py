@@ -1403,9 +1403,12 @@ def verify_local_owner_web(browser, password, db_container):
         require(narrow["tableScroll"] > narrow["tableClient"], "mvp14_return_table_scrollable")
         table_region = a.get_by_role("region", name="设备目录表格（可横向滚动）")
         table_region.focus()
-        table_region.press("ArrowRight")
-        require(table_region.evaluate("(node) => node.scrollLeft > 0"),
-                "mvp14_return_table_keyboard_scroll")
+        require(table_region.evaluate("(node) => document.activeElement === node"),
+                "mvp14_return_table_focus")
+        a.keyboard.press("ArrowRight")
+        a.wait_for_function(
+            "() => document.querySelector('[data-slot=table-container]').scrollLeft > 0",
+            timeout=5000)
         a.set_viewport_size({"width": 1280, "height": 900})
         a.get_by_role("button", name="重置查询", exact=True).click()
         a.locator('[data-local-owner-state="ready"]').wait_for()
