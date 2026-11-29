@@ -11,6 +11,22 @@
 
 
 
+## WEB-UI-01 · 全局 UI 统一（2026-11-29，实施范围已批准，验收待完成）
+
+独立于 MVP-14 的非编号专项；MVP-13 限定本机 DONE，13/16、71/100 不因视觉源码提交而变化。基线 main `87c83ec02fa50510774e0a3caea30883ea915850`。仅调整现有页面及共享展示组件；不新增真实搜索、筛选、分页、详情、心跳、注册、远控、写操作或任何权限，不改 API、会话/CSRF/RBAC、proof、Caddy、依赖锁、业务投影或默认断开路径。G-01～10 OPEN，生产 OFF。
+
+### 设计原则与现行目标
+- 参考 [Linear 2026 refresh](https://linear.app/now/behind-the-latest-design-refresh) 的安静导航、统一对齐与信息密度，[Vercel Geist](https://vercel.com/geist/introduction) 的语义色、文字层级和边框，[Tailscale Machines](https://tailscale.com/docs/features/access-control/device-management/how-to/filter) 的设备目录优先布局。仅参考设计原则，不复制品牌、素材、代码或未授权功能。
+- 唯一 Web 继续使用 Next.js/React/Tailwind/Base UI/Lucide，保留既有 Card、Button、Select、Dialog、EvidenceNotice 和授权/断开入口。先复用现有组件，不引入新依赖、外部字体或并行 UI。
+- 保留现行画布 #F5F7FA、白色表面、墨色 #172235、边框 #E4E9F0、靛蓝 #4D5FC9；以语义 CSS 变量统一文字、表面、交互、焦点；薄荷只作为非状态装饰，不暗示在线。4/8px 间距网格；8px 控件、12px 面板，常规正文 13–14px、页标题 24–28px；不使用大面积营销渐变、厚重阴影或大号英雄图抢占工作区。
+- 登录：共享 LoginFrame，视觉与工作区一致，现有实际/禁用表单、提示、错误和重试保持真实；导航：桌面与 Base UI 移动 sheet 同语义、清楚选中和禁用态；工作区：紧凑页头、分组清晰；设备：保留原表格语义、白名单列和授权数据，横向滚动局限于表格，不增加假行或新的交互权限。
+- 普通文本目标 WCAG AA 4.5:1；键盘焦点清晰、禁用态保留原语义，窄屏触控目标优先 44px，320/390/768/1280px 及短窗口检查，保留滚动、Escape、Base UI 焦点管理及 reduced-motion。未知、无数据、断开、拒绝与错误必须区分；失联/登出清空不改变。
+
+### 退出条件
+1. 设计规范先行、CSS 与共享组件视觉收敛；不得把待实现目标描述为已交付。
+2. 精确功能 SHA 的 Next L1（单测/类型/构建/路由）、Chromium 视觉/键盘/窄屏、隔离 owner HTTPS（archive/native；认证、双组拒绝、失联清空、登出、匿名导航）、Pages 断开及 RD-2 安全回归实际 PASS；记录失败、PENDING、NOT RUN 和真实截图证据。
+3. 更新 CURRENT_STATUS、任务账本及交接；未经验证不提高评分、不结项、不开始 MVP-14。实际本机或独立 L3 未执行则明确 NOT RUN。
+
 ## Historical checkpoints (2026-10 to early 2026-11; not active instructions)
 
 The following first-slice logs reflect source and CI **as of their original dates**. Directory names were reused during NXT-24; where an old paragraph mentions the Vite `apps/web`, it means the **deleted** Vite program, not today's Next.js package. Do not run earlier Vite build/proxy instructions or use stale old CSS colors.
