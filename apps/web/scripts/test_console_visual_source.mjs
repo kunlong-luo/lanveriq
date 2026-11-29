@@ -188,3 +188,13 @@ test('WEB-UI-01 retired overview illustrations are absent from the live theme', 
     assert.ok(capture.includes('"' + route + '"'), 'missing visual review route: ' + route);
   }
 });
+
+test('WEB-UI-01 detail evidence text is not overridden by a retired low-contrast color', () => {
+  const globals = read('src/app/globals.css');
+  const theme = read('src/app/console-polish.css');
+  const capture = read('scripts/capture-visual-qa-chromium.py');
+  const oldRule = globals.split('\n').find(line => line.startsWith('.detail-tab-content p{'));
+  assert.ok(oldRule && !oldRule.includes('color:'));
+  assert.ok(theme.includes('.bc-console .detail-tab-content .lv-evidence-description { color: var(--lv-secondary); }'));
+  assert.ok(capture.includes('metrics["detailTabContrast"] = tab_samples'));
+});

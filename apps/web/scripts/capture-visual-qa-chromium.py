@@ -176,6 +176,19 @@ def run():
                         page.evaluate("async () => { await document.fonts.ready; return true; }")
                         metrics = measure(page)
                         metrics["primaryTextContrast"] = measure_primary_contrast(page, route)
+                        if route.startswith("devices/"):
+                            # Each real Base UI detail tab has a distinct absence
+                            # of evidence message; test every visible state.
+                            tab_samples = {}
+                            for label, status in (("网络", "restricted"),
+                                                  ("健康", "unverified"),
+                                                  ("硬件", "unconnected")):
+                                page.get_by_role("tab", name=label, exact=True).click()
+                                require(page.locator(
+                                    '[role="note"][data-evidence-status="' + status + '"]'
+                                ).is_visible(), "detail evidence state missing: " + status)
+                                tab_samples[status] = measure_primary_contrast(page, route)
+                            metrics["detailTabContrast"] = tab_samples
                         require(metrics["rootBackground"] == "#f5f7fa" and
                                 metrics["rootViolet"] == "#4d5fc9",
                                 "brand tokens changed on " + route)

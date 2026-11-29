@@ -1090,7 +1090,8 @@ body { background: var(--background); }
 .bc-console .device-table td small { color: var(--lv-secondary); }
 .bc-console .device-table tbody tr:hover { background: var(--lv-hover); }
 .bc-console .directory-foot { background: var(--lv-surface); border-color: var(--lv-line); }
-.lv-evidence-description { color: var(--lv-secondary); }
+.lv-evidence-description,
+.bc-console .detail-tab-content .lv-evidence-description { color: var(--lv-secondary); }
 .lv-evidence-icon { border-radius: var(--lv-control-radius); }
 .lv-evidence-notice--chart { border-radius: var(--lv-panel-radius); }
 
