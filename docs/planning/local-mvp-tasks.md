@@ -585,6 +585,8 @@
 
 - **2026-11-29 本机会话初始化再次阻塞**：所有人报告页面持续“正在验证会话，旧数据已清除”且无登录入口。源码确认 fetch 未设明确期限；尚不能据此断定实际根因（后端响应挂起、浏览器脚本未加载或离线状态均待核实）。448ce7f3 为会话/读取请求增加独立 10 秒 AbortSignal deadline，保留父操作取消/epoch 拒绝及数据清除，失败不开放登录；增加安全重新验证链接（SSR 也可用）与错误提示、单测和隔离 Chromium 挂起请求/显式恢复回归。Next #46255720096、原生 dev #46255720087、生成构建 #46255720020、Pages #46255720037、RD-2 #46255719984 SUCCESS；实际 owner HTTPS #46255720046、Server #46255719988、Chromium #46255719981 尚进行中。维护者只需正常联网、更新及重启 Next，不重配 Caddy/CA；若仍阻塞仅需 session 请求状态与脚本错误类别（不提交请求体、Cookie、proof）。实际本机根因与修复效果 NOT RUN，MVP-13 仍 BLOCKED，生产 OFF。
 
+- **本机 native HMR 路径修复（2026-11-29）**：所有人 Network 截图无 session fetch、Console 报 `wss://console.lanveriq.internal/_next/hmr` 连接失败；实际 Next dev 使用 /_next/hmr，旧固定 Caddy renderer 误用 /_next/webpack-hmr。52a49072 仅日常开发模式调整精确路径、GET+Upgrade websocket+规范 Origin，保持不注入私有 proof、不扩大 API 或生产路由。复用真实 daily HMR matcher 于隔离 HTTPS CI，archive/native 双运行模式，新增 Chromium CDP 101 握手与真实登录/设备/登出回归；原 448ce7f3 八项 CI 全 SUCCESS（包括真实会话超时恢复 L2 #46255720046）。本轮 helper #46256444788 与 RD-2 #46256444837 SUCCESS，native/ archive 真实浏览器 #46256444791 首查 IN_PROGRESS；不能把 HMR 失败直接视为已证明登录卡住的唯一根因。已有固定入口在停止 Next 后通过 dev:off、dev:setup 显式重建一次，不手工改配置/信任，不删除备份。实际本机修复待确认；MVP-13 BLOCKED，生产 OFF。
+
 ### MVP-14 · Web 设备详情与搜索筛选（TODO）
 
 - 复用已有组范围查询、分页和白名单，禁止跨组、敏感字段、假库存与伪造状态；验收分页、空/错/拒绝态、键盘/窄屏。

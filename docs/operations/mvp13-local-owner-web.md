@@ -23,7 +23,7 @@ python3 apps/web/scripts/local-owner-web.py configure \
 
 ### 从旧临时启动器迁移（一次）
 
-在 apps/web 目录：先 Ctrl+C 停旧前端，检查 3100 无监听。如果报告 Existing session，执行 `python3 scripts/local-owner-web.py recover`，待原配置恢复成功。没有旧会话则无需 recover；不要删除恢复记录或残留目录。拉取 main 后执行 `pnpm dev:setup`，它仅在关闭 HTTPS 503、宿主/容器配置一致、443 loopback、3100 空闲、持久化 /data 的条件下写一次固定开发入口。仍保留原配置私有备份，状态位于 XDG_STATE_HOME/lanveriq/web-dev，证明只保存在私有本机状态及 Caddy 持久化卷；不要打印。已有连接 profile、CA、浏览器信任复用，不需重新 configure。若依赖未安装，只需一次 `pnpm install --frozen-lockfile`。之后启动 IDEA 专用后端与 `pnpm dev`。如果 Docker 容器重建、配置/证明改变，拒绝猜测或自动覆盖；需人工确认恢复/重新启用。HMR 只允许固定 HTTPS Origin 的 /_next/webpack-hmr，不新增通用代理。普通构建、Pages 与普通 preview 不启用 dev 专属路由，生产 opt-in 报错。日常热更新源代码允许本机未提交编辑，不作为精确 SHA 验收；专项继续 committed archive。
+在 apps/web 目录：先 Ctrl+C 停旧前端，检查 3100 无监听。如果报告 Existing session，执行 `python3 scripts/local-owner-web.py recover`，待原配置恢复成功。没有旧会话则无需 recover；不要删除恢复记录或残留目录。拉取 main 后执行 `pnpm dev:setup`，它仅在关闭 HTTPS 503、宿主/容器配置一致、443 loopback、3100 空闲、持久化 /data 的条件下写一次固定开发入口。仍保留原配置私有备份，状态位于 XDG_STATE_HOME/lanveriq/web-dev，证明只保存在私有本机状态及 Caddy 持久化卷；不要打印。已有连接 profile、CA、浏览器信任复用，不需重新 configure。若依赖未安装，只需一次 `pnpm install --frozen-lockfile`。之后启动 IDEA 专用后端与 `pnpm dev`。如果 Docker 容器重建、配置/证明改变，拒绝猜测或自动覆盖；需人工确认恢复/重新启用。HMR 只允许固定 HTTPS Origin、GET WebSocket Upgrade 的 /_next/hmr，不新增通用代理。旧固定开发入口误用 /_next/webpack-hmr；拉取 52a49072 或更新版本后先停止 Next，再 `pnpm dev:off && pnpm dev:setup && pnpm dev` 一次更新代理，不手工改 Caddyfile 或重设 CA。普通构建、Pages 与普通 preview 不启用 dev 专属路由，生产 opt-in 报错。日常热更新源代码允许本机未提交编辑，不作为精确 SHA 验收；专项继续 committed archive。
 
 本机所有人随后提供真实授权设备列表截图，正向登录/列表记 OWNER_REPORTED_PASS；实际启动 SHA、浏览器 HMR、其他负例及完整收尾尚待确认。原临时模式保留为 `pnpm dev:temporary`。
 
