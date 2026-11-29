@@ -502,6 +502,8 @@
 
 - **2026-11-29 实际 systemd 验收与自启文件事务补测**：精确 [5c23a54e](https://github.com/kunlong-luo/lanveriq/commit/5c23a54ebd2c87975d1c92436d050d046103a816) 四项 SUCCESS（[systemd L2 #46227536718](https://github.com/kunlong-luo/lanveriq/actions/runs/46227536718)、Agent #46227536731、docs #46227536728、RD2 #46227536720）；job 141235907893 原始日志确认实际 Rust idle Agent 两次不同 transient invocation、非 root、零有效 capability、NoNewPrivs、隔离 network namespace、显式 graceful stop；无安装服务或 boot enable。真实 disposable dpkg install/reinstall/remove、状态保留及 DynamicUser CSR custody 也 PASS，分别在无 systemd OCI 和临时 unit 中，不能当作同一安装事务。原 238dd92f #46227474874 CANCELLED 保留。新增 [boot policy L2 fixture](../../apps/agent/tools/linux/verify-disposable-agent-boot-policy.sh) 复用同次严格审计的 .deb、真实 systemctl --root，只在非 root 私有临时解包目录验证初始 disabled、独立 enable/disable、重复禁用及再次启停链接、配置和状态摘要不变；拒绝非 CI/缺许可。没有连接实时 manager、实际开机、产品 Polkit 授权或宿主机自启。新增 CI PENDING；真实逐动作授权/取消/回放及包交易与服务授权衔接仍 NOT RUN，MVP-11 BLOCKED，10/16、71/100、全部 Gate OPEN，生产 OFF。
 
+- **2026-11-29 自启文件事务通过、隔离固定动作授权首步**：基线 [bbb38d87](https://github.com/kunlong-luo/lanveriq/commit/bbb38d874e6d77515e8506a4d0823afa8599895d) 六项 SUCCESS（[systemd #46228305005](https://github.com/kunlong-luo/lanveriq/actions/runs/46228305005) job 141238213937 原始日志确认初始 disabled、enable/disable、配置和状态保留及原生 offline unit-file lifecycle；Agent #46228304991、docs #46228304988、RD2 #46228305009、Next #46228304996、preview #46228305037）。新增独立 CI namespace [LifecycleLab](../../apps/desktop/tools/polkit-ci-lifecycle-lab.py) 与 [OCI 验收](../../apps/desktop/tools/test_polkit_ci_lifecycle_oci.sh)，复用原生 system D-Bus、Polkit、SQLite 原子合成记录；只允许固定 install/start/enable/stop/disable/upgrade/remove、真实 bus sender、root 预置合成逐动作 grant、原生 pkcheck、固定合成摘要、取消与持久 replay 拒绝；不同 UID/动作、缺 grant、篡改与撤销测试策略待 CI 实测。不同 CI action ID、仅网络隔离 OCI、无产品规则/ReviewLab 改动，正向只写 SQLite 合成标记，非实际包/服务交易或真实管理员交互；新 CI PENDING，真实签名包与授权事务联动及实际会话审批仍 NOT RUN。无新依赖锁/产品代码/生产权限修改；71/100、10/16、全部 Gate OPEN、MVP-11 BLOCKED，不进入 MVP-12。
+
 ### MVP-12 · 客户端诊断与安装验收（TODO）
 
 - 复用脱敏诊断、签名包和独立服务；原生 COSMIC 窗口、键盘/缩放、安装/升级/停止/卸载及保留数据选项、拒绝/取消、恢复。无静默安装、自动启动或驻留托盘。无真实批准不能把隔离 CI 当作正式发行。
@@ -526,13 +528,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线 | 5c23a54e 四项 SUCCESS；方案 A 限定隔离研发。 |
-| 本轮 | 实际 Rust Agent transient systemd 启停 PASS；新增同次真实 deb 的原生 systemctl --root 自启文件事务夹具。 |
-| CI | #46227536718 job 141235907893 实际日志 PASS，原 #46227474874 CANCELLED；新 CI PENDING；G-08 两次恢复 FAIL 保留。 |
-| 锁/风险 | 无产品代码、锁、生产配置/身份/权限变更；离线 unit-file 非真实 boot，分层证据非同一安装交易。 |
-| 本机 | 未操作真实宿主；安装/自启/卸载及正式 L3 NOT RUN。 |
+| 基线 | bbb38d87 六项 SUCCESS；方案 A 隔离研发。 |
+| 本轮 | 原生 systemctl --root 自启/禁用 PASS；新增独立 CI D-Bus/Polkit 固定动作合成授权及 SQLite 事务夹具。 |
+| CI | #46228305005 job 141238213937 原始日志 PASS；新授权 CI PENDING；G-08 两次恢复 FAIL 保留。 |
+| 锁/风险 | 无产品代码、锁、生产配置/身份/权限变更；合成授权只写标记，不是实际包交易、产品 broker 或交互批准。 |
+| 本机 | 未操作真实宿主；实际安装、自启、卸载与正式 L3 NOT RUN。 |
 | 评分/上线 | **71/100；10/16；MVP-11 BLOCKED；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | MVP-11：核实新自启文件事务 CI；补隔离固定逐动作授权、取消/回放与包交易联动及其负测，未通过不结项。 |
+| **下次唯一任务** | MVP-11：核实新授权 CI；完成隔离签名包交易与固定授权联动及其负测，未通过不结项。 |
 | 约束 | main only；仅隔离实验，不部署 ReviewLab，不签发、不开放生产。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**

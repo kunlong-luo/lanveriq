@@ -20,6 +20,8 @@ on:
       - 'apps/desktop/tools/polkit-oci-dbus-review.conf'
       - 'apps/desktop/tools/test_polkit_dbus_broker_oci.sh'
       - 'apps/desktop/tools/test_polkit_overriding_rules_oci.sh'
+      - 'apps/desktop/tools/polkit-ci-lifecycle-lab.py'
+      - 'apps/desktop/tools/test_polkit_ci_lifecycle_oci.sh'
       - '.github/workflows/desktop-polkit-runtime-oci-l2.yml'
   workflow_dispatch:
 
@@ -120,3 +122,19 @@ jobs:
           python3 apps/desktop/tools/verify_gpui_readonly.py
           python3 apps/desktop/tools/verify_desktop_polkit_review.py
           echo 'PASS: actual OS Polkit YES cannot bypass independent release denial'
+
+      - name: Real fixed-action CI-only lifecycle authorization and synthetic transaction
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          python3 -m py_compile apps/desktop/tools/polkit-ci-lifecycle-lab.py
+          bash -n apps/desktop/tools/test_polkit_ci_lifecycle_oci.sh
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          docker run --rm --interactive \
+            --network none --pids-limit 128 --memory 512m --cpus 1 \
+            --mount "type=bind,src=$PWD/apps/desktop/tools,dst=/mnt/lanveriq-broker-source,readonly" \
+            --env LANVERIQ_LIFECYCLE_AUTH_L2=disposable-oci-only \
+            --entrypoint /bin/bash lanveriq-polkit-runtime-ci-only:local -seuo pipefail \
+            < apps/desktop/tools/test_polkit_ci_lifecycle_oci.sh
+          python3 apps/desktop/tools/verify_gpui_readonly.py
+          python3 apps/desktop/tools/verify_desktop_polkit_review.py
