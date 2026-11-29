@@ -45,7 +45,7 @@
 
 ## 下一项退出目标（不等于批准上线）
 
-**MVP-12：TODO。** 下一会话核实诊断、窗口与安装验收前置，不授权真实安装。G-05/G-09 OPEN：独立发行根/高水位、受审 broker、COSMIC L3 仍缺。见[发布门禁](planning/release-gap-register.md)。**71/100，Gate 0/10，NO-GO。**
+**MVP-12：BLOCKED。** 既有原生 [#46229663295](https://github.com/kunlong-luo/lanveriq/actions/runs/46229663295) 四 jobs PASS；本轮诊断字段修复已提交 `25681686`，新 CI 与本机观察待验；限定安装与窗口退出范围待明确，不授权真实安装。G-05/G-09 OPEN：独立发行根/高水位、受审 broker、COSMIC L3 仍缺。见[发布门禁](planning/release-gap-register.md)。**71/100，Gate 0/10，NO-GO。**
 
 ## 证据、历史及维护
 
