@@ -581,6 +581,8 @@
 
 - **日常开发与验收分离（维护者批准）**：旧启动器重复残留 Existing session，具体中断原因未确认，不能直接删除记录。上一轮 UI 修复 2ffa15b2 七项 CI 全 SUCCESS，真实隔离 HTTPS/PG18/Chromium #46253352644 PASS。1ff229fd 新增固定私有 loopback 开发入口 `pnpm dev:setup`/`dev:off`，真实源码原生 Next dev `pnpm dev`/`dev:local`，断开 preview `dev:preview`，旧临时 serve `dev:temporary`，正式 `accept:local` 保留。固定 Caddy 路由/私有 proof 仅在显式启停时变更，备份摘要、Caddy 2.11 TLS/strict SNI/loopback/原认证规则保留；HMR 仅固定 Origin/路径；开发独有 Next 文件后缀仅在显式 dev phase+proof 启用，普通构建/Pages 断开，现有 import graph 对普通入口导入开发模块仍拒绝。停止前端不关闭 API 路由，须停止专用 IDEA 后端；关闭开发入口后再做正式验收。7ed6c901 新增实际原生 dev 隔离 CI #46254030563 SUCCESS（无/伪造 proof 404、限定两页、空 SSR、源码原地修改无需重启、生产构建 opt-in 拒绝）；Next #46254030656、RD2 #46254030720 SUCCESS；初版 1ff229fd Caddy adapter #46253920030、generated build #46253919960、Next #46253920007、Pages #46253919979、RD2 #46253919970 SUCCESS。实际本机固定入口、经 Caddy 浏览器 HMR 及真实业务/收尾仍 NOT RUN；不改变生产权限、不改独立 mTLS 证书，不进入 MVP-14。
 
+- **2026-11-29 本机业务正向证据与结项边界**：所有人报告浏览器 CA 已配置，随后提供规范 Console `/devices` 实际截图，显示已验证设备组权限、一个授权设备及 OS/CPU/内存库存，恢复共享控制台布局，地址栏不再显示此前 Not secure；记录 LOGIN_DEVICE_LIST=OWNER_REPORTED_PASS（截图，非独立 L3），不记录账号、设备标识或原始库存，不推定精确本机 SHA、原生 HMR、浏览器证书链独立复核、刷新、offline、登出、匿名/跨组重测或收尾已通过。1ff229fd 七项 CI 全 SUCCESS，含真实隔离 HTTPS #46253919954；7ed6c901 五项全 SUCCESS；77d756f5 五项全 SUCCESS（native dev #46254295677、Next #46254295778、docs #46254295688、RD-2 #46254295710、source preflight #46254295732）。不重复要求已通过的同源 CI，不以视觉偏好扩大 MVP-13。维护者提出全局 UI 优化，先收尾当前功能任务，独立设计工作待结项后确认顺序和范围；不新增业务权限。剩余所有人确认刷新、离线清空/恢复不自动展示、登出/匿名导航拒绝及关闭固定入口/恢复 Spring false（本机跨组无目标则 NOT RUN，隔离双组证据保留）。保持 BLOCKED、12/16、71/100、G-01～10 OPEN，不提前进入 MVP-14。
+
 ### MVP-14 · Web 设备详情与搜索筛选（TODO）
 
 - 复用已有组范围查询、分页和白名单，禁止跨组、敏感字段、假库存与伪造状态；验收分页、空/错/拒绝态、键盘/窄屏。
