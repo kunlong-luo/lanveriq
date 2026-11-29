@@ -587,6 +587,8 @@
 
 - **本机 native HMR 路径修复（2026-11-29）**：所有人 Network 截图无 session fetch、Console 报 `wss://console.lanveriq.internal/_next/hmr` 连接失败；实际 Next dev 使用 /_next/hmr，旧固定 Caddy renderer 误用 /_next/webpack-hmr。52a49072 仅日常开发模式调整精确路径、GET+Upgrade websocket+规范 Origin，保持不注入私有 proof、不扩大 API 或生产路由。复用真实 daily HMR matcher 于隔离 HTTPS CI，archive/native 双运行模式，新增 Chromium CDP 101 握手与真实登录/设备/登出回归；原 448ce7f3 八项 CI 全 SUCCESS（包括真实会话超时恢复 L2 #46255720046）。本轮 helper #46256444788 与 RD-2 #46256444837 SUCCESS，native/ archive 真实浏览器 #46256444791 首查 IN_PROGRESS；不能把 HMR 失败直接视为已证明登录卡住的唯一根因。已有固定入口在停止 Next 后通过 dev:off、dev:setup 显式重建一次，不手工改配置/信任，不删除备份。实际本机修复待确认；MVP-13 BLOCKED，生产 OFF。
 
+- **本机 HMR 修复回报及 CI 复核**：维护者在更新 HMR 代理指引后回复“好了”，记录本机故障恢复 OWNER_REPORTED，不推定完整登录生命周期、实际 WebSocket 101 或本机 SHA 已独立复核。52a49072 [owner Web HTTPS #46256444791](https://github.com/kunlong-luo/lanveriq/actions/runs/46256444791) 的 archive job 141326024165 与 native job 141326024409 均 SUCCESS；helper、Next、原生 dev、Pages、Chromium、Server、RD-2 均 SUCCESS，Linux Batch A #46256444783 尚 IN_PROGRESS；e9b83d18 docs #46256511160 与 RD-2 #46256511159 SUCCESS。仅继续完成本机刷新、offline 清空/恢复不自动显示、登出、匿名文档跳转及安全收尾；不重复已获证据的登录和构建，不新增功能。全局 UI 重构是结项后另行确认的工作，不计入 MVP-13。保持 BLOCKED。
+
 ### MVP-14 · Web 设备详情与搜索筛选（TODO）
 
 - 复用已有组范围查询、分页和白名单，禁止跨组、敏感字段、假库存与伪造状态；验收分页、空/错/拒绝态、键盘/窄屏。
@@ -603,13 +605,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线/功能 | b85a8a92（真实 L2）；7383beeb（回归修复）；82c26351（三入口）；cdffb7f2（统一 L1）；3b7f94e1（规范）。 |
-| 本轮 | 统一核心 L1 与三应用启动入口；复核真实隔离 HTTPS/PG18 双组浏览器及受影响 CI；仅留实机业务及收尾。 |
-| CI | b85a8a92 L2 #46241576797、Linux #46241576744 SUCCESS；历史 Server FAIL 已修复。82c26351 七项 SUCCESS；cdffb7f2 五项 SUCCESS、GPUI #46246755605 原生完整回归 IN_PROGRESS，模型/构建步骤 PASS；3b7f94e1 文档四项 SUCCESS。 |
-| 锁/风险 | 无新依赖/锁/产品后端及部署配置改动；历史失败保留；所有人主机未连接。 |
-| 本机 | 所有人报告启动/无及伪造 proof 404 PASS，手工 snippet 写入 FAIL；实际登录及收尾 NOT RUN。优先统一 helper，保留旧失败备份。 |
+| 基线/功能 | 52a49072（精确 HMR 路径及 native HTTPS 浏览器回归）；448ce7f3（会话期限/恢复）；1ff229fd（原生开发入口）；e9b83d18（文档）。 |
+| 本轮 | 核实 archive/native 真实隔离 HTTPS 两 jobs 成功；维护者回报本机问题恢复；不增加业务功能。 |
+| CI | owner Web #46256444791 两 jobs SUCCESS；其余七项 SUCCESS，Linux Batch A #46256444783 IN_PROGRESS；e9b83d18 两项 SUCCESS。 |
+| 锁/风险 | 不变更依赖、权限、生产配置；不能推定本机 SHA、完整验收或独立 L3。 |
+| 本机 | 已有登录/授权列表截图及故障恢复回报；刷新、离线、登出、匿名导航与关闭固定开发入口、恢复 Spring 默认 OFF 尚待证据。 |
 | 评分/上线 | **71/100；12/16（75%）；MVP-13 BLOCKED；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 继续 MVP-13：用 pnpm accept:local 收集一次实际本机报告，核实 Spring 恢复、待完成 GPUI CI 和文档 CI，据实结项；不增加验证工具范围，不进入 MVP-14。 |
+| **下次唯一任务** | 完成 MVP-13 剩余本机操作与安全收尾、核实 Linux CI，再据实结项；未提供证据不判 PASS。全局 UI 优化结项后另行确认，不提前进入 MVP-14。 |
 | 约束 | main only；不启生产、不安装真实主机、不发行，不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
