@@ -41,7 +41,7 @@ def stop(process):
             process.kill()
             process.wait(timeout=5)
 
-def main(binary=BINARY, evidence=True, measure=None, interaction=None):
+def main(binary=BINARY, evidence=True, measure=None, interaction=None, probe_fixture=False):
     assert os.getuid() != 0 and os.geteuid() != 0
     assert binary.is_file() and not binary.is_symlink()
     with tempfile.TemporaryDirectory(prefix="lanveriq-window-smoke-") as temp:
@@ -65,8 +65,16 @@ def main(binary=BINARY, evidence=True, measure=None, interaction=None):
                 wait_for(lambda: "window id #" in command(
                     ["/usr/bin/xprop", "-root", "_NET_SUPPORTING_WM_CHECK"], env))
                 started = time.monotonic_ns()
-                app = subprocess.Popen([str(binary)], cwd=home, env=env,
-                                       stdout=log, stderr=subprocess.STDOUT)
+                # Only the synthetic probe fixture gets private anonymous
+                # stdio. No executable arguments or credentials from users.
+                if probe_fixture:
+                    assert not evidence and measure is None and interaction is not None
+                    app = subprocess.Popen([str(binary), "--local-probe-session"],
+                                           cwd=home, env=env, stdin=subprocess.PIPE,
+                                           stdout=subprocess.PIPE, stderr=log)
+                else:
+                    app = subprocess.Popen([str(binary)], cwd=home, env=env,
+                                           stdout=log, stderr=subprocess.STDOUT)
                 def mapped():
                     if app.poll() is not None:
                         raise RuntimeError(f"candidate exited before window: {app.returncode}")
