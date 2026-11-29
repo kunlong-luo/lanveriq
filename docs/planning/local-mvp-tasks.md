@@ -642,6 +642,8 @@
 - b81d03e5 最终复核八项 SUCCESS，含 Linux #46262963400；仍为适配层及原功能回归，不等同新增 UI 业务验收。
 - [68d46f90](https://github.com/kunlong-luo/lanveriq/commit/68d46f907cd0299e13b26837528826a82dad98ca)：接线受控 owner 设备工作区，复用表格、Input、Base UI Select/Tabs、Card 与 EvidenceValue；前缀、组 UUID 交集、每页条数与双向游标，筛选重置；详情使用同工作区视图（不新增 Next 页面路由），独立 GET 白名单、前后会话复验、请求 epoch/abort，返回列表重新请求，未知/越权同态。组选择仅来自当前授权页，不宣称全局组枚举。日常及临时本机 Caddy renderer 新增严格 UUID 正则 GET，不改部署参考或开放通配 API。无后端、依赖、数据库、采集或生产配置变更。初查 Next #46263644467、helper #46263644520、native #46263644527、generated #46263644507、Pages #46263644597、RD-2 #46263644500 SUCCESS；Chromium #46263644499、owner HTTPS #46263644541、Linux #46263644522 IN_PROGRESS。
 - [917ffdac](https://github.com/kunlong-luo/lanveriq/commit/917ffdac1058e5dad23b7db0c09d7bd399418ecf)：扩展真实双组 PG18/Chromium owner 测试（前缀、组过滤、空集、limit=1 双向分页、详情、跨组/未知 404、无效 limit、窄屏、登出详情 401）；复用设计 tokens、44px 详情按钮，扩展本机 renderer 匿名详情/POST/子路径拒绝与关闭态检查。CI 尚未完整执行：Next #46263808533、helper #46263808527、native #46263808543、generated #46263808494、Pages #46263808488、RD-2 #46263808493、server #46263808499 IN_PROGRESS；[owner HTTPS #46263808571](https://github.com/kunlong-luo/lanveriq/actions/runs/46263808571)、Chromium #46263808487 PENDING。隔离 HTTPS harness 原有合成 API wildcard 与本机严格路径不同，不将其替代本机入口验证。真实浏览器完整新增验收、所有人本机及独立 L3 尚未证实；后续先核实精确 SHA 所有 jobs，修复失败并补安全收尾/执行卡。
+- CI 再查：68d46f90 八项 SUCCESS（新增复核 Chromium #46263644499、原 HTTPS #46263644541），Linux #46263644522 IN_PROGRESS；917ffdac 七项 SUCCESS（Next/native/generated/helper/Pages/RD-2/server），Chromium #46263808487 与 archive/native HTTPS #46263808571 IN_PROGRESS（两 jobs 141349229090、141349229381 的语法及默认隔离步骤已 PASS，实际业务步骤未完成）。交接文档 e29e9a57 四项 SUCCESS（docs #46263904956、Next #46263905006、RD-2 #46263904989、source #46263904918）。
+- 新增 [MVP-14 本机执行卡](../operations/mvp14-local-owner-web.md)，仅在新增功能精确 CI 通过后执行，复用原配置、既有账号/数据及原入口启停工具；旧 MVP-13 固定入口先关闭再按新源码生成，不放宽生产边界。无多设备或跨组样本则明确 NOT RUN，不能伪造库存或自行降低退出条件。
 - 当前 BLOCKED，71/100、13/16、G-01～10 OPEN；不修改退出标准，不提前实施 MVP-15。
 
 ### MVP-15 · Web 心跳与在线证据（TODO）
@@ -658,7 +660,7 @@
 | --- | --- |
 | 基线/功能 | c4b98595；b81d03e5 适配，68d46f90 页面接线，917ffdac 增量测试/样式。 |
 | 本轮 | MVP-14 **BLOCKED**；受控页面查询/分组/分页/独立详情及本机 GET renderer 已接线，新增真实浏览器测试待验。 |
-| CI | b81d03e5 八项 SUCCESS；68d46f90 六项 SUCCESS、三项进行中；917ffdac CI 初查未完成。详见 MVP-14 节。 |
+| CI | b81d03e5 八项 SUCCESS；68d46f90 八项 SUCCESS、Linux 进行中；917ffdac 七项 SUCCESS、两项浏览器验收进行中；e29e9a57 四项 SUCCESS。详见 MVP-14 节。 |
 | 锁/风险 | 无依赖、后端、数据库或生产配置变更；本机临时/日常 renderer 精确 UUID GET，实际本机未运行。仅当前授权页组选项、同工作区详情。 |
 | 本机 | 新功能真实授权 UI、完整安全拒绝、收尾、独立 L3 NOT RUN。 |
 | 评分/上线 | **71/100；13/16（81.25%）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
