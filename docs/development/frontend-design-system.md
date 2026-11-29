@@ -61,6 +61,10 @@
 2. 精确功能 SHA 的 Next L1（单测/类型/构建/路由）、Chromium 视觉/键盘/窄屏、隔离 owner HTTPS（archive/native；认证、双组拒绝、失联清空、登出、匿名导航）、Pages 断开及 RD-2 安全回归实际 PASS；记录失败、PENDING、NOT RUN 和真实截图证据。
 3. 更新 CURRENT_STATUS、任务账本及交接；未经验证不提高评分、不结项、不开始 MVP-14。实际本机或独立 L3 未执行则明确 NOT RUN。
 
+## MVP-14 · 授权设备查询与详情（实施中，尚未结项）
+
+受控本机及隔离验收专用，复用现有表格、Base UI Select/Tabs、Card、EvidenceNotice 和统一 tokens；设备名称采用服务端前缀搜索，组筛选以 UUID 权限交集为准，UUID 升序游标分页，筛选重置游标，不伪造全局排序或总数。详情独立授权 GET 并按既有白名单展示，未知/拒绝/空/加载/错误分离，登出、失联及过期会话清除授权数据；网络字段受限，在线状态待确认。b81d03e5 仅读适配层，真实 UI、窄屏与键盘验收未完成；普通预览不接线，不放宽生产权限。实际执行证据见[任务账本](../planning/local-mvp-tasks.md)。
+
 ## Historical checkpoints (2026-10 to early 2026-11; not active instructions)
 
 The following first-slice logs reflect source and CI **as of their original dates**. Directory names were reused during NXT-24; where an old paragraph mentions the Vite `apps/web`, it means the **deleted** Vite program, not today's Next.js package. Do not run earlier Vite build/proxy instructions or use stale old CSS colors.

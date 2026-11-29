@@ -28,11 +28,11 @@
 | **MVP-11** | 隔离测试签名 Agent/受限授权及 systemd 生命周期（方案 A） | MVP-10、隔离测试许可 | **DONE（限定本机 MVP）**：真实 systemd 启停、自启文件事务、原生签名 APT 授权 install/remove、取消/篡改/错签名/回放及模拟未决拒绝 L2 PASS；真实发行仍归 G-05 |
 | **MVP-12** | 客户端诊断、隔离安装与 KDE/X11 原生窗口（方案 A） | MVP-11 | **DONE（限定本机 MVP）**：方案 A 批准；所有人 12/12 和诊断前后 PASS，功能八项及修复后原生四 jobs SUCCESS；正式 G-05/G-09 不豁免 |
 | **MVP-13** | Web 正式形态的授权本机登录与设备页面 | MVP-12、MVP-07 | **DONE（限定本机 MVP）**：所有人六项业务、四项安全收尾 PASS；功能九项 CI SUCCESS，隔离双组 PASS，本机跨组/独立 L3 NOT RUN |
-| **MVP-14** | Web 设备详情、分组、搜索与筛选 | MVP-13 | **TODO** |
+| **MVP-14** | Web 设备详情、分组、搜索与筛选 | MVP-13、WEB-UI-01 | **BLOCKED** |
 | **MVP-15** | Web 授权心跳与真实在线状态 | MVP-14、另行接收批准 | **TODO** |
 | **MVP-16** | 完整本机用户流程及发布差距复核 | MVP-15 | **TODO** |
 
-**MVP-01～07 DONE（第一阶段 7/7）。** 2026-11-27 维护者批准客户端 UI 优先，新增 MVP-08～16 为后续任务清单；MVP-08～12 已限定本机结项（2026-11-29）；MVP-10 真实注册延期独立授权。MVP-11 方案 A 分层 CI 验收完成；正式 G-05 前置不豁免。MVP-12 方案 A 所有人观察和分层隔离证据齐备，修复后全量 CI SUCCESS。MVP-13 已限定本机结项（13/16）；下一编号 MVP-14 TODO；维护者已批准先实施非编号 WEB-UI-01（独立专项，限定设计/隔离验收 DONE），下一编号 MVP-14 保持 TODO，另开单任务实施。TODO 不批准网络/安装/注册/生产权限，前置 Gate 未通过须 BLOCKED。
+**MVP-01～07 DONE（第一阶段 7/7）。** 2026-11-27 维护者批准客户端 UI 优先，新增 MVP-08～16 为后续任务清单；MVP-08～12 已限定本机结项（2026-11-29）；MVP-10 真实注册延期独立授权。MVP-11 方案 A 分层 CI 验收完成；正式 G-05 前置不豁免。MVP-12 方案 A 所有人观察和分层隔离证据齐备，修复后全量 CI SUCCESS。MVP-13 已限定本机结项（13/16）；维护者已批准 WEB-UI-01（独立专项，限定设计/隔离验收 DONE）；2026-11-29 明确启动 MVP-14，当前 BLOCKED，见本节与最新交接。TODO 不批准网络/安装/注册/生产权限，前置 Gate 未通过须 BLOCKED。
 
 ## 可执行任务卡
 
@@ -631,9 +631,14 @@
 - 最终 [制品 15310123977](https://github.com/kunlong-luo/lanveriq/actions/runs/46261998219/artifacts/15310123977) 实际下载 8917040 bytes；ZIP CRC 无错误，55 条 manifest 记录与55个唯一、非空、可解码 PNG 文件完全一致，11 路由×5 窗口，每路由5张；759/759 重点文字采样≥4.5:1（最低5.631642139913525:1；详情说明最低6.323708513479427:1），最大文档横向溢出0px。三详情标签状态及采样均通过；768px 十个非登录路由标题均单行且不与44px搜索入口碰撞。实际审阅同产品源码50张普通路由截图，补审修复制品五种宽度详情截图，未发现专项阻塞缺陷。历史51 PNG缺陷已修复，FAIL 留证。
 - **退出判定：WEB-UI-01 DONE（限定设计与隔离 L1/L2 验收）**。保留 Next.js/React/Tailwind/Base UI/Lucide、原业务/认证/授权边界；无需继续无目的样式重构，不宣称所有历史 CSS 已删除。全量 WCAG 审计、维护者真实本机新版 UI 观察、独立 L3 NOT RUN；不等于生产批准。评分 71/100（无评分维度新增依据）、13/16（非编号任务不计入）、G-01～10 OPEN、v0.1 NOT RELEASE READY。未启动本机真实服务/入口，未改生产配置或创建发行件。结项后停止，不在本轮实施 MVP-14。
 
-### MVP-14 · Web 设备详情与搜索筛选（TODO）
+### MVP-14 · Web 设备详情与搜索筛选（BLOCKED，实施中未结项）
 
-- 复用已有组范围查询、分页和白名单，禁止跨组、敏感字段、假库存与伪造状态；验收分页、空/错/拒绝态、键盘/窄屏。
+- 2026-11-29 维护者明确授权单任务实施，基线 [c4b98595](https://github.com/kunlong-luo/lanveriq/commit/c4b985957a32b48be5d2b5001eb7973c9bb705ce)，其文档 #46262509193、Next #46262509212、RD-2 #46262509208、source #46262509371 全 SUCCESS；MVP-13/WEB-UI-01 已限定 DONE。复用已有组范围查询、分页和白名单，禁止跨组、敏感字段、假库存与伪造状态；验收分页、空/错/拒绝态、键盘/窄屏。
+- 范围：仅受控本机及隔离 CI；沿用 Spring RBAC/Origin/Session、Caddy proof、no-store 及 UUID 升序 keyset。名称仅服务端 literal label_prefix（1–64 Unicode code points），group_id 仅权限交集，筛选变更归第一页；不做全局名称排序、全局未授权组枚举或跨页总数猜测。详情必须独立 GET 后白名单投影并复验会话，未知/跨组 404 同态，缺失库存不补造；原断开 Pages、健康/在线证据和生产门禁不变。遵循 WEB-UI-01 既有组件/键盘/44px/窄屏设计。
+- [b81d03e5](https://github.com/kunlong-luo/lanveriq/commit/b81d03e5c0e6adfd3a17906e1de3ce39bd35d956) 第一阶段：复用 staged reader，添加 group_id/label_prefix 编码及无效参数拒绝、返回 group UUID 与已验证 nextCursor、请求组不一致拒绝、独立 scopedDetail 白名单且拒绝设备 ID 不一致，保留原 MVP-07 投影与原始 detail 调用；新增单测覆盖上述安全负例。仅 Web 适配与类型/测试，无后端、依赖、Caddy、生产配置或真实数据变更，**尚未接入 UI**。
+- 精确 b81d03e5 CI 首次复核： [Next #46262963402](https://github.com/kunlong-luo/lanveriq/actions/runs/46262963402)、native #46262963422、generated #46262963356、RD-2 #46262963405 SUCCESS；[Chromium #46262963553](https://github.com/kunlong-luo/lanveriq/actions/runs/46262963553)、[owner HTTPS #46262963353](https://github.com/kunlong-luo/lanveriq/actions/runs/46262963353)、Linux #46262963400、Pages #46262963418 IN_PROGRESS。旧模式回归不是 MVP-14 新真实功能验收。
+- 已确认现有本机页面仅当前页本地搜索/筛选，详情导航 disabled，archive Caddy owner GET 与生成路由仍只允许既定列表/登录路径；不可把新增读适配层误报为可用详情。下一步在显式 loopback/proof 本机及合成入口最小化接入真实查询与详情（严格 canonical UUID 精确路径，不放开通配 API），复用现有 Base UI 表格/详情 tabs；处理请求中断、权限撤销、筛选重置和不保留旧数据。扩展真 PG18 双组浏览器测试，验证多页、空结果、越权组/详情、畸形参数、匿名/伪造 proof、失联登出及断开构建；再由所有人本机正向/安全收尾验收。本机与独立 L3 NOT RUN，新增功能 L2 NOT RUN。
+- 当前 BLOCKED，71/100、13/16、G-01～10 OPEN；不修改退出标准，不提前实施 MVP-15。
 
 ### MVP-15 · Web 心跳与在线证据（TODO）
 
@@ -647,13 +652,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线/功能 | 5b3e4ecf；最终产品 0dd35de9，验收工具 b6251e87。 |
-| 本轮 | **WEB-UI-01 DONE（限定设计/隔离验收）**；真实 ZIP 55/55 独立 PNG、759/759 重点文字采样通过，补审五宽度详情，无专项阻塞缺陷。 |
-| CI | 产品 0dd35de9 七项 SUCCESS；测试 b6251e87 五项 SUCCESS；5b3e4ecf 文档四项 SUCCESS；历史 FAIL 保留。 |
-| 锁/风险 | 本轮只更新结项文档，无产品、业务、认证、权限、依赖或生产配置改动；全量 WCAG 非专项认证。 |
-| 本机 | 维护者真实本机新版 UI 观察、全量 WCAG 审计及独立 L3 NOT RUN；截图来自断开式 CI。 |
-| 评分/上线 | **71/100；13/16（81.25%）；MVP-13 DONE（限定本机）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | MVP-14 TODO：另开单任务会话，按 main 规则核实前置及现有授权组查询、分页与白名单；不自动启动真实入口或生产能力。本轮已停止。 |
+| 基线/功能 | c4b98595；第一阶段功能 b81d03e5。 |
+| 本轮 | MVP-14 已启动，**BLOCKED**；授权查询/详情读适配层与负测提交，未接入真实页面。 |
+| CI | b81d03e5 Next/native/generated/RD-2 四项 SUCCESS；Chromium/owner HTTPS/Linux/Pages 四项 IN_PROGRESS（首查）。详见 MVP-14 节。 |
+| 锁/风险 | 无依赖、后端、Caddy 或生产配置改动；受控入口详情目前仍关闭。不得用旧模式回归冒充新功能 L2。 |
+| 本机 | 新功能真实授权 UI、完整安全拒绝、收尾、独立 L3 NOT RUN。 |
+| 评分/上线 | **71/100；13/16（81.25%）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
+| **下次唯一任务** | 继续 MVP-14：核实 b81d03e5 CI，最小受控入口及页面接线、真实 PG18/Chromium 验收与所有人安全收尾；不进入 MVP-15。 |
 | 约束 | main only；不启生产、不安装真实主机、不发行，不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
