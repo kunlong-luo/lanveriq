@@ -66,6 +66,50 @@ fn staged(stage: InventoryStage) -> PendingInventory {
 }
 
 #[tokio::test]
+async fn local_idle_heartbeat_requires_existing_bound_empty_store() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("idle-heartbeat.sqlite");
+    let device = Uuid::now_v7();
+    assert!(OutboxStore::open_existing_heartbeat_store(&path).await.is_err());
+    assert!(!path.exists());
+    let store = OutboxStore::open(&path).await.unwrap();
+    assert!(store.local_idle_heartbeat(device, 1).await.is_err());
+    let pending = staged(
+        store
+            .stage_inventory_snapshot(device, OBSERVED, raw())
+            .await
+            .unwrap(),
+    );
+    assert!(store.local_idle_heartbeat(device, 1).await.is_err());
+    assert!(
+        store
+            .acknowledge_inventory_snapshot(device, pending.snapshot_id, pending.revision)
+            .await
+            .unwrap()
+    );
+    store.close().await;
+    let store = OutboxStore::open_existing_heartbeat_store(&path)
+        .await
+        .unwrap();
+    let heartbeat = store.local_idle_heartbeat(device, 1).await.unwrap();
+    assert_eq!(heartbeat.device_id, device);
+    assert!(heartbeat.request_id.is_nil());
+    assert_eq!(heartbeat.queue_count, 0);
+    assert_eq!(heartbeat.queue_bytes, 0);
+    assert_eq!(heartbeat.capabilities["hardware_inventory"], "not_collected");
+    assert!(heartbeat.sent_at.ends_with('Z'));
+    assert!(store.local_idle_heartbeat(Uuid::now_v7(), 1).await.is_err());
+    assert!(store.local_idle_heartbeat(device, 0).await.is_err());
+    assert!(store.pending_inventory().await.unwrap().is_none());
+    assert_eq!(store.latest_inventory_revision().await.unwrap(), Some(1));
+    assert_eq!(
+        store.load_heartbeat_schedule_recovery(device).await.unwrap().generation,
+        0
+    );
+    store.close().await;
+}
+
+#[tokio::test]
 async fn unchanged_content_does_not_advance_revision_or_change_stable_pending_uuid() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("no-churn.sqlite");

@@ -196,7 +196,7 @@ impl OutboxStore {
         )
         .fetch_one(&mut *tx)
         .await?;
-        if owner.as_deref() != Some(&device_id.to_string()) || counts != (0, 0, 0, 0) {
+        if owner.as_deref() != Some(device_id.to_string().as_str()) || counts != (0, 0, 0, 0) {
             return Err(StoreError::HeartbeatConflict);
         }
         let sent_at: String = sqlx::query_scalar("SELECT strftime('%Y-%m-%dT%H:%M:%SZ','now')")
