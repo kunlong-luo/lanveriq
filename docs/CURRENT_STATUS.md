@@ -45,7 +45,7 @@
 
 ## 下一项退出目标（不等于批准上线）
 
-**MVP-13～15 DONE（限定本机）**；WEB-UI-01 限定 DONE（55 截图、759 对比度采样 PASS）。MVP-14 `93c1bdee` 七项 CI SUCCESS；MVP-15 `340186a4` [PG18 #46388202316](https://github.com/kunlong-luo/lanveriq/actions/runs/46388202316)、[Linux attempt 2](https://github.com/kunlong-luo/lanveriq/actions/runs/46388202328/attempts/2) SUCCESS（首轮 FAIL 保留）；所有人续期、7 ACK、状态转换及四项收尾 PASS，独立 L3 NOT RUN。**MVP-16 方案 A DONE**：复核分层联合 L2，统一操作入口；真实新注册、签名安装/broker、宿主连续流程、独立 L3 NOT RUN。后续发布专项须另批。证据与限制见[任务账本](planning/local-mvp-tasks.md)。G-01～10 OPEN；71/100，NO-GO。
+**MVP-01～16 与 WEB-UI-01 限定结项**，完整功能 SHA、CI、所有人观察、历史失败及 NOT RUN 见[任务账本](planning/local-mvp-tasks.md)。实际宿主安装、新注册、连续流程及独立 L3 未验。G-01～10 OPEN；71/100，NO-GO。
 
 **G-05 独立专项进行中**：优先一键安装；[产品规范与证据](product/linux-desktop-installer-v01.md)。本轮隔离签名 APT 双版本升级/未决事务源码待 CI；无产品 broker、宿主安装或正式发行许可。评分 71/100、Gate 0/10 不变。
 
