@@ -45,7 +45,7 @@
 
 ## 下一项退出目标（不等于批准上线）
 
-**MVP-13/14 DONE（限定本机）**：MVP-14 `93c1bdee` 七项 CI SUCCESS，[双模式 PG18 HTTPS #46266064589](https://github.com/kunlong-luo/lanveriq/actions/runs/46266064589) PASS；所有人查询/详情、安全及收尾 PASS；本机多页/跨组、独立 L3 NOT RUN。[WEB-UI-01](development/frontend-design-system.md) 限定 DONE，55 截图、759 对比度采样 PASS，完整 WCAG/L3 NOT RUN。MVP-15 **IN PROGRESS**：方案 A 获批；[`feec2691` / #46354872484 attempt 2](https://github.com/kunlong-luo/lanveriq/actions/runs/46354872484/attempts/2) 最新 CI 10/10 SUCCESS。`263968b6` L2 PASS；`3b41392f` 会话业务 PASS/恢复 FAIL；`084a9ba5` L1 PASS。详见[任务账本](planning/local-mvp-tasks.md)。G-01～10 OPEN；71/100，NO-GO。
+**MVP-13/14 DONE（限定本机）**：MVP-14 `93c1bdee` 七项 CI SUCCESS，[双模式 PG18 HTTPS #46266064589](https://github.com/kunlong-luo/lanveriq/actions/runs/46266064589) PASS；所有人查询/详情、安全及收尾 PASS；本机多页/跨组、独立 L3 NOT RUN。[WEB-UI-01](development/frontend-design-system.md) 限定 DONE，55 截图、759 对比度采样 PASS，完整 WCAG/L3 NOT RUN。MVP-15 **IN PROGRESS**：方案 A 获批；[`feec2691` / #46354872484 attempt 2](https://github.com/kunlong-luo/lanveriq/actions/runs/46354872484/attempts/2) 最新 CI 10/10 SUCCESS。`263968b6` L2 PASS；`3b41392f` 会话业务 PASS/恢复 FAIL；`084a9ba5` L1 PASS；方案 A `884e1266` 待验。详见[任务账本](planning/local-mvp-tasks.md)。G-01～10 OPEN；71/100，NO-GO。
 
 ## 证据、历史及维护
 

@@ -679,6 +679,11 @@
 - 084a9ba5 Agent #46360973699、APT #46360973695、Polkit #46360973741、RD-2 #46360973751 全部 SUCCESS；bcb13a01 Agent #46360909853、Linux #46360909948 FAIL，具体日志待核对；f28bc386 四项 docs #46361112519、Next #46361112528、source #46361112531、RD-2 #46361112535 SUCCESS。工程 71/100、14/16、Gate 0/10 不变。
 
 
+- **方案 A 源码实现候选：** [21cc8009](https://github.com/kunlong-luo/lanveriq/commit/21cc8009962b6adeaf09c2240718ace242b333a7) 新增 SQLite V10 开发专属 history（独立 singleton、device/current epoch/leaf DER fingerprint/批准 CA digest、checkpoint JSON、generation、sticky seen）；触发器阻止删除/换身份/非法 generation 及正式 reviewer/pin/legacy 写入混用，首次 pending 与开发绑定原子提交。读写核对所有正式/旧历史 marker 与 rows、既有 inventory owner；不提供恢复/重置/迁移到正式信任。显式准备既有 WAL outbox schema，先检查设备绑定且事件/库存 pending/gaps/batches 空；不创建数据库。
+- [44969e42](https://github.com/kunlong-luo/lanveriq/commit/44969e420dc3a56a53e979fbd192583ba83e409b) 新增内部开发 coordinator + 固定 loopback concrete transport session：无审批无网络，独立 CA 摘要、真实 TLS leaf/current epoch 比对、pending CAS、严格 ACK；任意拒绝/未知结果不重试，已有 pending/隔离禁止再次发送；最多 12 次、ACK 后至少 30s、10 分钟停止计时（已开始的尝试必须结束持久化）。 [418db749](https://github.com/kunlong-luo/lanveriq/commit/418db74939a9ed5ee553e4476de527f1c6db820c) 改非发行 Linux example 为严格 schema_version=2 profile（旧 reviewer profile 拒绝）、显式 owner-only session、现有设备/CA/证书/数据库，拒绝不安全路径及 sidecar，明确授权后准备既有库版本；不自动发现或修改权限。隔离 inventory mode 在真实已 ACK 的空 outbox 上新增一次开发心跳并停止，要求无正式 pin/reviewer/legacy history；PG18/浏览器精确 count 在 inventory mode 为 4、非 inventory mode 保持 3，期望最新字段按实际发送调整，不降低拒绝断言。
+- [5dbb8a38](https://github.com/kunlong-luo/lanveriq/commit/5dbb8a382200e177d6e57f1e8824cf951659b386) 增加离线 durable pending-before-send、重启 ACK、错 epoch/CA、legacy/reviewer 互斥、未知 ACK 隔离负测。44969e42 Agent #46375420537、418db749 Agent #46375646126、5dbb8a38 Agent #46375823165 首轮均 Rustfmt FAIL，编译/单测 NOT RUN；实际格式差异逐项修复于 [0db96a74](https://github.com/kunlong-luo/lanveriq/commit/0db96a7409efc0cb32184e4a8b069e7fa399e72c) 和 [884e1266](https://github.com/kunlong-luo/lanveriq/commit/884e126662320df84dd2e3c810866d91bf249584)，完整功能复验待完成。418db749 Server #46375646138、RD-2 #46375646168 SUCCESS；5dbb8a38 RD-2 #46375823305、GPUI #46375823185 SUCCESS，其 Linux #46375823209 待验。0400b006 四项 docs #46375179448、source #46375179439、Next #46375179434、RD-2 #46375179447 SUCCESS。
+- 方案 A 本机受控精确设备 Caddy 入口、既有 profile 简化准备、Spring 专用配置及安全收尾执行卡仍待完成；当前不可要求所有人运行发送、修改 Caddy 或迁移数据库。真实本机状态/安全收尾仍 NOT RUN；保持 71/100、14/16、Gate 0/10，不进入 MVP-16。
+
 ### MVP-16 · 完整用户操作流程与发布差距复核（TODO）
 
 - 仅在前置验收齐全后，由维护者走完整受授权安装→配置→注册→查看→停止/卸载；复核 G-01～10、真实独立 L3 和组织签收，不自动批准发布，不创建发行件或开启生产。
@@ -687,13 +692,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线/功能 | 263968b6 完整 L2；3b41392f 会话业务 PASS；084a9ba5 非发行前台入口候选。 |
-| 本轮 | 2026-11-30 MVP-15 **IN PROGRESS**；方案 A 已明确批准，开发信任隔离设计确定；真实本机未验。 |
-| CI | 3b41392f Agent/RD-2 SUCCESS、Linux #46360063338 业务双 jobs PASS、恢复 FAIL；91c4e15d 四项 SUCCESS；084a9ba5 Agent #46360973699 待验、RD-2 SUCCESS；bcb13a01 Linux #46360909948 待验；旧 FAIL 保留。 |
+| 基线/功能 | 263968b6 完整 L2；084a9ba5 L1 PASS；884e1266 方案 A 开发候选。 |
+| 本轮 | 2026-11-30 MVP-15 **IN PROGRESS**；方案 A 已批准，独立 SQLite/loopback 会话及测试候选提交；CI 待验。 |
+| CI | 084a9ba5 四项 SUCCESS；0400b006 四项 SUCCESS；44969e42/418db749/5dbb8a38 Agent Rustfmt FAIL，884e1266 修复待复验；418db749 Server/RD-2 SUCCESS，5dbb8a38 RD-2/GPUI SUCCESS；Linux #46375823209 待验。 |
 | 本机 | HEAD 59f71f3d，预检 STOP: UNSAFE_PATH，原因未核实；身份审批、真实心跳/状态/收尾 NOT RUN。停止要求重复人工排查；独立 L3 NOT RUN。 |
 | 锁/风险 | 旧驱动拒绝 pinned store；epoch 只读匹配非发送授权，不伪造 reviewer、不清除 pin/pending/quarantine、不换 UUID 重发、不启自动恢复。 |
 | 评分/上线 | **71/100；14/16（87.5%）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 继续 MVP-15 方案 A：实现独立开发绑定/CAS、受控入口及 L1/L2，准备本机操作与收尾。不启动 MVP-16。 |
+| **下次唯一任务** | 继续 MVP-15 方案 A：复核 884e1266 L1/L2，修复失败；实现限定设备 Caddy 入口、简化 profile 与 Spring/收尾执行卡，完成真实本机业务验收前不启入口。不启动 MVP-16。 |
 | 约束 | main only；不启生产、不新增真实注册/CA、不发行、不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
