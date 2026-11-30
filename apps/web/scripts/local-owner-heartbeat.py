@@ -238,7 +238,9 @@ def select_registered(candidates, rows):
 def check_leaf(value):
     identity = Path(value["identity_pem"])
     private_file(identity)
-    openssl("x509", "-in", str(identity), "-checkend", "0", "-noout")
+    result = subprocess.run(["openssl", "x509", "-in", str(identity), "-checkend", "0", "-noout"],
+                            capture_output=True, timeout=10)
+    require(result.returncode == 0, "DEVICE_LEAF_EXPIRED_OR_INVALID")
     # SSL verifies certificate/key consistency; the server performs actual
     # PKIX, current epoch, revocation and device authorization on every send.
     tls_context(value)
@@ -272,7 +274,7 @@ def configure(path):
     web.private_dir(path.parent)
     with path.open("x") as f:
         for key, item in value.items():
-            f.write(f"{key} = {json.dumps(item)}\\n")
+            f.write(f"{key} = {json.dumps(item)}\n")
     print("PROFILE_READY=PASS; no service or database changed")
 
 

@@ -95,6 +95,20 @@ class HeartbeatTests(unittest.TestCase):
                     heartbeat.configure(profile)
             self.assertFalse(profile.exists())
 
+    def test_profile_written_as_valid_toml_once(self):
+        import tomllib
+        with tempfile.TemporaryDirectory() as d:
+            profile = Path(d) / "heartbeat-local.toml"
+            value = {"schema_version": 2, "device_id": DEVICE, "policy_version": 1,
+                     "state_file": "/private/outbox.db", "ca_pem": "/private/ca.crt",
+                     "identity_pem": "/private/identity.pem", "approved_ca_sha256": "a" * 64}
+            with patch.object(heartbeat, "discover_profile", return_value=value), \
+                 patch("builtins.input", return_value="yes"):
+                heartbeat.configure(profile)
+                self.assertEqual(tomllib.loads(profile.read_text()), value)
+                with self.assertRaises(RuntimeError):
+                    heartbeat.configure(profile)
+
     def test_recovery_refuses_changed_shared_config(self):
         import json
         with tempfile.TemporaryDirectory() as d:
