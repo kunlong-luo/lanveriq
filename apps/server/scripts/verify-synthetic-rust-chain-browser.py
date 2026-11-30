@@ -114,6 +114,8 @@ def main():
 
     # Prove a real Rust request was committed before the browser reads the DB.
     # The source-side Rust/ACK and revocation probes run before this function.
+    # Two legacy synthetic requests plus one reviewed-loopback exact ACK.
+    # Require exactly three durable IDs: duplicates/rejections must add none.
     sql = ("SELECT count(*) FROM device_heartbeat_latest h "
            "JOIN devices d ON d.id=h.device_id "
            f"WHERE d.id='{DEVICE}' AND d.enrollment_state='active' "
@@ -121,7 +123,7 @@ def main():
            "AND h.integrity_degraded IS TRUE AND h.received_at IS NOT NULL "
            "AND d.last_seen_at IS NOT NULL "
            "AND (SELECT count(*) FROM device_heartbeat_request_ids r "
-           "WHERE r.device_id=d.id)=2")
+           "WHERE r.device_id=d.id)=3")
     check = subprocess.run(
         ["docker", "exec", container, "psql", "-U", "lanveriq", "-d", "lanveriq",
          "-XAtqc", sql],
