@@ -29,7 +29,7 @@
 | **MVP-12** | 客户端诊断、隔离安装与 KDE/X11 原生窗口（方案 A） | MVP-11 | **DONE（限定本机 MVP）**：方案 A 批准；所有人 12/12 和诊断前后 PASS，功能八项及修复后原生四 jobs SUCCESS；正式 G-05/G-09 不豁免 |
 | **MVP-13** | Web 正式形态的授权本机登录与设备页面 | MVP-12、MVP-07 | **DONE（限定本机 MVP）**：所有人六项业务、四项安全收尾 PASS；功能九项 CI SUCCESS，隔离双组 PASS，本机跨组/独立 L3 NOT RUN |
 | **MVP-14** | Web 设备详情、分组、搜索与筛选 | MVP-13、WEB-UI-01 | **DONE（限定本机 MVP）**：93c1bdee 七项 CI SUCCESS；所有人查询/详情、安全、四项收尾 PASS；本机多页/跨组及独立 L3 NOT RUN |
-| **MVP-15** | Web 授权心跳与真实在线状态 | MVP-14、已批准单机接收；可信 pin 与发送待核实 | **BLOCKED**：Web/Server feec2691 CI 10/10 SUCCESS；Rust 单次发送候选 CI 待核实；本机 NOT RUN |
+| **MVP-15** | Web 授权心跳与真实在线状态 | MVP-14、已批准单机接收；可信 pin 与发送待核实 | **BLOCKED**：Rust L1/隔离单次 ACK PASS，完整 L2 待复验；本机 NOT RUN |
 | **MVP-16** | 完整本机用户流程及发布差距复核 | MVP-15 | **TODO** |
 
 **MVP-01～07 DONE（第一阶段 7/7）。** 2026-11-27 维护者批准客户端 UI 优先，新增 MVP-08～16 为后续任务清单；MVP-08～12 已限定本机结项（2026-11-29）；MVP-10 真实注册延期独立授权。MVP-11 方案 A 分层 CI 验收完成；正式 G-05 前置不豁免。MVP-12 方案 A 所有人观察和分层隔离证据齐备，修复后全量 CI SUCCESS。MVP-13 已限定本机结项（13/16）；维护者已批准 WEB-UI-01（独立专项，限定设计/隔离验收 DONE）；2026-11-30 维护者明确接受分层证据，MVP-14 限定本机 DONE（14/16），本机多页/跨组及独立 L3 NOT RUN；MVP-15 单机测试心跳接收已获批准，真实发送前置缺失，BLOCKED。TODO 不批准网络/安装/注册/生产权限，前置 Gate 未通过须 BLOCKED。
@@ -664,7 +664,10 @@
 - 真实发送前置 BLOCKED：Agent service idle；旧 run_explicit_heartbeat_once 拒绝 pinned store，inspect_explicit_heartbeat_epoch_preflight 只读匹配不授权发送。首次 pin 需已可信 reviewer 公钥、当前 mTLS 叶证书/epoch 与独立有效签名审核；无已核实本机 reviewer/审核/已审 pin，未有身份绑定受控发送入口。参考 [epoch/ledger 规范](../architecture/heartbeat-request-ledger-epoch-retention.md)。禁止用合成 reviewer、无 pin 旧驱动、删除 SQLite/pin/pending/quarantine、换 UUID 重发绕过授权。
 - 本轮功能候选 [2225ef7a](https://github.com/kunlong-luo/lanveriq/commit/2225ef7a83a49a7aa52848f8389d0f7305b943c6)：新增 send_local_reviewed_heartbeat_once，显式 Option 审批（None 无网络/写入）、独立批准 CA 与 reviewer SHA256 输入、固定 loopback TLS1.3/禁代理重定向重试、同一真实 mTLS 客户端的当前 epoch GET 与单次 POST。复用 SQLx CAS，事务内核对本机 pin/审核使用记录/公钥摘要/seen 标记和 device/epoch/DER fingerprint；先持久化新 UUID，再发送并按严格 ACK 更新，同一 generation 核对；异常/旧 pending/quarantine 不清理，旧公开 writer 仍拒绝已 pin。30s 间隔仅手动门槛，不启 timer。API 是受控源码候选，不是已可信 reviewer 发行/本机调用入口或生产权限；传入真实授权字段须由后续调用方证明，不生成遥测。
 - [6ba9f5db](https://github.com/kunlong-luo/lanveriq/commit/6ba9f5db494cbbb1bfb75978f18fdd53f954dc41) 新增离线 SQLite 负测：无显式审批、错 reviewer 不调用网络、错 epoch、并发 CAS 变化、发送前 durable UUID、未知 ACK 持久隔离和 restart 不重发；新增隔离 CI 正向真实 loopback mTLS/PG18 严格 ACK 后 SQLite 重启，保留此前两条 synthetic 请求及旧 ACK-loss 负测，精确 PG18 计数 2→3 仅对应新增一次合成 POST，不放宽拒绝条件。Agent #46357051627 FAIL，实际 log 仅 Rustfmt 差异，unit/Clippy NOT RUN；保留原失败。[b113dc3b](https://github.com/kunlong-luo/lanveriq/commit/b113dc3b5f06727a6f984aa2f4c1ba14914cdd16) 只修复测试格式，RD-2 #46357196611 SUCCESS；Agent #46357196441、Linux #46357196466、APT OCI #46357196429、Polkit OCI #46357196490 待最终复核。前驱 2225ef7a RD-2/GPUI SUCCESS，其 Agent/Linux/APT/Polkit 已 CANCELLED；6ba9f5db Server #46357051588、GPUI #46357051780、RD-2 #46357051593 SUCCESS。de30b89e 文档/Next/source/RD-2 四项 CI SUCCESS。
-- 真实单次发送、在线→延迟→离线→恢复、本机撤销/跨组、安全收尾、独立 L3 NOT RUN。后续核实最终候选 L1/L2，处理失败；核实本机可信审核/已审 pin、真实字段与文件托管后才允许编制受控入口/执行卡。已确认 ACK 后的静默断线可凭下一次明确授权发送验证恢复，未知 ACK 仍隔离。不得合成 reviewer 自批真实设备；工程 71/100、14/16、Gate 0/10 不变，不进入 MVP-16。
+- b113dc3b [Agent #46357196441](https://github.com/kunlong-luo/lanveriq/actions/runs/46357196441) SUCCESS：job 141643948368 新增 reviewer/epoch、并发 CAS、持久 pending/未知 ACK、无显式授权四项均 ok；Rustfmt/Cargo/Clippy L1 PASS。RD-2 #46357196611、APT OCI #46357196429、Polkit OCI #46357196490 SUCCESS。[Linux #46357196466](https://github.com/kunlong-luo/lanveriq/actions/runs/46357196466) FAIL：PG18 job 141644020111 SUCCESS；双跳 job 141644020309 实际日志 PASS: reviewed loopback Rust heartbeat exact ACK and durable SQLite restart，随后 rust_postgres_committed_identity FAIL；恢复 job 141645539646 SKIPPED。浏览器仍要求 count=2，新增合成 POST 实际第三条；保留 FAIL。[263968b6](https://github.com/kunlong-luo/lanveriq/commit/263968b617c77dac235cf616c81d173520f629db) 仅修合成浏览器精确 count=3，不降低拒绝条件；Linux #46357812227、Server #46357812205 待复核，RD-2 #46357812135 SUCCESS。e8707474 四项 docs/Next/source/RD-2 SUCCESS。
+- [7f5c25f2](https://github.com/kunlong-luo/lanveriq/commit/7f5c25f2b67f14f991f78e2374b17eb28292840d) 新增 [SQLite 脱敏预检](../../apps/agent/tools/linux/inspect-local-heartbeat-readiness.py) 与实际 migration 六项离线测试；Agent #46357718484 job 141645613037 预检专项步骤 SUCCESS、全量待复核，RD-2 #46357718466 SUCCESS，custody #46357718537 待复核。只读存在性观察，无迁移/网络/签发/写信任；非审核。普通所有人交互终端使用，确认所有相关 writer 停止；拒绝符号链接、非私有目录/文件、sidecar、文件变化、marker 不一致。immutable=1 不读取 WAL；sidecar 存在 STOP，绝不删除。PRESENT_UNVERIFIED 非独立可信审批。
+- **所有人预检（非发送验收）**：仓库根核对 git status --short（未审查改动则 STOP，不自动清理），合适时 git pull --ff-only origin main 并记录 git rev-parse HEAD。运行 `python3 apps/agent/tools/linux/inspect-local-heartbeat-readiness.py`；确认所有相关 writer 已停止才输入 yes，隐藏输入既有私有 SQLite 绝对路径和同一设备 UUID。仅回报固定四行及 OBSERVATION_ONLY 或 STOP 和 SHA；不回报路径/UUID/密钥/原始数据。不新建数据库、改权限、删除 sidecar 或复制数据库绕过检查；不启 Caddy/Spring/Agent/Web。缺失/不一致保持 BLOCKED。
+- 真实发送、在线→延迟→离线→恢复、本机撤销/跨组、安全收尾、独立 L3 NOT RUN。先核实完整 L2 与预检；独立 reviewer/已审 pin、真实字段与托管前置满足才制定受控调用执行卡。已确认 ACK 后静默断线可下一次授权发送验证恢复，未知 ACK 仍隔离。禁止合成 reviewer 自批；71/100、14/16、Gate 0/10 不变，不进入 MVP-16。
 
 ### MVP-16 · 完整用户操作流程与发布差距复核（TODO）
 
@@ -674,13 +677,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线/功能 | feec2691 Web/Server 已验；de30b89e 交接；2225ef7a Rust 候选、6ba9f5db 测试、b113dc3b Rustfmt 修复。 |
-| 本轮 | 2026-11-30 MVP-15 **BLOCKED**；身份绑定的本机单次发送源码候选及隔离测试已提交，真实审批与调用前置未满足。 |
-| CI | feec2691 10/10 SUCCESS；b113dc3b RD-2 #46357196611 SUCCESS，Agent #46357196441 与 Linux #46357196466 PENDING；6ba9f5db Rustfmt FAIL 保留。 |
+| 基线/功能 | feec2691 Web/Server；b113dc3b Rust 候选；7f5c25f2 只读预检；263968b6 浏览器计数修正。 |
+| 本轮 | 2026-11-30 MVP-15 **BLOCKED**；Rust L1/隔离单次 ACK 已验；完整 L2 浏览器待复验；本机预检已备。 |
+| CI | b113dc3b Agent/RD-2/APT/Polkit SUCCESS，Linux #46357196466 FAIL（ACK PASS、浏览器计数 FAIL、恢复 SKIPPED）；263968b6 Linux #46357812227 PENDING；7f5c25f2 预检专项 PASS、全量 PENDING；e8707474 四项 SUCCESS。 |
 | 本机 | 可信 reviewer/审核/已审 pin、真实心跳、超时/掉线/恢复/撤销/跨组及收尾 NOT RUN；独立 L3 NOT RUN。 |
 | 锁/风险 | 旧驱动拒绝 pinned store；epoch 只读匹配非发送授权，不伪造 reviewer、不清除 pin/pending/quarantine、不换 UUID 重发、不启自动恢复。 |
 | 评分/上线 | **71/100；14/16（87.5%）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 继续 MVP-15：核实 b113dc3b L1/L2，修复失败；核实可信审核/已审 pin 和真实字段托管，完成受控本机调用入口/执行卡及验收。不启动 MVP-16。 |
+| **下次唯一任务** | 继续 MVP-15：核实 263968b6 全链、7f5c25f2 CI；收集所有人只读预检，核实独立信任/pin/字段，再受控调用及本机验收。不启动 MVP-16。 |
 | 约束 | main only；不启生产、不新增真实注册/CA、不发行、不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**

@@ -45,7 +45,7 @@
 
 ## 下一项退出目标（不等于批准上线）
 
-**MVP-13/14 DONE（限定本机）**：MVP-14 `93c1bdee` 七项 CI SUCCESS，[双模式 PG18 HTTPS #46266064589](https://github.com/kunlong-luo/lanveriq/actions/runs/46266064589) PASS；所有人查询/详情、安全及收尾 PASS；本机多页/跨组、独立 L3 NOT RUN。[WEB-UI-01](development/frontend-design-system.md) 限定 DONE，55 截图、759 对比度采样 PASS，完整 WCAG/L3 NOT RUN。MVP-15 **BLOCKED**：单机心跳接收已获批准；[`feec2691` / #46354872484 attempt 2](https://github.com/kunlong-luo/lanveriq/actions/runs/46354872484/attempts/2) 最新 CI 10/10 SUCCESS。服务端/Web 隔离 L2 PASS；Rust `b113dc3b` 单次发送候选 CI 待核实；可信 pin、本机调用与验收仍缺。详见[任务账本](planning/local-mvp-tasks.md)。G-01～10 OPEN；71/100，NO-GO。
+**MVP-13/14 DONE（限定本机）**：MVP-14 `93c1bdee` 七项 CI SUCCESS，[双模式 PG18 HTTPS #46266064589](https://github.com/kunlong-luo/lanveriq/actions/runs/46266064589) PASS；所有人查询/详情、安全及收尾 PASS；本机多页/跨组、独立 L3 NOT RUN。[WEB-UI-01](development/frontend-design-system.md) 限定 DONE，55 截图、759 对比度采样 PASS，完整 WCAG/L3 NOT RUN。MVP-15 **BLOCKED**：单机心跳接收已获批准；[`feec2691` / #46354872484 attempt 2](https://github.com/kunlong-luo/lanveriq/actions/runs/46354872484/attempts/2) 最新 CI 10/10 SUCCESS。Web/Server L2 PASS；Rust `b113dc3b` L1/ACK PASS，浏览器 FAIL，`263968b6` 待复验；本机未验。详见[任务账本](planning/local-mvp-tasks.md)。G-01～10 OPEN；71/100，NO-GO。
 
 ## 证据、历史及维护
 
