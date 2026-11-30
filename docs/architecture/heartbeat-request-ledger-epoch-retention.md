@@ -45,7 +45,7 @@
 
 ## 首次本机开发心跳前的短期叶续期候选（2026-11-30）
 
-维护者同意完善工具，真实续期/签发仍须独立批准。f0cab073/1c0d82d2 新增未接线 LocalExpiredCredentialRenewal：只允许固定 local-test-devices 组中唯一过期但未撤销的 active 旧凭据、明确授权及真实认证管理员当前组 grant、无 pending 或服务端 heartbeat 历史；使用已审核原 issuer、同一 SPKI/P256/SAN、最长 48h 新公有叶；旧凭据保留并撤销、新凭据新 epoch、同事务 audit 绑定旧新 ID。不是通用轮换；不能用于已有正式或开发 heartbeat 绑定、未决请求或隔离状态。只读 renewal-plan 检查本机原库绑定、空队列和所有旧/本机 heartbeat row/marker，失败不重置。首轮 PG18 #46383983119 测试 SQL quote FAIL，f14ef406 修复后待复验。仍缺独立签发授权、CA 托管、真实管理员离线执行入口、私有文件暂存与 PG commit/文件安装间的崩溃恢复证明，不能交付真实续期。生产继续 OFF。
+维护者同意完善工具，真实续期/签发仍须独立批准。f0cab073/1c0d82d2 新增未接线 LocalExpiredCredentialRenewal：只允许固定 local-test-devices 组中唯一过期但未撤销的 active 旧凭据、明确授权及真实认证管理员当前组 grant、无 pending 或服务端 heartbeat 历史；使用已审核原 issuer、同一 SPKI/P256/SAN、最长 48h 新公有叶；旧凭据保留并撤销、新凭据新 epoch、同事务 audit 绑定旧新 ID。不是通用轮换；不能用于已有正式或开发 heartbeat 绑定、未决请求或隔离状态。只读 renewal-plan 检查本机原库绑定、空队列和所有旧/本机 heartbeat row/marker，失败不重置。首轮 PG18 #46383983119 测试 SQL quote FAIL，f14ef406 修复后 [PG18 #46384410280](https://github.com/kunlong-luo/lanveriq/actions/runs/46384410280) SUCCESS；b18fd14b helper #46384495257 22 单测/真实 PG18 scope 检查 PASS。仍缺独立签发授权、CA 托管、真实管理员离线执行入口、私有文件暂存与 PG commit/文件安装间的崩溃恢复证明，不能交付真实续期。生产继续 OFF。
 
 ## 受控证书轮换与 epoch 的后续必需设计（未实现）
 

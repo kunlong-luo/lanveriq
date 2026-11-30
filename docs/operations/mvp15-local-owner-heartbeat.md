@@ -21,7 +21,7 @@ python3 apps/web/scripts/local-owner-heartbeat.py doctor
 
 ## 续期准备（源码候选，不是实际续期）
 
-新增 `renewal-plan` 只读检查候选：既有唯一过期身份、固定 local-test-devices、无 pending/heartbeat history；维护者只确认原 SQLite writer 已停，工具检查原库设备绑定、空队列、正式/legacy/开发 heartbeat rows 与 sticky markers，前后快照一致。任何阻塞禁止自动重建、清除或换 epoch。当前完整 PG18 续期事务复验及授权/离线签发/文件安装恢复尚未完成，**暂不要求本机执行**。不使用 SQL 延期、跳过 TLS 或重新注册设备来解决过期。
+新增 `renewal-plan` 只读检查候选：既有唯一过期身份、固定 local-test-devices、无 pending/heartbeat history；维护者只确认原 SQLite writer 已停，工具检查原库设备绑定、空队列、正式/legacy/开发 heartbeat rows 与 sticky markers，前后快照一致。任何阻塞禁止自动重建、清除或换 epoch。PG18 续期核心 [#46384410280](https://github.com/kunlong-luo/lanveriq/actions/runs/46384410280) 与只读计划 [#46384495257](https://github.com/kunlong-luo/lanveriq/actions/runs/46384495257) SUCCESS；真实授权/离线签发/文件安装恢复尚未完成，**暂不要求本机执行**。不使用 SQL 延期、跳过 TLS 或重新注册设备来解决过期。
 
 ## 验收流程（凭据合法且自动预检成功后）
 
