@@ -229,7 +229,8 @@ mod reviewed_tests {
             expires_at_unix: 1_300,
             signature_hex: String::new(),
         };
-        review.signature_hex = hex::encode(signer.sign(&review.signing_payload().unwrap()).as_ref());
+        review.signature_hex =
+            hex::encode(signer.sign(&review.signing_payload().unwrap()).as_ref());
         store
             .install_first_pin_with_offline_review(&review, &epoch, 1_010)
             .await
