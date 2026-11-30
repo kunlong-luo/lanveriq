@@ -4,7 +4,8 @@
 //! The *server* must additionally bind Caddy-verified mTLS fingerprint to
 //! an active PostgreSQL device; this module cannot grant that trust.
 use crate::heartbeat_runtime::{
-    HeartbeatAttemptOutcome, HeartbeatDriverError, run_reviewed_heartbeat_once,
+    HeartbeatAttemptOutcome, HeartbeatDriverError, HeartbeatSessionEnd, HeartbeatSessionReport,
+    run_bounded_heartbeat_session, run_reviewed_heartbeat_once,
 };
 use crate::store::{OutboxStore, PendingEvent, PendingInventory, StoreError};
 use reqwest::header::{CONTENT_TYPE, RETRY_AFTER};
@@ -330,6 +331,7 @@ pub async fn probe_local_connection(
 /// independently obtain both approved digests and explicit per-attempt
 /// consent. Digest equality is NOT proof of organizational key custody.
 /// No CLI, service, timer, enrollment or trust installation uses this API.
+#[derive(Clone, Copy)]
 pub struct LocalHeartbeatApproval<'a> {
     pub approved_ca_sha256: &'a str,
     pub approved_reviewer_sha256: &'a str,
@@ -376,9 +378,89 @@ pub async fn send_local_reviewed_heartbeat_once(
     .await
 }
 
+/// Explicit foreground development session candidate. The owner must consent
+/// to at most twelve attempts on this same device, with at least 30 seconds
+/// after each exact ACK. No implicit reconnect, recovery or service startup.
+/// The trusted caller supplies fresh, truthful, already authorized fields;
+/// the session neither collects host data nor manufactures reviewer approval.
+pub async fn run_local_reviewed_heartbeat_session<F, Fut, S>(
+    store: &OutboxStore,
+    approval: Option<LocalHeartbeatApproval<'_>>,
+    ca_pem: &[u8],
+    identity_pem: &[u8],
+    device_id: Uuid,
+    mut build_heartbeat: F,
+    stop: S,
+) -> Result<HeartbeatSessionReport, HeartbeatDriverError>
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<Heartbeat, HeartbeatDriverError>>,
+    S: std::future::Future<Output = ()>,
+{
+    let Some(approval) = approval else {
+        return Ok(HeartbeatSessionReport {
+            accepted: 0,
+            end: HeartbeatSessionEnd::Disabled,
+        });
+    };
+    if device_id.is_nil()
+        || identity_pem.len() > 256 * 1024
+        || !local_probe_ca_matches(ca_pem, approval.approved_ca_sha256)
+    {
+        return Err(TransportError::InvalidTlsMaterial.into());
+    }
+    store
+        .load_reviewed_heartbeat_pin(device_id, approval.approved_reviewer_sha256)
+        .await?;
+    run_bounded_heartbeat_session(
+        || {
+            let fields = build_heartbeat();
+            async move {
+                let heartbeat = fields.await?;
+                if heartbeat.device_id != device_id {
+                    return Err(TransportError::InvalidEvent.into());
+                }
+                send_local_reviewed_heartbeat_once(
+                    store,
+                    Some(approval),
+                    ca_pem,
+                    identity_pem,
+                    heartbeat,
+                )
+                .await
+            }
+        },
+        stop,
+        Duration::from_secs(30),
+        12,
+    )
+    .await
+}
+
 #[cfg(test)]
 mod local_connection_tests {
     use super::*;
+
+    #[tokio::test]
+    async fn session_without_approval_never_builds_telemetry_or_transport() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = OutboxStore::open(&dir.path().join("disabled.sqlite"))
+            .await
+            .unwrap();
+        let report = run_local_reviewed_heartbeat_session(
+            &store,
+            None,
+            b"bad-ca",
+            b"bad-identity",
+            Uuid::nil(),
+            || async { panic!("disabled session must not build telemetry") },
+            std::future::pending(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(report.accepted, 0);
+        assert_eq!(report.end, HeartbeatSessionEnd::Disabled);
+    }
 
     #[tokio::test]
     async fn heartbeat_without_explicit_approval_never_opens_transport() {

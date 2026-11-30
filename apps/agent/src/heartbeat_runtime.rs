@@ -196,6 +196,173 @@ where
     })
 }
 
+/// Result of an explicitly approved, bounded foreground development session.
+/// No timer is attached to the installed service, and no failed attempt retries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeartbeatSessionEnd {
+    Disabled,
+    Stopped,
+    LimitReached,
+    Refused(HeartbeatAttemptOutcome),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeartbeatSessionReport {
+    pub accepted: u32,
+    pub end: HeartbeatSessionEnd,
+}
+
+// Stop is checked before every attempt and while waiting between ACKs. Never
+// cancel an in-flight attempt: its exact ACK or uncertain state must persist.
+// A caller forcibly killing the process still leaves the durable pending UUID.
+pub(crate) async fn run_bounded_heartbeat_session<A, AFut, S>(
+    mut attempt: A,
+    stop: S,
+    spacing: std::time::Duration,
+    limit: u32,
+) -> Result<HeartbeatSessionReport, HeartbeatDriverError>
+where
+    A: FnMut() -> AFut,
+    AFut: Future<Output = Result<HeartbeatAttemptOutcome, HeartbeatDriverError>>,
+    S: Future<Output = ()>,
+{
+    tokio::pin!(stop);
+    let mut accepted = 0;
+    loop {
+        if accepted == limit {
+            return Ok(HeartbeatSessionReport {
+                accepted,
+                end: HeartbeatSessionEnd::LimitReached,
+            });
+        }
+        let delay = if accepted == 0 {
+            std::time::Duration::ZERO
+        } else {
+            spacing
+        };
+        tokio::select! {
+            biased;
+            _ = &mut stop => return Ok(HeartbeatSessionReport {
+                accepted,
+                end: HeartbeatSessionEnd::Stopped,
+            }),
+            _ = tokio::time::sleep(delay) => {}
+        }
+        let outcome = attempt().await?;
+        if outcome != HeartbeatAttemptOutcome::Accepted {
+            return Ok(HeartbeatSessionReport {
+                accepted,
+                end: HeartbeatSessionEnd::Refused(outcome),
+            });
+        }
+        accepted += 1;
+    }
+}
+
+#[cfg(test)]
+mod session_tests {
+    use super::*;
+    use std::cell::Cell;
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn bounded_session_requires_exact_ack_and_never_retries_refusal() {
+        let calls = Cell::new(0);
+        let report = run_bounded_heartbeat_session(
+            || {
+                calls.set(calls.get() + 1);
+                async {
+                    Ok(if calls.get() == 1 {
+                        HeartbeatAttemptOutcome::Accepted
+                    } else {
+                        HeartbeatAttemptOutcome::Halted(HeartbeatHalt::Quarantine)
+                    })
+                }
+            },
+            std::future::pending(),
+            Duration::ZERO,
+            12,
+        )
+        .await
+        .unwrap();
+        assert_eq!(calls.get(), 2);
+        assert_eq!(report.accepted, 1);
+        assert_eq!(
+            report.end,
+            HeartbeatSessionEnd::Refused(HeartbeatAttemptOutcome::Halted(
+                HeartbeatHalt::Quarantine
+            ))
+        );
+    }
+
+    #[tokio::test]
+    async fn session_cap_and_stop_before_first_attempt() {
+        let report = run_bounded_heartbeat_session(
+            || async { Ok(HeartbeatAttemptOutcome::Accepted) },
+            std::future::pending(),
+            Duration::ZERO,
+            2,
+        )
+        .await
+        .unwrap();
+        assert_eq!(report.accepted, 2);
+        assert_eq!(report.end, HeartbeatSessionEnd::LimitReached);
+        let report = run_bounded_heartbeat_session(
+            || async { panic!("stopped session must not attempt") },
+            std::future::ready(()),
+            Duration::ZERO,
+            12,
+        )
+        .await
+        .unwrap();
+        assert_eq!(report.accepted, 0);
+        assert_eq!(report.end, HeartbeatSessionEnd::Stopped);
+    }
+
+    #[tokio::test]
+    async fn stop_during_attempt_waits_for_outcome_and_does_not_restart() {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let mut tx = Some(tx);
+        let completed = Cell::new(false);
+        let report = run_bounded_heartbeat_session(
+            || {
+                tx.take().unwrap().send(()).unwrap();
+                let completed = &completed;
+                async move {
+                    tokio::task::yield_now().await;
+                    completed.set(true);
+                    Ok(HeartbeatAttemptOutcome::Accepted)
+                }
+            },
+            async { rx.await.unwrap() },
+            Duration::from_secs(30),
+            12,
+        )
+        .await
+        .unwrap();
+        assert!(completed.get());
+        assert_eq!(report.accepted, 1);
+        assert_eq!(report.end, HeartbeatSessionEnd::Stopped);
+    }
+
+    #[tokio::test]
+    async fn transport_error_terminates_without_retry() {
+        let calls = Cell::new(0);
+        let result = run_bounded_heartbeat_session(
+            || {
+                calls.set(calls.get() + 1);
+                async { Err(TransportError::InvalidAcknowledgement.into()) }
+            },
+            std::future::pending(),
+            Duration::ZERO,
+            12,
+        )
+        .await;
+        assert!(matches!(result, Err(HeartbeatDriverError::Transport(_))));
+        assert_eq!(calls.get(), 1);
+    }
+}
+
 #[cfg(test)]
 mod reviewed_tests {
     use super::*;
