@@ -53,7 +53,7 @@ final class LocalExpiredCredentialRenewal {
                 SELECT d.id FROM devices d JOIN device_groups g ON g.id=d.group_id
                 WHERE d.id=:device AND d.enrollment_state='active'
                   AND d.revoked_at IS NULL AND g.name='local-test-devices'
-                FOR UPDATE OF d
+                FOR UPDATE OF d FOR SHARE OF g
                 """).setParameter("device", device).getResultList();
         if (locked.size() != 1) {
             throw denied();
@@ -95,6 +95,7 @@ final class LocalExpiredCredentialRenewal {
                    WHERE device_id=:device AND status='pending')
                 AND NOT EXISTS (SELECT 1 FROM device_heartbeat_request_ids
                    WHERE device_id=:device)
+                AND NOT EXISTS (SELECT 1 FROM device_heartbeat_latest WHERE device_id=:device)
                 """).setParameter("device", device).getSingleResult();
         if (!Boolean.TRUE.equals(clean)) {
             throw denied();

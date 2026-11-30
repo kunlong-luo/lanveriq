@@ -59,6 +59,21 @@ class LocalDeviceEnrollmentConfigurationTest {
     }
 
     @Test
+    void renewalRequiresSeparateApprovalAndPrivateManifestConfiguration() {
+        var env = valid("renew").withProperty("lanveriq.client-cert-registration.enabled", "true");
+        assertThrows(IllegalStateException.class, () ->
+                LocalDeviceEnrollmentConfiguration.requireLocalConfiguration(env));
+        env.withProperty("lanveriq.local-enrollment.renewal-approved", "true");
+        assertThrows(IllegalStateException.class, () ->
+                LocalDeviceEnrollmentConfiguration.requireLocalConfiguration(env));
+        env.withProperty("lanveriq.local-enrollment.renewal-manifest", "/private/renewal.properties");
+        assertDoesNotThrow(() -> LocalDeviceEnrollmentConfiguration.requireLocalConfiguration(env));
+        assertThrows(IllegalStateException.class, () ->
+                LocalDeviceEnrollmentConfiguration.requireLocalConfiguration(
+                        valid("register").withProperty("lanveriq.local-enrollment.renewal-approved", "true")));
+    }
+
+    @Test
     void incompatibleCapabilityFlagsAreRefused() {
         for (String flag : new String[]{"lanveriq.bootstrap.enabled", "lanveriq.console.auth.enabled",
                 "lanveriq.agent.ingress.assertions-enabled", "lanveriq.agent.activation.http-enabled",

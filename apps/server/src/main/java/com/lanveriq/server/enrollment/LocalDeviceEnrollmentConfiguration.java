@@ -13,6 +13,9 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
+import java.util.Set;
+import java.nio.file.attribute.PosixFilePermission;
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
@@ -57,7 +60,10 @@ class LocalDeviceEnrollmentConfiguration {
     static void requireLocalConfiguration(Environment env) {
         String action = env.getProperty("lanveriq.local-enrollment.action", "");
         if (!env.getProperty("lanveriq.local-enrollment.personal-development", Boolean.class, false)
-                || !List.of("prepare", "register").contains(action)
+                || !List.of("prepare", "register", "renew").contains(action)
+                || env.getProperty("lanveriq.local-enrollment.renewal-approved", Boolean.class, false)
+                    != "renew".equals(action)
+                || ("renew".equals(action) && env.getProperty("lanveriq.local-enrollment.renewal-manifest", "").isBlank())
                 || !"none".equals(env.getProperty("spring.main.web-application-type"))
                 || !TEST_URL.equals(env.getProperty("spring.datasource.url"))
                 || !TEST_DB.equals(env.getProperty("spring.datasource.username"))
@@ -69,7 +75,7 @@ class LocalDeviceEnrollmentConfiguration {
                 || !env.getProperty("spring.datasource.jndi-name", "").isBlank()
                 || !env.getProperty("spring.jpa.properties.hibernate.hbm2ddl.auto", "").isBlank()
                 || env.getProperty("lanveriq.client-cert-registration.enabled", Boolean.class, false)
-                    != "register".equals(action)) {
+                    != List.of("register", "renew").contains(action)) {
             throw new IllegalStateException("Local enrollment requires explicit personal development and dedicated offline configuration");
         }
         for (String flag : List.of("lanveriq.bootstrap.enabled",
@@ -96,7 +102,8 @@ class LocalDeviceEnrollmentConfiguration {
             PlatformTransactionManager txManager, AuthenticationProvider authenticationProvider,
             AdminAuthenticationAudit audit, AuthenticatedEnrollmentTokenIssuer tokens,
             PendingEnrollmentService enrollment,
-            ObjectProvider<ReviewedDeviceCertificateRegistrationService> registrar) {
+            ObjectProvider<ReviewedDeviceCertificateRegistrationService> registrar,
+            ObjectProvider<ClientCertificateProfileValidator> certificateValidator) {
         return ignored -> {
             requireLocalConfiguration(env);
             requireManualExecution(System.getenv());
@@ -114,7 +121,15 @@ class LocalDeviceEnrollmentConfiguration {
             SecurityContextHolder.setContext(context);
             try {
                 var group = groupId(manager);
-                if ("prepare".equals(action)) {
+                if ("renew".equals(action)) {
+                    var staged = readRenewalManifest(Path.of(env.getRequiredProperty(
+                            "lanveriq.local-enrollment.renewal-manifest")));
+                    String leaf = readPublicPem(staged.publicLeaf(), 32 * 1024);
+                    confirm(console, "RENEW ONE LOCAL TEST DEVICE");
+                    new LocalExpiredCredentialRenewal(manager, txManager, certificateValidator.getObject())
+                            .renew(true, staged.device(), staged.oldEpoch(), staged.oldFingerprint(), leaf);
+                    console.printf("LOCAL_RENEWAL_DATABASE_COMMITTED%n");
+                } else if ("prepare".equals(action)) {
                     String csr = readPublicPem(console, "Absolute public CSR PEM path: ",
                             CertificateSigningRequestValidator.MAX_PEM_BYTES);
                     var validated = new CertificateSigningRequestValidator().validate(csr);
@@ -230,7 +245,50 @@ class LocalDeviceEnrollmentConfiguration {
     }
 
     private static String readPublicPem(Console console, String prompt, int limit) throws Exception {
-        Path path = Path.of(readLine(console, prompt));
+        return readPublicPem(Path.of(readLine(console, prompt)), limit);
+    }
+
+    record RenewalManifest(UUID device, UUID oldEpoch, String oldFingerprint, Path publicLeaf) {}
+
+    static RenewalManifest readRenewalManifest(Path manifest) throws Exception {
+        // Stage directory belongs to the owner; no private keys in Java.
+        var owner = Files.getOwner(manifest, LinkOption.NOFOLLOW_LINKS);
+        var processOwner = manifest.getFileSystem().getUserPrincipalLookupService()
+                .lookupPrincipalByName(System.getProperty("user.name"));
+        if (!manifest.isAbsolute() || !manifest.equals(manifest.toRealPath())
+                || !manifest.getFileName().toString().equals("renewal.properties")
+                || !Files.isRegularFile(manifest, LinkOption.NOFOLLOW_LINKS)
+                || !owner.equals(processOwner)
+                || !Files.getOwner(manifest.getParent()).equals(processOwner)
+                || !Files.getPosixFilePermissions(manifest).equals(Set.of(
+                    PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE))
+                || !Files.getPosixFilePermissions(manifest.getParent()).equals(Set.of(
+                    PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE,
+                    PosixFilePermission.OWNER_EXECUTE))
+                || Files.size(manifest) > 1024
+                || ((Number) Files.getAttribute(manifest, "unix:nlink")).longValue() != 1) {
+            throw new IllegalArgumentException("Invalid private renewal manifest");
+        }
+        var values = new Properties();
+        try (var input = Files.newBufferedReader(manifest, StandardCharsets.US_ASCII)) {
+            values.load(input);
+        }
+        if (!values.stringPropertyNames().equals(Set.of("device", "old_epoch", "old_fingerprint"))) {
+            throw new IllegalArgumentException("Invalid renewal manifest fields");
+        }
+        UUID device = UUID.fromString(values.getProperty("device"));
+        UUID epoch = UUID.fromString(values.getProperty("old_epoch"));
+        String fingerprint = values.getProperty("old_fingerprint");
+        if (device.version() != 7 || !device.toString().equals(values.getProperty("device"))
+                || !epoch.toString().equals(values.getProperty("old_epoch"))
+                || epoch.equals(new UUID(0, 0)) || !fingerprint.matches("[0-9a-f]{64}")) {
+            throw new IllegalArgumentException("Invalid renewal manifest identity");
+        }
+        Path leaf = manifest.resolveSibling("new-leaf.crt");
+        return new RenewalManifest(device, epoch, fingerprint, leaf);
+    }
+
+    private static String readPublicPem(Path path, int limit) throws Exception {
         if (!path.isAbsolute() || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)
                 || !path.equals(path.toRealPath())) {
             throw new IllegalArgumentException("Expected an absolute canonical public PEM file");
