@@ -716,6 +716,8 @@
  
 - **2026-11-30 最终隔离回归 PASS：** 精确功能 340186a4 的 [Linux #46388202328 attempt 1](https://github.com/kunlong-luo/lanveriq/actions/runs/46388202328/attempts/1) 两个业务/安全事务 jobs SUCCESS，恢复 job 141745750736 FAIL（归档 SHA256 下载成功，来源 SHA/run/runner-host/fingerprint 组合校验拒绝；具体字段未知）。不改源码或校验，仅重跑失败任务。[attempt 2](https://github.com/kunlong-luo/lanveriq/actions/runs/46388202328/attempts/2) 最新三个 jobs 141747238112、141747240628、141747241858 均 SUCCESS；恢复日志实际确认同管理域合成 backup evidence 验证、另一 disposable runner PG18.7 恢复/重启、完整 inventory/Flyway 内容匹配及无 host ports。保留原 FAIL，不宣称根因已查明或独立 L3。联合 PG18 #46388202316 仍 SUCCESS。维护者要求停止新增独立检查脚本，直接进入一次性本机续期（原 CA/同钥/48h，实际 owner 及管理员确认仍必须满足），成功后使用原心跳 run 入口。本机实际 CA/续期、心跳、状态与收尾均 NOT RUN；不自行操作本机，不新增生产权限，不进入 MVP-16。71/100、14/16、Gate 0/10 不变。
 
+- **2026-11-30 本机一次性续期 OWNER_REPORTED_PASS：** 所有人终端报告曾因 application.yml 本地改动、Python 缓存、8443 残留 Java 监听及 SQLite sidecar 停止；所有人备份原配置并恢复默认源码、使用 Python -B，停止已识别的 Java 进程，按 SQLite 原生 checkpoint/quick_check 路径处理 sidecar（未收到独立 checkpoint 输出）；后续实际续期入口通过其前置检查。终端显示真实管理员认证和一次性确认、LOCAL_RENEWAL_DATABASE_COMMITTED、17:35:33 +08:00 正常 JPA/Hikari shutdown、LOCAL_RENEWAL=PASS; no Agent ingress opened。按所有人报告和源码成功条件记录原 CA/同钥 48h 测试叶、旧凭据撤销、新 epoch、审计及原子安装 PASS；未独立读取本机数据库/私钥或核实本机 HEAD，不构成独立 L3。不得再次续期；下一步仅既有 heartbeat run 的首次 online/时间更新→stale→offline→恢复 online、两次 ACK 和安全收尾。真实心跳与收尾 NOT RUN，生产 OFF，MVP-15 IN PROGRESS，71/100、14/16、0/10，不进入 MVP-16。
+
 ### MVP-16 · 完整用户操作流程与发布差距复核（TODO）
 
 - 仅在前置验收齐全后，由维护者走完整受授权安装→配置→注册→查看→停止/卸载；复核 G-01～10、真实独立 L3 和组织签收，不自动批准发布，不创建发行件或开启生产。
@@ -725,12 +727,12 @@
 | 字段 | 当前内容 |
 | --- | --- |
 | 基线/功能 | 884e1266 L1 PASS；5b84e328 完整 L2 PASS；12b4a5b8 helper CI PASS。 |
-| 本轮 | 2026-11-30 MVP-15 **IN PROGRESS**；既有 L1/L2 与自动预检 PASS，续期核心/只读计划 PASS，离线签发/管理员入口/文件恢复已接入，联合 PG18 CI 与最终 Linux attempt 2 PASS；真实凭据仍过期，进入一次性本机续期阶段。 |
+| 本轮 | 2026-11-30 MVP-15 **IN PROGRESS**；既有 L1/L2 与自动预检 PASS，续期核心/只读计划 PASS，离线签发/管理员入口/文件恢复已接入，联合 PG18 CI 与最终 Linux attempt 2 PASS；本机一次性续期 OWNER_REPORTED_PASS，进入真实心跳验收阶段。 |
 | CI | 884e1266 四项、5b84e328 八项（Linux #46377086413 三 jobs）、12b4a5b8 六项（helper #46377423652）、668f787d 四项 SUCCESS；340186a4 PG18 #46388202316 SUCCESS、Linux #46388202328 attempt 2 三 jobs SUCCESS；旧 FAIL/CANCELLED 留证。 |
-| 本机 | 既有设备级 DB PASS、CA_PIN=PASS（重新批准）；PG18 只读确认唯一绑定 device-identity.pem 已过期，未撤销。发送/状态/收尾及独立 L3 NOT RUN。 |
+| 本机 | 既有设备级 DB PASS、CA_PIN=PASS（重新批准）；原叶曾过期；2026-11-30 所有人报告 LOCAL_RENEWAL_DATABASE_COMMITTED 与 LOCAL_RENEWAL=PASS，临时 Java 正常退出。发送/状态/收尾及独立 L3 NOT RUN；本机 HEAD 未报告。 |
 | 锁/风险 | 旧驱动拒绝 pinned store；epoch 只读匹配非发送授权，不伪造 reviewer、不清除 pin/pending/quarantine、不换 UUID 重发、不启自动恢复。 |
 | 评分/上线 | **71/100；14/16（87.5%）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 继续 MVP-15：340186a4 联合 PG18 与最终 Linux attempt 2 PASS；按操作卡一次性执行现有 renew 入口（必须通过原 CA/所有人及真实管理员授权），成功才运行既有心跳验收，保留 STOP 与收尾；不新增检查脚本，不进入 MVP-16。 |
+| **下次唯一任务** | 继续 MVP-15：340186a4 联合 PG18 与最终 Linux attempt 2 PASS；本机一次性 renew 已 OWNER_REPORTED_PASS；按操作卡启动专用 IDEA/Web 与现有 heartbeat run，完成状态变化、ACK 和收尾；不重复续期、不新增检查脚本，不进入 MVP-16。 |
 | 约束 | main only；不启生产、不新增真实注册/CA、不发行、不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
