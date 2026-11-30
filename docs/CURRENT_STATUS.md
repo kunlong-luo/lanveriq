@@ -45,7 +45,7 @@
 
 ## 下一项退出目标（不等于批准上线）
 
-**MVP-13/14 DONE（限定本机）**：MVP-14 `93c1bdee` 七项 CI SUCCESS，[双模式 PG18 HTTPS #46266064589](https://github.com/kunlong-luo/lanveriq/actions/runs/46266064589) PASS；所有人查询/详情、安全及收尾 PASS；本机多页/跨组、独立 L3 NOT RUN。[WEB-UI-01](development/frontend-design-system.md) 限定 DONE，55 截图、759 对比度采样 PASS，完整 WCAG/L3 NOT RUN。MVP-15 **DONE（限定本机）**：方案 A L1/L2、[联合 PG18 #46388202316](https://github.com/kunlong-luo/lanveriq/actions/runs/46388202316)、340186a4 [最终 Linux attempt 2](https://github.com/kunlong-luo/lanveriq/actions/runs/46388202328/attempts/2) 三 jobs SUCCESS（首轮 FAIL 保留）。所有人报告一次性续期、首次 7 ACK、在线/延迟/离线/恢复及四项收尾 PASS；第二次 ACK 数、本机 HEAD 未报告；本机撤销/跨组、独立 L3 NOT RUN。MVP-16 TODO，须另行授权；本轮停止。详见[任务账本](planning/local-mvp-tasks.md)。G-01～10 OPEN；71/100，NO-GO。
+**MVP-13/14 DONE（限定本机）**：MVP-14 `93c1bdee` 七项 CI SUCCESS，[双模式 PG18 HTTPS #46266064589](https://github.com/kunlong-luo/lanveriq/actions/runs/46266064589) PASS；所有人查询/详情、安全及收尾 PASS；本机多页/跨组、独立 L3 NOT RUN。[WEB-UI-01](development/frontend-design-system.md) 限定 DONE，55 截图、759 对比度采样 PASS，完整 WCAG/L3 NOT RUN。MVP-15 **DONE（限定本机）**：方案 A L1/L2、[联合 PG18 #46388202316](https://github.com/kunlong-luo/lanveriq/actions/runs/46388202316)、340186a4 [最终 Linux attempt 2](https://github.com/kunlong-luo/lanveriq/actions/runs/46388202328/attempts/2) 三 jobs SUCCESS（首轮 FAIL 保留）。所有人报告一次性续期、首次 7 ACK、在线/延迟/离线/恢复及四项收尾 PASS；第二次 ACK 数、本机 HEAD 未报告；本机撤销/跨组、独立 L3 NOT RUN。MVP-16 已授权，前置及发布差距已复核；**BLOCKED**：缺获批签名源/产品 broker、真实新注册独立授权与连续实机验收；见任务账本，不重复已验操作。详见[任务账本](planning/local-mvp-tasks.md)。G-01～10 OPEN；71/100，NO-GO。
 
 ## 证据、历史及维护
 
