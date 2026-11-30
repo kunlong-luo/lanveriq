@@ -19,6 +19,8 @@ UI 要满足唯一 Next.js `apps/web`、Base UI/Tailwind 设计 tokens、断开/
 
 **2026-11-29 MVP-11 方案 A（维护者明确批准）**：本机结项限定一次性隔离环境的测试签名原生包、固定动作逐次授权、拒绝/取消/篡改/回放与真实 systemd idle 生命周期（安装不启动/自启、独立启动、停止、自启/禁用及卸载保留数据）。可分层验证，须记录实际功能 SHA 和各项证据；不以静态检查或无 systemd 的 OCI 代替实际服务。独立发行根/高水位/可信时间、产品 broker、真实宿主机安装、COSMIC L3 仍归正式 G-05/G-09，未批准；ReviewLab 永久拒绝、不部署。缺本机限定验收则 BLOCKED，生产 OFF。
 
+**2026-11-30 MVP-16 方案 A（维护者明确批准）**：本机退出限定既有 MVP-01～15 结项及分层实际证据复核、统一操作入口、联合业务链（真实隔离 Rust/SQLite/双 mTLS/PG18/Spring/Chromium、授权/断网/精确 ACK/拒绝）与发布差距、工程评分、交接复核。隔离签名 APT/Polkit/systemd、离线 CSR、原生窗口、本机 Web/心跳及安全收尾分别保留实际证据级别；不要求重复已有所有人观察或已验 CI。真实新身份注册/CA 签发、产品安装 broker、宿主安装/升级/停止卸载完整连续流程、独立 L3 和组织签收保留 NOT RUN/独立授权；不把分层证据冒充连续实机或发行验收。只复用现有入口和测试，不新增运行时或为结项打开门禁。详见[任务账本](local-mvp-tasks.md)与[统一操作入口](../operations/installation.md)。本次范围仅适用于 MVP-16，不关闭 G-01～10。
+
 ## 交付记录格式
 `task ID, feature SHA, docs SHA, modified files, actual workflow/run links, L1/L2/L3 + environment, negative tests, PASS/FAIL/PENDING/NOT RUN, remaining blockers, next exit criterion`.
 
