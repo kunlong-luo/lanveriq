@@ -29,6 +29,7 @@ const BUSY: &str = "PREPARATION_BUSY";
 const PREPARED: &str = "PREPARED_NONEXECUTABLE";
 const CANCELLED: &str = "CANCELLED";
 const TTL: Duration = Duration::from_secs(60);
+const REVIEW_UNRESOLVED: &str = "REVIEW_UNRESOLVED";
 
 // There is intentionally no external constructor taking an authority provider.
 // A missing or unapproved publisher is not a synthetic successful observation.
@@ -56,6 +57,10 @@ struct Pending {
 struct State {
     backend: Box<dyn SystemOperations + Send>,
     pending: Option<Pending>,
+    // True from consumption until a definitive review result. An interrupted
+    // future leaves it true. This is in-memory review exclusion only, not
+    // the durable reservation required before any package mutation.
+    confirming: bool,
 }
 
 impl State {
@@ -73,7 +78,7 @@ impl State {
         system_peer: Option<&transaction::Peer>,
     ) -> (String, String) {
         self.expire(Instant::now());
-        if self.pending.is_some() {
+        if self.pending.is_some() || self.confirming {
             return response(BUSY);
         }
         // No client-generated ID. The existing locked getrandom library
@@ -126,6 +131,24 @@ impl State {
         self.pending.take().map(|p| p.plan)
     }
 
+    fn begin_confirmation(&mut self, sender: &str, token: &str) -> Result<Plan, &'static str> {
+        if self.confirming {
+            return Err(NO_PLAN);
+        }
+        let plan = self.take_owned(sender, token).ok_or(NO_PLAN)?;
+        // Consume the token even if the observed state changed. Never
+        // request a system prompt for an obsolete preparation.
+        if !matches!(self.backend.observe(sender), Ok(current) if current == *plan.before()) {
+            return Err(BLOCKED);
+        }
+        self.confirming = true;
+        Ok(plan)
+    }
+
+    fn finish_confirmation(&mut self) {
+        self.confirming = false;
+    }
+
     fn cancel(&mut self, sender: &str, token: &str) -> String {
         if self.take_owned(sender, token).is_some() {
             CANCELLED.into()
@@ -150,6 +173,7 @@ impl Default for PackageApi {
             state: Mutex::new(State {
                 backend: Box::new(Unapproved),
                 pending: None,
+                confirming: false,
             }),
             system_review: false,
         }
@@ -166,6 +190,7 @@ pub async fn bind_system_review() -> zbus::Result<zbus::Connection> {
         ..PackageApi::default()
     };
     zbus::connection::Builder::address("unix:path=/run/dbus/system_bus_socket")?
+        .method_timeout(Duration::from_secs(60))
         .name(BUS_NAME)?
         .serve_at(OBJECT_PATH, api)?
         .build()
@@ -249,22 +274,34 @@ impl PackageApi {
             let Ok(mut state) = self.state.lock() else {
                 return NO_PLAN.into();
             };
-            state.take_owned(sender.as_str(), token)
+            state.begin_confirmation(sender.as_str(), token)
         };
-        let Some(plan) = plan else {
-            return NO_PLAN.into();
+        let plan = match plan {
+            Ok(plan) => plan,
+            Err(status) => return status.into(),
         };
-        if !self.system_review {
-            return BLOCKED.into();
-        }
-        let cancellation_id = format!("lanveriq-{token}");
-        match policy::review_plan(connection, &plan, &cancellation_id).await {
-            Ok(policy::Observation::Denied) => "POLKIT_DENIED".into(),
-            Ok(policy::Observation::Challenge) => "POLKIT_CHALLENGE".into(),
-            Ok(policy::Observation::Dismissed) => CANCELLED.into(),
-            Ok(policy::Observation::OsYesNotApproved) => BLOCKED.into(),
-            Err(_) => INVALID.into(),
-        }
+        let result = if !self.system_review {
+            Ok(policy::Observation::OsYesNotApproved)
+        } else {
+            let cancellation_id = format!("lanveriq-{token}");
+            policy::review_plan(connection, &plan, &cancellation_id).await
+        };
+        // No mutex held during native D-Bus awaits. A dropped future, failed
+        // native query, cancellation uncertainty or changed peer keeps the
+        // review slot blocked for this service lifetime. No OS transaction
+        // has been invoked. A restart cannot grant release authorization.
+        let status = match result {
+            Ok(policy::Observation::Denied) => "POLKIT_DENIED",
+            Ok(policy::Observation::Challenge) => "POLKIT_CHALLENGE",
+            Ok(policy::Observation::Dismissed) => CANCELLED,
+            Ok(policy::Observation::OsYesNotApproved) => BLOCKED,
+            Err(_) => return REVIEW_UNRESOLVED.into(),
+        };
+        let Ok(mut state) = self.state.lock() else {
+            return REVIEW_UNRESOLVED.into();
+        };
+        state.finish_confirmation();
+        status.into()
     }
 
     // Only the owner of an unexecuted preparation may discard it.
@@ -341,6 +378,7 @@ mod tests {
         State {
             backend: Box::new(Synthetic { uid, pid, start }),
             pending: None,
+            confirming: false,
         }
     }
 
@@ -543,6 +581,27 @@ mod tests {
         drop(proxy);
         drop(_server);
         probe_desktop_client("absent");
+    }
+
+    #[test]
+    fn confirmation_excludes_new_preparation_until_definitive_result() {
+        let mut state = synthetic_state();
+        let (status, token) = state.prepare(":1.42", Action::Install, None, None);
+        assert_eq!(status, PREPARED);
+        assert!(matches!(state.begin_confirmation(":1.43", &token), Err(NO_PLAN)));
+        let plan = state.begin_confirmation(":1.42", &token).unwrap();
+        assert_eq!(plan.action(), Action::Install);
+        assert!(state.confirming);
+        // No new plan while native authentication is in flight, even
+        // when an old token is cancelled, replayed, or its TTL elapses.
+        state.expire(Instant::now() + TTL);
+        assert_eq!(state.cancel(":1.42", &token), NO_PLAN);
+        assert!(matches!(state.begin_confirmation(":1.42", &token), Err(NO_PLAN)));
+        assert_eq!(state.prepare(":1.43", Action::Install, None, None), response(BUSY));
+        state.finish_confirmation();
+        let (status, fresh) = state.prepare(":1.43", Action::Install, None, None);
+        assert_eq!(status, PREPARED);
+        assert_ne!(fresh, token);
     }
 
     #[test]

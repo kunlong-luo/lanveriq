@@ -174,6 +174,12 @@ Implementation layout **proposal only**: apps/desktop for the GPUI native Rust G
 
 在现有系统总线 OCI 验收中复用真实 GPUI shared client，以 nobody 进程独立调用固定系统 socket，核对 root-owned 未批准服务、服务未注册/退出后 unavailable；子进程必须真正执行 1 test 且返回精确状态。无新服务激活、宿主 policy 或 package operation。GUI 增加纯模型 PackageReview 三种说明、影响与前置条件（默认保留数据、默认停止、联网注册独立），切换时清除旧 notice、离页重置；不创建真实计划，不请求 Polkit，不伪造事务进度，原实际按钮仍禁用。增加纯模型回归，复用现有 GPUI Kit 组件。CI PENDING；真实窗口、认证对话框、单一产品执行 provider、独立信任托管与发行仍待验收。保持 G-05 OPEN，71/100。
 
+### G-05.3 确认互斥与认证异常收尾（2026-11-30）
+
+[e2b83c1d / Broker #46412144931](https://github.com/kunlong-luo/lanveriq/actions/runs/46412144931) SUCCESS，job 141825522602 原始日志 core 8/8、SQLite 12/12（另 1 ignored）、IPC 14/14（另 2 ignored）、真实系统总线 1/1，nonroot shared client 真实 absent→ReleaseNotApproved→absent 3/3、原生 Polkit DENIED PASS；GPUI query #46412144909、docs #46412145066、RD-2 #46412144998、Next #46412144836、preview #46412145771 SUCCESS。完整 GPUI/OCI 回归当时仍 RUNNING。
+
+修复确认期间可准备第二个计划的空窗：begin_confirmation 原子消费所属 token、再次核对完整 snapshot、进入单一 in-flight 槽；其他 sender/重放/取消/TTL 均不能释放正在确认的槽；明确 review 结果才释放，错误/丢弃 future 保持本进程阻断并返回 REVIEW_UNRESOLVED。系统 review 固定 zbus connection method_timeout 60s，交互 CheckAuthorization 错误时同连接发送 CancelCheckAuthorization，取消响应不是授权或终止证明；单方法超时并非整个认证总时限，真实交互超时/取消 NOT RUN。无实际 package mutation、无可用 provider、无正式授权；内存槽不替代 SQLite 持久预约，真实执行必须由同一可信 provider 使用 transaction::execute。新增状态负测复用现有私有总线 harness，CI PENDING。下一退出仍须完成独立信任/产品执行 provider 与 GUI 联合，不能把 review 当实际安装。G-05 OPEN，71/100。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

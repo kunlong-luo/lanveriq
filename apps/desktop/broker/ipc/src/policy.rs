@@ -71,13 +71,27 @@ async fn check(
     // CheckAuthorization signature: (sa{sv})sa{ss}us -> (bba{ss}).
     // The flags and fixed action originate here, not from GUI arguments.
     let flags = u32::from(allow_interaction);
-    let result: (bool, bool, HashMap<String, String>) = authority
+    let result: Result<(bool, bool, HashMap<String, String>), zbus::Error> = authority
         .call(
             "CheckAuthorization",
             &(("system-bus-name", subject), action_id(action), details, flags, cancellation_id),
         )
-        .await
-        .map_err(|_| Unverified)?;
+        .await;
+    let result = match result {
+        Ok(value) => value,
+        Err(_) => {
+            // A timed out/failed call is not proof the prompt is gone.
+            // Attempt native cancellation using only the server-generated
+            // ID on the same connection. Never interpret this as approval;
+            // the caller must keep its review slot unresolved.
+            if allow_interaction && !cancellation_id.is_empty() {
+                let _: Result<(), _> = authority
+                    .call("CancelCheckAuthorization", &(cancellation_id,))
+                    .await;
+            }
+            return Err(Unverified);
+        }
+    };
     if native::transport(connection, sender).await? != before {
         return Err(Unverified);
     }
