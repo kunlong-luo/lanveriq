@@ -1,10 +1,10 @@
 # MVP-15 方案 A · 本机心跳验收操作卡
 
-**心跳隔离验收通过，真实本机凭据过期阻塞（本机 NOT RUN）。** [Rust L1](https://github.com/kunlong-luo/lanveriq/actions/runs/46376012805)、[完整隔离 L2](https://github.com/kunlong-luo/lanveriq/actions/runs/46377086413)、[helper 单测与 Caddy adapt](https://github.com/kunlong-luo/lanveriq/actions/runs/46377423652) SUCCESS。helper 尚未真实运行于所有人主机。 仅限维护者批准的既有单台测试设备和个人 loopback 开发环境；不批准生产、注册、CA、采集、远控、自动恢复或正式 reviewer 信任。见[账本](../planning/local-mvp-tasks.md)。
+**心跳隔离验收通过；一次性本机证书续期 OWNER_REPORTED_PASS（2026-11-30），真实心跳 NOT RUN。** [Rust L1](https://github.com/kunlong-luo/lanveriq/actions/runs/46376012805)、[完整隔离 L2](https://github.com/kunlong-luo/lanveriq/actions/runs/46377086413)、[helper 单测与 Caddy adapt](https://github.com/kunlong-luo/lanveriq/actions/runs/46377423652) SUCCESS。helper 尚未真实运行于所有人主机。 仅限维护者批准的既有单台测试设备和个人 loopback 开发环境；不批准生产、注册、CA、采集、远控、自动恢复或正式 reviewer 信任。见[账本](../planning/local-mvp-tasks.md)。
 
 ## 当前本机阻塞与统一入口
 
-所有人已确认既有设备级 DB 存在、原 Edge CA 重新批准并保存 CA_PIN=PASS；PG18 唯一匹配的客户端叶已过期，未撤销。**目前不发送心跳；续期属于独立凭据生命周期授权，不自行签发或更新数据库有效期。** 不要求重复人工查询或输入路径。
+所有人已确认既有设备级 DB 存在、原 Edge CA 重新批准并保存 CA_PIN=PASS；PG18 原唯一匹配客户端叶曾过期，未撤销；所有人已报告续期数据库提交及最终 LOCAL_RENEWAL=PASS。**不再重复续期或独立预检，进入下述限定心跳验收。** 不要求重复人工查询或输入路径。
 
 自动身份预检 [#46383120516](https://github.com/kunlong-luo/lanveriq/actions/runs/46383120516) 20 单测、真实 Caddy adapt 和隔离 PG18 只读查询 PASS；本机 NOT RUN。新 helper 复用 XDG 持久化位置（不创建凭据或数据库）：
 
@@ -17,9 +17,9 @@
 python3 apps/web/scripts/local-owner-heartbeat.py doctor
 ```
 
-仅在凭据合法续期、CI 复核通过后继续；当前不要求重复运行。普通 IDEA 配置不变；之后使用既有 [MVP-14 Web](mvp14-local-owner-web.md) 专用 IDEA Local Web、pnpm dev 环境，复用已获准的 agent-upstream-mtls-acceptance（TLS1.3、client-auth=need、已批准 LANVERIQ_CADDY_UPSTREAM_CLIENT_DER_SHA256、canonical LANVERIQ_AGENT_INGRESS_EXPECTED_HOST=agent.lanveriq.internal），仅在专用 IDEA 临时启用 LANVERIQ_AGENT_INGRESS_ASSERTIONS_ENABLED、LANVERIQ_AGENT_CREDENTIAL_EPOCH_HTTP_ENABLED、LANVERIQ_AGENT_HEARTBEAT_HTTP_ENABLED；原普通配置保持 false。核对有效 JVM 参数、loopback、其他业务 OFF。工具不控制共享 IDEA 进程或更改默认 application.yml。
+凭据续期及最终隔离 CI 已通过（本机为所有人报告）；无需再运行 doctor。普通 IDEA 配置不变；之后使用既有 [MVP-14 Web](mvp14-local-owner-web.md) 专用 IDEA Local Web、pnpm dev 环境，复用已获准的 agent-upstream-mtls-acceptance（TLS1.3、client-auth=need、已批准 LANVERIQ_CADDY_UPSTREAM_CLIENT_DER_SHA256、canonical LANVERIQ_AGENT_INGRESS_EXPECTED_HOST=agent.lanveriq.internal），仅在专用 IDEA 临时启用 LANVERIQ_AGENT_INGRESS_ASSERTIONS_ENABLED、LANVERIQ_AGENT_CREDENTIAL_EPOCH_HTTP_ENABLED、LANVERIQ_AGENT_HEARTBEAT_HTTP_ENABLED；原普通配置保持 false。核对有效 JVM 参数、loopback、其他业务 OFF。工具不控制共享 IDEA 进程或更改默认 application.yml。
 
-## 一次性本机续期（隔离回归已通过，本机 NOT RUN）
+## 一次性本机续期（已 OWNER_REPORTED_PASS；以下保留历史操作，不再执行）
 
 新增 `renewal-plan` 只读检查候选：既有唯一过期身份、固定 local-test-devices、无 pending/heartbeat history；维护者只确认原 SQLite writer 已停，工具检查原库设备绑定、空队列、正式/legacy/开发 heartbeat rows 与 sticky markers，前后快照一致。任何阻塞禁止自动重建、清除或换 epoch。PG18 续期核心 [#46384410280](https://github.com/kunlong-luo/lanveriq/actions/runs/46384410280) 与只读计划 [#46384495257](https://github.com/kunlong-luo/lanveriq/actions/runs/46384495257) SUCCESS；新增 local-owner-renewal.py 的 renew/recover 仅候选：原 CA/同钥/48h、独立授权、真实管理员离线审核、数据库精确 audit 后原子安装，私有 journal 保留冲突，禁止并行 heartbeat。临时 OpenSSL 与安装恢复 [#46385980829](https://github.com/kunlong-luo/lanveriq/actions/runs/46385980829)、普通权限 PG18 恢复证明 [#46386392561](https://github.com/kunlong-luo/lanveriq/actions/runs/46386392561) SUCCESS，互斥版本 #46386604158 SUCCESS；5e897509 严格绑定新叶指纹；联合验收 d98e4495 首轮因合成 EC key 编码失败，340186a4 修复 PKCS#8 后 [联合 PG18 #46388202316](https://github.com/kunlong-luo/lanveriq/actions/runs/46388202316) SUCCESS；真实 OpenSSL、真实 Argon2 认证、私有 manifest、精确新叶绑定、PG18 提交/审计及文件安装串联通过；仅替换测试库只读查询运输层，未运行真实 owner CLI。最终 [Linux #46388202328 attempt 2](https://github.com/kunlong-luo/lanveriq/actions/runs/46388202328/attempts/2) 三 jobs SUCCESS；首轮跨 runner 来源组合校验 FAIL 保留，根因未证实，复验未改校验。维护者要求不再新增独立检查脚本，直接进入一次性本机续期；真实签发仍须原 CA 独立批准和真实管理员确认。不使用 SQL 延期、跳过 TLS 或重新注册设备来解决过期。
 
@@ -27,17 +27,17 @@ python3 apps/web/scripts/local-owner-heartbeat.py doctor
 
 ```bash
 git pull --ff-only origin main
-python3 apps/web/scripts/local-owner-renewal.py renew
+python3 -B apps/web/scripts/local-owner-renewal.py renew
 ```
 
-仅确认原独立批准的 client CA、一次 48 小时测试叶和所有 writer 已停止时，输入 `RENEW LOCAL TEST`；按工具提示进行本机密码和真实管理员认证、确认。原 CA/key 或本机状态不满足则 STOP，不替换或生成新 CA。只回报 `LOCAL_RENEWAL=PASS; no Agent ingress opened` 或脱敏 STOP；若存在 pending journal，不重复 renew、不删除，按现有 recover 语义处理。成功后才启动专用 IDEA/Web 和下述心跳入口。实际本机续期和心跳尚未观察。
+仅确认原独立批准的 client CA、一次 48 小时测试叶和所有 writer 已停止时，输入 `RENEW LOCAL TEST`；按工具提示进行本机密码和真实管理员认证、确认。原 CA/key 或本机状态不满足则 STOP，不替换或生成新 CA。只回报 `LOCAL_RENEWAL=PASS; no Agent ingress opened` 或脱敏 STOP；若存在 pending journal，不重复 renew、不删除，按现有 recover 语义处理。成功后才启动专用 IDEA/Web 和下述心跳入口。2026-11-30 所有人终端报告 LOCAL_RENEWAL_DATABASE_COMMITTED、正常关闭 JPA/Hikari 和 LOCAL_RENEWAL=PASS; no Agent ingress opened。实际心跳仍 NOT RUN；未独立见证本机或核实 HEAD。
 
 ## 验收流程（凭据合法且自动预检成功后）
 
 在根目录执行：
 
 ```bash
-python3 apps/web/scripts/local-owner-heartbeat.py run
+python3 -B apps/web/scripts/local-owner-heartbeat.py run
 ```
 
 确认其它 SQLite writer 停止并输入 yes。先离线构建，再核对原 Caddy 503、备份并临时开启限定 GET/POST，验证错路径/方法、缺证书、当前 epoch 后启动 Rust 前台会话。授权窗口 10 分钟、最多 12 次，间隔至少 30 秒；异常拒绝即停止。勿同时执行 pnpm dev:off 或修改 Caddy。只观察既有 Web 设备列表/详情，必要时使用页面刷新：
