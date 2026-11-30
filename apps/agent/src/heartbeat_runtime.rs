@@ -195,3 +195,209 @@ where
         }
     })
 }
+
+#[cfg(test)]
+mod reviewed_tests {
+    use super::*;
+    use crate::first_pin_review::OfflineFirstPinReview;
+    use crate::transport::CurrentCredentialEpoch;
+    use ring::rand::SystemRandom;
+    use ring::signature::{Ed25519KeyPair, KeyPair};
+    use sha2::{Digest, Sha256};
+    use std::cell::Cell;
+
+    async fn fixture(store: &OutboxStore) -> (CurrentCredentialEpoch, String) {
+        let pkcs8 = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+        let signer = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
+        let key = signer.public_key().as_ref();
+        let epoch = CurrentCredentialEpoch {
+            device_id: Uuid::now_v7(),
+            credential_epoch_id: Uuid::now_v7(),
+            cert_sha256_fingerprint: "a".repeat(64),
+        };
+        store
+            .initialize_offline_reviewer_public_key(epoch.device_id, key)
+            .await
+            .unwrap();
+        let mut review = OfflineFirstPinReview {
+            schema_version: 1,
+            device_id: epoch.device_id,
+            credential_epoch_id: epoch.credential_epoch_id,
+            cert_sha256_fingerprint: epoch.cert_sha256_fingerprint.clone(),
+            review_id: Uuid::now_v7(),
+            not_before_unix: 1_000,
+            expires_at_unix: 1_300,
+            signature_hex: String::new(),
+        };
+        review.signature_hex = hex::encode(signer.sign(&review.signing_payload().unwrap()).as_ref());
+        store
+            .install_first_pin_with_offline_review(&review, &epoch, 1_010)
+            .await
+            .unwrap();
+        (epoch, format!("{:x}", Sha256::digest(key)))
+    }
+
+    #[tokio::test]
+    async fn reviewer_and_epoch_mismatch_cannot_send_or_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = OutboxStore::open(&dir.path().join("reviewed.sqlite"))
+            .await
+            .unwrap();
+        let (epoch, reviewer) = fixture(&store).await;
+        let lookups = Cell::new(0);
+        let sends = Cell::new(0);
+        let bad = run_reviewed_heartbeat_once(
+            &store,
+            epoch.device_id,
+            &"0".repeat(64),
+            1_000,
+            30,
+            |_| {
+                lookups.set(lookups.get() + 1);
+                async { Ok(CredentialEpochDisposition::ObservedOnly(epoch.clone())) }
+            },
+            |_| {
+                sends.set(sends.get() + 1);
+                async { Ok(DeliveryDisposition::Accepted) }
+            },
+        )
+        .await;
+        assert!(matches!(
+            bad,
+            Err(HeartbeatDriverError::Store(StoreError::HeartbeatConflict))
+        ));
+        assert_eq!(lookups.get(), 0);
+        let mut wrong = epoch.clone();
+        wrong.credential_epoch_id = Uuid::now_v7();
+        let bad = run_reviewed_heartbeat_once(
+            &store,
+            epoch.device_id,
+            &reviewer,
+            1_000,
+            30,
+            |_| async { Ok(CredentialEpochDisposition::ObservedOnly(wrong)) },
+            |_| {
+                sends.set(sends.get() + 1);
+                async { Ok(DeliveryDisposition::Accepted) }
+            },
+        )
+        .await;
+        assert!(matches!(
+            bad,
+            Err(HeartbeatDriverError::IdentityNotVerified)
+        ));
+        assert_eq!(sends.get(), 0);
+        assert_eq!(
+            store
+                .load_heartbeat_schedule_recovery(epoch.device_id)
+                .await
+                .unwrap()
+                .generation,
+            0
+        );
+    }
+
+    #[tokio::test]
+    async fn pending_before_send_and_uncertain_ack_stays_held_across_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("reviewed.sqlite");
+        let store = OutboxStore::open(&path).await.unwrap();
+        let (epoch, reviewer) = fixture(&store).await;
+        let request = Cell::new(Uuid::nil());
+        let result = run_reviewed_heartbeat_once(
+            &store,
+            epoch.device_id,
+            &reviewer,
+            1_000,
+            30,
+            |_| async { Ok(CredentialEpochDisposition::ObservedOnly(epoch.clone())) },
+            |id| {
+                let store = &store;
+                let request = &request;
+                let device_id = epoch.device_id;
+                async move {
+                    request.set(id);
+                    let saved = store
+                        .load_heartbeat_schedule_recovery(device_id)
+                        .await
+                        .unwrap();
+                    assert_eq!(saved.generation, 1);
+                    assert_eq!(saved.checkpoint.unwrap().pending_request_id, Some(id));
+                    Err(TransportError::InvalidAcknowledgement)
+                }
+            },
+        )
+        .await;
+        assert!(matches!(result, Err(HeartbeatDriverError::Transport(_))));
+        store.close().await;
+        let store = OutboxStore::open(&path).await.unwrap();
+        let saved = store
+            .load_heartbeat_schedule_recovery(epoch.device_id)
+            .await
+            .unwrap();
+        assert_eq!(saved.generation, 2);
+        let checkpoint = saved.checkpoint.unwrap();
+        assert_eq!(checkpoint.pending_request_id, Some(request.get()));
+        assert_eq!(checkpoint.halted, Some(HeartbeatHalt::Quarantine));
+        let again = run_reviewed_heartbeat_once(
+            &store,
+            epoch.device_id,
+            &reviewer,
+            100_000,
+            30,
+            |_| async { panic!("halted state must not perform GET") },
+            |_| async { panic!("halted state must not send") },
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            again,
+            HeartbeatAttemptOutcome::Halted(HeartbeatHalt::Quarantine)
+        );
+    }
+
+    #[tokio::test]
+    async fn concurrent_checkpoint_change_during_epoch_lookup_denies_stale_send() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = OutboxStore::open(&dir.path().join("reviewed.sqlite"))
+            .await
+            .unwrap();
+        let (epoch, reviewer) = fixture(&store).await;
+        let pin = store
+            .load_reviewed_heartbeat_pin(epoch.device_id, &reviewer)
+            .await
+            .unwrap();
+        let competing_id = Uuid::now_v7();
+        let result = run_reviewed_heartbeat_once(
+            &store,
+            epoch.device_id,
+            &reviewer,
+            1_000,
+            30,
+            |_| async {
+                let mut competing = HeartbeatCheckpoint::initial(epoch.device_id).unwrap();
+                competing.begin(true, 1_000, 30, competing_id).unwrap();
+                store
+                    .save_reviewed_heartbeat_checkpoint(&competing, 0, &pin, &reviewer)
+                    .await
+                    .unwrap();
+                Ok(CredentialEpochDisposition::ObservedOnly(epoch.clone()))
+            },
+            |_| async { panic!("stale generation must not send") },
+        )
+        .await;
+        assert!(matches!(
+            result,
+            Err(HeartbeatDriverError::Store(StoreError::HeartbeatConflict))
+        ));
+        let saved = store
+            .load_heartbeat_schedule_recovery(epoch.device_id)
+            .await
+            .unwrap();
+        assert_eq!(saved.generation, 1);
+        assert_eq!(
+            saved.checkpoint.unwrap().pending_request_id,
+            Some(competing_id)
+        );
+    }
+}

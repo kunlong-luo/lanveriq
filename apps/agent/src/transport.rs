@@ -381,6 +381,33 @@ mod local_connection_tests {
     use super::*;
 
     #[tokio::test]
+    async fn heartbeat_without_explicit_approval_never_opens_transport() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = OutboxStore::open(&dir.path().join("disabled.sqlite"))
+            .await
+            .unwrap();
+        let id = Uuid::now_v7();
+        let outcome = send_local_reviewed_heartbeat_once(
+            &store,
+            None,
+            b"bad-ca",
+            b"bad-identity",
+            Heartbeat::synthetic(id, "2026-11-30T00:00:00Z".into()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(outcome, HeartbeatAttemptOutcome::Disabled);
+        assert_eq!(
+            store
+                .load_heartbeat_schedule_recovery(id)
+                .await
+                .unwrap()
+                .generation,
+            0
+        );
+    }
+
+    #[tokio::test]
     async fn unapproved_inputs_never_reach_network() {
         for origin in [
             "http://agent.lanveriq.internal",

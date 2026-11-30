@@ -2034,7 +2034,7 @@ PY
               AND h.received_at IS NOT NULL
               AND d.last_seen_at IS NOT NULL
               AND (SELECT COUNT(*) FROM device_heartbeat_request_ids r
-                   WHERE r.device_id=d.id)=2")"
+                   WHERE r.device_id=d.id)=3")"
         if [[ "$expected_latest" != 1 ]]; then
             # Only fixed synthetic status/counters are eligible for logs.
             state_diagnostic="$(docker exec "$DB_CID" psql -U lanveriq -d lanveriq -XAtqc "
@@ -2046,11 +2046,11 @@ PY
                 JOIN devices d ON d.id=h.device_id
                 WHERE d.id='$DEVICE_ID'")"
             echo "SYNTHETIC PG18 DIAGNOSTIC latest_status,policy,integrity,accepted_ids=$state_diagnostic" >&2
-            echo "FAIL: real Rust Agent did not commit exactly two distinct PG18 heartbeats" >&2
+            echo "FAIL: real Rust Agent did not commit exactly three distinct PG18 heartbeats" >&2
             exit 1
         fi
         # Actual TLS1.3 double-hop CURRENT-epoch read, after Rust activated
-        # the exact reviewed certificate and committed two heartbeats.
+        # the exact reviewed certificate and committed three heartbeats.
         epoch_ok="$(curl --silent --show-error --noproxy '*' --http2 \
             --tlsv1.3 --tls-max 1.3 --max-time 12 \
             --cacert "$ROOT_CA" --resolve agent.lanveriq.internal:443:127.0.0.1 \

@@ -17,8 +17,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     use lanveriq_agent::store::{InventoryStage, OutboxStore};
     use lanveriq_agent::transport::{
         ActivationRequest, AgentTlsTransport, CredentialEpochDisposition, DeliveryDisposition,
-        Heartbeat, HeartbeatLookupDisposition, LocalConnectionOutcome, TransportError,
-        probe_local_connection,
+        Heartbeat, HeartbeatLookupDisposition, LocalConnectionOutcome, LocalHeartbeatApproval,
+        TransportError, probe_local_connection, send_local_reviewed_heartbeat_once,
     };
     use ring::rand::SystemRandom;
     use ring::signature::{Ed25519KeyPair, KeyPair};
@@ -341,10 +341,41 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         {
             return Err("synthetic reviewed identity changed across restart".into());
         }
-        clean.close().await;
         println!(
             "PASS: real TLS-bound epoch, immutable local reviewer key, atomic SQLite first pin + unique review-ID consumption, replay denied, old ACK quarantine held."
         );
+        // MVP-15 candidate: this is still the disposable synthetic review,
+        // never real owner authorization. Test the concrete loopback path
+        // with no callback-injected TLS evidence or success response.
+        let reviewer_digest = format!("{:x}", sha2::Sha256::digest(reviewer.public_key().as_ref()));
+        let mut reviewed_heartbeat = Heartbeat::synthetic(device, "2026-11-12T09:02:00Z".into());
+        reviewed_heartbeat.status = "degraded";
+        reviewed_heartbeat.policy_version = 2;
+        reviewed_heartbeat.integrity_degraded = true;
+        let reviewed = send_local_reviewed_heartbeat_once(
+            &clean,
+            Some(LocalHeartbeatApproval {
+                approved_ca_sha256: &ca_pin,
+                approved_reviewer_sha256: &reviewer_digest,
+            }),
+            &ca,
+            &identity,
+            reviewed_heartbeat,
+        )
+        .await?;
+        assert_eq!(reviewed, HeartbeatAttemptOutcome::Accepted);
+        clean.close().await;
+        let clean = OutboxStore::open(&reviewed_file).await?;
+        let saved = clean.load_heartbeat_schedule_recovery(device).await?;
+        assert_eq!(saved.generation, 2);
+        let saved = saved
+            .checkpoint
+            .ok_or("reviewed heartbeat checkpoint missing")?;
+        assert!(saved.pending_request_id.is_none());
+        assert!(saved.last_acknowledged_at.is_some());
+        assert!(saved.halted.is_none());
+        clean.close().await;
+        println!("PASS: reviewed loopback Rust heartbeat exact ACK and durable SQLite restart.");
         let missing = Uuid::now_v7();
         assert_eq!(
             client.lookup_heartbeat_request(device, missing).await?,
