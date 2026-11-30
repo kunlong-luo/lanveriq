@@ -19,6 +19,10 @@ python3 apps/web/scripts/local-owner-heartbeat.py doctor
 
 仅在凭据合法续期、CI 复核通过后继续；当前不要求重复运行。普通 IDEA 配置不变；之后使用既有 [MVP-14 Web](mvp14-local-owner-web.md) 专用 IDEA Local Web、pnpm dev 环境，复用已获准的 agent-upstream-mtls-acceptance（TLS1.3、client-auth=need、已批准 LANVERIQ_CADDY_UPSTREAM_CLIENT_DER_SHA256、canonical LANVERIQ_AGENT_INGRESS_EXPECTED_HOST=agent.lanveriq.internal），仅在专用 IDEA 临时启用 LANVERIQ_AGENT_INGRESS_ASSERTIONS_ENABLED、LANVERIQ_AGENT_CREDENTIAL_EPOCH_HTTP_ENABLED、LANVERIQ_AGENT_HEARTBEAT_HTTP_ENABLED；原普通配置保持 false。核对有效 JVM 参数、loopback、其他业务 OFF。工具不控制共享 IDEA 进程或更改默认 application.yml。
 
+## 续期准备（源码候选，不是实际续期）
+
+新增 `renewal-plan` 只读检查候选：既有唯一过期身份、固定 local-test-devices、无 pending/heartbeat history；维护者只确认原 SQLite writer 已停，工具检查原库设备绑定、空队列、正式/legacy/开发 heartbeat rows 与 sticky markers，前后快照一致。任何阻塞禁止自动重建、清除或换 epoch。当前完整 PG18 续期事务复验及授权/离线签发/文件安装恢复尚未完成，**暂不要求本机执行**。不使用 SQL 延期、跳过 TLS 或重新注册设备来解决过期。
+
 ## 验收流程（凭据合法且自动预检成功后）
 
 在根目录执行：

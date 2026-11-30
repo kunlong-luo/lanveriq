@@ -698,6 +698,12 @@
 - 维护者要求减少人工环境排查并同意完善本机自动化。 [109aae26](https://github.com/kunlong-luo/lanveriq/commit/109aae2645ecd763197a372632fd4adb68925c43) 复用既有 XDG Edge CA/批准 pin 与两个已知私有身份文件：从 canonical URI SAN 导出设备目录，检查原设备级 outbox 存在/托管，不依赖全局 ID，不递归寻找密钥、不写 DB。固定既有个人 spark-postgres、Docker 本地 Unix context、PG18/lanveriq role/read-only 事务、限定候选设备/证书 DER fingerprint；仅输出固定分类，唯一已注册 active/current epoch 才可配置，过期/撤销/无匹配/多匹配拒绝；复用已有私有 DB 密码文件或一次隐藏输入，不新增密码存储。doctor 只读，configure 保存一次私有 TOML，run 缺 profile 时调用同一准备过程，已有 profile 复用并检查证书有效期；保持原 Caddy/前台 ACK/恢复机制和业务门禁。IDEA/Web 仍使用原 native 入口，不自动控制共享服务。109aae26 helper #46382808271、RD-2 #46382808193 SUCCESS；[6f1e274a](https://github.com/kunlong-luo/lanveriq/commit/6f1e274aa66dee874389cae92573e815f8a39ff2) 修正 TOML 换行、补充保存一次与过期测试，helper #46382914919 13+7 tests PASS，RD-2 #46382914901 SUCCESS。[1f84ba3a](https://github.com/kunlong-luo/lanveriq/commit/1f84ba3aded90d1bf43c53ac53e082cc8ffeccec) 增加真实 disposable PG18 V1/V12 只读查询证据，[helper #46383120516](https://github.com/kunlong-luo/lanveriq/actions/runs/46383120516) SUCCESS（实际日志 PASS: real PG18 read-only credential selection distinguishes expired registered leaf from unrelated leaf；真实 V1/V12、网络 none、仅容器 loopback，检查过期行仍保持 active/expired），RD-2 #46383120506 SUCCESS。此为本机工具改进，不是续期 API、签发或生产授权。
 - AGENTS 及操作卡明确一次只读诊断、复用持久配置、只在授权/业务观察时人工交互；不得让所有人重复已证明的检查。新 PG18 helper CI 已复核 PASS；凭据续期另需明确授权及安全设计，当前无需所有人再次运行命令。71/100、14/16、Gate 0/10 不变，不进入 MVP-16。
 
+- **2026-11-30 维护者同意完善续期工具（不等于执行真实签发批准）：** 502a6346、14361866 两个文档提交各四项 CI SUCCESS。读取现有注册服务，确认仅 pending_certificate、新设备且无任何既有凭据时允许注册，不复用其入口覆盖 active 设备；生产轮换、新密钥/CSR、正式审核及 SQLite 代际迁移仍缺。
+- [f0cab073](https://github.com/kunlong-luo/lanveriq/commit/f0cab073bc5886e79701aebdfb74496b83078a4c) 新增未接线、非 Bean 的 package-private LocalExpiredCredentialRenewal 候选，只允许明确审批、真实认证的 enabled admin、当前 owner_security_admin 精确组 grant、固定 local-test-devices active/未撤销既有 UUIDv7，锁定 device→当前权限→唯一已过期 active 旧证书，精确 old epoch/fingerprint；无 pending 凭据或已接受 heartbeat 历史。复用 ClientCertificateProfileValidator PKIX/P256/SAN/SPKI，要求原 issuer、同密钥、不同新叶、最长 48 小时，旧行仅撤销不改身份/时间，新行新 server epoch，现有 audit 单行绑定设备/操作者/旧新凭据 ID；任何失败事务回滚。仅为首次开发心跳前的窄范围同钥测试叶续期候选；不允许用作正式 rotation、已有 heartbeat 历史恢复或通用签发，不加载 CA 私钥、不公开接口。
+- [1c0d82d2](https://github.com/kunlong-luo/lanveriq/commit/1c0d82d24d100e04f4214d50ec51660075924d82) 修正 V9 表名并新增 PG18 真实临时 PKIX 叶测试，含无授权/错管理员/错 epoch/错设备/错密钥/错 CA、审计抑制回滚和新 epoch/旧撤销/重放拒绝。source #46383983158、Server #46383983221、RD-2 #46383983136 SUCCESS；PG18 #46383983119 FAIL（测试 CREATE FUNCTION dollar quote 变成单 $，第294行 SQLGrammarException，不计事务 PASS）；Linux #46383983095 待验。 [f14ef406](https://github.com/kunlong-luo/lanveriq/commit/f14ef406933c002953921135fe2efb3e0a1ba37b) 修复测试 SQL 原始双 $，复验待完成。
+- [dbb6dc93](https://github.com/kunlong-luo/lanveriq/commit/dbb6dc93e7c8da3bb96a3bb03f0c323dc8ccbced) 增加 renewal-plan 自动只读预检：唯一既有过期身份且固定本机测试组、无其他 pending/多 active/服务端 heartbeat history，停止全部 SQLite writer 后复用既有 inspector 文件快照保护及 immutable RO，设备绑定、队列空、正式/legacy/本机 heartbeat 所有 row/sticky markers 空，前后文件属性一致才报告 READY_FOR_SEPARATE_REVIEW；不创建 schema、不签发、不改库、不重置 history。f14ef406 强化无 epoch 先拒绝、脱敏具体 SQLite 诊断；[b18fd14b](https://github.com/kunlong-luo/lanveriq/commit/b18fd14b8ab1400e5bdbf6e4d7b16df5b097176f) 追加 disposable PG18 真实只读 renewal scope 正负测，CI 待验。当前未接真实认证/独立 CA 审批与签发、文件暂存/提交/崩溃恢复；不得交付真实续期命令，所有人无需重复排查。
+- MVP-15 保持 IN PROGRESS/本机过期阻塞；独立续期批准与完整安全验收后才恢复真实心跳。71/100、14/16、Gate 0/10 不变，不进入 MVP-16。
+
 ### MVP-16 · 完整用户操作流程与发布差距复核（TODO）
 
 - 仅在前置验收齐全后，由维护者走完整受授权安装→配置→注册→查看→停止/卸载；复核 G-01～10、真实独立 L3 和组织签收，不自动批准发布，不创建发行件或开启生产。
@@ -707,12 +713,12 @@
 | 字段 | 当前内容 |
 | --- | --- |
 | 基线/功能 | 884e1266 L1 PASS；5b84e328 完整 L2 PASS；12b4a5b8 helper CI PASS。 |
-| 本轮 | 2026-11-30 MVP-15 **IN PROGRESS**；L1/L2 PASS；自动身份预检 helper L1/PG18 PASS，本机凭据过期阻塞。 |
+| 本轮 | 2026-11-30 MVP-15 **IN PROGRESS**；既有 L1/L2 与自动预检 PASS，续期事务/只读计划候选，真实凭据仍过期。 |
 | CI | 884e1266 四项、5b84e328 八项（Linux #46377086413 三 jobs）、12b4a5b8 六项（helper #46377423652）、668f787d 四项 SUCCESS；旧 FAIL/CANCELLED 留证。 |
 | 本机 | 既有设备级 DB PASS、CA_PIN=PASS（重新批准）；PG18 只读确认唯一绑定 device-identity.pem 已过期，未撤销。发送/状态/收尾及独立 L3 NOT RUN。 |
 | 锁/风险 | 旧驱动拒绝 pinned store；epoch 只读匹配非发送授权，不伪造 reviewer、不清除 pin/pending/quarantine、不换 UUID 重发、不启自动恢复。 |
 | 评分/上线 | **71/100；14/16（87.5%）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 继续 MVP-15：自动预检 CI PASS；等待独立本机凭据续期批准，设计/验收后才启本机心跳。不要求重复手工检查；不启动 MVP-16。 |
+| **下次唯一任务** | 继续 MVP-15：复核 f14ef406 PG18 与 b18fd14b helper CI；完善独立授权/离线签发及安装恢复闭环，真实续期需单独批准；不要求重复排查、不进入 MVP-16。 |
 | 约束 | main only；不启生产、不新增真实注册/CA、不发行、不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
