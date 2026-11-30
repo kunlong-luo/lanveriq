@@ -655,7 +655,7 @@
 - 最终收尾：2026-11-30 所有人明确确认本次四项 PASS：Next 停止/3100 无监听、Caddy 原配置及六路径 503/入口证明清理、三个 Console/directory flags false 且无 JVM true 覆盖、临时 DEBUG 移除（如曾添加）及默认 Spring 正常重启。证据为 OWNER_REPORTED_PASS，前次终端 503 不替代本次确认；助手未直连本机，不宣称独立 L3。
 - 维护者明确批准按本机业务/收尾与隔离 L2 分层证据正式结项：**MVP-14 DONE（限定本机 MVP）**，14/16（87.5%），工程 71/100 保持（未满足评分表新增维度/独立发行条件）；G-01～10 OPEN，v0.1 NOT RELEASE READY。无真实心跳/在线证明、生产或注册授权；MVP-15 TODO，须另行批准心跳接收，本轮停止。
 
-### MVP-15 · Web 心跳与在线证据（BLOCKED）
+### MVP-15 · Web 心跳与在线证据（IN PROGRESS）
 
 - 2026-11-30 维护者明确批准既有单台自有本机测试设备受控心跳接收；不含新注册/CA、伪造 reviewer、后台采集、自动恢复、生产远控。复用 Rust、Spring/PG18 时间证据与 Next.js；不得由库存/注册推断在线。验收首次/过期/掉线/恢复/撤销/跨组与清理。
 - [d548ec87](https://github.com/kunlong-luo/lanveriq/commit/d548ec8718ca0d67c9312e891ffe2623d43bd5d3) 新增服务端列表/详情 connectivity_status 与 Web 状态/心跳证据。PG18 statement_timestamp() 按接收时间分类：active 且年龄 ≤90s online，≤300s stale，更久或无心跳 offline；未来接收时间/非 active unknown、撤销 revoked；Web 不从浏览器时钟/库存推断在线，覆盖率仍未知。首轮 Server #46354541290、compile #46354541297、HTTPS #46354541493、Linux #46354541497 FAIL（REST DTO 转换缺参数）；[900d831f](https://github.com/kunlong-luo/lanveriq/commit/900d831f6b3f7330286e76bb97a92fecdbe6f32c) 修复并添加断言，Server #46354678367、compile #46354678365、RD-2 #46354678452 SUCCESS。
@@ -673,7 +673,11 @@
 - 3b41392f [Agent #46360063322](https://github.com/kunlong-luo/lanveriq/actions/runs/46360063322) SUCCESS，实际库 75 passed、五项会话新增测试均 ok，RD-2 #46360063395 SUCCESS。Linux [#46360063338](https://github.com/kunlong-luo/lanveriq/actions/runs/46360063338) job 141653071099 SUCCESS，日志 PASS: foreground session stop after exact ACK; no second attempt. PG18 job 141653071386 SUCCESS；恢复 job 141654594961 FAIL: source SHA/run/runner-host/fingerprint mismatch，具体字段未证实，保留原失败，不放宽校验。91c4e15d 四项文档/source/Next/RD-2 SUCCESS。
 - [7bbe3b46](https://github.com/kunlong-luo/lanveriq/commit/7bbe3b46a4bd2840df5b9dab50f9b58523d786e9) 新增非发行 Linux example local_heartbeat_session：普通用户交互终端、显式一次会话授权、既有 owner-private TOML 严格字段（既有设备/数据库/CA/身份、独立批准的 CA 与 reviewer 摘要、获准 policy_version）；检查路径/托管/sidecar，既有 WAL SQLite 不创建、不迁移；只允许确实属于该设备且事件/库存 pending/gaps/batches 均空的数据库，当前 UTC/真实编译版本、仅本会话未采集能力，未知 upload 时间为 null。每次仍通过既有已审核 pin、TLS epoch、CAS、精确 ACK。Ctrl+C/SIGTERM 停止并结束当前尝试，固定脱敏结束结果。不是服务、GUI、生产权限，也不能从 profile 自证独立审核；不会生成真实 reviewer/审核或改权限。调用方仍必须确认无其他 writer；sidecar 缺失不证明独占。
 - [d9913c48](https://github.com/kunlong-luo/lanveriq/commit/d9913c48da5aedfcd7beb6753c644f70bde79b06) 新增既有 SQLite/实际空队列/错设备/未确认库存拒绝单测，profile 严格解析负测。[bcb13a01](https://github.com/kunlong-luo/lanveriq/commit/bcb13a01411ea05646d03411a762c14a62058373)、[084a9ba5](https://github.com/kunlong-luo/lanveriq/commit/084a9ba58a2c1b36c4326e6dba235890b4a9158a) 修正 CI Rustfmt 差异，并显式执行 example profile test。7bbe3b46 Agent #46360747808、d9913c48 Agent #46360849513 format FAIL，单元/Clippy 未跑；保留失败。084a9ba5 Agent #46360973699、APT #46360973695、Polkit #46360973741 尚待最终复核，RD-2 #46360973751 SUCCESS；bcb13a01 Linux #46360909948 待复核。
-- **拟议方案 A（未批准、未实现）：** 为现有单台真实本机设备单独设计仅 loopback、显式短时授权的开发信任边界，以独立已批准 CA/现有已注册 mTLS 证书、服务端 active/current epoch、真实身份绑定、独立持久请求 CAS、严格 ACK 及拒绝优先作为开发验收条件；须维护者明确批准具体范围，设计隔离的本机授权记录、与已有正式 pin/未决历史互斥、非 loopback/错设备/错 epoch/无授权/重放负测及安全收尾，不能复用旧无 pin 驱动或合成 reviewer 自批。独立 reviewer/正式发行审核仍为独立发布前置，不能用开发授权升级生产信任。本机退出条件未改变：真实发送、在线→延迟→离线→恢复、撤销/跨组、安全收尾、独立 L3 NOT RUN。未批准前保持 BLOCKED，不要求本机重复操作；71/100、14/16、Gate 0/10 不变，不进入 MVP-16。
+- **此前拟议方案 A（当时未批准、未实现）：** 为现有单台真实本机设备单独设计仅 loopback、显式短时授权的开发信任边界，以独立已批准 CA/现有已注册 mTLS 证书、服务端 active/current epoch、真实身份绑定、独立持久请求 CAS、严格 ACK 及拒绝优先作为开发验收条件；须维护者明确批准具体范围，设计隔离的本机授权记录、与已有正式 pin/未决历史互斥、非 loopback/错设备/错 epoch/无授权/重放负测及安全收尾，不能复用旧无 pin 驱动或合成 reviewer 自批。独立 reviewer/正式发行审核仍为独立发布前置，不能用开发授权升级生产信任。本机退出条件未改变：真实发送、在线→延迟→离线→恢复、撤销/跨组、安全收尾、独立 L3 NOT RUN。未批准前保持 BLOCKED，不要求本机重复操作；71/100、14/16、Gate 0/10 不变，不进入 MVP-16。
+
+- **2026-11-30 维护者明确批准方案 A**：本机开发与正式生产审核分离；真实既有单台设备，不新增注册或 CA，不使用合成 reviewer 自批。开发入口必须固定 127.0.0.1、原 canonical HTTPS、独立已批准 CA 摘要、现有 mTLS 身份、服务端 current active epoch、显式短时前台授权（最多 12 次、ACK 后间隔 ≥30s，最长开始发送窗口 10 分钟）；不得自动恢复、重试或安装服务。首次开发绑定与 pending UUID 原子保存，独立开发表及 one-way seen marker；与正式 reviewer/pin/旧 checkpoint 历史互斥，旧 writer 不能在开发绑定后写入；任何不一致、未决或隔离拒绝，不删除或重建库。只对已存在的设备绑定 WAL 库在明确本机授权下进行版本化迁移，不擅改路径权限。开发绑定不是正式 reviewer pin，不可迁移提升信任。服务端仍要按现有证书/设备/epoch/撤销检查和严格 ACK 处理，Caddy 仅限定设备 GET/POST 入口，清理恢复默认 OFF。验收真实在线→延迟→离线→恢复、同一设备心跳时间、拒绝和收尾；跨组/撤销不可破坏现有凭据，采用隔离 L2 负测补充并记录本机 NOT RUN。独立 reviewer/发行、跨管理域 L3 仍 OPEN。开发设计/实现与真实本机验收尚未完成，状态 IN PROGRESS。
+- 084a9ba5 Agent #46360973699、APT #46360973695、Polkit #46360973741、RD-2 #46360973751 全部 SUCCESS；bcb13a01 Agent #46360909853、Linux #46360909948 FAIL，具体日志待核对；f28bc386 四项 docs #46361112519、Next #46361112528、source #46361112531、RD-2 #46361112535 SUCCESS。工程 71/100、14/16、Gate 0/10 不变。
+
 
 ### MVP-16 · 完整用户操作流程与发布差距复核（TODO）
 
@@ -684,12 +688,12 @@
 | 字段 | 当前内容 |
 | --- | --- |
 | 基线/功能 | 263968b6 完整 L2；3b41392f 会话业务 PASS；084a9ba5 非发行前台入口候选。 |
-| 本轮 | 2026-11-30 MVP-15 **BLOCKED**；会话业务 L2 PASS、恢复 FAIL；实际入口候选待验。方案 A 待明确批准。 |
+| 本轮 | 2026-11-30 MVP-15 **IN PROGRESS**；方案 A 已明确批准，开发信任隔离设计确定；真实本机未验。 |
 | CI | 3b41392f Agent/RD-2 SUCCESS、Linux #46360063338 业务双 jobs PASS、恢复 FAIL；91c4e15d 四项 SUCCESS；084a9ba5 Agent #46360973699 待验、RD-2 SUCCESS；bcb13a01 Linux #46360909948 待验；旧 FAIL 保留。 |
 | 本机 | HEAD 59f71f3d，预检 STOP: UNSAFE_PATH，原因未核实；身份审批、真实心跳/状态/收尾 NOT RUN。停止要求重复人工排查；独立 L3 NOT RUN。 |
 | 锁/风险 | 旧驱动拒绝 pinned store；epoch 只读匹配非发送授权，不伪造 reviewer、不清除 pin/pending/quarantine、不换 UUID 重发、不启自动恢复。 |
 | 评分/上线 | **71/100；14/16（87.5%）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 继续 MVP-15：核实 084a9ba5 CI、Linux 恢复；若维护者批准方案 A，先定本机独立安全设计再实现/验收；否则沿原可信 reviewer 入口。不启动 MVP-16。 |
+| **下次唯一任务** | 继续 MVP-15 方案 A：实现独立开发绑定/CAS、受控入口及 L1/L2，准备本机操作与收尾。不启动 MVP-16。 |
 | 约束 | main only；不启生产、不新增真实注册/CA、不发行、不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
