@@ -10,7 +10,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     use lanveriq_agent::heartbeat_credential_pin::{
         HeartbeatEpochPreflightObservation, inspect_explicit_heartbeat_epoch_preflight,
     };
-    use lanveriq_agent::heartbeat_runtime::{HeartbeatAttemptOutcome, run_explicit_heartbeat_once};
+    use lanveriq_agent::heartbeat_runtime::{
+        HeartbeatAttemptOutcome, HeartbeatSessionEnd, run_explicit_heartbeat_once,
+    };
     use lanveriq_agent::heartbeat_schedule::HeartbeatHalt;
     use lanveriq_agent::inventory::{Cpu, Hardware, Memory, OperatingSystem, RawInventory};
     use lanveriq_agent::inventory_platform::collect_minimal_linux_inventory;
@@ -18,7 +20,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     use lanveriq_agent::transport::{
         ActivationRequest, AgentTlsTransport, CredentialEpochDisposition, DeliveryDisposition,
         Heartbeat, HeartbeatLookupDisposition, LocalConnectionOutcome, LocalHeartbeatApproval,
-        TransportError, probe_local_connection, send_local_reviewed_heartbeat_once,
+        TransportError, probe_local_connection, run_local_reviewed_heartbeat_session,
     };
     use ring::rand::SystemRandom;
     use ring::signature::{Ed25519KeyPair, KeyPair};
@@ -352,7 +354,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         reviewed_heartbeat.status = "degraded";
         reviewed_heartbeat.policy_version = 2;
         reviewed_heartbeat.integrity_degraded = true;
-        let reviewed = send_local_reviewed_heartbeat_once(
+        let (stop_tx, stop_rx) = tokio::sync::oneshot::channel();
+        let mut stop_tx = Some(stop_tx);
+        let mut fields = Some(reviewed_heartbeat);
+        let reviewed = run_local_reviewed_heartbeat_session(
             &clean,
             Some(LocalHeartbeatApproval {
                 approved_ca_sha256: &ca_pin,
@@ -360,10 +365,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }),
             &ca,
             &identity,
-            reviewed_heartbeat,
+            device,
+            || {
+                // Request stop while an actual attempt is in flight. The
+                // session must persist the exact ACK before it can return.
+                stop_tx.take().unwrap().send(()).unwrap();
+                std::future::ready(Ok(fields.take().unwrap()))
+            },
+            async { stop_rx.await.unwrap() },
         )
         .await?;
-        assert_eq!(reviewed, HeartbeatAttemptOutcome::Accepted);
+        assert_eq!(reviewed.accepted, 1);
+        assert_eq!(reviewed.end, HeartbeatSessionEnd::Stopped);
         clean.close().await;
         let clean = OutboxStore::open(&reviewed_file).await?;
         let saved = clean.load_heartbeat_schedule_recovery(device).await?;
@@ -376,6 +389,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         assert!(saved.halted.is_none());
         clean.close().await;
         println!("PASS: reviewed loopback Rust heartbeat exact ACK and durable SQLite restart.");
+        println!("PASS: foreground session stop after exact ACK; no second attempt.");
         let missing = Uuid::now_v7();
         assert_eq!(
             client.lookup_heartbeat_request(device, missing).await?,
