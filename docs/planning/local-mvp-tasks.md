@@ -667,7 +667,10 @@
 - b113dc3b [Agent #46357196441](https://github.com/kunlong-luo/lanveriq/actions/runs/46357196441) SUCCESS：job 141643948368 新增 reviewer/epoch、并发 CAS、持久 pending/未知 ACK、无显式授权四项均 ok；Rustfmt/Cargo/Clippy L1 PASS。RD-2 #46357196611、APT OCI #46357196429、Polkit OCI #46357196490 SUCCESS。[Linux #46357196466](https://github.com/kunlong-luo/lanveriq/actions/runs/46357196466) FAIL：PG18 job 141644020111 SUCCESS；双跳 job 141644020309 实际日志 PASS: reviewed loopback Rust heartbeat exact ACK and durable SQLite restart，随后 rust_postgres_committed_identity FAIL；恢复 job 141645539646 SKIPPED。浏览器仍要求 count=2，新增合成 POST 实际第三条；保留 FAIL。[263968b6](https://github.com/kunlong-luo/lanveriq/commit/263968b617c77dac235cf616c81d173520f629db) 仅修合成浏览器精确 count=3，不降低拒绝条件；Linux #46357812227、Server #46357812205 待复核，RD-2 #46357812135 SUCCESS。e8707474 四项 docs/Next/source/RD-2 SUCCESS。
 - [7f5c25f2](https://github.com/kunlong-luo/lanveriq/commit/7f5c25f2b67f14f991f78e2374b17eb28292840d) 新增 [SQLite 脱敏预检](../../apps/agent/tools/linux/inspect-local-heartbeat-readiness.py) 与实际 migration 六项离线测试；Agent #46357718484 job 141645613037 预检专项步骤 SUCCESS、全量待复核，RD-2 #46357718466 SUCCESS，custody #46357718537 待复核。只读存在性观察，无迁移/网络/签发/写信任；非审核。普通所有人交互终端使用，确认所有相关 writer 停止；拒绝符号链接、非私有目录/文件、sidecar、文件变化、marker 不一致。immutable=1 不读取 WAL；sidecar 存在 STOP，绝不删除。PRESENT_UNVERIFIED 非独立可信审批。
 - **所有人预检（非发送验收）**：仓库根核对 git status --short（未审查改动则 STOP，不自动清理），合适时 git pull --ff-only origin main 并记录 git rev-parse HEAD。运行 `python3 apps/agent/tools/linux/inspect-local-heartbeat-readiness.py`；确认所有相关 writer 已停止才输入 yes，隐藏输入既有私有 SQLite 绝对路径和同一设备 UUID。仅回报固定四行及 OBSERVATION_ONLY 或 STOP 和 SHA；不回报路径/UUID/密钥/原始数据。不新建数据库、改权限、删除 sidecar 或复制数据库绕过检查；不启 Caddy/Spring/Agent/Web。缺失/不一致保持 BLOCKED。
-- 真实发送、在线→延迟→离线→恢复、本机撤销/跨组、安全收尾、独立 L3 NOT RUN。先核实完整 L2 与预检；独立 reviewer/已审 pin、真实字段与托管前置满足才制定受控调用执行卡。已确认 ACK 后静默断线可下一次授权发送验证恢复，未知 ACK 仍隔离。禁止合成 reviewer 自批；71/100、14/16、Gate 0/10 不变，不进入 MVP-16。
+- 2026-11-30 复核精确 SHA 263968b6 三项 SUCCESS：Linux [#46357812227](https://github.com/kunlong-luo/lanveriq/actions/runs/46357812227) 三 jobs 141645899190（真实 Rust/双跳/PG18/Chromium）、141645899564（PG18 安全事务）、141647232548（跨 runner 恢复）均 SUCCESS；Server #46357812205、RD-2 #46357812135 SUCCESS。前轮浏览器计数 FAIL 保留；恢复仍同 GitHub 管理域。7f5c25f2 Agent #46357718484、custody #46357718537、RD-2 #46357718466 SUCCESS；59f71f3d docs #46358196459、source #46358196445、Next #46358196457、RD-2 #46358196456 SUCCESS。
+- 所有人报告本机 HEAD 59f71f3d：首次从 apps/web 调用相对路径失败（未执行预检）；后续从项目根进入预检，输出 STOP: UNSAFE_PATH。具体原因未核实，未读取数据库，不能推断 reviewer 或 pin 存在/缺失；本机信任、真实心跳及收尾仍 NOT RUN。维护者要求停止复杂人工排查，优先开发并简化操作；不要求重复预检或变更现有文件权限。
+- [25b852c4](https://github.com/kunlong-luo/lanveriq/commit/25b852c4fba3ee533882184e358fc5625e3743d3) 新增显式有限前台会话 API，最多 12 次，每个成功 ACK 后间隔至少 30s；停止信号在尝试前/等待期优先处理，已开始尝试必须完成 checkpoint/ACK 或不确定状态持久化，不因 stop 取消 POST；任何拒绝、WaitUntil、未决、隔离或错误结束会话，无自动恢复/重试。无审批不构造字段/不触网；保持同一设备、独立批准 CA/reviewer、已有 pin 和每次 epoch/CAS 验证；不添加 service/GUI/CLI，不构造真实遥测。四项会话状态机单测及无审批负测待 CI。25b852c4 RD-2 #46359971836、GPUI #46359971848 SUCCESS；其它任务尚未核实。[3b41392f](https://github.com/kunlong-luo/lanveriq/commit/3b41392f740b3ba702f4e5eb4fc6538b3d7833a6) 将第三个既有合成心跳接到真实前台会话，在请求开始时触发停止并要求一次精确 ACK 后返回且 SQLite 重启一致；PG18 仍严格三条，不改变生产路径。Agent #46360063322、Linux #46360063338、RD-2 #46360063395 待最终复核。
+- 本机退出条件未擅自改变：真实发送、在线→延迟→离线→恢复、本机撤销/跨组、安全收尾、独立 L3 NOT RUN。前台 API 不替代独立 reviewer、已审 pin、真实字段及操作入口。维护者希望本机开发验收与正式生产审核分离；若拟改为专门的仅 loopback 开发信任边界，需明确审批新范围、独立安全设计及正负验收，不能用现有无 pin 旧驱动或合成 reviewer 自批。当前保持 BLOCKED，不要求本机操作。71/100、14/16、Gate 0/10 不变，不进入 MVP-16。
 
 ### MVP-16 · 完整用户操作流程与发布差距复核（TODO）
 
@@ -677,13 +680,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线/功能 | feec2691 Web/Server；b113dc3b Rust 候选；7f5c25f2 只读预检；263968b6 浏览器计数修正。 |
-| 本轮 | 2026-11-30 MVP-15 **BLOCKED**；Rust L1/隔离单次 ACK 已验；完整 L2 浏览器待复验；本机预检已备。 |
-| CI | b113dc3b Agent/RD-2/APT/Polkit SUCCESS，Linux #46357196466 FAIL（ACK PASS、浏览器计数 FAIL、恢复 SKIPPED）；263968b6 Linux #46357812227 PENDING；7f5c25f2 预检专项 PASS、全量 PENDING；e8707474 四项 SUCCESS。 |
-| 本机 | 可信 reviewer/审核/已审 pin、真实心跳、超时/掉线/恢复/撤销/跨组及收尾 NOT RUN；独立 L3 NOT RUN。 |
+| 基线/功能 | 263968b6 完整隔离 L2；25b852c4 前台会话；3b41392f 真实停止集成候选。 |
+| 本轮 | 2026-11-30 MVP-15 **BLOCKED**；完整隔离 L2 PASS；有限前台会话及集成候选待 CI。 |
+| CI | 263968b6 三项 SUCCESS（Linux #46357812227 三 jobs）；7f5c25f2 三项、59f71f3d 四项 SUCCESS；3b41392f Agent #46360063322、Linux #46360063338、RD-2 #46360063395 PENDING；旧浏览器 FAIL 保留。 |
+| 本机 | HEAD 59f71f3d，预检 STOP: UNSAFE_PATH，原因未核实；身份审批、真实心跳/状态/收尾 NOT RUN。停止要求重复人工排查；独立 L3 NOT RUN。 |
 | 锁/风险 | 旧驱动拒绝 pinned store；epoch 只读匹配非发送授权，不伪造 reviewer、不清除 pin/pending/quarantine、不换 UUID 重发、不启自动恢复。 |
 | 评分/上线 | **71/100；14/16（87.5%）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 继续 MVP-15：核实 263968b6 全链、7f5c25f2 CI；收集所有人只读预检，核实独立信任/pin/字段，再受控调用及本机验收。不启动 MVP-16。 |
+| **下次唯一任务** | 继续 MVP-15：核实 3b41392f CI、完善受控调用及真实字段；本机信任范围若需调整则先明确批准及验证，暂不要求所有人操作。不启动 MVP-16。 |
 | 约束 | main only；不启生产、不新增真实注册/CA、不发行、不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
