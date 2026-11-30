@@ -3,6 +3,9 @@
 //! unless the signed-in server response names EXACTLY every sent sequence.
 //! The *server* must additionally bind Caddy-verified mTLS fingerprint to
 //! an active PostgreSQL device; this module cannot grant that trust.
+use crate::heartbeat_runtime::{
+    HeartbeatAttemptOutcome, HeartbeatDriverError, run_reviewed_heartbeat_once,
+};
 use crate::store::{OutboxStore, PendingEvent, PendingInventory, StoreError};
 use reqwest::header::{CONTENT_TYPE, RETRY_AFTER};
 use rustls_pki_types::{CertificateDer, pem::PemObject};
@@ -321,6 +324,56 @@ pub async fn probe_local_connection(
         Ok(Err(TransportError::Network(_))) => LocalConnectionOutcome::Unreachable,
         _ => LocalConnectionOutcome::Rejected,
     }
+}
+
+/// Candidate local-only one-shot authorization inputs. The caller must
+/// independently obtain both approved digests and explicit per-attempt
+/// consent. Digest equality is NOT proof of organizational key custody.
+/// No CLI, service, timer, enrollment or trust installation uses this API.
+pub struct LocalHeartbeatApproval<'a> {
+    pub approved_ca_sha256: &'a str,
+    pub approved_reviewer_sha256: &'a str,
+}
+
+/// Explicit local-development candidate; not a production sender. Reuses
+/// the fixed loopback TLS1.3/no-retry transport for both the current epoch
+/// GET and exactly one POST. The caller must supply truthful, authorized
+/// heartbeat fields; this function does not collect or invent telemetry.
+pub async fn send_local_reviewed_heartbeat_once(
+    store: &OutboxStore,
+    approval: Option<LocalHeartbeatApproval<'_>>,
+    ca_pem: &[u8],
+    identity_pem: &[u8],
+    mut heartbeat: Heartbeat,
+) -> Result<HeartbeatAttemptOutcome, HeartbeatDriverError> {
+    let Some(approval) = approval else {
+        return Ok(HeartbeatAttemptOutcome::Disabled);
+    };
+    if heartbeat.device_id.is_nil()
+        || identity_pem.len() > 256 * 1024
+        || !local_probe_ca_matches(ca_pem, approval.approved_ca_sha256)
+    {
+        return Err(TransportError::InvalidTlsMaterial.into());
+    }
+    let transport = AgentTlsTransport::build(AGENT_ORIGIN, ca_pem, identity_pem, true)?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|_| HeartbeatDriverError::IdentityNotVerified)?
+        .as_secs();
+    let client = &transport;
+    run_reviewed_heartbeat_once(
+        store,
+        heartbeat.device_id,
+        approval.approved_reviewer_sha256,
+        now,
+        30,
+        |id| client.observe_current_credential_epoch(id),
+        |id| {
+            heartbeat.request_id = id;
+            async move { client.send_heartbeat(&heartbeat).await }
+        },
+    )
+    .await
 }
 
 #[cfg(test)]

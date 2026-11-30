@@ -803,6 +803,45 @@ impl OutboxStore {
         checkpoint: &HeartbeatCheckpoint,
         expected_generation: i64,
     ) -> Result<i64, StoreError> {
+        self.save_heartbeat_checkpoint_inner(checkpoint, expected_generation, None)
+            .await
+    }
+
+    // Only the concrete reviewed one-shot coordinator may use this path.
+    // The legacy public writer above still refuses every pinned store.
+    pub(crate) async fn save_reviewed_heartbeat_checkpoint(
+        &self,
+        checkpoint: &HeartbeatCheckpoint,
+        expected_generation: i64,
+        pin: &HeartbeatCredentialPin,
+        reviewer_sha256: &str,
+    ) -> Result<i64, StoreError> {
+        self.save_heartbeat_checkpoint_inner(
+            checkpoint,
+            expected_generation,
+            Some((pin, reviewer_sha256)),
+        )
+        .await
+    }
+
+    pub(crate) async fn load_reviewed_heartbeat_pin(
+        &self,
+        device_id: Uuid,
+        reviewer_sha256: &str,
+    ) -> Result<HeartbeatCredentialPin, StoreError> {
+        let mut tx = self.pool.begin().await?;
+        verify_heartbeat_owner(&mut tx, device_id).await?;
+        let pin = verify_reviewed_heartbeat_pin(&mut tx, device_id, reviewer_sha256).await?;
+        tx.commit().await?;
+        Ok(pin)
+    }
+
+    async fn save_heartbeat_checkpoint_inner(
+        &self,
+        checkpoint: &HeartbeatCheckpoint,
+        expected_generation: i64,
+        reviewed: Option<(&HeartbeatCredentialPin, &str)>,
+    ) -> Result<i64, StoreError> {
         checkpoint
             .validate(checkpoint.device_id)
             .map_err(|_| StoreError::HeartbeatConflict)?;
@@ -812,19 +851,27 @@ impl OutboxStore {
         let json = serde_json::to_string(checkpoint)?;
         let mut tx = self.pool.begin().await?;
         verify_heartbeat_owner(&mut tx, checkpoint.device_id).await?;
-        // Pinning is serialized with checkpoint CAS by this same write
-        // transaction. An old sender that observed "not pinned" before a
-        // concurrent pin cannot write a fresh UUID AFTER the pin commits.
-        // No identity-aware sender is approved yet, so every attempt write
-        // after pinning is intentionally denied.
-        let pinned: (i64, i64) = sqlx::query_as(
-            "SELECT heartbeat_credential_pin_seen, \
-             (SELECT COUNT(*) FROM heartbeat_credential_pin) FROM agent_state WHERE singleton=1",
-        )
-        .fetch_one(&mut *tx)
-        .await?;
-        if pinned.0 != 0 || pinned.1 != 0 {
-            return Err(StoreError::HeartbeatConflict);
+        // Pin, reviewer audit and generation are checked inside the same
+        // transaction as the checkpoint write. A stale legacy caller cannot
+        // write after first pin installation; the reviewed path cannot
+        // switch identity between durable pending and exact ACK.
+        if let Some((expected_pin, reviewer_sha256)) = reviewed {
+            let actual =
+                verify_reviewed_heartbeat_pin(&mut tx, checkpoint.device_id, reviewer_sha256)
+                    .await?;
+            if actual != *expected_pin {
+                return Err(StoreError::HeartbeatConflict);
+            }
+        } else {
+            let pinned: (i64, i64) = sqlx::query_as(
+                "SELECT heartbeat_credential_pin_seen, \
+                 (SELECT COUNT(*) FROM heartbeat_credential_pin) FROM agent_state WHERE singleton=1",
+            )
+            .fetch_one(&mut *tx)
+            .await?;
+            if pinned.0 != 0 || pinned.1 != 0 {
+                return Err(StoreError::HeartbeatConflict);
+            }
         }
         let current: Option<(String, String, i64)> = sqlx::query_as(
             "SELECT device_id,state_json,generation FROM heartbeat_schedule_checkpoint WHERE singleton=1",
@@ -1197,6 +1244,54 @@ impl OutboxStore {
     pub async fn close(self) {
         self.pool.close().await;
     }
+}
+
+// Local continuity only: the caller must separately obtain the approved
+// reviewer digest. SQLite cannot establish independent key custody.
+async fn verify_reviewed_heartbeat_pin(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    device_id: Uuid,
+    reviewer_sha256: &str,
+) -> Result<HeartbeatCredentialPin, StoreError> {
+    if device_id.is_nil()
+        || reviewer_sha256.len() != 64
+        || !reviewer_sha256
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return Err(StoreError::HeartbeatConflict);
+    }
+    let markers: (i64, i64, i64) = sqlx::query_as(
+        "SELECT heartbeat_credential_pin_seen, heartbeat_first_pin_review_seen, \
+         heartbeat_reviewer_public_key_seen FROM agent_state WHERE singleton=1",
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    if markers != (1, 1, 1) {
+        return Err(StoreError::HeartbeatConflict);
+    }
+    let row: Option<(String, String, Vec<u8>, String)> = sqlx::query_as(
+        "SELECT p.credential_epoch_id,p.cert_sha256_fingerprint,k.ed25519_public_key, \
+         a.reviewer_key_sha256 FROM heartbeat_credential_pin p \
+         JOIN heartbeat_first_pin_review_usage a ON a.singleton=p.singleton \
+           AND a.device_id=p.device_id AND a.credential_epoch_id=p.credential_epoch_id \
+           AND a.cert_sha256_fingerprint=p.cert_sha256_fingerprint \
+         JOIN heartbeat_reviewer_public_key_pin k ON k.singleton=p.singleton \
+           AND k.device_id=p.device_id WHERE p.singleton=1 AND p.device_id=?",
+    )
+    .bind(device_id.to_string())
+    .fetch_optional(&mut **tx)
+    .await?;
+    let (epoch, fingerprint, key, audited_digest) = row.ok_or(StoreError::HeartbeatConflict)?;
+    if key.len() != 32
+        || key.iter().all(|b| *b == 0)
+        || audited_digest != reviewer_sha256
+        || format!("{:x}", Sha256::digest(&key)) != reviewer_sha256
+    {
+        return Err(StoreError::HeartbeatConflict);
+    }
+    let epoch = Uuid::parse_str(&epoch).map_err(|_| StoreError::HeartbeatConflict)?;
+    HeartbeatCredentialPin::new(device_id, epoch, &fingerprint)
 }
 
 fn parse_heartbeat_checkpoint(

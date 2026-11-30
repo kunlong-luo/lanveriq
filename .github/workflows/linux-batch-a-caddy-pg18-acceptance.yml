@@ -34,6 +34,7 @@ on:
       - 'apps/agent/examples/linux_batch_a_http_synthetic.rs'
       - 'apps/agent/src/transport.rs'
       - 'apps/agent/src/heartbeat_credential_pin.rs'
+      - 'apps/agent/src/heartbeat_runtime.rs'
       - 'apps/agent/src/first_pin_review.rs'
       - 'apps/agent/src/store.rs'
       - 'apps/agent/migrations/**'
