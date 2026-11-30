@@ -37,6 +37,8 @@ on:
       - 'apps/agent/src/heartbeat_runtime.rs'
       - 'apps/agent/src/first_pin_review.rs'
       - 'apps/agent/src/store.rs'
+      - 'apps/agent/src/store_inventory_tests.rs'
+      - 'apps/agent/examples/local_heartbeat_session.rs'
       - 'apps/agent/migrations/**'
       - 'apps/agent/tests/offline_first_pin_review_usage_sqlite.rs'
       - 'apps/agent/Cargo.toml'

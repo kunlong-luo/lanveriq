@@ -81,6 +81,34 @@ SNIPPET = "/tmp/lanveriq-owner-web-" + "a" * 32 + ".caddy"
 
 
 class OwnerTests(unittest.TestCase):
+    def test_heartbeat_exact_device_and_methods(self):
+        device = "00000000-0000-7000-8000-000000000001"
+        out = owner.render_heartbeat(HARDENED, device).decode()
+        self.assertIn(f"method GET\n        path /api/v1/devices/{device}/heartbeats/credential-epoch", out)
+        self.assertIn(f"method POST\n        path /api/v1/devices/{device}/heartbeats\n", out)
+        self.assertEqual(out.count("request_header -X-Lanveriq-Verified-Client-*"), 2)
+        self.assertEqual(out.count("header_up X-Lanveriq-Verified-Client-Fingerprint"), 2)
+        self.assertNotIn("/api/v1/devices/*", out)
+        self.assertNotIn("tls_insecure_skip_verify", out)
+        self.assertEqual(out.split("agent.lanveriq.internal {")[0],
+                         HARDENED.decode().split("agent.lanveriq.internal {")[0])
+        self.assertEqual(out.split("enroll.lanveriq.internal {")[1],
+                         HARDENED.decode().split("enroll.lanveriq.internal {")[1])
+        for bad in (
+            BASE,
+            HARDENED.replace(b"mode require_and_verify", b"mode request"),
+            HARDENED.replace(b"strict_sni_host on", b"strict_sni_host off"),
+            HARDENED.replace(b'    respond "Agent not enabled" 503',
+                             b'    reverse_proxy localhost:8443'),
+            HARDENED.replace(b"agent-ca.crt", b"unknown-ca.crt"),
+        ):
+            with self.assertRaises(RuntimeError):
+                owner.render_heartbeat(bad, device)
+        with self.assertRaises(RuntimeError):
+            owner.render_heartbeat(HARDENED, "*")
+        with self.assertRaises(RuntimeError):
+            owner.render_heartbeat(out.encode(), device)
+
     def test_private_profile_roundtrip_and_no_overwrite(self):
         import os
         with tempfile.TemporaryDirectory() as d:

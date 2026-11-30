@@ -117,6 +117,78 @@ def response_span(source):
     return span
 
 
+def render_heartbeat(original, device):
+    """Plan A candidate: replace only the exact closed owner Agent site."""
+    require(re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", device)
+            and device != "00000000-0000-0000-0000-000000000000",
+            "Invalid existing device")
+    source = original.decode("utf-8")
+    lines = source.splitlines(keepends=True)
+    def normalized(line):
+        return re.sub(r"[ \t]+", " ", line.strip())
+    sites = [i for i, line in enumerate(lines)
+             if normalized(line) in ("agent.lanveriq.internal {", "https://agent.lanveriq.internal {")]
+    require(len(sites) == 1 and "MVP-15 TEMPORARY HEARTBEAT" not in source,
+            "Expected one closed Agent site")
+    expected = [
+        "bind 127.0.0.1",
+        f"tls {TLS}/edge.crt {TLS}/edge.key {{",
+        "protocols tls1.3", "client_auth {", "mode require_and_verify",
+        f"trust_pool file {TLS}/agent-ca.crt", "}", "}",
+        "header {", 'Cache-Control "no-store"', 'X-Content-Type-Options "nosniff"',
+        "}", 'respond "Agent not enabled" 503', "}",
+    ]
+    significant = []
+    for i in range(sites[0] + 1, len(lines)):
+        value = normalized(lines[i])
+        if not value or value.startswith("#"):
+            continue
+        significant.append((i, value))
+        if len(significant) == len(expected):
+            break
+    require([v for _, v in significant] == expected,
+            "Agent closed TLS baseline differs; no changes made")
+    # The known owner baseline already establishes the exact TLS client CA.
+    # Never widen the path or method, or trust a supplied identity header.
+    require(any(normalized(line) == "admin off" for line in lines)
+            and any(normalized(line) == "strict_sni_host on" for line in lines),
+            "Required Caddy global safety policy missing")
+    path = f"/api/v1/devices/{device}/heartbeats"
+    route = f"""    # MVP-15 TEMPORARY HEARTBEAT
+    @ownerHeartbeatGet {{
+        method GET
+        path {path}/credential-epoch
+    }}
+    @ownerHeartbeatPost {{
+        method POST
+        path {path}
+    }}
+"""
+    for matcher in ("ownerHeartbeatGet", "ownerHeartbeatPost"):
+        route += f"""    handle @{matcher} {{
+        route {{
+            request_header -X-Lanveriq-Verified-Client-*
+            reverse_proxy https://127.0.0.1:8443 {{
+                transport http {{
+                    tls
+                    tls_client_auth {TLS}/proxy.crt {TLS}/proxy.key
+                    tls_trust_pool file {TLS}/backend-ca.crt
+                    tls_server_name spring-backend.lanveriq.internal
+                    versions 1.1
+                }}
+                header_up -X-Forwarded-Client-Cert
+                header_up -SSL-Client-Cert
+                header_up X-Lanveriq-Verified-Client-Fingerprint {{http.request.tls.client.fingerprint}}
+                header_up Host agent.lanveriq.internal
+            }}
+        }}
+    }}
+"""
+    route += '    handle {\n        respond "Agent not enabled" 503\n    }\n'
+    i = significant[-2][0]
+    return ("".join(lines[:i]) + route + "".join(lines[i + 1:])).encode("utf-8")
+
+
 def render(original, snippet, daily=False):
     pattern = (r"/data/lanveriq-owner-dev-[a-f0-9]{32}\.caddy" if daily
                else r"/tmp/lanveriq-owner-web-[a-f0-9]{32}\.caddy")

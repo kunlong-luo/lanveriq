@@ -35,6 +35,7 @@ jobs:
           work = Path(sys.argv[1])
           (work / "Caddyfile").write_bytes(fixtures.owner.render(fixtures.FORMATTED, fixtures.SNIPPET))
           (work / "Caddyfile.hardened").write_bytes(fixtures.owner.render(fixtures.HARDENED, fixtures.SNIPPET))
+          (work / "Caddyfile.heartbeat").write_bytes(fixtures.owner.render_heartbeat(fixtures.HARDENED, "00000000-0000-7000-8000-000000000001"))
           internal = fixtures.HARDENED.replace(b"tls /etc/caddy/tls/lanveriq/console.crt /etc/caddy/tls/lanveriq/console.key {", b"tls internal {", 1)
           (work / "Caddyfile.internal").write_bytes(fixtures.owner.render(internal, fixtures.SNIPPET))
           daily = "/data/lanveriq-owner-dev-" + "a" * 32 + ".caddy"
@@ -54,7 +55,9 @@ jobs:
           docker run --rm --network none -v "$work/Caddyfile.daily:/etc/caddy/Caddyfile:ro" \
             -v "$work/lanveriq-owner-dev-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.caddy:/data/lanveriq-owner-dev-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.caddy:ro" \
             caddy:2.11.9-alpine caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile > "$work/daily.json"
-          python3 - "$work/adapted.json" "$work/hardened.json" "$work/internal.json" "$work/daily.json" <<'PY'
+          docker run --rm --network none -v "$work/Caddyfile.heartbeat:/etc/caddy/Caddyfile:ro" \
+            caddy:2.11.9-alpine caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile > "$work/heartbeat.json"
+          python3 - "$work/adapted.json" "$work/hardened.json" "$work/internal.json" "$work/daily.json" "$work/heartbeat.json" <<'PY'
           import json
           from pathlib import Path
           import sys
