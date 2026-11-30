@@ -30,9 +30,9 @@
 | **MVP-13** | Web 正式形态的授权本机登录与设备页面 | MVP-12、MVP-07 | **DONE（限定本机 MVP）**：所有人六项业务、四项安全收尾 PASS；功能九项 CI SUCCESS，隔离双组 PASS，本机跨组/独立 L3 NOT RUN |
 | **MVP-14** | Web 设备详情、分组、搜索与筛选 | MVP-13、WEB-UI-01 | **DONE（限定本机 MVP）**：93c1bdee 七项 CI SUCCESS；所有人查询/详情、安全、四项收尾 PASS；本机多页/跨组及独立 L3 NOT RUN |
 | **MVP-15** | Web 授权心跳与真实在线状态 | MVP-14、已批准单机方案 A | **DONE（限定本机 MVP）**：最终 L1/L2/续期 CI PASS；所有人续期、7 ACK、在线/延迟/离线/恢复及四项收尾 PASS |
-| **MVP-16** | 完整本机用户流程及发布差距复核 | MVP-15、独立安装/注册前置 | **BLOCKED**：已复核，连续实机未执行 |
+| **MVP-16** | 完整本机用户流程及发布差距复核（方案 A） | MVP-15、分层联合证据 | **DONE（限定本机）**：维护者批准分层退出；连续宿主流程及独立 L3 NOT RUN |
 
-**MVP-01～07 DONE（第一阶段 7/7）。** 2026-11-27 维护者批准客户端 UI 优先，新增 MVP-08～16 为后续任务清单；MVP-08～12 已限定本机结项（2026-11-29）；MVP-10 真实注册延期独立授权。MVP-11 方案 A 分层 CI 验收完成；正式 G-05 前置不豁免。MVP-12 方案 A 所有人观察和分层隔离证据齐备，修复后全量 CI SUCCESS。MVP-13 已限定本机结项（13/16）；维护者已批准 WEB-UI-01（独立专项，限定设计/隔离验收 DONE）；2026-11-30 维护者明确接受分层证据，MVP-14 限定本机 DONE（14/16），本机多页/跨组及独立 L3 NOT RUN；MVP-15 方案 A 限定本机 DONE（15/16），所有人业务及收尾 PASS；MVP-16 已授权实施但 BLOCKED（独立安装/注册前置缺失）。TODO 不批准网络/安装/注册/生产权限，前置 Gate 未通过须 BLOCKED。
+**MVP-01～07 DONE（第一阶段 7/7）。** 2026-11-27 维护者批准客户端 UI 优先，新增 MVP-08～16 为后续任务清单；MVP-08～12 已限定本机结项（2026-11-29）；MVP-10 真实注册延期独立授权。MVP-11 方案 A 分层 CI 验收完成；正式 G-05 前置不豁免。MVP-12 方案 A 所有人观察和分层隔离证据齐备，修复后全量 CI SUCCESS。MVP-13 已限定本机结项（13/16）；维护者已批准 WEB-UI-01（独立专项，限定设计/隔离验收 DONE）；2026-11-30 维护者明确接受分层证据，MVP-14 限定本机 DONE（14/16），本机多页/跨组及独立 L3 NOT RUN；MVP-15 方案 A 限定本机 DONE（15/16），所有人业务及收尾 PASS；MVP-16 方案 A 已明确批准并限定 DONE（16/16）；正式连续宿主流程及独立 L3 NOT RUN。TODO 不批准网络/安装/注册/生产权限，前置 Gate 未通过须 BLOCKED。
 
 ## 可执行任务卡
 
@@ -720,7 +720,7 @@
 
 - **2026-11-30 正式结项：DONE（限定本机方案 A）。** 所有人自动发现 EDGE_CA=PASS、LOCAL_IDENTITY_CANDIDATES=PASS、REGISTERED_DEVICE_AND_CREDENTIAL=PASS、PROFILE_READY=PASS。两次 epoch GET 失败均 CADDY_HEARTBEAT_CLEANUP=PASS；实际 JVM heartbeat/credential-epoch false 覆盖 true 环境变量，修正专用配置后 HEARTBEAT_EDGE=PASS。Web 同一已注册设备 online、最后心跳 2026-11-30T09:56:35Z、queue 0。首次 ACKNOWLEDGED_COUNT=7、SESSION_END=STOPPED、CADDY_HEARTBEAT_CLEANUP=PASS。所有人确认后续业务验收完成（延迟、离线、恢复在线及时间更新），并明确确认四项安全收尾：第二次会话停止及心跳入口关闭、Next 停止、pnpm dev:off 恢复 Web 入口、IDEA 专用后端停止及临时 flags 恢复 OFF。第二次 ACK 精确数、本机 HEAD 未提供；本机撤销/跨组及独立 L3 NOT RUN，隔离 L2 补充负测。复核 Agent #46376012805、Linux #46377086413 三 jobs、helper #46377423652、PG18 #46388202316、Linux #46388202328 attempt 2 三 jobs 均 SUCCESS；原 FAIL/CANCELLED 保留。生产 CA/正式 rotation、独立 reviewer、自动恢复、服务接线、发行及 G-01～10 仍未批准。**15/16（93.75%），71/100、Gate 0/10，v0.1 NOT RELEASE READY。** 仅结项文档，不新增脚本或功能；新文档 CI 待复核，本轮停止。
 
-### MVP-16 · 完整用户操作流程与发布差距复核（BLOCKED）
+### MVP-16 · 完整用户操作流程与发布差距复核（DONE，限定本机方案 A）
 
 - 2026-11-30 维护者明确授权实施；原退出条件不变：前置齐全后走完整受授权安装→配置→注册→查看→停止/卸载，复核 G-01～10、独立 L3 和组织签收，不创建发行件或开启生产。MVP-15 结项基线 [0aa3976f](https://github.com/kunlong-luo/lanveriq/commit/0aa3976fe55779d14650a98f1750e2c3a3ca56b4)。340186a4 至基线 16 commits 仅六份 Markdown 变化。直接查询 Agent #46376012805、Linux #46377086413 三 jobs、helper #46377423652、PG18 #46388202316、Linux #46388202328 最新三 jobs 均 SUCCESS，历史 FAIL 保留。结项基线 combined status 为空、可用 workflow 查询仅涵盖 PR，push 文档 CI 未核实。
 - **复用已验分层证据（本轮查询 jobs，不重跑）**：安装 [#46229663324](https://github.com/kunlong-luo/lanveriq/actions/runs/46229663324)、systemd [#46228305005](https://github.com/kunlong-luo/lanveriq/actions/runs/46228305005)、注册 PG18 [#46224423938](https://github.com/kunlong-luo/lanveriq/actions/runs/46224423938)、原生 [#46238570026](https://github.com/kunlong-luo/lanveriq/actions/runs/46238570026) 四 jobs、Web [#46256444791](https://github.com/kunlong-luo/lanveriq/actions/runs/46256444791) 与 [#46266064589](https://github.com/kunlong-luo/lanveriq/actions/runs/46266064589) 各两 jobs 均 SUCCESS。既有 OWNER_REPORTED/NOT RUN 不变，不拼接成同一新安装身份的实机全链验收。
@@ -737,17 +737,22 @@
 - **操作简化约束**：仅复用 GPUI/IDEA/Web 三入口、获批私有 profile、既有只读 doctor、原生包/服务管理。无需重复已验证 CI、UUID、SQL、CA 路径、密码或续期；特权/注册/信任变更仍逐次独立批准。未来仅回传安装、配置、注册、查看、停止/卸载、收尾六项脱敏 PASS/FAIL/NOT RUN；失败立即停止、不清理未知对象。当前无需所有人执行命令。
 - **发布差距**：G-01 官方 FIDO、G-02 独立 WORM/KMS、G-03 真人 WebAuthn 双审、G-04 生产 CA、G-05 签名安装/broker、G-06 合法真实业务链、G-07 权属隐私许可、G-08 独立 DR/SRE、G-09 COSMIC 实机、G-10 Windows/RustDesk 范围均无新独立证据。G-05/G-09 为直接阻塞，新注册另需授权。不擅自改变原 DoD。本轮仅仓库/CI 复核、流程整合与文档；无新功能、测试脚本、依赖或本机运行。新文档 CI 未核实；71/100、15/16、Gate 0/10，BLOCKED，停止。
 
+- **2026-11-30 维护者明确批准方案 A（取代本任务原本机连续宿主退出条件，不豁免任何发行 Gate）**：以 MVP-01～15 已结项分层证据、统一操作入口、必要联合业务链及负测、发布差距/评分/交接复核为本机退出条件。真实新注册/CA、实际宿主安装/卸载、完整连续流程、独立 L3/组织签收保留 NOT RUN。上段 BLOCKED 为原范围下的历史结论；不重开入口、不要求重复操作。批准基线 [1391506c](https://github.com/kunlong-luo/lanveriq/commit/1391506ca7ec15d1e75796b8b49e21da2bc71b8f)。[统一操作入口](../operations/installation.md) 复用 GPUI Cargo Run、IDEA Local Web、pnpm dev/preview/off、现有按需 helper；首次准备与已配置日常使用分离，纠正旧 Tauri 及断开 Web 的过时描述。[DoD](definition-of-done.md) 明确限定范围。文档提交 879d1ae2、9c8d0204。
+- **联合证据实际复核（历史 CI 原始日志和 steps，非新执行）**：cca10951 [#46229663324 job 141242422702](https://github.com/kunlong-luo/lanveriq/actions/runs/46229663324) 原生日志 PASS：真实固定授权驱动 signed APT install/remove，无启动/自启、保留数据、取消、跨 UID/动作拒绝、错签名及篡改、重放与未决阻塞；bbb38d87 [#46228305005 job 141238213937](https://github.com/kunlong-luo/lanveriq/actions/runs/46228305005) 原生日志 PASS：实际 Rust idle Agent 两次不同 transient systemd invocation、非 root/零 capabilities/独立网络/停止，以及 disposable root enable/disable、dpkg 保留数据，均非真实已安装服务。874c6ce [#46238570026](https://github.com/kunlong-luo/lanveriq/actions/runs/46238570026) 四 jobs 与实际原生 X11/CSR consent/取消/迟到回复 steps SUCCESS；[#46224423938](https://github.com/kunlong-luo/lanveriq/actions/runs/46224423938) Testcontainers/Flyway 与 mandatory JUnit gate SUCCESS。52a49072 [#46256444791](https://github.com/kunlong-luo/lanveriq/actions/runs/46256444791)、93c1bdee [#46266064589](https://github.com/kunlong-luo/lanveriq/actions/runs/46266064589) archive/native 真 HTTPS session steps SUCCESS。
+- **最终联合业务链**：340186a4 [#46388202328 attempt 2](https://github.com/kunlong-luo/lanveriq/actions/runs/46388202328/attempts/2) 三 jobs SUCCESS；job 141747240628 原始 Source SHA 与 BUILD SUCCESSFUL，job 141747241858 原始日志确认同一合成 Rust 设备经真实 TLS1.3、Caddy/Tomcat/PG18 激活/心跳/严格 ACK，过期/撤销拒绝、SQLite 保留 pending、断网与恢复、重复/冲突拒绝、同一请求库存提交、真实 HTTPS/Chromium/Next.js 精确显示一个设备、跨组 404、登出清 DOM/API 401。恢复 job SUCCESS（同管理域，不是独立 DR）；首轮 FAIL 保留。联合 PG18 #46388202316 Testcontainers 与 mandatory JUnit steps SUCCESS。此为已执行的联合业务 L2，不是一次完整安装→卸载，不追加无目的测试。
+- **结项判断**：MVP-08/09/10/12 所有人窗口/检测/离线演练/诊断及 MVP-13/14/15 业务、MVP-15 7 ACK 与四项安全收尾原记录保留；本轮实机重跑 NOT RUN，既有本机 HEAD、第二次 ACK 数、实际多页/跨组、真实新注册、正式 broker/签名安装、宿主升级/卸载/可选数据删除/实际中断恢复、独立 COSMIC L3 与组织签收均未新增证据。仓库默认 application.yml Agent ingress/activation/heartbeat/inventory/epoch、Console/directory/overview/revocation 等默认 false，远控锁定；未修改任何生产代码或配置、无新包/发行件。发布登记 G-01～10 仍 OPEN，评分 71/100 不变；本轮无新功能 SHA、无新 CI 执行，文档 push CI 未核实。维护者批准的本机范围满足，**MVP-16 DONE（限定本机方案 A），16/16（100%），Gate 0/10，v0.1 NOT RELEASE READY。** 单任务闭环完成，停止；之后仅独立批准发布前置专项，不擅自进入新任务。
+
 ## 最新一次交接（每个会话只覆盖本区，勿累积报告）
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线/功能 | 0aa3976f；MVP-15 最终功能 340186a4；本轮无新功能 SHA。 |
-| 本轮 | MVP-16 已授权；前置、分层证据、用户流程及发布差距复核完成；原连续端到端退出条件 **BLOCKED**。 |
-| CI | 上列 MVP-15 五 run 与 MVP-10～14 六 run jobs SUCCESS；基线 push 文档 CI 与新文档 CI 未核实，无重跑。 |
-| 本机 | 连续新安装/配置/注册/查看/停止卸载 NOT RUN；既有 MVP-15 所有人 PASS 保留，独立 L3 NOT RUN。 |
-| 锁/风险 | 缺 G-05/G-09 签名源、产品 broker 与宿主验收；新注册/签发须独立授权。 |
-| 评分/上线 | **71/100；15/16（93.75%）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 仍为 MVP-16：补独立授权和 G-05/G-09 前置，或由维护者明确批准限定本机分层退出范围，保留 NOT RUN 与全部发布 Gate；不自行降低条件。 |
-| 约束 | main only；生产全部 OFF；不新增真实注册/CA、不发行。 |
+| 基线/功能 | 1391506c；最终联合功能 340186a4；本轮文档变更，无新功能 SHA。 |
+| 本轮 | MVP-16 **DONE（限定本机方案 A）**；维护者明确批准分层退出，统一操作入口与 DoD 更新。 |
+| CI | 原始日志复核隔离 APT/Polkit #46229663324、systemd #46228305005、最终 Linux #46388202328；其他实际 jobs/steps 如上 SUCCESS；本轮未重跑，新文档 push CI 未核实。 |
+| 本机 | 既有所有人观察及收尾 PASS 保留；本轮连续宿主安装/配置/新注册/查看/停止卸载与独立 L3 NOT RUN；不重复验收。 |
+| 锁/风险 | 获批签名/独立高水位/broker、真实注册/CA、COSMIC L3 和组织签收仍须独立批准；全部生产 OFF。 |
+| 评分/上线 | **71/100；16/16（100%，限定本机）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
+| **下一项** | 本机编号任务全部完成；仅另行授权发布前置专项（优先 G-05/G-09，见 release-gap register）；本轮停止。 |
+| 约束 | main only；不发行、不打开生产、不自行扩大验收或信任。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
