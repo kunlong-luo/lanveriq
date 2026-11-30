@@ -54,8 +54,10 @@ def load_profile(path):
             and type(result["policy_version"]) is int and result["policy_version"] > 0,
             "Invalid Plan A profile")
     device_id(result["device_id"])
-    for key in ("state_file", "identity_pem"):
-        private_file(Path(result[key]))
+    agent = xdg("XDG_DATA_HOME", ".local/share") / "agent"
+    selected, _ = selected_database(agent, Path(result["state_file"]))
+    require(selected == result["device_id"], "Profile device and database directory differ")
+    private_file(Path(result["identity_pem"]))
     require(Path(result["ca_pem"]).is_absolute(), "Absolute approved CA required")
     return result
 
@@ -121,13 +123,30 @@ def recover(config, container, state, context, device):
     print("CADDY_HEARTBEAT_CLEANUP=PASS", flush=True)
 
 
+def selected_database(agent, database):
+    """An explicit selection never falls back to the old global outbox."""
+    require(database.is_absolute() and database.name == "outbox.db"
+            and database.parent.parent == agent / "devices",
+            "Select an existing device-scoped outbox.db")
+    device = device_id(database.parent.name)
+    private_file(database)
+    return device, database
+
+
 def configure(path):
     agent = xdg("XDG_DATA_HOME", ".local/share") / "agent"
     id_path = agent / "device-id.txt"
     private_file(id_path)
-    device = device_id(id_path.read_text().strip())
-    database = agent / "devices" / device / "outbox.db"
-    private_file(database)
+    default_device = device_id(id_path.read_text().strip())
+    default_database = agent / "devices" / default_device / "outbox.db"
+    if not default_database.exists() and not default_database.is_symlink():
+        # The global local identifier can differ from an enrolled test device.
+        # Never guess from directory enumeration or change device-id.txt.
+        print("Existing default device database not found; select the previously approved test device.")
+        database = Path(getpass.getpass("Existing approved device outbox.db absolute path: "))
+    else:
+        database = default_database
+    device, database = selected_database(agent, database)
     pin = xdg("XDG_CONFIG_HOME", ".config") / "agent/edge-ca.sha256"
     private_file(pin)
     ca = Path(getpass.getpass("Existing approved Agent edge CA PEM absolute path: "))
@@ -137,7 +156,7 @@ def configure(path):
              "state_file": str(database), "ca_pem": str(ca), "identity_pem": str(identity),
              "approved_ca_sha256": pin.read_text().strip()}
     tls_context(value)
-    require(input("Confirm existing device and approved local policy version 1? Type yes: ") == "yes",
+    require(input("Confirm this is the previously approved registered test device and local policy version 1? Type yes: ") == "yes",
             "Owner confirmation required")
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     web.private_dir(path.parent)

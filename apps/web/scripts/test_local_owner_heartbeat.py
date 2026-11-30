@@ -49,6 +49,29 @@ class HeartbeatTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 heartbeat.private_file(file)
 
+    def test_explicit_device_database_when_global_identifier_differs(self):
+        with tempfile.TemporaryDirectory() as d:
+            agent = Path(d) / "agent"
+            folder = agent / "devices" / DEVICE
+            folder.mkdir(parents=True, mode=0o700)
+            agent.chmod(0o700)
+            identifier = agent / "device-id.txt"
+            identifier.write_text("00000000-0000-7000-8000-000000000002")
+            identifier.chmod(0o600)
+            database = folder / "outbox.db"
+            database.write_bytes(b"unchanged fixture")
+            database.chmod(0o600)
+            self.assertEqual(heartbeat.selected_database(agent, database), (DEVICE, database))
+            global_db = agent / "outbox.db"
+            global_db.write_bytes(b"unrelated")
+            global_db.chmod(0o600)
+            for bad in (global_db, folder / "missing.db",
+                        agent / "devices" / identifier.read_text() / "outbox.db"):
+                with self.assertRaises((RuntimeError, FileNotFoundError)):
+                    heartbeat.selected_database(agent, bad)
+            self.assertEqual(identifier.read_text(), "00000000-0000-7000-8000-000000000002")
+            self.assertEqual(database.read_bytes(), b"unchanged fixture")
+
     def test_recovery_refuses_changed_shared_config(self):
         import json
         with tempfile.TemporaryDirectory() as d:
