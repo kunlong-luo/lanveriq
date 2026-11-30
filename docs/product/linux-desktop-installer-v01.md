@@ -188,6 +188,22 @@ Implementation layout **proposal only**: apps/desktop for the GPUI native Rust G
 
 [e2b83c1d / GPUI #46412145169](https://github.com/kunlong-luo/lanveriq/actions/runs/46412145169) SUCCESS（依赖审计、供应链、候选 debug/Release 构建及窗口 CI），不是所有人新版实际 COSMIC/KDE 窗口或宿主安装授权。[2acd8fc7 / Broker #46412919480](https://github.com/kunlong-luo/lanveriq/actions/runs/46412919480) SUCCESS。ce21c1cd 的 docs #46413608076、Next #46413608142、RD-2 #46413607982、preview #46413608043 SUCCESS；[Agent #46413608061](https://github.com/kunlong-luo/lanveriq/actions/runs/46413608061) FAIL（job 141830566058，rustfmt 3 个 hunk，unit/clippy NOT RUN）。按原始日志精确应用三个格式差异，不修改测试逻辑或验收标准。#46413608114 单账本实际 OCI、#46413607976 Broker 当时 RUNNING；本修复提交触发复验，不提前记 PASS。仍需真实独立发行信任、产品 root broker、真实会话逐次授权、完整运行时约束和 GPUI 联合安装；CI 合成授权不可用于宿主。G-05 OPEN，71/100。
 
+### G-05.3 收敛验收及产品执行端准入（2026-11-30）
+
+ce21c1cd 的 [Broker #46413607976](https://github.com/kunlong-luo/lanveriq/actions/runs/46413607976) SUCCESS，直接 APT OCI #46413608114 CANCELLED（新功能提交触发同组取消，不能当 PASS）。格式修复功能 SHA [3f9ec586](https://github.com/kunlong-luo/lanveriq/commit/3f9ec586704878c351d7c9842620d2670b5cd9e8) 的 docs #46414001465、RD-2 #46414001364、Next #46414001406、preview #46414001355 SUCCESS；[实际 OCI #46414001396](https://github.com/kunlong-luo/lanveriq/actions/runs/46414001396)、[Agent #46414001377](https://github.com/kunlong-luo/lanveriq/actions/runs/46414001377)、[Broker #46414001446](https://github.com/kunlong-luo/lanveriq/actions/runs/46414001446) 仍待完成。此处仅更新规范，不触发/取消正在执行的功能验收。
+
+**严格按下列顺序收口，不再新增同类孤立 LAB：**
+
+| 顺序 | 单一交付和退出条件 | 当前阻塞 |
+| --- | --- | --- |
+| 1 | 固定当前功能 SHA，完成直接 APT 单账本 OCI，原始日志确认 3 committed / 1 executing、真实 lock、retained、重开拒绝，Agent fmt/unit/clippy 与 Broker 回归全过；若失败只修原始错误 | RUNNING；不因新提交反复取消 |
+| 2 | 从已验 direct adapter 提取一个受审产品执行候选，固定包身份及根侧路径；真实 native apt resolver/锁内变更边界、全依赖闭包、已装包/ELF/unit/所有启停与遗留状态、完整保留目录、异常后的核验；不得把 test-only OCI marker、nobody process grant 或 preview 包名作为运行时许可 | 当前实际包为 lanveriq-agent-offline-preview，而 release.rs 验证 lanveriq-agent；真实包身份/版本策略未审定；当前只验证两个 retained fixture 文件、一个 boot link，不能作为完整宿主状态证明 |
+| 3 | 独立审批并配置实际 publisher + witness 身份及专用 Signed-By 根，可信时间、有效撤销与外部不可回退高水位；明确签名轮换、过期/失联拒绝、证据来源与保管责任、签名版本/摘要以及独立签收；不得将本仓库、同一 GitHub 管理域、候选时间或 GUI 输入视为独立信任 | 需外部独立审批；CandidateAnchor 是不受信任候选，不能转换为获批 Release |
+| 4 | 同一受审 root broker：实际 D-Bus peer/session + 已批准 release provider + 每操作独立 Polkit 同意 + 持久 SQLx ledger + 受限原生执行；单一确认入口使用实际 coordinator；崩溃/断连/失配保留 unresolved，独立人工恢复，不自动重试；root-owned 完整路径及 SQLite sidecar/防回退检查 | PackageApi 默认 Unapproved；当前 ConfirmPrepared 只做 review，SQLite 尚未连接该系统 endpoint；无正式可部署 policy/daemon |
+| 5 | 同一候选包/同一运行实例从 GPUI 完成 install→明确已安装且停止→不同实际 ELF 版本 upgrade→remove（保留数据）及取消/拒绝/崩溃/恢复验收；真实窗口、系统认证、服务状态及数据前后对照。先独立批准非生产设备 L3 范围，最终另行正式发行批准 | 现有 GPUI 只读/操作说明；真实活动 logind、认证对话框、宿主和独立 COSMIC L3 均 NOT RUN |
+
+**外部审批交接只需一次完整书面记录：** 发布责任方、独立见证/安全责任方及各自实际公钥指纹和保管域（不得交付私钥）、受审发行源/包名/版本/工件摘要、可信时间/撤销/高水位来源及失联行为、具名验收设备与操作者、允许操作范围及退出/收尾条件。任何缺项继续拒绝；这份清单本身不是审批，也不要求现在生成密钥、安装或配置宿主。该外部批准不能用额外 CI 次数替代。只按现有 G-05/G-09 门禁验收，不新设并行权威或自动加分；71/100，G-01～10 OPEN，v0.1 NOT RELEASE READY。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.
