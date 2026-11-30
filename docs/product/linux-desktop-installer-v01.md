@@ -122,6 +122,12 @@ Implementation layout **proposal only**: apps/desktop for the GPUI native Rust G
 
 本轮 [native zbus adapter](../../apps/desktop/broker/ipc/src/native.rs) 使用实际收到 header 的同一 D-Bus 连接查询 UID/PID，复用内核四 UID/start ticks 检查并再次确认；准备计划必须匹配观察主体。固定 system socket review 注册（不接受 ambient address），typed logind 查询活动本地 x11/wayland 会话和 UID，禁用属性缓存，重复核验；私有总线不会被当作系统会话。唯一产品 backend 仍 Unapproved，真实会话也不能发计划/执行/调用交互 Polkit。新增隔离 OCI 真实系统总线测试，复用既有 Ubuntu 镜像，root/无 logind 的非 root 请求拒绝；测试政策只存在临时容器，无宿主 socket/安装/激活文件。此轮 CI PENDING；实际活动 logind、交互授权、独立发行、产品执行仍 NOT RUN。源码库提供 review 注册但无可部署 daemon，不开放任何生产门禁。
 
+### G-05.2 原生 Polkit 确认候选（2026-11-30）
+
+前轮 [298b9dff](https://github.com/kunlong-luo/lanveriq/commit/298b9dffb1f5244623567e818c0bb956df077023) [Broker #46406008237](https://github.com/kunlong-luo/lanveriq/actions/runs/46406008237) SUCCESS：job 141804405880 核心/SQLite/私有总线/隔离真实系统总线拒绝步骤全部 SUCCESS；docs #46406008223、Next #46406008331、RD-2 #46406008290、源码预览 #46406008302 SUCCESS。无真实活动 logind。
+
+本轮 [typed Polkit](../../apps/desktop/broker/ipc/src/policy.rs) 复用 zbus 同连接 CheckAuthorization，system-bus-name 主体、固定 action，区分拒绝/challenge/dismissed/OS YES 未批准；保留或临时授权结果拒绝。ConfirmPrepared 消费所属未执行计划（跨 sender/重放拒绝），私有 bus 不发 prompt；system review 前后核验完整 Peer，默认 Unapproved 无计划，因此真实用户不会被提示、不会执行安装。新增真实隔离 polkitd 原生非交互拒绝验收，沿用 inert policy，测试专属接口仅 cfg(test)，不部署。CI PENDING；实际认证 agent 对话框、超时/取消交互授权、独立发行根及 APT 执行 adapter NOT RUN。独立信任仍无批准，不能将 OS YES 转为 Granted 或开放 Execute。下一阶段优先完成独立发行证据接线与受限真实 APT 产品执行，再联合 GPUI；不再将单个 review 扩展计作完整安装。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

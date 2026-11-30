@@ -54,5 +54,6 @@ jobs:
           docker run --rm --network none --pids-limit 128 --memory 512m \
             --mount "type=bind,src=$binary,dst=/mnt/lanveriq-ipc-tests,readonly" \
             --mount "type=bind,src=$PWD/$ipc/test-system-review.sh,dst=/mnt/test-system-review.sh,readonly" \
+            --mount "type=bind,src=$PWD/apps/desktop/polkit/org.lanveriq.agent.package.policy,dst=/mnt/inert-policy,readonly" \
             --env LANVERIQ_SYSTEM_REVIEW_OCI=disposable-only \
             --entrypoint /bin/bash lanveriq-system-review-ci-only:local /mnt/test-system-review.sh

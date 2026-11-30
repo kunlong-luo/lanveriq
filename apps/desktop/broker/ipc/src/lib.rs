@@ -6,6 +6,7 @@
 #[path = "../../transaction.rs"]
 pub mod transaction;
 mod native;
+mod policy;
 
 use std::fmt::Write;
 use std::sync::Mutex;
@@ -67,6 +68,7 @@ impl State {
         sender: &str,
         action: Action,
         transport: Option<&native::TransportPeer>,
+        system_peer: Option<&transaction::Peer>,
     ) -> (String, String) {
         self.expire(Instant::now());
         if self.pending.is_some() {
@@ -87,6 +89,9 @@ impl State {
                 return response(INVALID);
             }
         }
+        if system_peer.is_some_and(|peer| plan.before().peer != *peer) {
+            return response(INVALID);
+        }
         let mut token = String::with_capacity(32);
         for byte in plan.id() {
             write!(&mut token, "{byte:02x}").expect("writing to String is infallible");
@@ -98,28 +103,33 @@ impl State {
         (PREPARED.into(), token)
     }
 
-    fn cancel(&mut self, sender: &str, token: &str) -> String {
+    fn take_owned(&mut self, sender: &str, token: &str) -> Option<Plan> {
         self.expire(Instant::now());
         if token.len() != 32
             || !token.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
         {
-            return NO_PLAN.into();
+            return None;
         }
-        let Some(pending) = &self.pending else {
-            return NO_PLAN.into();
-        };
+        let pending = self.pending.as_ref()?;
         if pending.plan.before().peer.unique_bus_name != sender {
-            return NO_PLAN.into();
+            return None;
         }
         let mut expected = String::with_capacity(32);
         for byte in pending.plan.id() {
             write!(&mut expected, "{byte:02x}").expect("writing to String is infallible");
         }
         if expected != token {
-            return NO_PLAN.into();
+            return None;
         }
-        self.pending = None;
-        CANCELLED.into()
+        self.pending.take().map(|p| p.plan)
+    }
+
+    fn cancel(&mut self, sender: &str, token: &str) -> String {
+        if self.take_owned(sender, token).is_some() {
+            CANCELLED.into()
+        } else {
+            NO_PLAN.into()
+        }
     }
 }
 
@@ -175,15 +185,18 @@ impl PackageApi {
         let Ok(peer) = native::transport(connection, sender.as_str()).await else {
             return response(INVALID);
         };
-        if self.system_review
-            && native::system_peer(connection, sender.as_str()).await.is_err()
-        {
-            return response(INVALID);
-        }
+        let system_peer = if self.system_review {
+            match native::system_peer(connection, sender.as_str()).await {
+                Ok(peer) => Some(peer),
+                Err(_) => return response(INVALID),
+            }
+        } else {
+            None
+        };
         let Ok(mut state) = self.state.lock() else {
             return response(INVALID);
         };
-        state.prepare(sender.as_str(), action, Some(&peer))
+        state.prepare(sender.as_str(), action, Some(&peer), system_peer.as_ref())
     }
 }
 
@@ -215,6 +228,41 @@ impl PackageApi {
         #[zbus(header)] header: zbus::message::Header<'_>,
     ) -> (String, String) {
         self.prepare_request(connection, header, Action::Remove).await
+    }
+
+    // Confirmation consumes the owned plan before any await. Private bus
+    // never invokes a system policy prompt. The only shipped backend is
+    // Unapproved, so the actual system path cannot prepare a plan yet.
+    // Even OS YES returns RELEASE_NOT_APPROVED, never an execution grant.
+    async fn confirm_prepared(
+        &self,
+        token: &str,
+        #[zbus(connection)] connection: &zbus::Connection,
+        #[zbus(header)] header: zbus::message::Header<'_>,
+    ) -> String {
+        let Some(sender) = header.sender() else {
+            return NO_PLAN.into();
+        };
+        let plan = {
+            let Ok(mut state) = self.state.lock() else {
+                return NO_PLAN.into();
+            };
+            state.take_owned(sender.as_str(), token)
+        };
+        let Some(plan) = plan else {
+            return NO_PLAN.into();
+        };
+        if !self.system_review {
+            return BLOCKED.into();
+        }
+        let cancellation_id = format!("lanveriq-{token}");
+        match policy::review_plan(connection, &plan, &cancellation_id).await {
+            Ok(policy::Observation::Denied) => "POLKIT_DENIED".into(),
+            Ok(policy::Observation::Challenge) => "POLKIT_CHALLENGE".into(),
+            Ok(policy::Observation::Dismissed) => CANCELLED.into(),
+            Ok(policy::Observation::OsYesNotApproved) => BLOCKED.into(),
+            Err(_) => INVALID.into(),
+        }
     }
 
     // Only the owner of an unexecuted preparation may discard it.
@@ -378,8 +426,33 @@ mod tests {
         let (status, next): (String, String) = b.call("PrepareInstall", &()).unwrap();
         assert_eq!(status, PREPARED);
         assert_ne!(token, next);
+        let other: String = a.call("ConfirmPrepared", &(&next,)).unwrap();
+        assert_eq!(other, NO_PLAN);
+        let confirm: String = b.call("ConfirmPrepared", &(&next,)).unwrap();
+        assert_eq!(confirm, BLOCKED);
+        let replay: String = b.call("ConfirmPrepared", &(&next,)).unwrap();
+        assert_eq!(replay, NO_PLAN);
         let unavailable: Result<String, _> = b.call("Execute", &(&next,));
         assert!(unavailable.is_err());
+    }
+
+    struct PolicyTestApi;
+
+    #[zbus::interface(name = "org.lanveriq.Agent.Package1.PolicyTest")]
+    impl PolicyTestApi {
+        async fn probe(
+            &self,
+            #[zbus(connection)] connection: &zbus::Connection,
+            #[zbus(header)] header: zbus::message::Header<'_>,
+        ) -> String {
+            let Some(sender) = header.sender() else {
+                return "UNVERIFIED".into();
+            };
+            match policy::test_native_denial(connection, sender.as_str()).await {
+                Ok(policy::Observation::Denied) => "NATIVE_DENIED".into(),
+                _ => "UNVERIFIED".into(),
+            }
+        }
     }
 
     #[test]
@@ -393,6 +466,8 @@ mod tests {
             .name(BUS_NAME)
             .unwrap()
             .serve_at(OBJECT_PATH, PackageApi { system_review: true, ..PackageApi::default() })
+            .unwrap()
+            .serve_at("/org/lanveriq/Agent/Package1/PolicyTest", PolicyTestApi)
             .unwrap()
             .build()
             .unwrap();
@@ -419,16 +494,24 @@ mod tests {
         }
         assert!(!std::path::Path::new("/usr/bin/lanveriq-agent").exists());
         println!("PASS: actual isolated system bus root/no-logind refusals, no package or grant");
+        let result = std::process::Command::new("/usr/sbin/runuser")
+            .args(["-u", "nobody", "--", "/usr/bin/gdbus", "call", "--system",
+                "--dest", BUS_NAME, "--object-path", "/org/lanveriq/Agent/Package1/PolicyTest",
+                "--method", "org.lanveriq.Agent.Package1.PolicyTest.Probe"])
+            .output().unwrap();
+        assert!(result.status.success(), "native Polkit request transport failed");
+        assert_eq!(String::from_utf8(result.stdout).unwrap().trim(), "('NATIVE_DENIED',)");
+        println!("PASS: same-bus typed native Polkit CheckAuthorization returned explicit DENIED");
     }
 
     #[test]
     fn expired_preparation_cannot_be_cancelled_or_reused() {
         let mut state = synthetic_state();
-        let (status, token) = state.prepare(":1.42", Action::Install, None);
+        let (status, token) = state.prepare(":1.42", Action::Install, None, None);
         assert_eq!(status, PREPARED);
         state.pending.as_mut().unwrap().expires = Instant::now();
         assert_eq!(state.cancel(":1.42", &token), NO_PLAN);
-        let (status, fresh) = state.prepare(":1.42", Action::Install, None);
+        let (status, fresh) = state.prepare(":1.42", Action::Install, None, None);
         assert_eq!(status, PREPARED);
         assert_ne!(token, fresh);
     }
