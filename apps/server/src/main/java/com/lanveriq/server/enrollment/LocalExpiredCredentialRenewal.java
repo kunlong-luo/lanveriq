@@ -30,10 +30,12 @@ final class LocalExpiredCredentialRenewal {
     }
 
     Receipt renew(boolean approved, UUID device, UUID expectedOldEpoch,
-                  String expectedOldFingerprint, String signedPublicLeaf) {
+                  String expectedOldFingerprint, String expectedNewFingerprint, String signedPublicLeaf) {
         if (!approved || device == null || device.version() != 7
                 || expectedOldEpoch == null || expectedOldEpoch.equals(new UUID(0, 0))
-                || expectedOldFingerprint == null || !expectedOldFingerprint.matches("[0-9a-f]{64}")) {
+                || expectedOldFingerprint == null || !expectedOldFingerprint.matches("[0-9a-f]{64}")
+                || expectedNewFingerprint == null || !expectedNewFingerprint.matches("[0-9a-f]{64}")
+                || expectedNewFingerprint.equals(expectedOldFingerprint)) {
             throw denied();
         }
         var auth = SecurityContextHolder.getContext().getAuthentication();
@@ -43,10 +45,10 @@ final class LocalExpiredCredentialRenewal {
         }
         UUID admin = principal.userId();
         return Objects.requireNonNull(transaction.execute(ignored -> replace(
-                admin, device, expectedOldEpoch, expectedOldFingerprint, signedPublicLeaf)));
+                admin, device, expectedOldEpoch, expectedOldFingerprint, expectedNewFingerprint, signedPublicLeaf)));
     }
 
-    private Receipt replace(UUID admin, UUID device, UUID epoch, String fingerprint, String pem) {
+    private Receipt replace(UUID admin, UUID device, UUID epoch, String fingerprint, String expectedNewFingerprint, String pem) {
         // Serialize with the existing heartbeat, inventory and device
         // revocation paths. Do not resurrect revoked/retired devices.
         var locked = manager.createNativeQuery("""
@@ -101,7 +103,8 @@ final class LocalExpiredCredentialRenewal {
             throw denied();
         }
         var leaf = validator.validate(pem, device, (String) row[3]);
-        if (!leaf.issuerId().equals(row[4]) || leaf.fingerprint().equals(fingerprint)
+        if (!leaf.issuerId().equals(row[4]) || !leaf.fingerprint().equals(expectedNewFingerprint)
+                || leaf.fingerprint().equals(fingerprint)
                 || Duration.between(leaf.issuedAt(), leaf.expiresAt()).compareTo(Duration.ofHours(48)) > 0) {
             throw denied();
         }

@@ -197,7 +197,7 @@ def stage_leaf(stage, identity, ca, key, device, epoch, old_fp):
               "identity": str(identity), "ca_fingerprint": fingerprint(ca)}
     require(record["new_fingerprint"] != old_fp, "RENEWAL_LEAF_NOT_CHANGED")
     write_new(stage / "renewal.properties", (f"device={device}\nold_epoch={epoch}\n"
-              f"old_fingerprint={old_fp}\n").encode())
+              f"old_fingerprint={old_fp}\nnew_fingerprint={record['new_fingerprint']}\n").encode())
     write_new(stage / "record.json", json.dumps(record, sort_keys=True).encode())
     return record
 
@@ -226,7 +226,8 @@ def load_stage(stage, data, config):
     hb.private_file(stage / "renewal.properties")
     require((stage / "renewal.properties").read_text() ==
             f"device={record['device']}\nold_epoch={record['old_epoch']}\n"
-            f"old_fingerprint={record['old_fingerprint']}\n", "RENEWAL_MANIFEST_CHANGED")
+            f"old_fingerprint={record['old_fingerprint']}\nnew_fingerprint={record['new_fingerprint']}\n",
+            "RENEWAL_MANIFEST_CHANGED")
     return record
 
 

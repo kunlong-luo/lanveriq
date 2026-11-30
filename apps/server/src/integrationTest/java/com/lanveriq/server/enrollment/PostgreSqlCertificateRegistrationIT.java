@@ -262,24 +262,24 @@ class PostgreSqlCertificateRegistrationIT {
         try {
             SecurityContextHolder.clearContext();
             assertThrows(AccessDeniedException.class, () ->
-                    renewal.renew(true, deviceId, oldEpoch, oldFingerprint, next));
+                    renewal.renew(true, deviceId, oldEpoch, oldFingerprint, newLeaf.fingerprint(), next));
             authenticateSyntheticAdmin(UUID.randomUUID());
             assertThrows(AccessDeniedException.class, () ->
-                    renewal.renew(true, deviceId, oldEpoch, oldFingerprint, next));
+                    renewal.renew(true, deviceId, oldEpoch, oldFingerprint, newLeaf.fingerprint(), next));
             authenticateSyntheticAdmin(adminId);
             assertThrows(AccessDeniedException.class, () ->
-                    renewal.renew(false, deviceId, oldEpoch, oldFingerprint, next));
+                    renewal.renew(false, deviceId, oldEpoch, oldFingerprint, newLeaf.fingerprint(), next));
             assertThrows(AccessDeniedException.class, () ->
-                    renewal.renew(true, deviceId, UUID.randomUUID(), oldFingerprint, next));
+                    renewal.renew(true, deviceId, UUID.randomUUID(), oldFingerprint, newLeaf.fingerprint(), next));
             String wrongKey = syntheticSignedLeaf(issuer, deviceId, syntheticP256Keys());
             assertThrows(IllegalArgumentException.class, () ->
-                    renewal.renew(true, deviceId, oldEpoch, oldFingerprint, wrongKey));
+                    renewal.renew(true, deviceId, oldEpoch, oldFingerprint, newLeaf.fingerprint(), wrongKey));
             String wrongDevice = syntheticSignedLeaf(issuer, UUID.randomUUID(), keys);
             assertThrows(IllegalArgumentException.class, () ->
-                    renewal.renew(true, deviceId, oldEpoch, oldFingerprint, wrongDevice));
+                    renewal.renew(true, deviceId, oldEpoch, oldFingerprint, newLeaf.fingerprint(), wrongDevice));
             String wrongCa = syntheticSignedLeaf(syntheticIssuer(), deviceId, keys);
             assertThrows(IllegalArgumentException.class, () ->
-                    renewal.renew(true, deviceId, oldEpoch, oldFingerprint, wrongCa));
+                    renewal.renew(true, deviceId, oldEpoch, oldFingerprint, newLeaf.fingerprint(), wrongCa));
             assertEquals(1L, count("credentials"));
             assertEquals(0L, count("audit"));
 
@@ -298,7 +298,7 @@ class PostgreSqlCertificateRegistrationIT {
                     """).executeUpdate());
             try {
                 assertThrows(AccessDeniedException.class, () ->
-                        renewal.renew(true, deviceId, oldEpoch, oldFingerprint, next));
+                        renewal.renew(true, deviceId, oldEpoch, oldFingerprint, newLeaf.fingerprint(), next));
                 assertEquals(1L, count("credentials"));
                 assertEquals(0L, count("audit"));
                 assertEquals("active", manager.createNativeQuery("""
@@ -312,7 +312,7 @@ class PostgreSqlCertificateRegistrationIT {
                 });
             }
 
-            var receipt = renewal.renew(true, deviceId, oldEpoch, oldFingerprint, next);
+            var receipt = renewal.renew(true, deviceId, oldEpoch, oldFingerprint, newLeaf.fingerprint(), next);
             assertEquals(oldEpoch, receipt.oldEpoch());
             assertTrue(!oldEpoch.equals(receipt.newEpoch()));
             assertEquals(2L, count("credentials"));
@@ -328,7 +328,7 @@ class PostgreSqlCertificateRegistrationIT {
                     SELECT enrollment_state FROM devices WHERE id=:id
                     """).setParameter("id", deviceId).getSingleResult());
             assertThrows(AccessDeniedException.class, () ->
-                    renewal.renew(true, deviceId, oldEpoch, oldFingerprint, next));
+                    renewal.renew(true, deviceId, oldEpoch, oldFingerprint, newLeaf.fingerprint(), next));
             assertEquals(2L, count("credentials"));
             assertEquals(1L, count("audit"));
         } finally {

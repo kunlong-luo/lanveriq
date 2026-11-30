@@ -35,7 +35,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Explicit local development enrollment, not a production enrollment route.
- * No private key input, issuer, fabricated administrator or active-state write.
+ * No private key input, issuer or fabricated administrator; renewal is separately gated.
  * Uses the owner's dedicated lanveriq development DB, real admin credentials
  * and the same scoped token, CSR and pending-certificate transactions.
  */
@@ -124,10 +124,8 @@ class LocalDeviceEnrollmentConfiguration {
                 if ("renew".equals(action)) {
                     var staged = readRenewalManifest(Path.of(env.getRequiredProperty(
                             "lanveriq.local-enrollment.renewal-manifest")));
-                    String leaf = readPublicPem(staged.publicLeaf(), 32 * 1024);
                     confirm(console, "RENEW ONE LOCAL TEST DEVICE");
-                    new LocalExpiredCredentialRenewal(manager, txManager, certificateValidator.getObject())
-                            .renew(true, staged.device(), staged.oldEpoch(), staged.oldFingerprint(), leaf);
+                    renewStaged(manager, txManager, certificateValidator.getObject(), staged);
                     console.printf("LOCAL_RENEWAL_DATABASE_COMMITTED%n");
                 } else if ("prepare".equals(action)) {
                     String csr = readPublicPem(console, "Absolute public CSR PEM path: ",
@@ -197,7 +195,12 @@ class LocalDeviceEnrollmentConfiguration {
 
     private static Authentication authenticate(Console console, String login,
             AuthenticationProvider provider, AdminAuthenticationAudit audit) {
-        char[] password = console.readPassword("Local test administrator password: ");
+        return authenticate(console.readPassword("Local test administrator password: "), login, provider, audit);
+    }
+
+    // Same real authentication/audit path for the console and isolated integration tests.
+    static Authentication authenticate(char[] password, String login,
+            AuthenticationProvider provider, AdminAuthenticationAudit audit) {
         if (password == null) {
             throw new IllegalStateException("Authentication cancelled");
         }
@@ -248,7 +251,17 @@ class LocalDeviceEnrollmentConfiguration {
         return readPublicPem(Path.of(readLine(console, prompt)), limit);
     }
 
-    record RenewalManifest(UUID device, UUID oldEpoch, String oldFingerprint, Path publicLeaf) {}
+    static LocalExpiredCredentialRenewal.Receipt renewStaged(EntityManager manager,
+            PlatformTransactionManager tx, ClientCertificateProfileValidator validator,
+            RenewalManifest staged) throws Exception {
+        String leaf = readPublicPem(staged.publicLeaf(), 32 * 1024);
+        return new LocalExpiredCredentialRenewal(manager, tx, validator)
+                .renew(true, staged.device(), staged.oldEpoch(), staged.oldFingerprint(),
+                        staged.newFingerprint(), leaf);
+    }
+
+    record RenewalManifest(UUID device, UUID oldEpoch, String oldFingerprint,
+                           String newFingerprint, Path publicLeaf) {}
 
     static RenewalManifest readRenewalManifest(Path manifest) throws Exception {
         // Stage directory belongs to the owner; no private keys in Java.
@@ -274,19 +287,21 @@ class LocalDeviceEnrollmentConfiguration {
         try (var input = Files.newBufferedReader(manifest, StandardCharsets.US_ASCII)) {
             values.load(input);
         }
-        if (!values.stringPropertyNames().equals(Set.of("device", "old_epoch", "old_fingerprint"))) {
+        if (!values.stringPropertyNames().equals(Set.of("device", "old_epoch", "old_fingerprint", "new_fingerprint"))) {
             throw new IllegalArgumentException("Invalid renewal manifest fields");
         }
         UUID device = UUID.fromString(values.getProperty("device"));
         UUID epoch = UUID.fromString(values.getProperty("old_epoch"));
         String fingerprint = values.getProperty("old_fingerprint");
+        String newFingerprint = values.getProperty("new_fingerprint");
         if (device.version() != 7 || !device.toString().equals(values.getProperty("device"))
                 || !epoch.toString().equals(values.getProperty("old_epoch"))
-                || epoch.equals(new UUID(0, 0)) || !fingerprint.matches("[0-9a-f]{64}")) {
+                || epoch.equals(new UUID(0, 0)) || !fingerprint.matches("[0-9a-f]{64}")
+                || !newFingerprint.matches("[0-9a-f]{64}") || newFingerprint.equals(fingerprint)) {
             throw new IllegalArgumentException("Invalid renewal manifest identity");
         }
         Path leaf = manifest.resolveSibling("new-leaf.crt");
-        return new RenewalManifest(device, epoch, fingerprint, leaf);
+        return new RenewalManifest(device, epoch, fingerprint, newFingerprint, leaf);
     }
 
     private static String readPublicPem(Path path, int limit) throws Exception {
