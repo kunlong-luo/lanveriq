@@ -42,3 +42,17 @@ jobs:
           test -f "$ipc/Cargo.lock"
           python3 "$ipc/verify-lock.py" apps/desktop/Cargo.lock "$ipc/Cargo.lock"
           dbus-run-session -- cargo +1.100.0 test --locked --manifest-path "$ipc/Cargo.toml"
+      - name: Exercise product review protocol on isolated real system bus (no logind or grants)
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          ipc=apps/desktop/broker/ipc
+          cargo +1.100.0 test --locked --manifest-path "$ipc/Cargo.toml" --no-run --message-format=json > "$RUNNER_TEMP/ipc-build.jsonl"
+          binary=$(python3 -c 'import json,sys; a=[x["executable"] for l in open(sys.argv[1]) if (x:=json.loads(l)).get("reason")=="compiler-artifact" and x.get("profile",{}).get("test") and x.get("executable")]; assert len(a)==1; print(a[0])' "$RUNNER_TEMP/ipc-build.jsonl")
+          test -x "$binary"
+          docker build -f apps/desktop/tools/polkit-runtime-oci.Dockerfile -t lanveriq-system-review-ci-only:local apps/desktop/tools
+          docker run --rm --network none --pids-limit 128 --memory 512m \
+            --mount "type=bind,src=$binary,dst=/mnt/lanveriq-ipc-tests,readonly" \
+            --mount "type=bind,src=$PWD/$ipc/test-system-review.sh,dst=/mnt/test-system-review.sh,readonly" \
+            --env LANVERIQ_SYSTEM_REVIEW_OCI=disposable-only \
+            --entrypoint /bin/bash lanveriq-system-review-ci-only:local /mnt/test-system-review.sh

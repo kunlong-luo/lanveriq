@@ -1,10 +1,11 @@
 //! Source-only fixed package protocol and bounded preparation lifecycle.
-//! The default backend is permanently release-denied. There is no daemon,
-//! system-bus registration, interactive authorization or package mutation.
+//! The default backend is permanently release-denied. The system-socket
+//! review registration is source-only: no daemon, activation or mutation.
 //! A positive preparation is reachable only from this crate's test fixture.
 
 #[path = "../../transaction.rs"]
 pub mod transaction;
+mod native;
 
 use std::fmt::Write;
 use std::sync::Mutex;
@@ -61,7 +62,12 @@ impl State {
         }
     }
 
-    fn prepare(&mut self, sender: &str, action: Action) -> (String, String) {
+    fn prepare(
+        &mut self,
+        sender: &str,
+        action: Action,
+        transport: Option<&native::TransportPeer>,
+    ) -> (String, String) {
         self.expire(Instant::now());
         if self.pending.is_some() {
             return response(BUSY);
@@ -75,6 +81,12 @@ impl State {
         let Ok(plan) = prepare(&mut *self.backend, sender, id, action) else {
             return response(BLOCKED);
         };
+        if let Some(peer) = transport {
+            let observed = &plan.before().peer;
+            if observed.uid != peer.uid || observed.pid != peer.pid || observed.start_ticks != peer.start {
+                return response(INVALID);
+            }
+        }
         let mut token = String::with_capacity(32);
         for byte in plan.id() {
             write!(&mut token, "{byte:02x}").expect("writing to String is infallible");
@@ -117,6 +129,7 @@ fn response(status: &str) -> (String, String) {
 
 pub struct PackageApi {
     state: Mutex<State>,
+    system_review: bool,
 }
 
 impl Default for PackageApi {
@@ -126,25 +139,51 @@ impl Default for PackageApi {
                 backend: Box::new(Unapproved),
                 pending: None,
             }),
+            system_review: false,
         }
     }
 }
 
+/// Review-only system endpoint candidate. Fixed OS socket, no ambient
+/// DBUS_SYSTEM_BUS_ADDRESS, no daemon or activation file is provided.
+/// The only backend is Unapproved; even a verified logind peer cannot
+/// obtain a plan, invoke Polkit interaction or perform a mutation.
+pub async fn bind_system_review() -> zbus::Result<zbus::Connection> {
+    let api = PackageApi {
+        system_review: true,
+        ..PackageApi::default()
+    };
+    zbus::connection::Builder::address("unix:path=/run/dbus/system_bus_socket")?
+        .name(BUS_NAME)?
+        .serve_at(OBJECT_PATH, api)?
+        .build()
+        .await
+}
+
 impl PackageApi {
-    fn prepare_request(
+    async fn prepare_request(
         &self,
+        connection: &zbus::Connection,
         header: zbus::message::Header<'_>,
         action: Action,
     ) -> (String, String) {
         let Some(sender) = header.sender() else {
             return response(INVALID);
         };
+        // Native bus/kernel identity from the actual receiving connection.
+        // Private bus is NEVER a source of system logind authority.
+        let Ok(peer) = native::transport(connection, sender.as_str()).await else {
+            return response(INVALID);
+        };
+        if self.system_review
+            && native::system_peer(connection, sender.as_str()).await.is_err()
+        {
+            return response(INVALID);
+        }
         let Ok(mut state) = self.state.lock() else {
             return response(INVALID);
         };
-        // Sender comes exclusively from zbus's actual message header.
-        // Private bus tests never consult system bus or logind identities.
-        state.prepare(sender.as_str(), action)
+        state.prepare(sender.as_str(), action, Some(&peer))
     }
 }
 
@@ -154,16 +193,28 @@ impl PackageApi {
         (PROTOCOL_VERSION, false, false, false, BLOCKED.into())
     }
 
-    fn prepare_install(&self, #[zbus(header)] header: zbus::message::Header<'_>) -> (String, String) {
-        self.prepare_request(header, Action::Install)
+    async fn prepare_install(
+        &self,
+        #[zbus(connection)] connection: &zbus::Connection,
+        #[zbus(header)] header: zbus::message::Header<'_>,
+    ) -> (String, String) {
+        self.prepare_request(connection, header, Action::Install).await
     }
 
-    fn prepare_upgrade(&self, #[zbus(header)] header: zbus::message::Header<'_>) -> (String, String) {
-        self.prepare_request(header, Action::Upgrade)
+    async fn prepare_upgrade(
+        &self,
+        #[zbus(connection)] connection: &zbus::Connection,
+        #[zbus(header)] header: zbus::message::Header<'_>,
+    ) -> (String, String) {
+        self.prepare_request(connection, header, Action::Upgrade).await
     }
 
-    fn prepare_remove(&self, #[zbus(header)] header: zbus::message::Header<'_>) -> (String, String) {
-        self.prepare_request(header, Action::Remove)
+    async fn prepare_remove(
+        &self,
+        #[zbus(connection)] connection: &zbus::Connection,
+        #[zbus(header)] header: zbus::message::Header<'_>,
+    ) -> (String, String) {
+        self.prepare_request(connection, header, Action::Remove).await
     }
 
     // Only the owner of an unexecuted preparation may discard it.
@@ -191,15 +242,19 @@ mod tests {
 
     // Only compiled in the test binary. No root, package command, OS grant
     // or release keys. It proves the actual coordinator/transport binding.
-    struct Synthetic;
+    struct Synthetic {
+        uid: u32,
+        pid: u32,
+        start: u64,
+    }
     impl SystemOperations for Synthetic {
         fn observe(&mut self, sender: &str) -> Result<Snapshot, Unverified> {
             Ok(Snapshot {
                 peer: Peer {
                     unique_bus_name: sender.into(),
-                    uid: 1000,
-                    pid: 123,
-                    start_ticks: 9,
+                    uid: self.uid,
+                    pid: self.pid,
+                    start_ticks: self.start,
                     active_local_session: "synthetic".into(),
                 },
                 release: Release {
@@ -228,8 +283,13 @@ mod tests {
     }
 
     fn synthetic_state() -> State {
+        let status = std::fs::read_to_string("/proc/self/status").unwrap();
+        let uid: u32 = status.lines().find_map(|l| l.strip_prefix("Uid:"))
+            .unwrap().split_ascii_whitespace().next().unwrap().parse().unwrap();
+        let pid = std::process::id();
+        let start = transaction::os_peer::verify_kernel(pid, uid).unwrap();
         State {
-            backend: Box::new(Synthetic),
+            backend: Box::new(Synthetic { uid, pid, start }),
             pending: None,
         }
     }
@@ -289,6 +349,7 @@ mod tests {
                 OBJECT_PATH,
                 PackageApi {
                     state: Mutex::new(synthetic_state()),
+                    system_review: false,
                 },
             )
             .unwrap()
@@ -322,13 +383,52 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires disposable networkless OCI with isolated system bus"]
+    fn isolated_system_bus_rejects_missing_logind_and_root() {
+        assert_eq!(std::env::var("LANVERIQ_SYSTEM_REVIEW_OCI").as_deref(), Ok("disposable-only"));
+        assert!(std::path::Path::new("/.dockerenv").is_file());
+        assert!(!std::path::Path::new("/run/systemd/system").exists());
+        let _server = Builder::address("unix:path=/run/dbus/system_bus_socket")
+            .unwrap()
+            .name(BUS_NAME)
+            .unwrap()
+            .serve_at(OBJECT_PATH, PackageApi { system_review: true, ..PackageApi::default() })
+            .unwrap()
+            .build()
+            .unwrap();
+        // Actual system bus daemon. The test must not be green if logind
+        // happens to be running or the gdbus request is only a transport error.
+        let client = Builder::address("unix:path=/run/dbus/system_bus_socket")
+            .unwrap().build().unwrap();
+        let bus = Proxy::new(&client, "org.freedesktop.DBus", "/org/freedesktop/DBus",
+            "org.freedesktop.DBus").unwrap();
+        let logind: bool = bus.call("NameHasOwner", &("org.freedesktop.login1",)).unwrap();
+        assert!(!logind);
+        let proxy = Proxy::new(&client, BUS_NAME, OBJECT_PATH, INTERFACE).unwrap();
+        let root: (String, String) = proxy.call("PrepareInstall", &()).unwrap();
+        assert_eq!(root, response(INVALID));
+        for method in ["PrepareInstall", "PrepareUpgrade", "PrepareRemove"] {
+            let output = std::process::Command::new("/usr/sbin/runuser")
+                .args(["-u", "nobody", "--", "/usr/bin/gdbus", "call", "--system",
+                    "--dest", BUS_NAME, "--object-path", OBJECT_PATH, "--method",
+                    &format!("{INTERFACE}.{method}")])
+                .output().unwrap();
+            assert!(output.status.success(), "system bus request failed");
+            assert_eq!(String::from_utf8(output.stdout).unwrap().trim(),
+                "('UNVERIFIED_PEER', 'NO_PLAN')");
+        }
+        assert!(!std::path::Path::new("/usr/bin/lanveriq-agent").exists());
+        println!("PASS: actual isolated system bus root/no-logind refusals, no package or grant");
+    }
+
+    #[test]
     fn expired_preparation_cannot_be_cancelled_or_reused() {
         let mut state = synthetic_state();
-        let (status, token) = state.prepare(":1.42", Action::Install);
+        let (status, token) = state.prepare(":1.42", Action::Install, None);
         assert_eq!(status, PREPARED);
         state.pending.as_mut().unwrap().expires = Instant::now();
         assert_eq!(state.cancel(":1.42", &token), NO_PLAN);
-        let (status, fresh) = state.prepare(":1.42", Action::Install);
+        let (status, fresh) = state.prepare(":1.42", Action::Install, None);
         assert_eq!(status, PREPARED);
         assert_ne!(token, fresh);
     }

@@ -139,6 +139,19 @@ fn kernel_start(pid: u32, uid: u32, status: &str, stat: &str) -> Result<u64, Unv
     Ok(start)
 }
 
+/// Verify native process identity for a transport-provided UID/PID pair.
+pub fn verify_kernel(pid: u32, uid: u32) -> Result<u64, Unverified> {
+    if uid == 0 || pid == 0 {
+        return Err(Unverified);
+    }
+    kernel_start(
+        pid,
+        uid,
+        &proc_file(pid, "status")?,
+        &proc_file(pid, "stat")?,
+    )
+}
+
 fn bus_identity(sender: &str) -> Result<(u32, u32, u64), Unverified> {
     if !unique_name(sender) {
         return Err(Unverified);
@@ -152,12 +165,7 @@ fn bus_identity(sender: &str) -> Result<(u32, u32, u64), Unverified> {
     if uid == 0 || pid == 0 {
         return Err(Unverified);
     }
-    let start = kernel_start(
-        pid,
-        uid,
-        &proc_file(pid, "status")?,
-        &proc_file(pid, "stat")?,
-    )?;
+    let start = verify_kernel(pid, uid)?;
     Ok((uid, pid, start))
 }
 
