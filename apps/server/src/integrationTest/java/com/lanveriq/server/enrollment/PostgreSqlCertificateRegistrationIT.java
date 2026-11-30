@@ -285,8 +285,12 @@ class PostgreSqlCertificateRegistrationIT {
         Files.createDirectories(agent, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
         Path identity = agent.resolve("device-identity.pem");
         privatePem(root.resolve("ca.crt"), issuer.root());
-        privatePem(root.resolve("ca.key"), issuer.keys().getPrivate());
-        privatePem(identity, keys.getPrivate());
+        // Export standard PKCS#8, not the provider-specific SEC1 conversion
+        // performed by JcaPEMWriter for a bare JDK EC private key.
+        privatePem(root.resolve("ca.key"), new org.bouncycastle.util.io.pem.PemObject(
+                "PRIVATE KEY", issuer.keys().getPrivate().getEncoded()));
+        privatePem(identity, new org.bouncycastle.util.io.pem.PemObject(
+                "PRIVATE KEY", keys.getPrivate().getEncoded()));
         // OpenSSL accepts cert followed by the original private key.
         Files.writeString(identity, expired + Files.readString(identity));
         byte[] original = Files.readAllBytes(identity);
