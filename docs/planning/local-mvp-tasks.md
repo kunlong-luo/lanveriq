@@ -714,6 +714,8 @@
 - [5e897509](https://github.com/kunlong-luo/lanveriq/commit/5e8975097bbb19a22e297df60f3b79f6cce36633) 增加新公有叶 DER fingerprint 到私有 manifest、Java 验证器及事务输入，必须与已暂存叶完全一致，拒绝同钥同 CA 但不同新叶；复用现有真实管理员 authenticate(char[]) 与 renewStaged，不新增 HTTP 或 CA 信任。八项 source/unit/Web/helper/RD-2 等 CI SUCCESS，PG18 #46387449907、Linux #46387449892 被新源码取消，非 PASS。
 - [d98e4495](https://github.com/kunlong-luo/lanveriq/commit/d98e449522483952d633a00e5801ee87240eb75c) 联合真实 OpenSSL 临时 P256 PKI/原过期叶、Python 实际 stage/load/proof/install 函数、Java 私有 manifest、真实 PG18 Argon2 管理员（错密码拒绝、实际正确密码认证/清空 char[]）、精确新叶摘要、原 credential 撤销/新 epoch、审计与安装前后证明；桥接仅为 Testcontainers 专用测试库/role 的只读查询运输层，不运行被 CI 禁止的 owner CLI，不修改真实 DB/CA/配置或开入口。JUnit gate 新增两个 mandatory renewal tests。source #46387650631、Server #46387650600、RD-2 #46387650536 SUCCESS。PG18 #46387650610 FAIL；原 JUnit artifact 15360554429 明确临时 Java EC key 无法由 OpenSSL pkey 读取（RENEWAL_CRYPTO_VALIDATION_FAILED，尚未进入续期事务）。[340186a4](https://github.com/kunlong-luo/lanveriq/commit/340186a4b570bacefc30b611a351970612643d9a) 只修复合成夹具 PEM 为标准 PKCS#8，不放松证书校验。[PG18 #46388202316](https://github.com/kunlong-luo/lanveriq/actions/runs/46388202316) SUCCESS（job 141743749192 实际 BUILD SUCCESSFUL；Testcontainers/Flyway/真实事务和 mandatory JUnit 两步骤均 SUCCESS，两个续期测试均执行未跳过）；source #46388202480、Server #46388202372、RD-2 #46388202437 SUCCESS。Linux #46388202328 PG18 job SUCCESS，Agent/Chromium 与跨 runner 恢复尚待复核。真实所有人终端/CA/本机续期 NOT RUN；保持独立授权，生产 OFF。
  
+- **2026-11-30 最终隔离回归 PASS：** 精确功能 340186a4 的 [Linux #46388202328 attempt 1](https://github.com/kunlong-luo/lanveriq/actions/runs/46388202328/attempts/1) 两个业务/安全事务 jobs SUCCESS，恢复 job 141745750736 FAIL（归档 SHA256 下载成功，来源 SHA/run/runner-host/fingerprint 组合校验拒绝；具体字段未知）。不改源码或校验，仅重跑失败任务。[attempt 2](https://github.com/kunlong-luo/lanveriq/actions/runs/46388202328/attempts/2) 最新三个 jobs 141747238112、141747240628、141747241858 均 SUCCESS；恢复日志实际确认同管理域合成 backup evidence 验证、另一 disposable runner PG18.7 恢复/重启、完整 inventory/Flyway 内容匹配及无 host ports。保留原 FAIL，不宣称根因已查明或独立 L3。联合 PG18 #46388202316 仍 SUCCESS。维护者要求停止新增独立检查脚本，直接进入一次性本机续期（原 CA/同钥/48h，实际 owner 及管理员确认仍必须满足），成功后使用原心跳 run 入口。本机实际 CA/续期、心跳、状态与收尾均 NOT RUN；不自行操作本机，不新增生产权限，不进入 MVP-16。71/100、14/16、Gate 0/10 不变。
+
 ### MVP-16 · 完整用户操作流程与发布差距复核（TODO）
 
 - 仅在前置验收齐全后，由维护者走完整受授权安装→配置→注册→查看→停止/卸载；复核 G-01～10、真实独立 L3 和组织签收，不自动批准发布，不创建发行件或开启生产。
@@ -723,12 +725,12 @@
 | 字段 | 当前内容 |
 | --- | --- |
 | 基线/功能 | 884e1266 L1 PASS；5b84e328 完整 L2 PASS；12b4a5b8 helper CI PASS。 |
-| 本轮 | 2026-11-30 MVP-15 **IN PROGRESS**；既有 L1/L2 与自动预检 PASS，续期核心/只读计划 PASS，离线签发/管理员入口/文件恢复已接入，联合 PG18 CI 复验 PASS，真实凭据仍过期。 |
-| CI | 884e1266 四项、5b84e328 八项（Linux #46377086413 三 jobs）、12b4a5b8 六项（helper #46377423652）、668f787d 四项 SUCCESS；旧 FAIL/CANCELLED 留证。 |
+| 本轮 | 2026-11-30 MVP-15 **IN PROGRESS**；既有 L1/L2 与自动预检 PASS，续期核心/只读计划 PASS，离线签发/管理员入口/文件恢复已接入，联合 PG18 CI 与最终 Linux attempt 2 PASS；真实凭据仍过期，进入一次性本机续期阶段。 |
+| CI | 884e1266 四项、5b84e328 八项（Linux #46377086413 三 jobs）、12b4a5b8 六项（helper #46377423652）、668f787d 四项 SUCCESS；340186a4 PG18 #46388202316 SUCCESS、Linux #46388202328 attempt 2 三 jobs SUCCESS；旧 FAIL/CANCELLED 留证。 |
 | 本机 | 既有设备级 DB PASS、CA_PIN=PASS（重新批准）；PG18 只读确认唯一绑定 device-identity.pem 已过期，未撤销。发送/状态/收尾及独立 L3 NOT RUN。 |
 | 锁/风险 | 旧驱动拒绝 pinned store；epoch 只读匹配非发送授权，不伪造 reviewer、不清除 pin/pending/quarantine、不换 UUID 重发、不启自动恢复。 |
 | 评分/上线 | **71/100；14/16（87.5%）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 继续 MVP-15：340186a4 联合 PG18 PASS；核实最终 Linux 与文档 CI，随后独立授权一次本机续期，再进入真实心跳验收；不重复手工排查、不进入 MVP-16。 |
+| **下次唯一任务** | 继续 MVP-15：340186a4 联合 PG18 与最终 Linux attempt 2 PASS；按操作卡一次性执行现有 renew 入口（必须通过原 CA/所有人及真实管理员授权），成功才运行既有心跳验收，保留 STOP 与收尾；不新增检查脚本，不进入 MVP-16。 |
 | 约束 | main only；不启生产、不新增真实注册/CA、不发行、不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
