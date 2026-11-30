@@ -29,10 +29,10 @@
 | **MVP-12** | 客户端诊断、隔离安装与 KDE/X11 原生窗口（方案 A） | MVP-11 | **DONE（限定本机 MVP）**：方案 A 批准；所有人 12/12 和诊断前后 PASS，功能八项及修复后原生四 jobs SUCCESS；正式 G-05/G-09 不豁免 |
 | **MVP-13** | Web 正式形态的授权本机登录与设备页面 | MVP-12、MVP-07 | **DONE（限定本机 MVP）**：所有人六项业务、四项安全收尾 PASS；功能九项 CI SUCCESS，隔离双组 PASS，本机跨组/独立 L3 NOT RUN |
 | **MVP-14** | Web 设备详情、分组、搜索与筛选 | MVP-13、WEB-UI-01 | **DONE（限定本机 MVP）**：93c1bdee 七项 CI SUCCESS；所有人查询/详情、安全、四项收尾 PASS；本机多页/跨组及独立 L3 NOT RUN |
-| **MVP-15** | Web 授权心跳与真实在线状态 | MVP-14、已批准单机接收；可信 pin 与发送待核实 | **BLOCKED**：Rust L1/隔离单次 ACK PASS，完整 L2 待复验；本机 NOT RUN |
+| **MVP-15** | Web 授权心跳与真实在线状态 | MVP-14、已批准单机方案 A | **DONE（限定本机 MVP）**：最终 L1/L2/续期 CI PASS；所有人续期、7 ACK、在线/延迟/离线/恢复及四项收尾 PASS |
 | **MVP-16** | 完整本机用户流程及发布差距复核 | MVP-15 | **TODO** |
 
-**MVP-01～07 DONE（第一阶段 7/7）。** 2026-11-27 维护者批准客户端 UI 优先，新增 MVP-08～16 为后续任务清单；MVP-08～12 已限定本机结项（2026-11-29）；MVP-10 真实注册延期独立授权。MVP-11 方案 A 分层 CI 验收完成；正式 G-05 前置不豁免。MVP-12 方案 A 所有人观察和分层隔离证据齐备，修复后全量 CI SUCCESS。MVP-13 已限定本机结项（13/16）；维护者已批准 WEB-UI-01（独立专项，限定设计/隔离验收 DONE）；2026-11-30 维护者明确接受分层证据，MVP-14 限定本机 DONE（14/16），本机多页/跨组及独立 L3 NOT RUN；MVP-15 单机测试心跳接收已获批准，真实发送前置缺失，BLOCKED。TODO 不批准网络/安装/注册/生产权限，前置 Gate 未通过须 BLOCKED。
+**MVP-01～07 DONE（第一阶段 7/7）。** 2026-11-27 维护者批准客户端 UI 优先，新增 MVP-08～16 为后续任务清单；MVP-08～12 已限定本机结项（2026-11-29）；MVP-10 真实注册延期独立授权。MVP-11 方案 A 分层 CI 验收完成；正式 G-05 前置不豁免。MVP-12 方案 A 所有人观察和分层隔离证据齐备，修复后全量 CI SUCCESS。MVP-13 已限定本机结项（13/16）；维护者已批准 WEB-UI-01（独立专项，限定设计/隔离验收 DONE）；2026-11-30 维护者明确接受分层证据，MVP-14 限定本机 DONE（14/16），本机多页/跨组及独立 L3 NOT RUN；MVP-15 方案 A 限定本机 DONE（15/16），所有人业务及收尾 PASS；MVP-16 TODO。TODO 不批准网络/安装/注册/生产权限，前置 Gate 未通过须 BLOCKED。
 
 ## 可执行任务卡
 
@@ -655,7 +655,7 @@
 - 最终收尾：2026-11-30 所有人明确确认本次四项 PASS：Next 停止/3100 无监听、Caddy 原配置及六路径 503/入口证明清理、三个 Console/directory flags false 且无 JVM true 覆盖、临时 DEBUG 移除（如曾添加）及默认 Spring 正常重启。证据为 OWNER_REPORTED_PASS，前次终端 503 不替代本次确认；助手未直连本机，不宣称独立 L3。
 - 维护者明确批准按本机业务/收尾与隔离 L2 分层证据正式结项：**MVP-14 DONE（限定本机 MVP）**，14/16（87.5%），工程 71/100 保持（未满足评分表新增维度/独立发行条件）；G-01～10 OPEN，v0.1 NOT RELEASE READY。无真实心跳/在线证明、生产或注册授权；MVP-15 TODO，须另行批准心跳接收，本轮停止。
 
-### MVP-15 · Web 心跳与在线证据（IN PROGRESS）
+### MVP-15 · Web 心跳与在线证据（DONE，限定本机）
 
 - 2026-11-30 维护者明确批准既有单台自有本机测试设备受控心跳接收；不含新注册/CA、伪造 reviewer、后台采集、自动恢复、生产远控。复用 Rust、Spring/PG18 时间证据与 Next.js；不得由库存/注册推断在线。验收首次/过期/掉线/恢复/撤销/跨组与清理。
 - [d548ec87](https://github.com/kunlong-luo/lanveriq/commit/d548ec8718ca0d67c9312e891ffe2623d43bd5d3) 新增服务端列表/详情 connectivity_status 与 Web 状态/心跳证据。PG18 statement_timestamp() 按接收时间分类：active 且年龄 ≤90s online，≤300s stale，更久或无心跳 offline；未来接收时间/非 active unknown、撤销 revoked；Web 不从浏览器时钟/库存推断在线，覆盖率仍未知。首轮 Server #46354541290、compile #46354541297、HTTPS #46354541493、Linux #46354541497 FAIL（REST DTO 转换缺参数）；[900d831f](https://github.com/kunlong-luo/lanveriq/commit/900d831f6b3f7330286e76bb97a92fecdbe6f32c) 修复并添加断言，Server #46354678367、compile #46354678365、RD-2 #46354678452 SUCCESS。
@@ -718,6 +718,8 @@
 
 - **2026-11-30 本机一次性续期 OWNER_REPORTED_PASS：** 所有人终端报告曾因 application.yml 本地改动、Python 缓存、8443 残留 Java 监听及 SQLite sidecar 停止；所有人备份原配置并恢复默认源码、使用 Python -B，停止已识别的 Java 进程，按 SQLite 原生 checkpoint/quick_check 路径处理 sidecar（未收到独立 checkpoint 输出）；后续实际续期入口通过其前置检查。终端显示真实管理员认证和一次性确认、LOCAL_RENEWAL_DATABASE_COMMITTED、17:35:33 +08:00 正常 JPA/Hikari shutdown、LOCAL_RENEWAL=PASS; no Agent ingress opened。按所有人报告和源码成功条件记录原 CA/同钥 48h 测试叶、旧凭据撤销、新 epoch、审计及原子安装 PASS；未独立读取本机数据库/私钥或核实本机 HEAD，不构成独立 L3。不得再次续期；下一步仅既有 heartbeat run 的首次 online/时间更新→stale→offline→恢复 online、两次 ACK 和安全收尾。真实心跳与收尾 NOT RUN，生产 OFF，MVP-15 IN PROGRESS，71/100、14/16、0/10，不进入 MVP-16。
 
+- **2026-11-30 正式结项：DONE（限定本机方案 A）。** 所有人自动发现 EDGE_CA=PASS、LOCAL_IDENTITY_CANDIDATES=PASS、REGISTERED_DEVICE_AND_CREDENTIAL=PASS、PROFILE_READY=PASS。两次 epoch GET 失败均 CADDY_HEARTBEAT_CLEANUP=PASS；实际 JVM heartbeat/credential-epoch false 覆盖 true 环境变量，修正专用配置后 HEARTBEAT_EDGE=PASS。Web 同一已注册设备 online、最后心跳 2026-11-30T09:56:35Z、queue 0。首次 ACKNOWLEDGED_COUNT=7、SESSION_END=STOPPED、CADDY_HEARTBEAT_CLEANUP=PASS。所有人确认后续业务验收完成（延迟、离线、恢复在线及时间更新），并明确确认四项安全收尾：第二次会话停止及心跳入口关闭、Next 停止、pnpm dev:off 恢复 Web 入口、IDEA 专用后端停止及临时 flags 恢复 OFF。第二次 ACK 精确数、本机 HEAD 未提供；本机撤销/跨组及独立 L3 NOT RUN，隔离 L2 补充负测。复核 Agent #46376012805、Linux #46377086413 三 jobs、helper #46377423652、PG18 #46388202316、Linux #46388202328 attempt 2 三 jobs 均 SUCCESS；原 FAIL/CANCELLED 保留。生产 CA/正式 rotation、独立 reviewer、自动恢复、服务接线、发行及 G-01～10 仍未批准。**15/16（93.75%），71/100、Gate 0/10，v0.1 NOT RELEASE READY。** 仅结项文档，不新增脚本或功能；新文档 CI 待复核，本轮停止。
+
 ### MVP-16 · 完整用户操作流程与发布差距复核（TODO）
 
 - 仅在前置验收齐全后，由维护者走完整受授权安装→配置→注册→查看→停止/卸载；复核 G-01～10、真实独立 L3 和组织签收，不自动批准发布，不创建发行件或开启生产。
@@ -726,13 +728,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线/功能 | 884e1266 L1 PASS；5b84e328 完整 L2 PASS；12b4a5b8 helper CI PASS。 |
-| 本轮 | 2026-11-30 MVP-15 **IN PROGRESS**；既有 L1/L2 与自动预检 PASS，续期核心/只读计划 PASS，离线签发/管理员入口/文件恢复已接入，联合 PG18 CI 与最终 Linux attempt 2 PASS；本机一次性续期 OWNER_REPORTED_PASS，进入真实心跳验收阶段。 |
-| CI | 884e1266 四项、5b84e328 八项（Linux #46377086413 三 jobs）、12b4a5b8 六项（helper #46377423652）、668f787d 四项 SUCCESS；340186a4 PG18 #46388202316 SUCCESS、Linux #46388202328 attempt 2 三 jobs SUCCESS；旧 FAIL/CANCELLED 留证。 |
-| 本机 | 既有设备级 DB PASS、CA_PIN=PASS（重新批准）；原叶曾过期；2026-11-30 所有人报告 LOCAL_RENEWAL_DATABASE_COMMITTED 与 LOCAL_RENEWAL=PASS，临时 Java 正常退出。发送/状态/收尾及独立 L3 NOT RUN；本机 HEAD 未报告。 |
-| 锁/风险 | 旧驱动拒绝 pinned store；epoch 只读匹配非发送授权，不伪造 reviewer、不清除 pin/pending/quarantine、不换 UUID 重发、不启自动恢复。 |
-| 评分/上线 | **71/100；14/16（87.5%）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 继续 MVP-15：340186a4 联合 PG18 与最终 Linux attempt 2 PASS；本机一次性 renew 已 OWNER_REPORTED_PASS；按操作卡启动专用 IDEA/Web 与现有 heartbeat run，完成状态变化、ACK 和收尾；不重复续期、不新增检查脚本，不进入 MVP-16。 |
-| 约束 | main only；不启生产、不新增真实注册/CA、不发行、不自行降低退出条件。 |
+| 基线/功能 | 884e1266 L1；5b84e328 L2；12b4a5b8 helper；340186a4 联合续期及最终 L2。 |
+| 本轮 | MVP-15 **DONE（限定本机方案 A）**，2026-11-30 所有人确认业务及四项安全收尾；仅结项文档。 |
+| CI | Agent #46376012805、Linux #46377086413、helper #46377423652、PG18 #46388202316、Linux #46388202328 attempt 2 相关 jobs SUCCESS；旧 FAIL/CANCELLED 留证；新文档 CI 待复核。 |
+| 本机 | 续期 PASS；HEARTBEAT_EDGE=PASS；首次 7 ACK / STOPPED / CADDY_HEARTBEAT_CLEANUP=PASS；状态转换与四项收尾 OWNER_REPORTED_PASS。第二次 ACK 精确数、本机 HEAD 未提供；本机撤销/跨组、独立 L3 NOT RUN。 |
+| 锁/风险 | 不重复续期、不清除 heartbeat 绑定或 pending/quarantine、不启自动恢复，不提升正式信任。 |
+| 评分/上线 | **71/100；15/16（93.75%）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
+| **下次唯一任务** | MVP-16 TODO，另开会话明确授权并核对前置及独立 Gate；本轮停止。 |
+| 约束 | main only；生产全部 OFF；不新增真实注册/CA、不发行、不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
