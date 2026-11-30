@@ -114,16 +114,20 @@ def main():
 
     # Prove a real Rust request was committed before the browser reads the DB.
     # The source-side Rust/ACK and revocation probes run before this function.
-    # Two legacy synthetic requests plus one reviewed-loopback exact ACK.
-    # Require exactly three durable IDs: duplicates/rejections must add none.
+    # Two legacy synthetic requests, one reviewed ACK, and (inventory mode)
+    # one Plan A ACK from the actual device-bound empty inventory outbox.
+    # Require exact counts; duplicates and rejection must add none.
+    heartbeat_count = 4 if inventory_mode == "1" else 3
+    heartbeat_status = "running" if inventory_mode == "1" else "degraded"
+    heartbeat_integrity = "FALSE" if inventory_mode == "1" else "TRUE"
     sql = ("SELECT count(*) FROM device_heartbeat_latest h "
            "JOIN devices d ON d.id=h.device_id "
            f"WHERE d.id='{DEVICE}' AND d.enrollment_state='active' "
-           "AND h.agent_status='degraded' AND h.policy_version=2 "
-           "AND h.integrity_degraded IS TRUE AND h.received_at IS NOT NULL "
+           f"AND h.agent_status='{heartbeat_status}' AND h.policy_version=2 "
+           f"AND h.integrity_degraded IS {heartbeat_integrity} AND h.received_at IS NOT NULL "
            "AND d.last_seen_at IS NOT NULL "
            "AND (SELECT count(*) FROM device_heartbeat_request_ids r "
-           "WHERE r.device_id=d.id)=3")
+           f"WHERE r.device_id=d.id)={heartbeat_count}")
     check = subprocess.run(
         ["docker", "exec", container, "psql", "-U", "lanveriq", "-d", "lanveriq",
          "-XAtqc", sql],

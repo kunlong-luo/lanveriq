@@ -20,7 +20,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     use lanveriq_agent::transport::{
         ActivationRequest, AgentTlsTransport, CredentialEpochDisposition, DeliveryDisposition,
         Heartbeat, HeartbeatLookupDisposition, LocalConnectionOutcome, LocalHeartbeatApproval,
-        TransportError, probe_local_connection, run_local_reviewed_heartbeat_session,
+        TransportError, probe_local_connection, run_local_development_heartbeat_session,
+        run_local_reviewed_heartbeat_session,
     };
     use ring::rand::SystemRandom;
     use ring::signature::{Ed25519KeyPair, KeyPair};
@@ -575,7 +576,36 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             {
                 return Err("identical inventory wrongly retransmitted after restart".into());
             }
+            // Plan A runs against the same actual device-bound, ACKed inventory
+            // SQLite store. The disposable runner is NOT owner approval.
+            let no_approval = run_local_development_heartbeat_session(
+                &reopened,
+                None,
+                b"invalid",
+                b"invalid",
+                device,
+                2,
+                std::future::pending(),
+            )
+            .await?;
+            assert_eq!(no_approval.end, HeartbeatSessionEnd::Disabled);
+            let plan_a = run_local_development_heartbeat_session(
+                &reopened,
+                Some(&ca_pin),
+                &ca,
+                &identity,
+                device,
+                2,
+                tokio::time::sleep(std::time::Duration::from_secs(2)),
+            )
+            .await?;
+            assert_eq!(plan_a.accepted, 1);
+            assert_eq!(plan_a.end, HeartbeatSessionEnd::Stopped);
+            assert!(reopened.load_heartbeat_credential_pin(device).await?.is_none());
+            assert!(reopened.load_offline_reviewer_public_key(device).await?.is_none());
+            assert_eq!(reopened.load_heartbeat_schedule_recovery(device).await?.generation, 0);
             reopened.close().await;
+            println!("PASS: Plan A real loopback mTLS heartbeat, exact ACK, no formal trust.");
 
             if real_sample {
                 // A separate revision is durably prepared, never sent while

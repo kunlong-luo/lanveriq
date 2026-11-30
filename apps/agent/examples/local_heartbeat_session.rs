@@ -1,11 +1,11 @@
 //! Nonrelease, explicitly approved Linux foreground development session.
-//! Requires an existing independently reviewed pin; never provisions trust.
+//! Plan A local-only binding; never provisions reviewer or production trust.
 #[cfg(target_os = "linux")]
 mod linux {
     use clap::Parser;
     use lanveriq_agent::heartbeat_runtime::HeartbeatSessionEnd;
     use lanveriq_agent::store::OutboxStore;
-    use lanveriq_agent::transport::{LocalHeartbeatApproval, run_local_reviewed_heartbeat_session};
+    use lanveriq_agent::transport::run_local_development_heartbeat_session;
     use serde::Deserialize;
     use std::fs::{File, Metadata, symlink_metadata};
     use std::io::{IsTerminal, Read};
@@ -20,7 +20,7 @@ mod linux {
         /// Consent to one local session of at most 12 heartbeats.
         #[arg(long)]
         approve_local_session: bool,
-        /// Existing owner-private TOML from independently approved records.
+        /// Existing owner-private Plan A TOML from approved local records.
         #[arg(long)]
         profile: PathBuf,
     }
@@ -35,7 +35,6 @@ mod linux {
         ca_pem: PathBuf,
         approved_ca_sha256: String,
         identity_pem: PathBuf,
-        approved_reviewer_sha256: String,
     }
 
     fn digest(value: &str) -> bool {
@@ -47,11 +46,10 @@ mod linux {
 
     fn parse(bytes: &[u8]) -> Option<Profile> {
         let profile: Profile = toml::from_str(std::str::from_utf8(bytes).ok()?).ok()?;
-        (profile.schema_version == 1
+        (profile.schema_version == 2
             && !profile.device_id.is_nil()
             && profile.policy_version > 0
             && digest(&profile.approved_ca_sha256)
-            && digest(&profile.approved_reviewer_sha256)
             && [&profile.state_file, &profile.ca_pem, &profile.identity_pem]
                 .iter()
                 .all(|path| path.is_absolute()))
@@ -128,21 +126,22 @@ mod linux {
         let store = OutboxStore::open_existing_heartbeat_store(&profile.state_file)
             .await
             .map_err(|_| "STATE_UNAVAILABLE")?;
+        if store
+            .prepare_local_development_schema(profile.device_id, profile.policy_version)
+            .await
+            .is_err()
+        {
+            store.close().await;
+            return Err("STATE_SCHEMA_OR_OWNER_REJECTED");
+        }
         println!("SESSION: foreground only; Ctrl+C stops after the current attempt");
-        let result = run_local_reviewed_heartbeat_session(
+        let result = run_local_development_heartbeat_session(
             &store,
-            Some(LocalHeartbeatApproval {
-                approved_ca_sha256: &profile.approved_ca_sha256,
-                approved_reviewer_sha256: &profile.approved_reviewer_sha256,
-            }),
+            Some(&profile.approved_ca_sha256),
             &ca,
             &identity,
             profile.device_id,
-            || async {
-                Ok(store
-                    .local_idle_heartbeat(profile.device_id, profile.policy_version)
-                    .await?)
-            },
+            profile.policy_version,
             async {
                 tokio::select! {
                     _ = tokio::signal::ctrl_c() => {},
@@ -169,15 +168,15 @@ mod linux {
         #[test]
         fn strict_profile_refuses_unknown_fields_missing_digest_and_relative_path() {
             let source = format!(
-                "schema_version=1\ndevice_id=\"{}\"\npolicy_version=1\nstate_file=\"/tmp/state\"\nca_pem=\"/tmp/ca\"\nidentity_pem=\"/tmp/key\"\napproved_ca_sha256=\"{}\"\napproved_reviewer_sha256=\"{}\"\n",
+                "schema_version=2\ndevice_id=\"{}\"\npolicy_version=1\nstate_file=\"/tmp/state\"\nca_pem=\"/tmp/ca\"\nidentity_pem=\"/tmp/key\"\napproved_ca_sha256=\"{}\"\n",
                 Uuid::now_v7(),
-                "a".repeat(64),
-                "b".repeat(64)
+                "a".repeat(64)
             );
             assert!(parse(source.as_bytes()).is_some());
+            assert!(parse(source.replace("schema_version=2", "schema_version=1").as_bytes()).is_none());
             assert!(parse(format!("{source}auto_reconnect=true\n").as_bytes()).is_none());
             assert!(parse(source.replace("/tmp/state", "relative").as_bytes()).is_none());
-            assert!(parse(source.replace(&"b".repeat(64), "invalid").as_bytes()).is_none());
+            assert!(parse(source.replace(&"a".repeat(64), "invalid").as_bytes()).is_none());
         }
     }
 }
