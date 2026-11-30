@@ -2,11 +2,29 @@
 
 **ACTIVE · 2026-11-24 · development-only · v0.1 NOT RELEASE READY。** 本文件保留**实际需要的本地 PostgreSQL/Spring/Agent 隔离开发步骤**，不是可让普通 Pop!_OS 用户复制执行的安装流程，也不是生产授权。请先阅读 [中英根 README](../../README.zh.md)、[当前状态](../CURRENT_STATUS.md)、[发布 Gate](../planning/release-gap-register.md)。
 
-**正式用户的预期体验**是受签名认证、逐次管理员授权的 Tauri2 GUI，独立 Rust Agent 将来在**另行批准**后通过 systemd 后台运行、无持久托盘图标但可从应用菜单管理；不需要用户安装 Rust/Node 或手动输入命令。[ADR-0013](../architecture/adrs/0013-tauri-desktop-installer-idle-agent.md) · [用户流程](../product/linux-desktop-installer-v01.md) · [真实 L3 验收](../testing/linux-desktop-installer-acceptance.md)。
+**正式用户的预期体验**是受签名认证、逐次管理员授权的 GPUI 原生 GUI（[ADR-0014](../architecture/adrs/0014-gpui-desktop-candidate.md) 已取代旧 GUI 选型），独立 Rust Agent 将来在**另行批准**后通过 systemd 后台运行、无持久托盘图标但可从应用菜单管理；不需要用户安装 Rust/Node 或手动输入命令。[ADR-0013](../architecture/adrs/0013-tauri-desktop-installer-idle-agent.md) · [用户流程](../product/linux-desktop-installer-v01.md) · [真实 L3 验收](../testing/linux-desktop-installer-acceptance.md)。
 
 **当前工程边界：** [L2B-23 Ubuntu24 OCI APT 真包 install/reinstall/remove](../development/desktop-tauri-l2b23-real-agent-signed-apt-oci-2026-11-24.md)和 [L2B-27 10/10 原生 APT 签名旧 Release Date 接受](../development/desktop-tauri-l2b27-native-apt-signed-release-date-replay-oci-2026-11-24.md)均仅在**临时无网络 CI**；实际发行者签名、独立高水位、root broker、具名 Pop!_OS24 COSMIC L3 均未批准，不能用于真实终端。生产联网、采集、远控、自动恢复、CA OFF。
 
-**Status: development-only.** The repository now contains a runnable default-deny Java Spring Boot process and an idle Rust Agent binary, but **only a disconnected Next.js 16 App Router preview at `apps/web` (no live login/API), no production-ready Compose stack, no signed MSI/DEB installers, and no production Caddy configuration**. This is **not** a supported production monitoring deployment. Legal/privacy notice and real PostgreSQL/TLS/OS acceptance gates remain open.
+**Status: development-only.** The repository now contains a runnable default-deny Java Spring Boot process and an idle Rust Agent binary, but **a disconnected public Next.js preview plus separately authorized loopback development login/API, no production-ready Compose stack, no approved signed MSI/DEB installers, and no production Caddy configuration**. This is **not** a supported production monitoring deployment. Legal/privacy notice and real PostgreSQL/TLS/OS acceptance gates remain open.
+
+## 统一操作入口（2026-11-30，MVP-16 方案 A）
+
+本机开发与普通用户发行是两个不同的流程。维护者批准分层证据作为本机退出条件；不授权再次打开已关闭入口，不授权实际安装、新注册、签发或生产。证据与限制以[唯一任务账本](../planning/local-mvp-tasks.md)为准。
+
+| 场景 | 唯一现有入口 | 边界 |
+| --- | --- | --- |
+| 原生桌面 | apps/desktop 的 Cargo Run，普通用户 | 概览、安装向导、连接配置、设备注册、代理服务、安全诊断、关于软件；只读/草稿与获批演练，不是安装器 |
+| 后端 | 既有 IDEA Local Web 专用配置 | 仅获批回环联调；普通配置保持业务门禁 OFF；复用已有 PG18 库和私有密码，不重复初始化 |
+| Web | apps/web 的 pnpm dev（既有 profile；首次获批才 pnpm dev:setup） | 仅授权本机 HTTPS；断开式预览用 pnpm dev:preview；不扩大入口 |
+| 心跳与故障 | [已结项 MVP-15 操作卡](mvp15-local-owner-heartbeat.md)中的既有 helper | 仅新的明确授权才允许启动；已验收不重跑，不自动续期、重注册、恢复或更改凭据 |
+| 停止 | Ctrl+C 停止本任务前台进程，pnpm dev:off 关闭专用 Web 入口，停止专用 IDEA | 仅针对实际已开启的会话；已关闭不重复执行；冲突保留现场，不停止共享 PG/Caddy 或清理未知状态 |
+
+首次准备仅针对尚未配置且已获批的独立开发环境；已有个人环境复用 XDG 私有配置、原 CA pin、设备级 SQLite 和既有服务。需要排障时才使用现成只读检查（根目录 python3 tools/check.py status 仅监听状态，不代表业务或安全验收）；不把重复 UUID、SQL、密码和证书路径输入作为常规操作。发生 STOP 时保留脱敏原因并停止，不自行修复信任或扩大权限。
+
+未来正式用户路径：获取独立批准的签名包 → 阅读告知/逐次授权 → 安装（默认 idle、不启动或自启）→ 配置及明确连接检测 → 独立审核注册/激活 → 单独授权启动并在 Web 查看 → 停止/禁用/卸载及默认保留数据。正式用户不需要 Rust/Node/Gradle，不需要编辑 TOML/SQL/Caddy；**此完整宿主流程尚未实现或验收**。原生 APT/Polkit/systemd 的隔离证据不能授权宿主安装。详见[产品流程](../product/linux-desktop-installer-v01.md)及[发布门禁](../planning/release-gap-register.md)。
+
+以下为首次搭建或隔离开发参考；本机已有环境不得重复初始化。所有真实权限变更须另行批准。
 
 For copyable development and synthetic-only commands, begin with the [Chinese README](../../README.zh.md) or [English README](../../README.md). They cover:
 
@@ -118,10 +136,10 @@ the Java health check.
 
 | Product component | Planned execution site | State |
 |---|---|---|
-| Next.js App Router admin Web (primary) | `apps/web`, Next.js 16.4.5 standalone localhost preview; separate public disconnected GitHub Pages static export | Main UI builds and Pages preview pass CI; live API, session, WSS and real device access remain OFF. The old Vite app was removed in NXT-23; the current `apps/web` is the relocated Next.js project, not a Vite proxy |
+| Next.js App Router admin Web (primary) | `apps/web`, Next.js 16.4.5 standalone localhost preview; separate public disconnected GitHub Pages static export | Main UI and disconnected Pages pass CI; separately authorized loopback session/device reads verified, production access remains OFF. The old Vite app was removed in NXT-23; the current `apps/web` is the relocated Next.js project, not a Vite proxy |
 | Java Spring Boot server | Server host, behind accepted HTTPS/TLS ingress | Buildable local development process; privileged business endpoints default OFF |
-| Rust endpoint Agent | Native managed Windows/Linux endpoint | Idle binary, standalone synthetic libraries and OS test-only service unit; no live enrollment/upload |
-| PostgreSQL 18 | Private server network / synthetic Docker on loopback | Database migration source written; manual integration acceptance pending |
+| Rust endpoint Agent | Native managed Windows/Linux endpoint | Idle binary, manual local inventory/heartbeat evidence and isolated service lifecycle; no approved production enrollment/upload |
+| PostgreSQL 18 | Private server network / synthetic Docker on loopback | PG18 isolated integration and owner local reads verified; independent production acceptance pending |
 | Caddy | LAN HTTPS entrypoint with distinct console/enroll/agent hosts | Synthetic acceptance reference only; **NOT deployable Caddy production config** |
 
 The three **business components** are Web, Server and Agent; PostgreSQL and Caddy are additional required infrastructure. The Agent should **not** be placed in the central Compose deployment. The selected future **Next.js SSR/RSC** topology requires a **private Node.js runtime behind Caddy** with strict internal-origin isolation and Spring session checks for protected HTML/RSC. GitHub Pages can host only the separately gated **public disconnected static UI**, not the production console. Production deployment is still not approved. See [topology and trust boundaries](../architecture/deployment.md).
