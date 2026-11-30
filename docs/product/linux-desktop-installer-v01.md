@@ -142,9 +142,15 @@ Implementation layout **proposal only**: apps/desktop for the GPUI native Rust G
 
 ### G-05.3 Rust coordinator + 真实隔离 APT 联合候选（2026-11-30）
 
-[ced8a073 / #46407410008](https://github.com/kunlong-luo/lanveriq/actions/runs/46407410008) SUCCESS，job 141809229297 原始日志核心 10/10、SQLite 14/14、IPC 15/15、原生双签名以及实际 OCI D-Bus/Polkit DENIED 1/1；脚本首轮 FAIL 已保留。索引/归档功能 [71f9ab9e / #46408089110](https://github.com/kunlong-luo/lanveriq/actions/runs/46408089110) 核心、SQLite、含签名索引/包审计的 private IPC 步骤 SUCCESS；最后 OCI 步骤待复核。
+[ced8a073 / #46407410008](https://github.com/kunlong-luo/lanveriq/actions/runs/46407410008) SUCCESS，job 141809229297 原始日志核心 10/10、SQLite 14/14、IPC 15/15、原生双签名以及实际 OCI D-Bus/Polkit DENIED 1/1；脚本首轮 FAIL 已保留。索引/归档功能 [71f9ab9e / #46408089110](https://github.com/kunlong-luo/lanveriq/actions/runs/46408089110) SUCCESS；job 141811543500 原始日志核心 10/10、SQLite 14/14、IPC 15/15（含真实签名索引和归档链），OCI D-Bus/Polkit DENIED 1/1。
 
 新增 [Rust OCI adapter test](../../apps/agent/tests/support/broker_apt_oci.rs)，复用原生签名 APT 真实 Agent preview 包、原有 D-Bus/Polkit CI grant fixture 与 SQLx Ledger/transaction core，不新增安装命令或依赖。旧四 case 保留，新增第五个干净 networkless OCI 容器只挂已编译 test binary 与 RO 合成签名/anchor；Rust prepare→reserve→实际 fixture D-Bus→真实 APT→post→commit，真实 dev0→dev1（同 ELF）、remove、保留状态、原生 dpkg lock 失败、Rust ledger 重开阻止旧/新 ID。Rust 侧 peer/授权/见证是合成 CI 适配，实际 OS grant 由下游 fixture 验证，两个 ledger 独立；不等于产品独立信任/真实活动 logind/GPUI/单一生产 broker 联合，未调用新 release::verify_package_candidate，也无实际中途崩溃恢复。CI PENDING；所有产品门禁保持 OFF，G-05 仍 OPEN。
+
+### G-05.3 联合验收回归及下一退出条件（2026-11-30）
+
+[e4e7131e / Broker #46408823030](https://github.com/kunlong-luo/lanveriq/actions/runs/46408823030) SUCCESS；RD-2 #46408823084 SUCCESS。Agent #46408823052 FAIL：job 141814059219 原始 rustfmt diff 涉及 os_peer.rs 和 broker_apt_oci.rs，unit/clippy NOT RUN。按该 CI 精确差异修复 [b2afdbc0](https://github.com/kunlong-luo/lanveriq/commit/b2afdbc094fd0a74c6e5d38e2398dd0596b777c2)，不跳过检查。旧隔离安装 #46408823040 在 package lifecycle 步骤因并发取消（CANCELLED，非 PASS/FAIL），最新精确修复 SHA 的 [Agent #46409282818](https://github.com/kunlong-luo/lanveriq/actions/runs/46409282818)、[Broker #46409282736](https://github.com/kunlong-luo/lanveriq/actions/runs/46409282736)、[隔离真实安装 #46409282796](https://github.com/kunlong-luo/lanveriq/actions/runs/46409282796) 待最终结果。禁止用 docs-only head 代替功能 SHA。
+
+退出条件：先完成上述联合真实安装、升级、卸载及锁冲突，核对 Rust/下游账本和保留数据，Agent 全回归；如果失败按原始日志修复，不增加重复单层实验。GPUI 当前源码 guard 明确禁止 zbus、通用命令及特权操作，不能直接绕过。后续 GPUI 仅接固定非特权 client 协议，按现有安装向导复用布局：能力读取/阻断原因→明确所选动作及影响→准备→确认→单一事务状态→实际结果/需恢复；未知、超时、取消不标成功，不自动重试、不暴露 token/密钥、不附带启用或注册。必须单独审查 GUI 依赖与 guard 最小变更、验证真实 system bus/独立批准与完整产品 broker；在此之前不开放按钮、不交付新安装器。当前无可执行宿主安装或正式发行授权，评分及 Gate 不变。
 
 ## Definition of done and status
 
