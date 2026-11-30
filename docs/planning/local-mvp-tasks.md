@@ -692,6 +692,8 @@
 - **方案 A 自动化验收复核 PASS（2026-11-30）：** 5b84e328 八项工作流 SUCCESS；[Linux #46377086413](https://github.com/kunlong-luo/lanveriq/actions/runs/46377086413) 三 jobs 141707034128（真实 Rust/双跳/PG18/Chromium）、141707034459（PG18 安全事务）、141708639245（跨 runner 原生恢复）均 SUCCESS。实际日志 PASS: Plan A real loopback mTLS heartbeat, exact ACK, no formal trust；精确 PG18 四条请求、重放/过期/吊销拒绝、同一设备 Chromium 显示/跨组 404/登出 401 成功。恢复在不同 GitHub runner、同管理域，匹配 inventory/Flyway；保留旧 FAIL/CANCELLED，不提升独立 L3。12b4a5b8 六项 SUCCESS，helper [#46377423652](https://github.com/kunlong-luo/lanveriq/actions/runs/46377423652) 13+3 单测与实际 Caddy 2.11.9 无网络 adapt PASS，非真实启动器端到端运行。668f787d 四项 docs #46377623735、source #46377623847、Next #46377623742、RD-2 #46377623746 SUCCESS。
 - 本机操作卡更新为条件就绪：先执行一次只保存私有 profile 的 configure，不启动服务或迁移 SQLite；成功后才执行专用 IDEA/Web 与前台 run，真实状态和安全收尾必须由所有人报告。既有路径曾 STOP: UNSAFE_PATH、原 CA/合并 PEM、专用 IDEA 上游 pin 与实际 Caddy 基线仍未核实；若失败只回传 STOP，不猜测、不改权限、不删除历史。专用 IDEA 复用 agent-upstream-mtls-acceptance 的已批准 TLS/上游证书 pin 和 canonical host；禁止生成新 pin 或扩大生产权限。仅通过隔离 L2 不等于本机 DONE。71/100、14/16、Gate 0/10 不变，不进入 MVP-16。
 
+- 所有人执行 configure 返回 STOP: Expected private owner directory；只读 stat 证明 agent、devices、config/agent 三现有目录均 0700，当前全局 device-id.txt 对应设备目录不存在；与此前确认存在的已注册测试设备级 outbox 路径不同。不是已证实的权限错误，不修改全局 ID、不新注册、不创建/复制库。 [f76bfd3f](https://github.com/kunlong-luo/lanveriq/commit/f76bfd3f12fef641dffcce71a9b94048cb789435) 修复：仅默认设备库不存在时隐藏询问原已批准设备级 outbox.db 绝对路径，限定 XDG agent/devices/<canonical UUID>/outbox.db，原私有托管检查不变，从目录提取 ID，明确确认既有批准设备；禁止自动枚举/猜测/全局 outbox 替代，读取 profile 时再次比对目录与设备 UUID。新增选择、错误路径和原文件不变测试。CI 待复核；真实 owner/epoch 仍由 Rust/服务端验证，configure 不触网或修改 DB。本机验收仍未完成。
+ 
 ### MVP-16 · 完整用户操作流程与发布差距复核（TODO）
 
 - 仅在前置验收齐全后，由维护者走完整受授权安装→配置→注册→查看→停止/卸载；复核 G-01～10、真实独立 L3 和组织签收，不自动批准发布，不创建发行件或开启生产。
@@ -703,10 +705,10 @@
 | 基线/功能 | 884e1266 L1 PASS；5b84e328 完整 L2 PASS；12b4a5b8 helper CI PASS。 |
 | 本轮 | 2026-11-30 MVP-15 **IN PROGRESS**；方案 A 自动化 L1/L2 与 helper CI PASS；本机操作卡条件就绪，真实验收 NOT RUN。 |
 | CI | 884e1266 四项、5b84e328 八项（Linux #46377086413 三 jobs）、12b4a5b8 六项（helper #46377423652）、668f787d 四项 SUCCESS；旧 FAIL/CANCELLED 留证。 |
-| 本机 | HEAD 59f71f3d，预检 STOP: UNSAFE_PATH，原因未核实；身份审批、真实心跳/状态/收尾 NOT RUN。停止要求重复人工排查；独立 L3 NOT RUN。 |
+| 本机 | 旧预检 STOP: UNSAFE_PATH；configure STOP，stat 确认默认 ID 对应目录不存在、现有目录 0700；f76bfd3f 修复待 owner 复验。真实心跳/收尾及 L3 NOT RUN。 |
 | 锁/风险 | 旧驱动拒绝 pinned store；epoch 只读匹配非发送授权，不伪造 reviewer、不清除 pin/pending/quarantine、不换 UUID 重发、不启自动恢复。 |
 | 评分/上线 | **71/100；14/16（87.5%）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 继续 MVP-15：所有人一次性 configure，成功后按操作卡完成真实在线/延迟/离线/恢复与收尾；核实证据、更新结项，不启动 MVP-16。 |
+| **下次唯一任务** | 继续 MVP-15：复核 f76bfd3f helper CI，所有人重新 configure 选择原批准设备级库；成功后按卡完成真实状态与收尾。不启动 MVP-16。 |
 | 约束 | main only；不启生产、不新增真实注册/CA、不发行、不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**

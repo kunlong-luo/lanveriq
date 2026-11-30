@@ -4,7 +4,7 @@
 
 ## 一次性准备
 
-从仓库根核对 main、工作树与已核实 SHA。复用 MVP-09 已有的 owner-only 合并身份 PEM、独立批准的 Agent edge CA PEM 与 XDG config 根下 agent/edge-ca.sha256；不从当前 CA 自行生成批准值。既有 XDG data 根下 agent/device-id.txt 和 agent/devices/<device>/outbox.db 必须由当前用户私有持有，不能使用旧全局 outbox 替代。原数据库已绑定同一设备、没有未发队列或正式/legacy heartbeat 历史、停止所有 writer 后才可测试；任何不确定或不安全路径 STOP，不改权限、不重建/复制数据库、不删 sidecar 或 pending。启动器仅支持已知的 owner Caddy 基线，未知配置 STOP。
+从仓库根核对 main、工作树与已核实 SHA。复用 MVP-09 已有的 owner-only 合并身份 PEM、独立批准的 Agent edge CA PEM 与 XDG config 根下 agent/edge-ca.sha256；不从当前 CA 自行生成批准值。既有 XDG data 根下 agent/device-id.txt 和 agent/devices/<device>/outbox.db 必须由当前用户私有持有，不能使用旧全局 outbox 替代。若全局 device-id.txt 对应设备目录不存在，f76bfd3f 修复后仅隐藏询问已批准真实设备的既有设备级 outbox.db 绝对路径，从目录提取 UUID，不能自动猜测或修改全局 device-id.txt。原数据库已绑定同一设备、没有未发队列或正式/legacy heartbeat 历史、停止所有 writer 后才可测试；任何不确定或不安全路径 STOP，不改权限、不重建/复制数据库、不删 sidecar 或 pending。启动器仅支持已知的 owner Caddy 基线，未知配置 STOP。
 
 仅在本机专用配置执行；普通 IDEA 配置不变。先完成下方 configure（无需启动任何服务）。成功后使用既有 [MVP-14 Web](mvp14-local-owner-web.md) 专用 IDEA Local Web 及 pnpm dev 环境，复用已获准的 agent-upstream-mtls-acceptance 配置（TLS1.3、client-auth=need、现有 LANVERIQ_CADDY_UPSTREAM_CLIENT_DER_SHA256，不新建或重新自批摘要；canonical LANVERIQ_AGENT_INGRESS_EXPECTED_HOST=agent.lanveriq.internal），并在专用 IDEA 中另外临时启用：
 
@@ -20,7 +20,7 @@
 python3 apps/web/scripts/local-owner-heartbeat.py configure
 ```
 
-只需本机隐藏输入既有 CA 和合并身份 PEM 路径；确认现有测试 policy_version=1，非该版本 STOP。工具不会在 Git/聊天打印 UUID、指纹、路径或证书。已有 profile 不覆盖。若先前预检 STOP: UNSAFE_PATH，不能推断该问题已修复；新入口仍要求既有私有路径，不自动迁移。
+若提示默认设备数据库不存在，先隐藏输入以前实际验收的已批准设备级 outbox.db 路径；随后本机隐藏输入既有 CA 和合并身份 PEM 路径；确认现有测试 policy_version=1，非该版本 STOP。工具不会在 Git/聊天打印 UUID、指纹、路径或证书。已有 profile 不覆盖。若先前预检 STOP: UNSAFE_PATH，不能推断该问题已修复；新入口仍要求既有私有路径，不自动迁移。
 
 ## 验收流程（configure 成功后）
 
