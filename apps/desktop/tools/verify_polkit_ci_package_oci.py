@@ -87,6 +87,10 @@ def main():
                 subprocess.run(cmd[:pos] + extra + cmd[pos:],
                                input=(ROOT / "test_polkit_ci_lifecycle_oci.sh").read_bytes(),
                                timeout=240, check=True)
+                subprocess.run(cmd[:pos] + extra +
+                               ["--env", "LANVERIQ_RUST_DIRECT_APT=disposable-only"] + cmd[pos:],
+                               input=(ROOT / "test_polkit_ci_lifecycle_oci.sh").read_bytes(),
+                               timeout=240, check=True)
 
 
 if __name__ == "__main__":

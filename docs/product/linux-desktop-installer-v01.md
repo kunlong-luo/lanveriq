@@ -180,6 +180,10 @@ Implementation layout **proposal only**: apps/desktop for the GPUI native Rust G
 
 修复确认期间可准备第二个计划的空窗：begin_confirmation 原子消费所属 token、再次核对完整 snapshot、进入单一 in-flight 槽；其他 sender/重放/取消/TTL 均不能释放正在确认的槽；明确 review 结果才释放，错误/丢弃 future 保持本进程阻断并返回 REVIEW_UNRESOLVED。系统 review 固定 zbus connection method_timeout 60s，交互 CheckAuthorization 错误时同连接发送 CancelCheckAuthorization，取消响应不是授权或终止证明；单方法超时并非整个认证总时限，真实交互超时/取消 NOT RUN。无实际 package mutation、无可用 provider、无正式授权；内存槽不替代 SQLite 持久预约，真实执行必须由同一可信 provider 使用 transaction::execute。新增状态负测复用现有私有总线 harness，CI PENDING。下一退出仍须完成独立信任/产品执行 provider 与 GUI 联合，不能把 review 当实际安装。G-05 OPEN，71/100。
 
+### G-05.3 单一 Rust 账本直接 APT 隔离候选（2026-11-30）
+
+前轮 [e2b83c1d / OCI #46412145167](https://github.com/kunlong-luo/lanveriq/actions/runs/46412145167) SUCCESS，原生签名 APT #46412144965 SUCCESS；[2acd8fc7 / Broker #46412919480](https://github.com/kunlong-luo/lanveriq/actions/runs/46412919480) 待复核。保留原五个容器用例，新增第六个同一真实 Agent preview 签名仓库的干净 networkless OCI：test-only Rust adapter 直接调用固定 apt-get（原生 Signed-By、精确版本、先 native simulation 核查 Inst/Conf/Remv，不允许其他包或 purge），不启动 Python package 服务，不创建下游 grant journal。实际 Rust prepare/reserve/apply/post/commit + SQLx，核查 3 committed/1 executing、锁冲突、重开后拒绝及数据保留。原生 Polkit 检查 nobody 的真实进程 UID/PID/start 和 CI-only rule，非产品 D-Bus sender/logind/真实同意；保留此前真实 D-Bus 用例。入口只在 ignored test，固定 OCI 标记、无 systemd、RO artifact/anchor/source/binary mounts，无宿主运行入口。Simulation 不是原生锁或最终闭包证明；尚未统一正式 release provider、真实会话、独立批准、生产 broker、真实中途崩溃恢复或 GPUI 执行。CI PENDING，不提高评分或开放权限。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

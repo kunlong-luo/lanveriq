@@ -100,6 +100,204 @@ fn scope() -> bool {
         })
 }
 
+// Direct native APT port compiled only into the disposable OCI test binary.
+// No host installation entry or product authorization provider.
+fn direct() -> bool {
+    std::env::var("LANVERIQ_RUST_DIRECT_APT").as_deref() == Ok("disposable-only")
+}
+
+fn direct_scope() -> bool {
+    scope()
+        && direct()
+        && std::env::var("LANVERIQ_CI_PACKAGE_TRANSACTION_L2").as_deref()
+            == Ok("disposable-oci-only")
+        && std::env::var("LANVERIQ_LIFECYCLE_AUTH_L2").as_deref() == Ok("disposable-oci-only")
+        && fs::read_to_string("/proc/self/mountinfo").is_ok_and(|mounts| {
+            [LAB, ANCHOR, "/mnt/lanveriq-broker-source", "/mnt/rust-broker-test"]
+                .iter()
+                .all(|path| {
+                    mounts.lines().any(|line| {
+                        let fields: Vec<_> = line.split_ascii_whitespace().collect();
+                        fields.get(4) == Some(path)
+                            && fields
+                                .get(5)
+                                .is_some_and(|opts| opts.split(',').any(|o| o == "ro"))
+                    })
+                })
+        })
+}
+
+fn native_apt(args: &[&str]) -> Result<String, Unverified> {
+    if !direct_scope() {
+        return Err(Unverified);
+    }
+    let output = Command::new("/usr/bin/timeout")
+        .args(["--kill-after=1s", "45s", "/usr/bin/apt-get"])
+        .args([
+            "-oDir::Etc::sourcelist=/mnt/lanveriq-lab/lab.sources",
+            "-oDir::Etc::sourceparts=-",
+            "-oDir::Etc::trusted=/dev/null",
+            "-oDir::Etc::trustedparts=-",
+            "-oAcquire::Languages=none",
+            "-oAcquire::AllowInsecureRepositories=false",
+            "-oAPT::Get::AllowUnauthenticated=false",
+            "-oAcquire::Check-Valid-Until=true",
+            "-oAcquire::Check-Date=true",
+            "-oAPT::Update::Error-Mode=any",
+            "-oAPT::Sandbox::User=root",
+        ])
+        .args(args)
+        .env_clear()
+        .env("LC_ALL", "C")
+        .env("DEBIAN_FRONTEND", "noninteractive")
+        .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|_| Unverified)?;
+    let stdout = String::from_utf8(output.stdout).map_err(|_| Unverified)?;
+    println!("{stdout}");
+    eprintln!("{}", String::from_utf8_lossy(&output.stderr));
+    if !output.status.success() {
+        return Err(Unverified);
+    }
+    Ok(stdout)
+}
+
+// Additional native resolver observation, NOT a lock or final closure proof.
+fn exact_simulation(output: &str, action: Action, version: &str) -> bool {
+    let mut counts = [0; 3];
+    for line in output.lines() {
+        let fields: Vec<_> = line.split_ascii_whitespace().collect();
+        match fields.first().copied() {
+            Some("Inst" | "Conf") => {
+                if action == Action::Remove
+                    || fields.get(1) != Some(&PKG)
+                    || fields
+                        .iter()
+                        .skip(2)
+                        .find(|v| v.starts_with('('))
+                        .and_then(|v| v.strip_prefix('('))
+                        != Some(version)
+                {
+                    return false;
+                }
+                counts[usize::from(fields[0] == "Conf")] += 1;
+            }
+            Some("Remv") => {
+                if action != Action::Remove
+                    || fields.get(1) != Some(&PKG)
+                    || fields
+                        .get(2)
+                        .and_then(|v| v.strip_prefix('['))
+                        .and_then(|v| v.strip_suffix(']'))
+                        != Some(version)
+                {
+                    return false;
+                }
+                counts[2] += 1;
+            }
+            Some("Purg") => return false,
+            _ => {}
+        }
+    }
+    match action {
+        Action::Install | Action::Upgrade => counts == [1, 1, 0],
+        Action::Remove => counts == [0, 0, 1],
+    }
+}
+
+fn apply_direct(plan: &Plan) -> Result<(), Unverified> {
+    if !direct_scope() || !absent(BOOT) {
+        return Err(Unverified);
+    }
+    let version = plan.before().release.version.as_str();
+    let target = format!("{PKG}={version}");
+    let args: Vec<&str> = match (plan.action(), &plan.before().installed, version) {
+        (Action::Install, Installed::Absent, OLD) => {
+            vec!["--no-install-recommends", "--no-remove", "-y", "install", &target]
+        }
+        (Action::Upgrade, Installed::Older { version: prior, .. }, NEW) if prior == OLD => {
+            vec!["--only-upgrade", "--no-install-recommends", "--no-remove", "-y", "install", &target]
+        }
+        (Action::Remove, Installed::Current { version: current, .. }, NEW) if current == NEW => {
+            vec!["-y", "remove", PKG]
+        }
+        _ => return Err(Unverified),
+    };
+    if plan.action() != Action::Remove {
+        native_apt(&["update"])?;
+    }
+    let mut simulation = vec!["--simulate"];
+    simulation.extend_from_slice(&args);
+    if !exact_simulation(&native_apt(&simulation)?, plan.action(), version) {
+        return Err(Unverified);
+    }
+    native_apt(&args)?;
+    Ok(())
+}
+
+fn authorize_direct(action: Action) -> Result<Authorization, Unverified> {
+    if !direct_scope() {
+        return Err(Unverified);
+    }
+    let action_id = match action {
+        Action::Install => "org.lanveriq.ci.lifecycle.install",
+        Action::Upgrade => "org.lanveriq.ci.lifecycle.upgrade",
+        Action::Remove => "org.lanveriq.ci.lifecycle.remove",
+    };
+    // Actual nonroot process identity, CI-only Polkit rule. NOT the
+    // product D-Bus sender, logind session, or independent release grant.
+    let result = Command::new("/usr/bin/timeout")
+        .args([
+            "--kill-after=1s",
+            "10s",
+            "/usr/sbin/runuser",
+            "-u",
+            "nobody",
+            "--",
+            "/usr/bin/python3",
+            "-c",
+            "import os,sys; assert os.getuid()==65534; start=open('/proc/self/stat').read().rsplit(') ',1)[1].split()[19]; os.execve('/usr/bin/pkcheck',['pkcheck','--action-id',sys.argv[1],'--process',f'{os.getpid()},{start},{os.getuid()}'],{})",
+            action_id,
+        ])
+        .env_clear()
+        .stdin(std::process::Stdio::null())
+        .status()
+        .map_err(|_| Unverified)?;
+    match result.code() {
+        Some(0) => Ok(Authorization::Granted),
+        Some(1) => Ok(Authorization::Denied),
+        _ => Err(Unverified),
+    }
+}
+
+#[test]
+fn apt_simulation_rejects_other_packages_and_purge() {
+    let good = format!("Inst {PKG} ({OLD} lab [amd64])\nConf {PKG} ({OLD} lab [amd64])\n");
+    assert!(exact_simulation(&good, Action::Install, OLD));
+    assert!(!exact_simulation(&good, Action::Install, NEW));
+    assert!(!exact_simulation(
+        &format!("{good}Inst other (1 lab [amd64])\n"),
+        Action::Install,
+        OLD
+    ));
+    assert!(!exact_simulation(
+        &format!("{good}Purg other [1]\n"),
+        Action::Install,
+        OLD
+    ));
+    assert!(exact_simulation(
+        &format!("Remv {PKG} [{NEW}]\n"),
+        Action::Remove,
+        NEW
+    ));
+    assert!(!exact_simulation(
+        &format!("Remv {PKG} [{OLD}]\n"),
+        Action::Remove,
+        NEW
+    ));
+}
+
 struct AptFixture {
     action: Action,
     nonce: u8,
@@ -155,12 +353,18 @@ impl SystemOperations for AptFixture {
         if !scope() || plan.action() != self.action || plan.id() != [self.nonce; 16] {
             return Err(Unverified);
         }
+        if direct() {
+            return authorize_direct(plan.action());
+        }
         Ok(Authorization::Granted)
     }
 
     fn apply(&mut self, plan: &Plan) -> Result<(), Unverified> {
         if !scope() || plan.action() != self.action {
             return Err(Unverified);
+        }
+        if direct() {
+            return apply_direct(plan);
         }
         let operation = match self.action {
             Action::Install => "install",
@@ -228,6 +432,10 @@ fn run(path: &Path, action: Action, nonce: u8) -> Outcome {
 #[ignore = "disposable networkless signed APT/Polkit fixture only"]
 fn real_signed_apt_lifecycle_through_rust_coordinator_and_sqlite() {
     assert!(scope());
+    if direct() {
+        assert!(direct_scope());
+        assert!(!Path::new("/run/lanveriq-ci-package/transactions.sqlite").exists());
+    }
     assert_eq!(installed(), Ok(Installed::Absent));
     let (_dir, path) = provision();
     let original = retained().unwrap();
@@ -277,7 +485,26 @@ fn real_signed_apt_lifecycle_through_rust_coordinator_and_sqlite() {
     assert_eq!(run(&path, Action::Install, 6), Outcome::RecoveryRequired);
     assert_eq!(installed(), Ok(Installed::Absent));
     assert_eq!(retained().unwrap(), saved);
-    println!(
-        "PASS: Rust coordinator + SQLx ledger + native signed APT install/upgrade/remove and real lock failure; CI fixture only"
-    );
+    if direct() {
+        assert!(!Path::new("/run/lanveriq-ci-package/transactions.sqlite").exists());
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let rows: Vec<(String, i64)> = rt.block_on(async {
+            let mut conn = SqliteConnection::connect_with(&SqliteConnectOptions::new().filename(&path))
+                .await
+                .unwrap();
+            sqlx::query_as("SELECT status,count(*) FROM broker_transactions GROUP BY status ORDER BY status")
+                .fetch_all(&mut conn)
+                .await
+                .unwrap()
+        });
+        assert_eq!(rows, vec![("committed".into(), 3), ("executing".into(), 1)]);
+        println!("PASS: direct Rust APT + single SQLx journal, native CI process Polkit, no Python transaction service");
+    } else {
+        println!(
+            "PASS: Rust coordinator + SQLx ledger + native signed APT install/upgrade/remove and real lock failure; CI fixture only"
+        );
+    }
 }

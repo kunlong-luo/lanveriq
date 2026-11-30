@@ -14,6 +14,17 @@ unit=/usr/lib/systemd/system/lanveriq-agent.service
 boot=/etc/systemd/system/multi-user.target.wants/lanveriq-agent.service
 cfg=/etc/lanveriq-agent/agent.toml
 state=/var/lib/private/lanveriq-agent/ci-state
+# Separate clean OCI, same signed artifacts and CI-only policy, no Python broker.
+if [[ "${LANVERIQ_RUST_DIRECT_APT:-}" == disposable-only ]]; then
+  [[ "${LANVERIQ_RUST_BROKER_OCI:-}" == disposable-only && "${LANVERIQ_CI_PACKAGE_CASE:-}" == upgrade && -x /mnt/rust-broker-test ]]
+  [[ ! -e /run/lanveriq-ci-package/transactions.sqlite ]]
+  /mnt/rust-broker-test --ignored --exact broker_apt_oci::real_signed_apt_lifecycle_through_rust_coordinator_and_sqlite --nocapture 2>&1 | tee /tmp/lanveriq-rust-direct.log
+  grep -F 'PASS: direct Rust APT + single SQLx journal' /tmp/lanveriq-rust-direct.log
+  grep -Ei 'lock.*(held|unable|could not)|could not get lock|unable to acquire' /tmp/lanveriq-rust-direct.log
+  [[ ! -e "$binary" && ! -e "$unit" && ! -e "$boot" && ! -L "$boot" ]]
+  [[ ! -e /run/lanveriq-ci-package/transactions.sqlite ]]
+  exit 0
+fi
 /usr/bin/python3 "$src" init
 pid=
 lock_pid=
