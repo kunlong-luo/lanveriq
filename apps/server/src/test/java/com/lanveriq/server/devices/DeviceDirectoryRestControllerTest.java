@@ -116,6 +116,7 @@ class DeviceDirectoryRestControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.device_id").value(deviceId.toString()))
                 .andExpect(jsonPath("$.os_version").value("24.04"))
+                .andExpect(jsonPath("$.connectivity_status").value("unknown"))
                 .andExpect(jsonPath("$.memory_total_bytes").value(8_000_000_000L))
                 .andExpect(jsonPath("$.last_seen_at").value(org.hamcrest.Matchers.nullValue()));
     }

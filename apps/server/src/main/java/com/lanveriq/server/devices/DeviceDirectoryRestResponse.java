@@ -41,7 +41,7 @@ public final class DeviceDirectoryRestResponse {
                     source.heartbeatReceivedAt(), source.agentVersion(),
                     source.queueCount(), source.queueBytes(), source.osFamily(),
                     source.osName(), source.osVersion(), source.cpuModel(), source.memoryTotalBytes(),
-                    source.inventoryReceivedAt());
+                    source.inventoryReceivedAt(), source.connectivityStatus());
         }
     }
 
