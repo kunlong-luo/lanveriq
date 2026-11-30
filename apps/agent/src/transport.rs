@@ -5,7 +5,7 @@
 //! an active PostgreSQL device; this module cannot grant that trust.
 use crate::heartbeat_runtime::{
     HeartbeatAttemptOutcome, HeartbeatDriverError, HeartbeatSessionEnd, HeartbeatSessionReport,
-    run_bounded_heartbeat_session, run_reviewed_heartbeat_once,
+    run_bounded_heartbeat_session, run_local_development_once, run_reviewed_heartbeat_once,
 };
 use crate::store::{OutboxStore, PendingEvent, PendingInventory, StoreError};
 use reqwest::header::{CONTENT_TYPE, RETRY_AFTER};
@@ -431,6 +431,72 @@ where
             }
         },
         stop,
+        Duration::from_secs(30),
+        12,
+    )
+    .await
+}
+
+/// Plan A: one explicitly authorized, nonrelease, owner-local foreground
+/// session, fixed loopback only. The approved CA digest is not obtained
+/// from the network. The registered TLS leaf and PG18 current epoch bind
+/// the separate durable development history; this never creates a formal
+/// reviewer key or trust pin. Caller must verify owner custody and consent.
+pub async fn run_local_development_heartbeat_session<S>(
+    store: &OutboxStore,
+    approved_ca_sha256: Option<&str>,
+    ca_pem: &[u8],
+    identity_pem: &[u8],
+    device_id: Uuid,
+    policy_version: i64,
+    stop: S,
+) -> Result<HeartbeatSessionReport, HeartbeatDriverError>
+where
+    S: std::future::Future<Output = ()>,
+{
+    let Some(ca_sha256) = approved_ca_sha256 else {
+        return Ok(HeartbeatSessionReport {
+            accepted: 0,
+            end: HeartbeatSessionEnd::Disabled,
+        });
+    };
+    if device_id.is_nil()
+        || identity_pem.len() > 256 * 1024
+        || !local_probe_ca_matches(ca_pem, ca_sha256)
+    {
+        return Err(TransportError::InvalidTlsMaterial.into());
+    }
+    store
+        .load_local_development_heartbeat(device_id, ca_sha256)
+        .await?;
+    let transport = AgentTlsTransport::build(AGENT_ORIGIN, ca_pem, identity_pem, true)?;
+    let client = &transport;
+    run_bounded_heartbeat_session(
+        || async {
+            let mut heartbeat = store.local_idle_heartbeat(device_id, policy_version).await?;
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_err(|_| HeartbeatDriverError::IdentityNotVerified)?
+                .as_secs();
+            run_local_development_once(
+                store,
+                device_id,
+                ca_sha256,
+                now,
+                |id| client.observe_current_credential_epoch(id),
+                |id| {
+                    heartbeat.request_id = id;
+                    async move { client.send_heartbeat(&heartbeat).await }
+                },
+            )
+            .await
+        },
+        async {
+            tokio::select! {
+                _ = stop => {},
+                _ = tokio::time::sleep(Duration::from_secs(600)) => {},
+            }
+        },
         Duration::from_secs(30),
         12,
     )

@@ -196,6 +196,89 @@ where
     })
 }
 
+// Plan A uses the separate local-only binding and CAS. The concrete
+// loopback transport supplies both authenticated epoch GET and strict POST.
+// Never falls through to the legacy or reviewed checkpoint writers.
+pub(crate) async fn run_local_development_once<L, LFut, S, SFut>(
+    store: &OutboxStore,
+    device_id: Uuid,
+    ca_sha256: &str,
+    now: u64,
+    lookup: L,
+    sender: S,
+) -> Result<HeartbeatAttemptOutcome, HeartbeatDriverError>
+where
+    L: FnOnce(Uuid) -> LFut,
+    LFut: Future<Output = Result<CredentialEpochDisposition, TransportError>>,
+    S: FnOnce(Uuid) -> SFut,
+    SFut: Future<Output = Result<DeliveryDisposition, TransportError>>,
+{
+    let prior = store
+        .load_local_development_heartbeat(device_id, ca_sha256)
+        .await?;
+    let (saved_pin, mut checkpoint, generation) = match prior {
+        Some((pin, checkpoint, generation)) => (Some(pin), checkpoint, generation),
+        None => (None, HeartbeatCheckpoint::initial(device_id)?, 0),
+    };
+    match checkpoint.decide(true, now, 30)? {
+        HeartbeatDecision::Disabled => return Ok(HeartbeatAttemptOutcome::Disabled),
+        HeartbeatDecision::WaitUntil(until) => {
+            return Ok(HeartbeatAttemptOutcome::WaitUntil(until));
+        }
+        HeartbeatDecision::NeedsReconciliation(id) => {
+            return Ok(HeartbeatAttemptOutcome::NeedsReconciliation(id));
+        }
+        HeartbeatDecision::Halted(reason) => {
+            return Ok(HeartbeatAttemptOutcome::Halted(reason));
+        }
+        HeartbeatDecision::Ready => {}
+    }
+    let CredentialEpochDisposition::ObservedOnly(observed) = lookup(device_id).await? else {
+        return Err(HeartbeatDriverError::IdentityNotVerified);
+    };
+    let pin = HeartbeatCredentialPin::new(
+        observed.device_id,
+        observed.credential_epoch_id,
+        &observed.cert_sha256_fingerprint,
+    )?;
+    if pin.device_id != device_id || saved_pin.is_some_and(|saved| saved != pin) {
+        return Err(HeartbeatDriverError::IdentityNotVerified);
+    }
+    let request_id = Uuid::now_v7();
+    checkpoint.begin(true, now, 30, request_id)?;
+    let pending_generation = store
+        .save_local_development_heartbeat(&pin, ca_sha256, &checkpoint, generation)
+        .await?;
+    let disposition = match sender(request_id).await {
+        Ok(disposition) => disposition,
+        Err(error) => {
+            checkpoint.note_uncertain_outcome()?;
+            store
+                .save_local_development_heartbeat(
+                    &pin,
+                    ca_sha256,
+                    &checkpoint,
+                    pending_generation,
+                )
+                .await?;
+            return Err(HeartbeatDriverError::Transport(error));
+        }
+    };
+    checkpoint.finish(request_id, now, disposition.clone())?;
+    store
+        .save_local_development_heartbeat(&pin, ca_sha256, &checkpoint, pending_generation)
+        .await?;
+    Ok(match disposition {
+        DeliveryDisposition::Accepted => HeartbeatAttemptOutcome::Accepted,
+        DeliveryDisposition::PauseIdentity => {
+            HeartbeatAttemptOutcome::Halted(HeartbeatHalt::Identity)
+        }
+        DeliveryDisposition::Quarantine | DeliveryDisposition::Retry { .. } => {
+            HeartbeatAttemptOutcome::Halted(HeartbeatHalt::Quarantine)
+        }
+    })
+}
+
 /// Result of an explicitly approved, bounded foreground development session.
 /// No timer is attached to the installed service, and no failed attempt retries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
