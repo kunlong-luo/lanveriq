@@ -18,7 +18,7 @@
 
 ## 本机 MVP（个人开发环境，非生产 L3）
 
-**MVP-01～15 DONE（15/16，限定本机）。** GPUI 唯一桌面；MVP-08 KDE/X11 12/12；MVP-09 GUI mTLS/隔离断开/超时/收尾 PASS，共享后端停机/GUI 负例 NOT RUN；MVP-10 方案 A 合成 CSR、PG18 负测及原生/本机分层 PASS，真实注册 NOT RUN；G-08 两次恢复 FAIL 保留。MVP-11 方案 A 隔离签名 APT/授权/systemd PASS，实机安装及正式 broker NOT RUN。完整 SHA、CI 与限制见[任务账本](planning/local-mvp-tasks.md)。
+**MVP-01～16 DONE（16/16，限定本机）。** GPUI 唯一桌面；MVP-08 KDE/X11 12/12；MVP-09 GUI mTLS/隔离断开/超时/收尾 PASS，共享后端停机/GUI 负例 NOT RUN；MVP-10 方案 A 合成 CSR、PG18 负测及原生/本机分层 PASS，真实注册 NOT RUN；G-08 两次恢复 FAIL 保留。MVP-11 方案 A 隔离签名 APT/授权/systemd PASS，实机安装及正式 broker NOT RUN。完整 SHA、CI 与限制见[任务账本](planning/local-mvp-tasks.md)。
 
 ## 最近确实通过的关键验收
 
@@ -45,7 +45,7 @@
 
 ## 下一项退出目标（不等于批准上线）
 
-**MVP-13～15 DONE（限定本机）**；WEB-UI-01 限定 DONE（55 截图、759 对比度采样 PASS）。MVP-14 `93c1bdee` 七项 CI SUCCESS；MVP-15 `340186a4` [PG18 #46388202316](https://github.com/kunlong-luo/lanveriq/actions/runs/46388202316)、[Linux attempt 2](https://github.com/kunlong-luo/lanveriq/actions/runs/46388202328/attempts/2) SUCCESS（首轮 FAIL 保留）；所有人续期、7 ACK、状态转换及四项收尾 PASS，独立 L3 NOT RUN。**MVP-16 BLOCKED（已授权）**：缺获批签名源/broker、新注册独立授权及连续实机验收。证据与限制见[任务账本](planning/local-mvp-tasks.md)。G-01～10 OPEN；71/100，NO-GO。
+**MVP-13～15 DONE（限定本机）**；WEB-UI-01 限定 DONE（55 截图、759 对比度采样 PASS）。MVP-14 `93c1bdee` 七项 CI SUCCESS；MVP-15 `340186a4` [PG18 #46388202316](https://github.com/kunlong-luo/lanveriq/actions/runs/46388202316)、[Linux attempt 2](https://github.com/kunlong-luo/lanveriq/actions/runs/46388202328/attempts/2) SUCCESS（首轮 FAIL 保留）；所有人续期、7 ACK、状态转换及四项收尾 PASS，独立 L3 NOT RUN。**MVP-16 方案 A DONE**：复核分层联合 L2，统一操作入口；真实新注册、签名安装/broker、宿主连续流程、独立 L3 NOT RUN。后续发布专项须另批。证据与限制见[任务账本](planning/local-mvp-tasks.md)。G-01～10 OPEN；71/100，NO-GO。
 
 ## 证据、历史及维护
 
