@@ -206,10 +206,10 @@ SELECT x.idx || ':' || CASE
  WHEN d.enrollment_state <> 'active' OR d.revoked_at IS NOT NULL
    OR c.status <> 'active' OR c.revoked_at IS NOT NULL THEN 'INACTIVE_OR_REVOKED'
  WHEN c.issued_at > now() THEN 'NOT_YET_VALID'
- """ + renewal_guard + """
- WHEN c.expires_at <= now() THEN 'EXPIRED'
  WHEN c.credential_epoch_id IS NULL
    OR c.credential_epoch_id = '00000000-0000-0000-0000-000000000000'::uuid THEN 'NO_EPOCH'
+ """ + renewal_guard + """
+ WHEN c.expires_at <= now() THEN 'EXPIRED'
  ELSE 'ACTIVE' END
 FROM candidate x LEFT JOIN public.devices d ON d.id=x.device_id
 LEFT JOIN public.device_credentials c ON c.device_id=d.id AND c.client_cert_sha256_fingerprint=x.fp
@@ -282,7 +282,12 @@ def clean_renewal_store(database, device):
     inspector = importlib.util.module_from_spec(inspector_spec)
     inspector_spec.loader.exec_module(inspector)
     private_file(database)
-    before = inspector.snapshot(database)
+    def snapshot():
+        try:
+            return inspector.snapshot(database)
+        except inspector.Blocked as exc:
+            raise RuntimeError("RENEWAL_" + str(exc)) from exc
+    before = snapshot()
     with closing(sqlite3.connect(database.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
         db.execute("PRAGMA query_only=ON")
         db.execute("PRAGMA trusted_schema=OFF")
@@ -306,7 +311,7 @@ def clean_renewal_store(database, device):
                     "RENEWAL_PENDING_OR_HEARTBEAT_HISTORY")
         require(db.execute("SELECT singleton," + ",".join(markers) + " FROM agent_state").fetchall()
                 == [(1,) + (0,) * len(markers)], "RENEWAL_HEARTBEAT_HISTORY_MARKER")
-    require(inspector.snapshot(database) == before, "RENEWAL_DATABASE_CHANGED")
+    require(snapshot() == before, "RENEWAL_DATABASE_CHANGED")
 
 
 def renewal_plan():

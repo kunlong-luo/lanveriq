@@ -286,11 +286,11 @@ class PostgreSqlCertificateRegistrationIT {
             // A database audit rejection must roll back both credential changes.
             transaction().executeWithoutResult(ignored -> manager.createNativeQuery("""
                     CREATE FUNCTION reject_local_renewal_test_audit() RETURNS trigger
-                    LANGUAGE plpgsql AS $
+                    LANGUAGE plpgsql AS $$
                     BEGIN
                         IF NEW.action LIKE 'local_certificate.renew:%' THEN RETURN NULL; END IF;
                         RETURN NEW;
-                    END; $
+                    END; $$
                     """).executeUpdate());
             transaction().executeWithoutResult(ignored -> manager.createNativeQuery("""
                     CREATE TRIGGER reject_local_renewal_test_audit BEFORE INSERT ON admin_access_log
