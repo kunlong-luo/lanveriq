@@ -174,7 +174,12 @@ mod linux {
             );
             assert!(parse(source.as_bytes()).is_some());
             assert!(
-                parse(source.replace("schema_version=2", "schema_version=1").as_bytes()).is_none()
+                parse(
+                    source
+                        .replace("schema_version=2", "schema_version=1")
+                        .as_bytes()
+                )
+                .is_none()
             );
             assert!(parse(format!("{source}auto_reconnect=true\n").as_bytes()).is_none());
             assert!(parse(source.replace("/tmp/state", "relative").as_bytes()).is_none());

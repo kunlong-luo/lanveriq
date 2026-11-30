@@ -601,10 +601,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .await?;
             assert_eq!(plan_a.accepted, 1);
             assert_eq!(plan_a.end, HeartbeatSessionEnd::Stopped);
-            assert!(reopened.load_heartbeat_credential_pin(device).await?.is_none());
-            assert!(reopened.load_offline_reviewer_public_key(device).await?.is_none());
+            assert!(
+                reopened
+                    .load_heartbeat_credential_pin(device)
+                    .await?
+                    .is_none()
+            );
+            assert!(
+                reopened
+                    .load_offline_reviewer_public_key(device)
+                    .await?
+                    .is_none()
+            );
             assert_eq!(
-                reopened.load_heartbeat_schedule_recovery(device).await?.generation,
+                reopened
+                    .load_heartbeat_schedule_recovery(device)
+                    .await?
+                    .generation,
                 0
             );
             reopened.close().await;
