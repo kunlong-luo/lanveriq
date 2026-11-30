@@ -93,7 +93,7 @@ final class LocalExpiredCredentialRenewal {
         Object clean = manager.createNativeQuery("""
                 SELECT NOT EXISTS (SELECT 1 FROM device_credentials
                    WHERE device_id=:device AND status='pending')
-                AND NOT EXISTS (SELECT 1 FROM device_heartbeat_requests
+                AND NOT EXISTS (SELECT 1 FROM device_heartbeat_request_ids
                    WHERE device_id=:device)
                 """).setParameter("device", device).getSingleResult();
         if (!Boolean.TRUE.equals(clean)) {

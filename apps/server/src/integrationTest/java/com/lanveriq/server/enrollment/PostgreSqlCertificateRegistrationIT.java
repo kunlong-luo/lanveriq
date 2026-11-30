@@ -234,6 +234,113 @@ class PostgreSqlCertificateRegistrationIT {
     }
 
     @Test
+    void localExpiredRenewalIsScopedAtomicAndIssuesNewEpochWithoutRebindingHistory() throws Exception {
+        var issuer = syntheticIssuer();
+        var keys = syntheticP256Keys();
+        String spki = new CertificateSigningRequestValidator()
+                .validate(syntheticP256Csr(keys)).spkiSha256Digest();
+        var validator = new ClientCertificateProfileValidator(issuer.root(), Clock.systemUTC());
+        var renewal = new LocalExpiredCredentialRenewal(manager, txManager, validator);
+        String next = syntheticSignedLeaf(issuer, deviceId, keys);
+        var newLeaf = validator.validate(next, deviceId, spki);
+        String oldFingerprint = "d".repeat(64);
+        UUID oldEpoch = transaction().execute(ignored -> {
+            manager.createNativeQuery("UPDATE device_groups SET name='local-test-devices' WHERE id=:id")
+                    .setParameter("id", groupId).executeUpdate();
+            manager.createNativeQuery("UPDATE devices SET enrollment_state='active' WHERE id=:id")
+                    .setParameter("id", deviceId).executeUpdate();
+            return (UUID) manager.createNativeQuery("""
+                    INSERT INTO device_credentials(device_id,client_cert_sha256_fingerprint,
+                        issuer_id,serial_number,csr_spki_digest,status,issued_at,expires_at)
+                    VALUES(:device,:fp,:issuer,'111',:spki,'active',
+                        clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day')
+                    RETURNING credential_epoch_id
+                    """).setParameter("device", deviceId).setParameter("fp", oldFingerprint)
+                    .setParameter("issuer", newLeaf.issuerId()).setParameter("spki", spki).getSingleResult();
+        });
+        assertNotNull(oldEpoch);
+        try {
+            SecurityContextHolder.clearContext();
+            assertThrows(AccessDeniedException.class, () ->
+                    renewal.renew(true, deviceId, oldEpoch, oldFingerprint, next));
+            authenticateSyntheticAdmin(UUID.randomUUID());
+            assertThrows(AccessDeniedException.class, () ->
+                    renewal.renew(true, deviceId, oldEpoch, oldFingerprint, next));
+            authenticateSyntheticAdmin(adminId);
+            assertThrows(AccessDeniedException.class, () ->
+                    renewal.renew(false, deviceId, oldEpoch, oldFingerprint, next));
+            assertThrows(AccessDeniedException.class, () ->
+                    renewal.renew(true, deviceId, UUID.randomUUID(), oldFingerprint, next));
+            String wrongKey = syntheticSignedLeaf(issuer, deviceId, syntheticP256Keys());
+            assertThrows(IllegalArgumentException.class, () ->
+                    renewal.renew(true, deviceId, oldEpoch, oldFingerprint, wrongKey));
+            String wrongDevice = syntheticSignedLeaf(issuer, UUID.randomUUID(), keys);
+            assertThrows(IllegalArgumentException.class, () ->
+                    renewal.renew(true, deviceId, oldEpoch, oldFingerprint, wrongDevice));
+            String wrongCa = syntheticSignedLeaf(syntheticIssuer(), deviceId, keys);
+            assertThrows(IllegalArgumentException.class, () ->
+                    renewal.renew(true, deviceId, oldEpoch, oldFingerprint, wrongCa));
+            assertEquals(1L, count("credentials"));
+            assertEquals(0L, count("audit"));
+
+            // A database audit rejection must roll back both credential changes.
+            transaction().executeWithoutResult(ignored -> manager.createNativeQuery("""
+                    CREATE FUNCTION reject_local_renewal_test_audit() RETURNS trigger
+                    LANGUAGE plpgsql AS $
+                    BEGIN
+                        IF NEW.action LIKE 'local_certificate.renew:%' THEN RETURN NULL; END IF;
+                        RETURN NEW;
+                    END; $
+                    """).executeUpdate());
+            transaction().executeWithoutResult(ignored -> manager.createNativeQuery("""
+                    CREATE TRIGGER reject_local_renewal_test_audit BEFORE INSERT ON admin_access_log
+                    FOR EACH ROW EXECUTE FUNCTION reject_local_renewal_test_audit()
+                    """).executeUpdate());
+            try {
+                assertThrows(AccessDeniedException.class, () ->
+                        renewal.renew(true, deviceId, oldEpoch, oldFingerprint, next));
+                assertEquals(1L, count("credentials"));
+                assertEquals(0L, count("audit"));
+                assertEquals("active", manager.createNativeQuery("""
+                        SELECT status FROM device_credentials WHERE credential_epoch_id=:epoch
+                        """).setParameter("epoch", oldEpoch).getSingleResult());
+            } finally {
+                transaction().executeWithoutResult(ignored -> {
+                    manager.createNativeQuery("DROP TRIGGER reject_local_renewal_test_audit ON admin_access_log")
+                            .executeUpdate();
+                    manager.createNativeQuery("DROP FUNCTION reject_local_renewal_test_audit()").executeUpdate();
+                });
+            }
+
+            var receipt = renewal.renew(true, deviceId, oldEpoch, oldFingerprint, next);
+            assertEquals(oldEpoch, receipt.oldEpoch());
+            assertTrue(!oldEpoch.equals(receipt.newEpoch()));
+            assertEquals(2L, count("credentials"));
+            assertEquals(1L, count("audit"));
+            assertEquals("revoked", manager.createNativeQuery("""
+                    SELECT status FROM device_credentials WHERE credential_epoch_id=:epoch
+                    """).setParameter("epoch", oldEpoch).getSingleResult());
+            assertEquals(newLeaf.fingerprint(), manager.createNativeQuery("""
+                    SELECT trim(client_cert_sha256_fingerprint) FROM device_credentials
+                    WHERE credential_epoch_id=:epoch AND status='active' AND revoked_at IS NULL
+                    """).setParameter("epoch", receipt.newEpoch()).getSingleResult());
+            assertEquals("active", manager.createNativeQuery("""
+                    SELECT enrollment_state FROM devices WHERE id=:id
+                    """).setParameter("id", deviceId).getSingleResult());
+            assertThrows(AccessDeniedException.class, () ->
+                    renewal.renew(true, deviceId, oldEpoch, oldFingerprint, next));
+            assertEquals(2L, count("credentials"));
+            assertEquals(1L, count("audit"));
+        } finally {
+            SecurityContextHolder.clearContext();
+            transaction().executeWithoutResult(ignored -> manager.createNativeQuery(
+                    "UPDATE device_groups SET name=:name WHERE id=:id")
+                    .setParameter("name", "registration-" + UUID.randomUUID())
+                    .setParameter("id", groupId).executeUpdate());
+        }
+    }
+
+    @Test
     void scopedTokenCsrAndReviewFormOnePostgresPendingIdentityLifecycle() throws Exception {
         assertThrows(AccessDeniedException.class, () ->
                 tokenIssuer.issue(UUID.randomUUID(), groupId, 9, Duration.ofMinutes(5)));
