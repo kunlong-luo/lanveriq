@@ -96,14 +96,18 @@ impl Plan {
 /// transactions. A failed reserve/commit must never be treated as a success.
 /// apply must accept only this fixed action/target, recheck scope under its OS
 /// transaction boundary, and never start/enable services or delete data.
-pub trait Platform {
+pub trait SystemOperations {
     fn observe(&mut self, sender: &str) -> Result<Snapshot, Unverified>;
     fn authorize(&mut self, plan: &Plan) -> Result<Authorization, Unverified>;
-    fn reserve(&mut self, plan: &Plan) -> Result<Reservation, Unverified>;
     fn apply(&mut self, plan: &Plan) -> Result<(), Unverified>;
     fn verify_post(&mut self, plan: &Plan) -> Result<PostState, Unverified>;
+}
+pub trait Ledger {
+    fn reserve(&mut self, plan: &Plan) -> Result<Reservation, Unverified>;
     fn commit(&mut self, plan: &Plan) -> Result<(), Unverified>;
 }
+pub trait Platform: SystemOperations + Ledger {}
+impl<T: SystemOperations + Ledger> Platform for T {}
 
 fn valid(s: &Snapshot, sender: &str, action: Action) -> bool {
     let p = &s.peer;
@@ -225,7 +229,7 @@ mod tests {
             }
         }
     }
-    impl Platform for Fake {
+    impl SystemOperations for Fake {
         fn observe(&mut self, _: &str) -> Result<Snapshot, Unverified> {
             self.calls.push("observe"); Ok(self.snapshot.clone())
         }
@@ -234,17 +238,19 @@ mod tests {
             if self.change_after_auth { self.snapshot.peer.start_ticks += 1; }
             Ok(self.auth)
         }
-        fn reserve(&mut self, _: &Plan) -> Result<Reservation, Unverified> {
-            self.calls.push("reserve");
-            if self.change_after_reserve { self.snapshot.release.archive = [8; 32]; }
-            Ok(self.reservation)
-        }
         fn apply(&mut self, _: &Plan) -> Result<(), Unverified> {
             self.calls.push("apply");
             if self.apply_fails { Err(Unverified) } else { Ok(()) }
         }
         fn verify_post(&mut self, _: &Plan) -> Result<PostState, Unverified> {
             self.calls.push("post"); Ok(self.post.clone())
+        }
+    }
+    impl Ledger for Fake {
+        fn reserve(&mut self, _: &Plan) -> Result<Reservation, Unverified> {
+            self.calls.push("reserve");
+            if self.change_after_reserve { self.snapshot.release.archive = [8; 32]; }
+            Ok(self.reservation)
         }
         fn commit(&mut self, _: &Plan) -> Result<(), Unverified> {
             self.calls.push("commit");

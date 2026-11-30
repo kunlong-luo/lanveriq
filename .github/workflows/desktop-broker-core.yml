@@ -3,7 +3,10 @@ on:
   push:
     branches: [main]
     paths:
-      - 'apps/desktop/broker/transaction.rs'
+      - 'apps/desktop/broker/**'
+      - 'apps/agent/tests/broker_ledger_sqlite.rs'
+      - 'apps/agent/Cargo.toml'
+      - 'apps/agent/Cargo.lock'
       - '.github/workflows/desktop-broker-core.yml'
   workflow_dispatch:
 permissions:
@@ -11,7 +14,7 @@ permissions:
 jobs:
   broker-core:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
         with:
@@ -26,3 +29,5 @@ jobs:
           rustc +1.100.0 --edition=2024 --crate-type lib -D warnings apps/desktop/broker/transaction.rs -o "$temp/libtransaction.rlib"
           rustc +1.100.0 --edition=2024 --test -D warnings apps/desktop/broker/transaction.rs -o "$temp/transaction-tests"
           "$temp/transaction-tests"
+      - name: Exercise actual SQLite ledger with existing locked Agent dependencies (no Agent runtime)
+        run: cargo +1.100.0 test --locked --manifest-path apps/agent/Cargo.toml --test broker_ledger_sqlite

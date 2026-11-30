@@ -1,0 +1,119 @@
+//! Nonprivileged integration harness only. Reuses Agent's exact Cargo.lock;
+//! not included in the Agent runtime and never opens the Agent database.
+#![cfg(target_os = "linux")]
+#[path = "../../desktop/broker/transaction.rs"]
+mod transaction;
+#[path = "../../desktop/broker/ledger.rs"]
+mod ledger;
+
+use transaction::*;
+use ledger::*;
+use sqlx::{Connection, SqliteConnection};
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqliteSynchronous};
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path,PathBuf};
+
+fn provision() -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    let path = dir.path().join("broker.sqlite");
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    rt.block_on(async {
+        let mut c = SqliteConnection::connect_with(&SqliteConnectOptions::new()
+            .filename(&path).create_if_missing(true).journal_mode(SqliteJournalMode::Wal)
+            .synchronous(SqliteSynchronous::Full)).await.unwrap();
+        sqlx::query(&format!("PRAGMA application_id={APPLICATION_ID}")).execute(&mut c).await.unwrap();
+        sqlx::query(&format!("PRAGMA user_version={SCHEMA_VERSION}")).execute(&mut c).await.unwrap();
+        sqlx::query(TABLE).execute(&mut c).await.unwrap();
+        sqlx::query(INDEX).execute(&mut c).await.unwrap();
+        c.close().await.unwrap();
+    });
+    std::fs::set_permissions(&path,std::fs::Permissions::from_mode(0o600)).unwrap();
+    (dir,path)
+}
+
+struct FakeSystem { fail: bool, target: u8 }
+impl SystemOperations for FakeSystem {
+    fn observe(&mut self, _: &str) -> Result<Snapshot,Unverified> {
+        Ok(Snapshot {
+            peer: Peer { unique_bus_name: ":1.42".into(),uid:1000,pid:123,start_ticks:9,active_local_session:"session".into() },
+            release: Release { version:"0.1.0~dev1".into(),archive:[self.target;32],payload:[2;32],signed_index:[3;32],
+                publisher_root:[4;32],independent_witness:[5;32],high_water_sequence:2 },
+            installed:Installed::Absent,retained:[6;32],stopped_and_disabled:true
+        })
+    }
+    fn authorize(&mut self,_:&Plan)->Result<Authorization,Unverified>{Ok(Authorization::Granted)}
+    fn apply(&mut self,_:&Plan)->Result<(),Unverified>{if self.fail {Err(Unverified)} else {Ok(())}}
+    fn verify_post(&mut self,_:&Plan)->Result<PostState,Unverified>{Ok(PostState{
+        installed:Installed::Current{version:"0.1.0~dev1".into(),payload:[2;32]},
+        retained:[6;32],stopped_and_disabled:true
+    })}
+}
+fn adapter(path:&Path,fail:bool,target:u8)->Journaled<FakeSystem>{
+    Journaled::new(FakeSystem{fail,target},SqliteLedger::open_existing(path).unwrap())
+}
+fn plan(p:&mut Journaled<FakeSystem>,id:u8)->Plan{
+    prepare(p,":1.42",[id;16],Action::Install).unwrap()
+}
+#[test]
+fn actual_coordinator_commits_and_rejects_replay_after_reopen(){
+    let (_dir,path)=provision();
+    let mut a=adapter(&path,false,1);
+    let p=plan(&mut a,7);
+    assert_eq!(execute(&mut a,":1.42",p),Outcome::Committed);
+    drop(a);
+    let mut b=adapter(&path,false,1);
+    let p=plan(&mut b,7);
+    assert_eq!(execute(&mut b,":1.42",p),Outcome::Replay);
+    let p=plan(&mut b,8);
+    assert_eq!(execute(&mut b,":1.42",p),Outcome::Committed);
+}
+#[test]
+fn actual_coordinator_uncertain_mutation_blocks_all_fresh_ids(){
+    let (_dir,path)=provision();
+    let mut a=adapter(&path,true,1);
+    let p=plan(&mut a,7);
+    assert_eq!(execute(&mut a,":1.42",p),Outcome::RecoveryRequired);
+    drop(a);
+    let mut b=adapter(&path,false,1);
+    let p=plan(&mut b,7);
+    assert_eq!(execute(&mut b,":1.42",p),Outcome::Replay);
+    let p=plan(&mut b,8);
+    assert_eq!(execute(&mut b,":1.42",p),Outcome::RecoveryRequired);
+}
+#[test]
+fn exact_plan_commit_and_single_unresolved_across_two_connections(){
+    let (_dir,path)=provision();
+    let mut a=adapter(&path,false,1);
+    let mut b=adapter(&path,false,9);
+    let p=plan(&mut a,7);
+    assert_eq!(a.reserve(&p),Ok(Reservation::Reserved));
+    assert_eq!(b.reserve(&plan(&mut adapter(&path,false,9),8)),Ok(Reservation::BusyOrUnresolved));
+    let wrong=plan(&mut b,7);
+    assert!(b.commit(&wrong).is_err());
+    assert_eq!(b.reserve(&wrong),Ok(Reservation::Replay));
+    assert_eq!(a.commit(&p),Ok(()));
+    assert!(a.commit(&p).is_err());
+    let fresh=plan(&mut b,8);
+    assert_eq!(b.reserve(&fresh),Ok(Reservation::Reserved));
+}
+#[test]
+fn missing_wrong_schema_and_insecure_paths_never_initialize(){
+    let (dir,path)=provision();
+    let missing=dir.path().join("missing.sqlite");
+    assert!(SqliteLedger::open_existing(&missing).is_err());
+    assert!(!missing.exists());
+    let link=dir.path().join("link.sqlite");
+    std::os::unix::fs::symlink(&path,&link).unwrap();
+    assert!(SqliteLedger::open_existing(&link).is_err());
+    std::fs::set_permissions(&path,std::fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(SqliteLedger::open_existing(&path).is_err());
+    std::fs::set_permissions(&path,std::fs::Permissions::from_mode(0o600)).unwrap();
+    let rt=tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    rt.block_on(async {
+        let mut c=SqliteConnection::connect_with(&SqliteConnectOptions::new().filename(&path)).await.unwrap();
+        sqlx::query("DROP INDEX broker_single_unresolved").execute(&mut c).await.unwrap();
+        c.close().await.unwrap();
+    });
+    assert!(SqliteLedger::open_existing(&path).is_err());
+}
