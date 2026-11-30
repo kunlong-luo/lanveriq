@@ -228,6 +228,12 @@ ce21c1cd 的 [Broker #46413607976](https://github.com/kunlong-luo/lanveriq/actio
 
 新增 [retained.rs](../../apps/desktop/broker/ipc/src/retained.rs)：仅观察固定 /etc/lanveriq-agent、/var/lib/private/lanveriq-agent 与受限 DynamicUser alias，不跟随目录内链接、不输出文件内容；Linux amd64 固定 open flags 与 pinned /proc/self/fd 目录子项，无新依赖，使用原生 sha256sum 对已打开 FD 求摘要；记录内容、存在性、UID/GID/mode/inode/时间戳，拒绝混合权限、硬链接、特殊文件、跨设备子项、变化或超限（512 项、256 MiB、12 层、20s 扫描期限及单 hash 5s）。临时匿名 manifest 仅包含摘要与相对名；HostEvidence 接入 retained_digest、前后复核包和 unit、运行目录存在则拒绝。纯临时目录负测和既有 OCI 的两次稳定缺省观察待 CI；不创建、删除、修复或备份任何真实数据。尚未证明原子一致性、同设备 bind mount/ACL/xattr、完整配置中引用的外部凭据路径、真实 DynamicUser 数据树、宿主 writer 排他或持久事务接线；期限为逐步检查，不是整个工作硬超时。候选证据不构成独立授权，G-05 OPEN，71/100。
 
+### G-05.3 原生 Debian 版本与历史包候选证据（2026-11-30）
+
+[3b48f87b / Broker #46417565727](https://github.com/kunlong-luo/lanveriq/actions/runs/46417565727) SUCCESS（job 141844051995 core 9/9、SQLite 13/13、IPC 18/18，retained 内容/权限/链接负测 PASS，系统总线 OCI 真实缺包、稳定 retained、无 systemd 拒绝 PASS）；docs #46417565666、Next #46417565780、RD-2 #46417565964、preview #46417565599 SUCCESS。非真实宿主完整数据保护。
+
+本轮 host_state.rs 增加 inspect_with_history；原 inspect_candidate 仍默认无历史证据。native dpkg --validate-version 与 --compare-versions lt（无输出、固定退出码、C locale、固定选项）检查 Debian epoch/tilde/数字语义，拒绝语义同版本、逆向与非法版本。历史候选必须低于当前 sequence、archive digest 不同、所有摘要非零、payload 绑定一致；精确匹配已安装版本才可核对该历史 ELF/unit 的 root custody、dpkg 归属和摘要，并复查 retained 与 stopped/disabled 观察。未知版本、preview 冲突、downgrade、错历史摘要拒绝；不加入新依赖。新增 native dpkg 单测和复用已有无 systemd OCI 的真实版本比较；CI PENDING。这里的 ArchiveEvidence 仍是不受信任的候选值，未实现独立历史发行保管、原始历史签名有效期/撤销/历史高水位政策、真实旧 ELF 安装或真实 systemd 正向验收；不得把低 sequence 当作当前可安装发行或把历史证据转换为批准。无实际 APT 调用、无 GUI 入口、无 host 安装授权。G-05 OPEN，71/100。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.
