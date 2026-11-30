@@ -130,7 +130,7 @@ Implementation layout **proposal only**: apps/desktop for the GPUI native Rust G
 
 ### G-05.2 原生发行双签名证据候选（2026-11-30）
 
-前轮 [228e66d3](https://github.com/kunlong-luo/lanveriq/commit/228e66d3950a4a346b7e450e3dd3160494190797) docs #46406697631、Next #46406697469、RD-2 #46406697400、源码预览 #46406697364 SUCCESS；[Broker #46406697470](https://github.com/kunlong-luo/lanveriq/actions/runs/46406697470) 已核实核心/SQLite/私有总线步骤 SUCCESS，隔离 Polkit 步骤待最终复核。
+前轮 [228e66d3](https://github.com/kunlong-luo/lanveriq/commit/228e66d3950a4a346b7e450e3dd3160494190797) docs #46406697631、Next #46406697469、RD-2 #46406697400、源码预览 #46406697364 SUCCESS；[Broker #46406697470](https://github.com/kunlong-luo/lanveriq/actions/runs/46406697470) 已核实核心/SQLite/私有总线步骤 SUCCESS，隔离 Polkit 步骤 FAIL：job 141806798012 原始日志容器构建成功，test-system-review.sh 未闭合单引号（exit 2），原生 Polkit probe NOT RUN；修复正则行和重复尾部，新增 bash -n 前置检查，不放宽任何拒绝条件。
 
 新增 [release evidence adapter](../../apps/desktop/broker/ipc/src/release.rs)，复用 gpgv/sha256sum 与已有锁 hex/tempfile。固定候选 package=lanveriq-agent（正式包身份仍待批）、独立 publisher/witness keyring SHA 和精确 signing fingerprint、原生 InRelease/独立 detached 签名、独立 witness digest 精确高水位及有效期、archive digest 与预期 payload 绑定；私有 byte snapshot、拒绝错误签名、同序列不同见证、低序列、过期/未来和不匹配 archive。原生 GPG 合成测试只生成一次性 CI 密钥，使用非可安装字节及合成时间；不是 APT 原生 closure、真实可信时钟/外部托管/撤销在线验证，不转换为 transaction::Release 或 Granted。产品 Unapproved 仍保持，无安装执行或发行信任；CI PENDING。下一步需真实 APT index→archive→ELF/unit 闭环及独立信任 provider 接线；不可用本地候选 anchor 代替外部权威。
 

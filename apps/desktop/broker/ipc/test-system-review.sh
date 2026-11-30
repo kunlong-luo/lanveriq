@@ -23,9 +23,6 @@ cat >/etc/dbus-1/system.d/lanveriq-system-review-ci.conf <<'XML'
 XML
 dbus-daemon --system --fork --nopidfile
 pkaction --action-id org.lanveriq.agent.package.install --verbose |
-    grep -E 'implicit active:[[:space:]]*no[[:space:]]*
-/mnt/lanveriq-ipc-tests --ignored --exact tests::isolated_system_bus_rejects_missing_logind_and_root --nocapture
-test ! -e /usr/bin/lanveriq-agent
-
+    grep -E 'implicit active:[[:space:]]*no[[:space:]]*$'
 /mnt/lanveriq-ipc-tests --ignored --exact tests::isolated_system_bus_rejects_missing_logind_and_root --nocapture
 test ! -e /usr/bin/lanveriq-agent

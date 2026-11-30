@@ -47,6 +47,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           ipc=apps/desktop/broker/ipc
+          bash -n "$ipc/test-system-review.sh"
           cargo +1.100.0 test --locked --manifest-path "$ipc/Cargo.toml" --no-run --message-format=json > "$RUNNER_TEMP/ipc-build.jsonl"
           binary=$(python3 -c 'import json,sys; a=[x["executable"] for l in open(sys.argv[1]) if (x:=json.loads(l)).get("reason")=="compiler-artifact" and x.get("profile",{}).get("test") and x.get("executable")]; assert len(a)==1; print(a[0])' "$RUNNER_TEMP/ipc-build.jsonl")
           test -x "$binary"
