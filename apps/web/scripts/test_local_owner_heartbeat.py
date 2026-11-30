@@ -109,6 +109,43 @@ class HeartbeatTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     heartbeat.configure(profile)
 
+    def test_first_use_renewal_requires_empty_history_and_bound_store(self):
+        import sqlite3
+        from contextlib import closing
+        with tempfile.TemporaryDirectory() as d:
+            database = Path(d) / "outbox.db"
+            with closing(sqlite3.connect(database)) as db:
+                db.execute("CREATE TABLE inventory_latest_state(singleton,device_id)")
+                db.execute("INSERT INTO inventory_latest_state VALUES(1,?)", (DEVICE,))
+                db.execute("CREATE TABLE agent_state(singleton,heartbeat_schedule_seen,"
+                           "heartbeat_credential_pin_seen,heartbeat_reviewer_public_key_seen,"
+                           "heartbeat_first_pin_review_seen)")
+                db.execute("INSERT INTO agent_state VALUES(1,0,0,0,0)")
+                for table in ("outbox_events", "inventory_pending", "collection_gaps", "upload_batches",
+                              "heartbeat_schedule_checkpoint", "heartbeat_credential_pin",
+                              "heartbeat_reviewer_public_key_pin", "heartbeat_first_pin_review_usage"):
+                    db.execute(f"CREATE TABLE {table}(id)")
+                db.commit()
+            database.chmod(0o600)
+            before = database.read_bytes()
+            heartbeat.clean_renewal_store(database, DEVICE)
+            self.assertEqual(database.read_bytes(), before)
+            with closing(sqlite3.connect(database)) as db:
+                db.execute("UPDATE agent_state SET heartbeat_schedule_seen=1")
+                db.commit()
+            with self.assertRaisesRegex(RuntimeError, "RENEWAL_HEARTBEAT_HISTORY_MARKER"):
+                heartbeat.clean_renewal_store(database, DEVICE)
+
+    def test_expired_selection_is_only_for_readiness_planning(self):
+        candidates = {(DEVICE, "a" * 64): {"identity_pem": "fixture"}}
+        self.assertEqual(heartbeat.select_registered(candidates, ["DB_OK", "0:EXPIRED"],
+                                                     required_state="EXPIRED"),
+                         {"identity_pem": "fixture"})
+        for state in ("ACTIVE", "RENEWAL_SCOPE_OR_HISTORY_BLOCKED", "INACTIVE_OR_REVOKED"):
+            with self.assertRaises(RuntimeError):
+                heartbeat.select_registered(candidates, ["DB_OK", "0:" + state],
+                                             required_state="EXPIRED")
+
     def test_recovery_refuses_changed_shared_config(self):
         import json
         with tempfile.TemporaryDirectory() as d:

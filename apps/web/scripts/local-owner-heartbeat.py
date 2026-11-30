@@ -11,6 +11,8 @@ from pathlib import Path
 import re
 import signal
 import socket
+import sqlite3
+from contextlib import closing
 import ssl
 import subprocess
 import sys
@@ -163,7 +165,7 @@ def identity_candidates(data, config):
     return candidates
 
 
-def credential_rows(candidates, config):
+def credential_rows(candidates, config, renewal=False):
     # Use the existing documented personal PG18 container, never search
     # arbitrary Docker hosts or use Spring's production connection settings.
     require(not os.environ.get("DOCKER_HOST") and not os.environ.get("DOCKER_CONTEXT"),
@@ -188,6 +190,12 @@ def credential_rows(candidates, config):
         device_id(device)
         require(re.fullmatch(r"[a-f0-9]{64}", fingerprint), "INVALID_LOCAL_FINGERPRINT")
         values.append(f"({i}, '{device}'::uuid, '{fingerprint}')")
+    renewal_guard = """WHEN c.expires_at<=now() AND (
+      NOT EXISTS (SELECT 1 FROM public.device_groups g WHERE g.id=d.group_id AND g.name='local-test-devices')
+      OR EXISTS (SELECT 1 FROM public.device_heartbeat_request_ids h WHERE h.device_id=d.id)
+      OR (SELECT count(*) FROM public.device_credentials p WHERE p.device_id=d.id AND p.status='active')<>1
+      OR EXISTS (SELECT 1 FROM public.device_credentials p WHERE p.device_id=d.id AND p.status='pending')
+    ) THEN 'RENEWAL_SCOPE_OR_HISTORY_BLOCKED'""" if renewal else ""
     query = """BEGIN READ ONLY;
 SELECT CASE WHEN current_database()='lanveriq' AND current_user='lanveriq'
  AND current_setting('server_version_num')::integer BETWEEN 180000 AND 189999
@@ -198,6 +206,7 @@ SELECT x.idx || ':' || CASE
  WHEN d.enrollment_state <> 'active' OR d.revoked_at IS NOT NULL
    OR c.status <> 'active' OR c.revoked_at IS NOT NULL THEN 'INACTIVE_OR_REVOKED'
  WHEN c.issued_at > now() THEN 'NOT_YET_VALID'
+ """ + renewal_guard + """
  WHEN c.expires_at <= now() THEN 'EXPIRED'
  WHEN c.credential_epoch_id IS NULL
    OR c.credential_epoch_id = '00000000-0000-0000-0000-000000000000'::uuid THEN 'NO_EPOCH'
@@ -218,12 +227,12 @@ COMMIT;
     return result.stdout.decode().splitlines()
 
 
-def select_registered(candidates, rows):
+def select_registered(candidates, rows, required_state="ACTIVE"):
     require(rows and rows[0] == "DB_OK" and len(rows) == len(candidates) + 1,
             "LOCAL_POSTGRES_IDENTITY_CHECK_UNVERIFIED")
     states = []
     for i, row in enumerate(rows[1:]):
-        match = re.fullmatch(r"([0-9]+):(UNREGISTERED|INACTIVE_OR_REVOKED|NOT_YET_VALID|EXPIRED|NO_EPOCH|ACTIVE)", row)
+        match = re.fullmatch(r"([0-9]+):(UNREGISTERED|INACTIVE_OR_REVOKED|NOT_YET_VALID|EXPIRED|NO_EPOCH|ACTIVE|RENEWAL_SCOPE_OR_HISTORY_BLOCKED)", row)
         require(match is not None and int(match[1]) == i, "LOCAL_POSTGRES_IDENTITY_CHECK_UNVERIFIED")
         states.append(match[2])
     # Never choose between multiple registered device identities, even if
@@ -231,7 +240,7 @@ def select_registered(candidates, rows):
     matches = [i for i, state in enumerate(states) if state != "UNREGISTERED"]
     require(len(matches) == 1, "NO_UNIQUE_REGISTERED_TEST_IDENTITY")
     index = matches[0]
-    require(states[index] == "ACTIVE", "DEVICE_CREDENTIAL_" + states[index])
+    require(states[index] == required_state, "DEVICE_CREDENTIAL_" + states[index])
     return list(candidates.values())[index].copy()
 
 
@@ -265,6 +274,59 @@ def discover_profile():
     return value
 
 
+def clean_renewal_store(database, device):
+    """Read-only evidence for first-use renewal. Never open a live WAL."""
+    inspector_path = (Path(__file__).resolve().parents[2] / "agent/tools/linux"
+                      / "inspect-local-heartbeat-readiness.py")
+    inspector_spec = importlib.util.spec_from_file_location("heartbeat_readiness", inspector_path)
+    inspector = importlib.util.module_from_spec(inspector_spec)
+    inspector_spec.loader.exec_module(inspector)
+    private_file(database)
+    before = inspector.snapshot(database)
+    with closing(sqlite3.connect(database.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
+        db.execute("PRAGMA query_only=ON")
+        db.execute("PRAGMA trusted_schema=OFF")
+        require(db.execute("SELECT singleton,device_id FROM inventory_latest_state").fetchall()
+                == [(1, device)], "RENEWAL_DATABASE_DEVICE_MISMATCH")
+        for table in ("outbox_events", "inventory_pending", "collection_gaps", "upload_batches",
+                      "heartbeat_schedule_checkpoint", "heartbeat_credential_pin",
+                      "heartbeat_reviewer_public_key_pin", "heartbeat_first_pin_review_usage"):
+            require(db.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,),
+                    "RENEWAL_PENDING_OR_HEARTBEAT_HISTORY")
+        columns = {r[1] for r in db.execute("PRAGMA table_info(agent_state)")}
+        markers = ("heartbeat_schedule_seen", "heartbeat_credential_pin_seen",
+                   "heartbeat_reviewer_public_key_seen", "heartbeat_first_pin_review_seen")
+        require(set(markers) <= columns, "RENEWAL_SCHEMA_UNVERIFIED")
+        tables = {r[0] for r in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
+        has_local = "local_development_heartbeat_seen" in columns
+        require(has_local == ("local_development_heartbeat" in tables), "RENEWAL_SCHEMA_UNVERIFIED")
+        if has_local:
+            markers += ("local_development_heartbeat_seen",)
+            require(db.execute("SELECT count(*) FROM local_development_heartbeat").fetchone() == (0,),
+                    "RENEWAL_PENDING_OR_HEARTBEAT_HISTORY")
+        require(db.execute("SELECT singleton," + ",".join(markers) + " FROM agent_state").fetchall()
+                == [(1,) + (0,) * len(markers)], "RENEWAL_HEARTBEAT_HISTORY_MARKER")
+    require(inspector.snapshot(database) == before, "RENEWAL_DATABASE_CHANGED")
+
+
+def renewal_plan():
+    """Planning only: no signing, file writes, PG mutation or network ingress."""
+    data = xdg("XDG_DATA_HOME", ".local/share")
+    config = xdg("XDG_CONFIG_HOME", ".config")
+    candidates = identity_candidates(data, config)
+    value = select_registered(candidates, credential_rows(candidates, config, renewal=True),
+                              required_state="EXPIRED")
+    print("REGISTERED_EXPIRED_IDENTITY=PASS", flush=True)
+    require(input("Confirm all writers of the existing Agent database are stopped? Type yes: ") == "yes",
+            "RENEWAL_WRITERS_NOT_CONFIRMED_STOPPED")
+    try:
+        clean_renewal_store(Path(value["state_file"]), value["device_id"])
+    except (OSError, sqlite3.Error) as exc:
+        raise RuntimeError("RENEWAL_DATABASE_READ_ONLY_CHECK_FAILED") from exc
+    print("FIRST_USE_SQLITE_HISTORY_CHECK=PASS", flush=True)
+    print("RENEWAL_PLAN=READY_FOR_SEPARATE_REVIEW; NO_SIGNING_OR_MUTATION", flush=True)
+
+
 def configure(path):
     require(not path.exists() and not path.is_symlink(), "Existing profile; use run or doctor")
     value = discover_profile()
@@ -280,13 +342,17 @@ def configure(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("doctor", "configure", "run", "recover"))
+    parser.add_argument("action", choices=("doctor", "renewal-plan", "configure", "run", "recover"))
     args = parser.parse_args()
     require(os.getuid() != 0 and sys.stdin.isatty() and not os.environ.get("CI")
             and os.environ.get("GITHUB_ACTIONS") != "true", "Interactive local owner only")
     os.umask(0o077)
     profile_path = xdg("XDG_CONFIG_HOME", ".config") / "agent/heartbeat-local.toml"
     state = xdg("XDG_STATE_HOME", ".local/state") / "acceptance/mvp15-heartbeat"
+    if args.action == "renewal-plan":
+        require(not state.exists() and not state.is_symlink(), "Existing heartbeat session; recover first")
+        renewal_plan()
+        return
     if args.action == "doctor":
         discover_profile()
         print("IDENTITY_PREFLIGHT=PASS; no service or database changed")
