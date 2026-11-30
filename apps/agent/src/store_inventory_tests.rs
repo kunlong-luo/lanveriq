@@ -138,7 +138,9 @@ async fn development_fixture(store: &OutboxStore, device: Uuid) {
 #[tokio::test]
 async fn plan_a_exact_ack_then_epoch_mismatch_and_legacy_exclusion() {
     use crate::heartbeat_runtime::{HeartbeatAttemptOutcome, run_local_development_once};
-    use crate::transport::{CredentialEpochDisposition, CurrentCredentialEpoch, DeliveryDisposition};
+    use crate::transport::{
+        CredentialEpochDisposition, CurrentCredentialEpoch, DeliveryDisposition,
+    };
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("plan-a.sqlite");
     let device = Uuid::now_v7();
