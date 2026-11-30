@@ -96,7 +96,7 @@ Implementation layout **proposal only**: apps/desktop for the GPUI native Rust G
 
 将核心分为 SystemOperations / Ledger 两个端口；[SQLite ledger](../../apps/desktop/broker/ledger.rs) 经 Journaled 真实接入既有 coordinator，不允许 OS adapter 替换其预约与提交。复用 Agent 已锁 SQLx/SQLite/serde_json/Tokio，独立 broker DB，现有 Agent 业务 DB、Cargo.lock、GPUI 依赖不变。非特权 [integration harness](../../apps/agent/tests/broker_ledger_sqlite.rs) 仅借现有 Cargo graph 编译，不进入 Agent 运行时。固定 application_id/schema、WAL/FULL/quick_check、精确 schema、单条原子 INSERT + partial unique index、完整计划等值 commit、未决永久阻断；缺失/不安全模式/错误 schema 拒绝，无自动创建/迁移/清理。未来独立 bootstrap 负责真实 root custody、祖先目录/sidecar 和防替换审核；本源码无宿主机入口、无独立防数据库回退或真实中断恢复。待 CI：真实 SQLite 重开、双连接、计划错配、未决、拒绝不安全路径；OS/Polkit/发行 adapter 仍未接入，产品联合 L2/host L3 NOT RUN。
 
-前一证据提交 [7f651326](https://github.com/kunlong-luo/lanveriq/commit/7f65132631a4b67a99776bc93f0a2e4a7d4f1f59) docs #46401231542、Next #46401231365、RD-2 #46401231315、源码预览 #46401231389 SUCCESS。GPUI #46400443741 candidate 仍待复核。评分 71/100 不变。
+前一证据提交 [7f651326](https://github.com/kunlong-luo/lanveriq/commit/7f65132631a4b67a99776bc93f0a2e4a7d4f1f59) docs #46401231542、Next #46401231365、RD-2 #46401231315、源码预览 #46401231389 SUCCESS。GPUI #46400443741 四 jobs SUCCESS。6204188d 的 Agent #46402322368 FAIL 于 rustfmt（实际格式差异）；按原检查器输出修复格式，不放宽标准，功能验收待复核。评分 71/100 不变。
 
 ## Definition of done and status
 

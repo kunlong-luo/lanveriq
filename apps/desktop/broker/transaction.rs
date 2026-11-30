@@ -7,7 +7,11 @@ pub type Digest = [u8; 32];
 pub type RequestId = [u8; 16];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Action { Install, Upgrade, Remove }
+pub enum Action {
+    Install,
+    Upgrade,
+    Remove,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Peer {
@@ -67,9 +71,17 @@ pub enum Outcome {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Authorization { Granted, Denied, Cancelled }
+pub enum Authorization {
+    Granted,
+    Denied,
+    Cancelled,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Reservation { Reserved, Replay, BusyOrUnresolved }
+pub enum Reservation {
+    Reserved,
+    Replay,
+    BusyOrUnresolved,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unverified;
 
@@ -81,9 +93,15 @@ pub struct Plan {
     before: Snapshot,
 }
 impl Plan {
-    pub fn id(&self) -> RequestId { self.id }
-    pub fn action(&self) -> Action { self.action }
-    pub fn before(&self) -> &Snapshot { &self.before }
+    pub fn id(&self) -> RequestId {
+        self.id
+    }
+    pub fn action(&self) -> Action {
+        self.action
+    }
+    pub fn before(&self) -> &Snapshot {
+        &self.before
+    }
 }
 
 /// Server-side port only. No implementation is approved or shipped today.
@@ -112,19 +130,34 @@ impl<T: SystemOperations + Ledger> Platform for T {}
 fn valid(s: &Snapshot, sender: &str, action: Action) -> bool {
     let p = &s.peer;
     let r = &s.release;
-    if !sender.starts_with(':') || sender != p.unique_bus_name
-        || p.uid == 0 || p.pid == 0 || p.start_ticks == 0
-        || p.active_local_session.is_empty() || !s.stopped_and_disabled
-        || r.version.is_empty() || r.high_water_sequence == 0
-        || [r.archive, r.payload, r.signed_index, r.publisher_root,
-            r.independent_witness].contains(&[0; 32])
-    { return false; }
+    if !sender.starts_with(':')
+        || sender != p.unique_bus_name
+        || p.uid == 0
+        || p.pid == 0
+        || p.start_ticks == 0
+        || p.active_local_session.is_empty()
+        || !s.stopped_and_disabled
+        || r.version.is_empty()
+        || r.high_water_sequence == 0
+        || [
+            r.archive,
+            r.payload,
+            r.signed_index,
+            r.publisher_root,
+            r.independent_witness,
+        ]
+        .contains(&[0; 32])
+    {
+        return false;
+    }
     match (&s.installed, action) {
         (Installed::Absent, Action::Install) => true,
-        (Installed::Older { version, payload }, Action::Upgrade | Action::Remove) =>
-            !version.is_empty() && version != &r.version && *payload != [0; 32],
-        (Installed::Current { version, payload }, Action::Remove) =>
-            version == &r.version && payload == &r.payload,
+        (Installed::Older { version, payload }, Action::Upgrade | Action::Remove) => {
+            !version.is_empty() && version != &r.version && *payload != [0; 32]
+        }
+        (Installed::Current { version, payload }, Action::Remove) => {
+            version == &r.version && payload == &r.payload
+        }
         _ => false,
     }
 }
@@ -132,11 +165,18 @@ fn valid(s: &Snapshot, sender: &str, action: Action) -> bool {
 /// Called only by the future trusted transport using a server-generated ID.
 /// Prepare reads; it neither authorizes nor reserves any package mutation.
 pub fn prepare<P: Platform>(
-    platform: &mut P, sender: &str, id: RequestId, action: Action,
+    platform: &mut P,
+    sender: &str,
+    id: RequestId,
+    action: Action,
 ) -> Result<Plan, Outcome> {
-    if id == [0; 16] { return Err(Outcome::Denied); }
+    if id == [0; 16] {
+        return Err(Outcome::Denied);
+    }
     let before = platform.observe(sender).map_err(|_| Outcome::Denied)?;
-    if !valid(&before, sender, action) { return Err(Outcome::Denied); }
+    if !valid(&before, sender, action) {
+        return Err(Outcome::Denied);
+    }
     Ok(Plan { id, action, before })
 }
 
@@ -151,8 +191,9 @@ fn post_matches(plan: &Plan, state: &PostState) -> bool {
     }
     match (plan.action, &state.installed) {
         (Action::Remove, Installed::Absent) => true,
-        (Action::Install | Action::Upgrade, Installed::Current { version, payload }) =>
-            version == &plan.before.release.version && payload == &plan.before.release.payload,
+        (Action::Install | Action::Upgrade, Installed::Current { version, payload }) => {
+            version == &plan.before.release.version && payload == &plan.before.release.payload
+        }
         _ => false,
     }
 }
@@ -166,13 +207,15 @@ pub fn execute<P: Platform>(platform: &mut P, sender: &str, plan: Plan) -> Outco
         return Outcome::Changed;
     }
     match platform.authorize(&plan) {
-        Ok(Authorization::Granted) => {},
+        Ok(Authorization::Granted) => {}
         Ok(Authorization::Cancelled) => return Outcome::Cancelled,
         _ => return Outcome::Denied,
     }
-    if !unchanged(platform, &plan) { return Outcome::Changed; }
+    if !unchanged(platform, &plan) {
+        return Outcome::Changed;
+    }
     match platform.reserve(&plan) {
-        Ok(Reservation::Reserved) => {},
+        Ok(Reservation::Reserved) => {}
         Ok(Reservation::Replay) => return Outcome::Replay,
         _ => return Outcome::RecoveryRequired,
     }
@@ -180,7 +223,7 @@ pub fn execute<P: Platform>(platform: &mut P, sender: &str, plan: Plan) -> Outco
         return Outcome::RecoveryRequired;
     }
     match platform.verify_post(&plan) {
-        Ok(state) if post_matches(&plan, &state) => {},
+        Ok(state) if post_matches(&plan, &state) => {}
         _ => return Outcome::RecoveryRequired,
     }
     match platform.commit(&plan) {
@@ -208,18 +251,41 @@ mod tests {
         fn new() -> Self {
             Self {
                 snapshot: Snapshot {
-                    peer: Peer { unique_bus_name: ":1.42".into(), uid: 1000, pid: 123,
-                        start_ticks: 9, active_local_session: "session".into() },
-                    release: Release { version: "0.1.0~dev1".into(), archive: [1; 32],
-                        payload: [2; 32], signed_index: [3; 32], publisher_root: [4; 32],
-                        independent_witness: [5; 32], high_water_sequence: 2 },
-                    installed: Installed::Absent, retained: [6; 32], stopped_and_disabled: true,
+                    peer: Peer {
+                        unique_bus_name: ":1.42".into(),
+                        uid: 1000,
+                        pid: 123,
+                        start_ticks: 9,
+                        active_local_session: "session".into(),
+                    },
+                    release: Release {
+                        version: "0.1.0~dev1".into(),
+                        archive: [1; 32],
+                        payload: [2; 32],
+                        signed_index: [3; 32],
+                        publisher_root: [4; 32],
+                        independent_witness: [5; 32],
+                        high_water_sequence: 2,
+                    },
+                    installed: Installed::Absent,
+                    retained: [6; 32],
+                    stopped_and_disabled: true,
                 },
-                post: PostState { installed: Installed::Current { version: "0.1.0~dev1".into(),
-                    payload: [2; 32] }, retained: [6; 32], stopped_and_disabled: true },
-                auth: Authorization::Granted, reservation: Reservation::Reserved,
-                change_after_auth: false, change_after_reserve: false,
-                apply_fails: false, commit_fails: false, calls: vec![],
+                post: PostState {
+                    installed: Installed::Current {
+                        version: "0.1.0~dev1".into(),
+                        payload: [2; 32],
+                    },
+                    retained: [6; 32],
+                    stopped_and_disabled: true,
+                },
+                auth: Authorization::Granted,
+                reservation: Reservation::Reserved,
+                change_after_auth: false,
+                change_after_reserve: false,
+                apply_fails: false,
+                commit_fails: false,
+                calls: vec![],
             }
         }
         fn run(&mut self, action: Action) -> Outcome {
@@ -231,30 +297,44 @@ mod tests {
     }
     impl SystemOperations for Fake {
         fn observe(&mut self, _: &str) -> Result<Snapshot, Unverified> {
-            self.calls.push("observe"); Ok(self.snapshot.clone())
+            self.calls.push("observe");
+            Ok(self.snapshot.clone())
         }
         fn authorize(&mut self, _: &Plan) -> Result<Authorization, Unverified> {
             self.calls.push("authorize");
-            if self.change_after_auth { self.snapshot.peer.start_ticks += 1; }
+            if self.change_after_auth {
+                self.snapshot.peer.start_ticks += 1;
+            }
             Ok(self.auth)
         }
         fn apply(&mut self, _: &Plan) -> Result<(), Unverified> {
             self.calls.push("apply");
-            if self.apply_fails { Err(Unverified) } else { Ok(()) }
+            if self.apply_fails {
+                Err(Unverified)
+            } else {
+                Ok(())
+            }
         }
         fn verify_post(&mut self, _: &Plan) -> Result<PostState, Unverified> {
-            self.calls.push("post"); Ok(self.post.clone())
+            self.calls.push("post");
+            Ok(self.post.clone())
         }
     }
     impl Ledger for Fake {
         fn reserve(&mut self, _: &Plan) -> Result<Reservation, Unverified> {
             self.calls.push("reserve");
-            if self.change_after_reserve { self.snapshot.release.archive = [8; 32]; }
+            if self.change_after_reserve {
+                self.snapshot.release.archive = [8; 32];
+            }
             Ok(self.reservation)
         }
         fn commit(&mut self, _: &Plan) -> Result<(), Unverified> {
             self.calls.push("commit");
-            if self.commit_fails { Err(Unverified) } else { Ok(()) }
+            if self.commit_fails {
+                Err(Unverified)
+            } else {
+                Ok(())
+            }
         }
     }
 
@@ -262,15 +342,30 @@ mod tests {
     fn fixed_install_sequence() {
         let mut f = Fake::new();
         assert_eq!(f.run(Action::Install), Outcome::Committed);
-        assert_eq!(f.calls, ["observe","observe","authorize","observe","reserve",
-                            "observe","apply","post","commit"]);
+        assert_eq!(
+            f.calls,
+            [
+                "observe",
+                "observe",
+                "authorize",
+                "observe",
+                "reserve",
+                "observe",
+                "apply",
+                "post",
+                "commit"
+            ]
+        );
     }
     #[test]
     fn upgrade_and_remove_require_expected_state() {
         let mut f = Fake::new();
         assert_eq!(f.run(Action::Upgrade), Outcome::Denied);
         assert_eq!(f.run(Action::Remove), Outcome::Denied);
-        f.snapshot.installed = Installed::Older { version: "0.1.0~dev0".into(), payload: [9; 32] };
+        f.snapshot.installed = Installed::Older {
+            version: "0.1.0~dev0".into(),
+            payload: [9; 32],
+        };
         assert_eq!(f.run(Action::Install), Outcome::Denied);
         assert_eq!(f.run(Action::Upgrade), Outcome::Committed);
         f.snapshot.installed = f.post.installed.clone();
@@ -296,13 +391,17 @@ mod tests {
     }
     #[test]
     fn authorization_and_subject_changes_are_nonmutating() {
-        for (auth, expected) in [(Authorization::Denied, Outcome::Denied),
-                                 (Authorization::Cancelled, Outcome::Cancelled)] {
-            let mut f = Fake::new(); f.auth = auth;
+        for (auth, expected) in [
+            (Authorization::Denied, Outcome::Denied),
+            (Authorization::Cancelled, Outcome::Cancelled),
+        ] {
+            let mut f = Fake::new();
+            f.auth = auth;
             assert_eq!(f.run(Action::Install), expected);
             assert!(!f.calls.contains(&"reserve"));
         }
-        let mut f = Fake::new(); f.change_after_auth = true;
+        let mut f = Fake::new();
+        f.change_after_auth = true;
         assert_eq!(f.run(Action::Install), Outcome::Changed);
         assert!(!f.calls.contains(&"reserve"));
         let mut f = Fake::new();
@@ -312,13 +411,17 @@ mod tests {
     }
     #[test]
     fn durable_reservation_is_mandatory() {
-        for (r, expected) in [(Reservation::Replay, Outcome::Replay),
-                              (Reservation::BusyOrUnresolved, Outcome::RecoveryRequired)] {
-            let mut f = Fake::new(); f.reservation = r;
+        for (r, expected) in [
+            (Reservation::Replay, Outcome::Replay),
+            (Reservation::BusyOrUnresolved, Outcome::RecoveryRequired),
+        ] {
+            let mut f = Fake::new();
+            f.reservation = r;
             assert_eq!(f.run(Action::Install), expected);
             assert!(!f.calls.contains(&"apply"));
         }
-        let mut f = Fake::new(); f.change_after_reserve = true;
+        let mut f = Fake::new();
+        f.change_after_reserve = true;
         assert_eq!(f.run(Action::Install), Outcome::RecoveryRequired);
         assert!(!f.calls.contains(&"apply"));
     }
