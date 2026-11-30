@@ -108,7 +108,7 @@ class LocalDeviceEnrollmentConfiguration {
             requireLocalConfiguration(env);
             requireManualExecution(System.getenv());
             Console console = System.console();
-            if (console == null) {
+            if (console == null || "root".equals(System.getProperty("user.name"))) {
                 throw new IllegalStateException("Attached local terminal required");
             }
             requireTestDatabase(manager);
@@ -257,6 +257,7 @@ class LocalDeviceEnrollmentConfiguration {
                 .lookupPrincipalByName(System.getProperty("user.name"));
         if (!manifest.isAbsolute() || !manifest.equals(manifest.toRealPath())
                 || !manifest.getFileName().toString().equals("renewal.properties")
+                || !manifest.getParent().getFileName().toString().equals("renewal-pending")
                 || !Files.isRegularFile(manifest, LinkOption.NOFOLLOW_LINKS)
                 || !owner.equals(processOwner)
                 || !Files.getOwner(manifest.getParent()).equals(processOwner)

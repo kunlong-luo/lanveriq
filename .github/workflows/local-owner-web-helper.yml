@@ -104,7 +104,7 @@ jobs:
             sleep 1
           done
           docker exec "$cid" pg_isready -h 127.0.0.1 -U lanveriq -d lanveriq >/dev/null
-          for migration in V1__device_identity_foundation.sql V7__device_heartbeat_latest.sql V9__device_heartbeat_request_replay_guard.sql V12__bind_server_credential_epoch_identity.sql; do
+          for migration in V1__device_identity_foundation.sql V2__admin_authorization_foundation.sql V7__device_heartbeat_latest.sql V9__device_heartbeat_request_replay_guard.sql V12__bind_server_credential_epoch_identity.sql; do
             docker exec -i "$cid" psql -X -q -v ON_ERROR_STOP=1 -U lanveriq -d lanveriq \
               < "apps/server/src/main/resources/db/migration/$migration"
           done
@@ -114,7 +114,7 @@ jobs:
             ('00000000-0000-7000-8000-000000000001','00000000-0000-7000-8000-000000000010','active');
           INSERT INTO device_credentials(device_id,client_cert_sha256_fingerprint,issuer_id,serial_number,
             csr_spki_digest,status,issued_at,expires_at)
-            VALUES ('00000000-0000-7000-8000-000000000001',repeat('b',64),'fixture','1',repeat('c',64),
+            VALUES ('00000000-0000-7000-8000-000000000001',repeat('b',64),repeat('d',64),'1',repeat('c',64),
             'active',now()-interval '2 days',now()-interval '1 day');
           SQL
           python3 - "$work" <<'PY'
@@ -156,4 +156,63 @@ jobs:
           assert rows == ["DB_OK", "0:EXPIRED"], rows
           assert heartbeat.select_registered(candidates, rows, required_state="EXPIRED") == {"identity_pem": "expired"}
           print("PASS: renewal planning matches only expired identity in local-test-devices")
+          PY
+
+          # Change only the disposable fixture to the real non-superuser owner
+          # policy; the production/owner command never changes roles or ACLs.
+          docker exec -i "$cid" psql -X -q -v ON_ERROR_STOP=1 -U lanveriq -d lanveriq <<'SQL'
+          CREATE ROLE fixture_admin LOGIN SUPERUSER;
+          REVOKE ALL ON DATABASE lanveriq FROM PUBLIC;
+          SQL
+          docker exec "$cid" psql -X -q -v ON_ERROR_STOP=1 -U fixture_admin -d lanveriq \
+            -c "ALTER ROLE lanveriq NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+          python3 - "$work" <<'PY'
+          import importlib.util
+          from pathlib import Path
+          import sys
+          spec = importlib.util.spec_from_file_location("renewal", Path("apps/web/scripts/local-owner-renewal.py"))
+          renewal = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(renewal)
+          password = renewal.hb.local_database_password(Path(sys.argv[1]))
+          device = "00000000-0000-7000-8000-000000000001"
+          epoch, issuer, spki = renewal.old_binding(password, device, "b"*64)
+          assert issuer == "d"*64 and spki == "c"*64
+          record = {"device":device,"old_epoch":epoch,"old_fingerprint":"b"*64,"new_fingerprint":"a"*64}
+          assert renewal.proof(password, record) == "NOT_COMMITTED"
+          print("PASS: real read-only PG18 old epoch and issuer proof")
+          PY
+          docker exec -i "$cid" psql -X -q -v ON_ERROR_STOP=1 -U lanveriq -d lanveriq <<'SQL'
+          BEGIN;
+          UPDATE device_credentials SET status='revoked',revoked_at=clock_timestamp()
+          WHERE client_cert_sha256_fingerprint=repeat('b',64);
+          INSERT INTO device_credentials(device_id,client_cert_sha256_fingerprint,issuer_id,serial_number,
+            csr_spki_digest,status,issued_at,expires_at)
+            VALUES ('00000000-0000-7000-8000-000000000001',repeat('a',64),repeat('d',64),'2',repeat('c',64),
+            'active',now()-interval '1 minute',now()+interval '1 day');
+          INSERT INTO users(id,normalized_login,password_hash) VALUES
+            ('00000000-0000-7000-8000-000000000020','fixture-renewal-admin','synthetic-only');
+          INSERT INTO admin_access_log(principal_id,resource_id,device_group_id,action,outcome)
+            SELECT '00000000-0000-7000-8000-000000000020',o.device_id,
+              '00000000-0000-7000-8000-000000000010',
+              'local_certificate.renew:'||o.id||':'||n.id,'allowed'
+            FROM device_credentials o,device_credentials n
+            WHERE o.client_cert_sha256_fingerprint=repeat('b',64)
+              AND n.client_cert_sha256_fingerprint=repeat('a',64);
+          COMMIT;
+          SQL
+          python3 - "$work" <<'PY'
+          import importlib.util
+          from pathlib import Path
+          import sys
+          spec = importlib.util.spec_from_file_location("renewal", Path("apps/web/scripts/local-owner-renewal.py"))
+          renewal = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(renewal)
+          password = renewal.hb.local_database_password(Path(sys.argv[1]))
+          device = "00000000-0000-7000-8000-000000000001"
+          epoch = renewal.query(password, "SELECT credential_epoch_id FROM device_credentials WHERE client_cert_sha256_fingerprint=repeat('b',64);")
+          record = {"device":device,"old_epoch":epoch,"old_fingerprint":"b"*64,"new_fingerprint":"a"*64}
+          assert renewal.proof(password, record) == "COMMITTED"
+          record["new_fingerprint"] = "e"*64
+          assert renewal.proof(password, record) == "CONFLICT"
+          print("PASS: real PG18 recovery proof requires exact credential pair and audit")
           PY
