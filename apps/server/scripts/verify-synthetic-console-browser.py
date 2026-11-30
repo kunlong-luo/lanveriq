@@ -1358,14 +1358,25 @@ def verify_local_owner_web(browser, password, db_container):
                 "mvp14_previous_page")
         with a.expect_response(lambda response:
                 re.fullmatch(r"/api/v1/devices/[0-9a-f-]{36}", urlsplit(response.url).path) and
-                response.status == 200):
+                response.status == 200) as detail_response:
             a.get_by_role("button", name="查看" + first + "的详情", exact=True).click()
         a.locator('[data-local-owner-state="ready"]').wait_for()
+        body = detail_response.value.json()
+        labels = {"online": "在线", "stale": "延迟", "offline": "离线",
+                  "unknown": "待确认", "revoked": "已撤销"}
+        state = body.get("connectivity_status")
+        require(state in labels, "mvp15_authoritative_connectivity_contract")
         require(a.get_by_role("heading", name="设备详情", exact=True).count() == 1 and
                 a.get_by_text(first, exact=True).count() == 1 and
-                a.get_by_text("连接状态：待确认", exact=False).count() == 1 and
+                a.get_by_text("连接状态：" + labels[state], exact=False).count() == 1 and
                 a.locator(".device-table").count() == 0,
                 "mvp14_authorized_detail_dom")
+        a.get_by_role("tab", name="健康", exact=True).focus()
+        a.get_by_role("tab", name="健康", exact=True).press("Enter")
+        require(a.get_by_text("连接状态（查询时）", exact=True).count() == 1 and
+                a.get_by_text("采集覆盖", exact=True).count() == 1 and
+                a.get_by_text("未验证", exact=True).count() == 1,
+                "mvp15_health_is_not_collection_coverage")
         a.get_by_role("tab", name="网络", exact=True).focus()
         a.get_by_role("tab", name="网络", exact=True).press("Enter")
         require(a.get_by_text("网络信息受限", exact=True).count() == 1,

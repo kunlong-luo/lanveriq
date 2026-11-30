@@ -240,6 +240,30 @@ class PostgreSqlDeviceDirectoryIT {
         assertTrue(directory.find(first).isEmpty());
         assertTrue(directory.find(outsider).isEmpty());
     }
+    /** Synthetic receipt-age fixtures only; never backdate a real owner heartbeat. */
+    @Test
+    void scopedHeartbeatReadTransitionsAndRecoveryAreServerTimed() {
+        assertEquals("online", directory.find(first).orElseThrow().connectivityStatus());
+        for (int age : new int[]{120, 400, 0, -60}) {
+            new TransactionTemplate(managerTx).executeWithoutResult(ignored ->
+                manager.createNativeQuery("""
+                        UPDATE device_heartbeat_latest
+                        SET received_at=clock_timestamp()-(:age * INTERVAL '1 second')
+                        WHERE device_id=:device
+                        """).setParameter("age", age).setParameter("device", first).executeUpdate());
+            String expected = switch (age) {
+                case 120 -> "stale";
+                case 400 -> "offline";
+                case 0 -> "online";
+                default -> "unknown";
+            };
+            assertEquals(expected, directory.find(first).orElseThrow().connectivityStatus());
+            assertEquals(expected, directory.list(null, 100).items().stream()
+                    .filter(e -> e.deviceId().equals(first)).findFirst().orElseThrow().connectivityStatus());
+            assertTrue(directory.find(outsider).isEmpty());
+        }
+    }
+
     @Test
     void monitoringOverviewCountsOnlyCurrentGroupsAndExcludesPendingFromOffline() {
         new TransactionTemplate(managerTx).executeWithoutResult(ignored -> {

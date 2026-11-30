@@ -52,6 +52,7 @@ on:
       - 'apps/server/src/main/java/com/lanveriq/server/events/JpaDeviceInventoryRepository.java'
       - 'apps/server/src/main/java/com/lanveriq/server/events/JpaDeviceHeartbeatRepository.java'
       - 'apps/server/src/main/resources/db/migration/**'
+      - 'apps/server/src/main/java/com/lanveriq/server/devices/**'
       - 'apps/server/src/integrationTest/**'
       - 'apps/server/src/main/resources/application-agent-upstream-mtls-acceptance.yml'
       - 'apps/server/src/main/resources/application.yml'

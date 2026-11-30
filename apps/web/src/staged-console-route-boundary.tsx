@@ -396,6 +396,8 @@ export function StagedConsoleRouteBoundary({view, localOwner = false}: Readonly<
             <button type="button" className="secondary-action" onClick={() => ownerRead(ownerQuery)}>返回设备清单</button>
             <h2 tabIndex={-1} ref={resultHeading}>设备详情</h2>
             {ownerDetail.kind === 'ready' ? <>
+              <button type="button" className="secondary-action"
+                onClick={() => void ownerRead(ownerQuery, ownerDetail.row.id)}>重新读取详情</button>
               <Card><CardHeader><CardTitle>{ownerDetail.row.label}</CardTitle>
                 <CardDescription>设备组：{ownerDetail.row.group} · 连接状态：{statusLabel[ownerDetail.row.connectivity]}</CardDescription></CardHeader></Card>
               <DeviceDetailTabs row={ownerDetail.row}/>
