@@ -31,11 +31,11 @@ fn provision() -> (tempfile::TempDir, PathBuf) {
         )
         .await
         .unwrap();
-        sqlx::query(&format!("PRAGMA application_id={APPLICATION_ID}"))
+        sqlx::query("PRAGMA application_id=1280725314")
             .execute(&mut c)
             .await
             .unwrap();
-        sqlx::query(&format!("PRAGMA user_version={SCHEMA_VERSION}"))
+        sqlx::query("PRAGMA user_version=1")
             .execute(&mut c)
             .await
             .unwrap();
