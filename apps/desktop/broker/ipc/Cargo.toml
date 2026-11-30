@@ -1,0 +1,11 @@
+[package]
+name = "lanveriq-desktop-broker-ipc"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Independent source-only library. No daemon, activation file or host policy.
+[workspace]
+
+[dependencies]
+zbus = "=5.19.0"

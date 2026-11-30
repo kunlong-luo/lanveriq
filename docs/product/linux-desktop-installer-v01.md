@@ -104,6 +104,12 @@ Implementation layout **proposal only**: apps/desktop for the GPUI native Rust G
 
 新增 [Linux OS peer adapter](../../apps/desktop/broker/os_peer.rs)，接入 Rust 核心模块；复用系统 busctl/pkcheck、内核 proc 与 logind，不改变 Agent/Cargo.lock/GPUI 依赖。只接受未来服务端真实 unique sender（不是客户端声明），固定原生查询 UID/PID/start ticks、活动本地图形会话、UID 匹配、重复核验；无会话/远程/非活动/root/异常拒绝。固定三个产品动作的非交互 Polkit 观察，YES 仅 OsYesNotApproved，绝不生成 Granted；尚未接入 SystemOperations 的真实发行/包执行，未导出 D-Bus 服务、交互认证或安装权限。四组新增源码/真实 proc 测试 PENDING；实际 system D-Bus/logind 联合、交互 Polkit 与发行 adapter NOT RUN。需在后续隔离原生环境验证 busctl 精确输出和 GPUI 进程实际 logind 会话映射；不能通过环境或猜测会话降级。保持所有生产权限关闭。
 
+### G-05.2 产品固定 D-Bus 协议（2026-11-30，源码候选）
+
+系统身份适配功能 [50c7851f](https://github.com/kunlong-luo/lanveriq/commit/50c7851ff8768dc6b1223b9ec11fbeea8034c55e) [Broker #46403777775](https://github.com/kunlong-luo/lanveriq/actions/runs/46403777775) SUCCESS，job 141796691742 日志独立 10/10、SQLite 集成 14/14（含 4 新身份测试）；docs #46403777671、Next #46403777714、RD-2 #46403777733、源码预览 #46403777683 SUCCESS。实际活动 logind 和交互 Polkit NOT RUN。
+
+新增独立 [Rust zbus 接口库](../../apps/desktop/broker/ipc/src/lib.rs)，复用 GPUI 已锁 zbus 5.19.0，不改变 GUI Cargo.toml/lock 或 Agent graph。候选协议 org.lanveriq.Agent.Package1 固定对象路径、GetCapabilities、PrepareInstall/Upgrade/Remove（均无 caller 参数）；状态明示 release 未批准、不发计划、无 Execute/Cancel/Start/Enable/Purge/通用命令。zbus 直接提取真实消息 header；当前仅验证 sender 存在，不将私有总线 sender 误用于 system bus 查询、不声称身份认证。使用真实 dbus-run-session CI 验证调用/错误参数/不存在方法/introspection；独立候选 lock 先由现有桌面 lock seed 解析且全部 registry 身份与 checksum 必须为其子集，待 CI 后固化精确 lock。没有生产 daemon、激活文件或授权政策；未连接真实 OS adapter/SQLite 执行，保持产品交付门禁。新协议编译/私有总线验收 PENDING；system bus 交互及发行信任 NOT RUN。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.
