@@ -1,6 +1,6 @@
 # MVP-14 所有人本机 Web 设备详情与查询执行卡
 
-**可进入限定本机验收：最终功能 93c1bdee 七项 CI SUCCESS，archive/native 业务 L2 [#46266064589](https://github.com/kunlong-luo/lanveriq/actions/runs/46266064589) 双模式 PASS，544a864c 四项文档/安全 CI SUCCESS。** MVP-14 尚未结项，实际本机及独立 L3 NOT RUN。仅在现有授权本机窗口执行，非生产部署或授权新增采集。执行证据以[任务账本](../planning/local-mvp-tasks.md)为准。
+**已结项（2026-11-30，限定本机 MVP）：** 最终功能 93c1bdee 七项 CI SUCCESS，[#46266064589](https://github.com/kunlong-luo/lanveriq/actions/runs/46266064589) archive/native 双模式 L2 PASS，所有人业务、安全及四项收尾 OWNER_REPORTED_PASS。真实多页/跨组及独立 L3 NOT RUN，所有人未提供精确本机 HEAD。历史 403 根因和疑似扩展注入警告未独立复核。以下为已完成验收的操作参考，不授权再次开启入口或新增采集；执行证据以[任务账本](../planning/local-mvp-tasks.md)为准。
 
 ## 范围与复用
 沿用 [MVP-13](mvp13-local-owner-web.md) 已准备的规范 HTTPS、私有 loopback Caddy、独立 IDEA Local Web、原可信 CA/代理 mTLS、既有授权管理员和已存在设备。该卡中的历史 MVP-13 路径范围不被追溯修改；MVP-14 只在临时/日常本机 renderer 额外允许 GET /api/v1/devices/{canonical UUID}，详情在 /devices 工作区切换，直接 /devices/{id} 不成为真实本机详情路由。禁止新增设备/权限/库存、后台采集、心跳接收、远控、注册、证书签发及生产入口。

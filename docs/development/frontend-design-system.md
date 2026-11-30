@@ -61,7 +61,7 @@
 2. 精确功能 SHA 的 Next L1（单测/类型/构建/路由）、Chromium 视觉/键盘/窄屏、隔离 owner HTTPS（archive/native；认证、双组拒绝、失联清空、登出、匿名导航）、Pages 断开及 RD-2 安全回归实际 PASS；记录失败、PENDING、NOT RUN 和真实截图证据。
 3. 更新 CURRENT_STATUS、任务账本及交接；未经验证不提高评分、不结项、不开始 MVP-14。实际本机或独立 L3 未执行则明确 NOT RUN。
 
-## MVP-14 · 授权设备查询与详情（实施中，尚未结项）
+## MVP-14 · 授权设备查询与详情（DONE，限定本机 MVP）
 
 受控本机及隔离验收专用，复用现有表格、Base UI Select/Tabs、Card、EvidenceNotice 和统一 tokens；设备名称采用服务端前缀搜索，组筛选以 UUID 权限交集为准，UUID 升序游标分页，筛选重置游标，不伪造全局排序或总数。详情独立授权 GET 并按既有白名单展示，未知/拒绝/空/加载/错误分离，登出、失联及过期会话清除授权数据；网络字段受限，在线状态待确认。68d46f90/917ffdac 接线同工作区详情（无新增 Next 路由）、当前授权页组选择及服务端双向游标；复用 44px 控件、Card 与 Tabs，932ea58c 约束 owner 工作区 Grid 最小宽度，46e54fa1 真实键盘滚动等待；原窄屏返回断言失败，46e54fa1 archive/native L2 #46265748134 真实 UI/窄屏/键盘重验 PASS；93c1bdee 补原生安全预检且七项 CI SUCCESS，最终隔离 L2 #46266064589 双模式 PASS，本机待验；普通预览不接线，不放宽生产权限。实际执行证据见[任务账本](../planning/local-mvp-tasks.md)。
 
@@ -168,3 +168,5 @@ passed compilation of complete Orval Fetch/Query hooks against the
 passed UI tests and the production smoke. No runtime page imports
 the generated client and no real business API has been enabled.
 PostgreSQL 18, Caddy HTTPS and session/RBAC manual tests remain open.
+
+2026-11-30 维护者接受分层证据，MVP-14 限定本机 DONE：93c1bdee 七项 CI SUCCESS，[双模式 HTTPS L2 #46266064589](https://github.com/kunlong-luo/lanveriq/actions/runs/46266064589) PASS；所有人真实详情、搜索/筛选、窄屏、键盘及安全收尾 PASS。本机多页/跨组与独立 L3 NOT RUN；疑似浏览器扩展注入 hydration 警告未做禁用扩展复验，不掩盖真实警告。14/16，71/100，生产门禁保持 OFF。后续任务不在本轮范围。
