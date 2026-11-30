@@ -91,8 +91,10 @@ def status(context, path, method="GET"):
 
 def closed(context, device):
     path = f"/api/v1/devices/{device}/heartbeats"
-    # No business POST, even while verifying the restored configuration.
-    return status(context, path + "/credential-epoch") == 503 and status(context, path) == 503
+    # A deliberately empty body is not a valid heartbeat. Verify both exact
+    # methods are closed without generating any valid business request.
+    return (status(context, path + "/credential-epoch") == 503
+            and status(context, path, "POST") == 503)
 
 
 def recover(config, container, state, context, device):
@@ -214,6 +216,7 @@ def main():
                      "Active current credential epoch GET failed")
         other = "00000000-0000-7000-8000-000000000000"
         require(status(context, f"/api/v1/devices/{other}/heartbeats/credential-epoch") == 503
+                and status(context, f"/api/v1/devices/{other}/heartbeats", "POST") == 503
                 and status(context, path) == 503
                 and status(context, path + "/requests/" + other) == 503,
                 "Restricted route negative failed")

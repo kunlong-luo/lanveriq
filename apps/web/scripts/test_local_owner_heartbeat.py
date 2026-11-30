@@ -20,7 +20,9 @@ class HeartbeatTests(unittest.TestCase):
         with patch.object(heartbeat, "status", side_effect=[503, 503]) as status:
             self.assertTrue(heartbeat.closed(None, DEVICE))
             self.assertEqual(status.call_count, 2)
-            self.assertTrue(all(len(call.args) == 2 for call in status.call_args_list))
+            self.assertEqual(status.call_args_list[0].args[1],
+                             f"/api/v1/devices/{DEVICE}/heartbeats/credential-epoch")
+            self.assertEqual(status.call_args_list[1].args[2], "POST")
         with patch.object(heartbeat, "status", return_value=200):
             self.assertFalse(heartbeat.closed(None, DEVICE))
 
