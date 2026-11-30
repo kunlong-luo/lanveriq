@@ -183,11 +183,10 @@ impl OutboxStore {
         }
         let mut tx = self.pool.begin().await?;
         verify_heartbeat_owner(&mut tx, device_id).await?;
-        let owner: Option<String> = sqlx::query_scalar(
-            "SELECT device_id FROM inventory_latest_state WHERE singleton=1",
-        )
-        .fetch_optional(&mut *tx)
-        .await?;
+        let owner: Option<String> =
+            sqlx::query_scalar("SELECT device_id FROM inventory_latest_state WHERE singleton=1")
+                .fetch_optional(&mut *tx)
+                .await?;
         let counts: (i64, i64, i64, i64) = sqlx::query_as(
             "SELECT (SELECT count(*) FROM outbox_events), \
              (SELECT count(*) FROM inventory_pending), \

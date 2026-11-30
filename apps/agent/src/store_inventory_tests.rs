@@ -103,7 +103,11 @@ async fn local_idle_heartbeat_requires_existing_bound_empty_store() {
     assert!(store.pending_inventory().await.unwrap().is_none());
     assert_eq!(store.latest_inventory_revision().await.unwrap(), Some(1));
     assert_eq!(
-        store.load_heartbeat_schedule_recovery(device).await.unwrap().generation,
+        store
+            .load_heartbeat_schedule_recovery(device)
+            .await
+            .unwrap()
+            .generation,
         0
     );
     store.close().await;

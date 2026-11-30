@@ -68,7 +68,9 @@ mod linux {
         }
         let parent = path.parent()?.metadata().ok()?;
         let meta = symlink_metadata(path).ok()?;
-        (parent.is_dir() && parent.uid() == uid && parent.mode() & 0o077 == 0
+        (parent.is_dir()
+            && parent.uid() == uid
+            && parent.mode() & 0o077 == 0
             && private(&meta, uid))
         .then_some(meta)
     }
@@ -99,7 +101,9 @@ mod linux {
 
     pub async fn run() -> Result<(), &'static str> {
         let args = Args::parse();
-        let uid = std::fs::metadata("/proc/self").map_err(|_| "OWNER_REQUIRED")?.uid();
+        let uid = std::fs::metadata("/proc/self")
+            .map_err(|_| "OWNER_REQUIRED")?
+            .uid();
         if uid == 0 || !args.approve_local_session || !std::io::stdin().is_terminal() {
             return Err("EXPLICIT_OWNER_TERMINAL_REQUIRED");
         }
@@ -118,8 +122,9 @@ mod linux {
         }
         let ca = read_file(&profile.ca_pem, false, uid).ok_or("CA_UNAVAILABLE")?;
         let identity = read_file(&profile.identity_pem, true, uid).ok_or("IDENTITY_UNAVAILABLE")?;
-        let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-            .map_err(|_| "STOP_SIGNAL_UNAVAILABLE")?;
+        let mut terminate =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+                .map_err(|_| "STOP_SIGNAL_UNAVAILABLE")?;
         let store = OutboxStore::open_existing_heartbeat_store(&profile.state_file)
             .await
             .map_err(|_| "STATE_UNAVAILABLE")?;
