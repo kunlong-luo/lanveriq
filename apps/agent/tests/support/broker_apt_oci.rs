@@ -68,12 +68,21 @@ fn installed() -> Result<Installed, Unverified> {
         .strip_prefix("install ok installed|")
         .ok_or(Unverified)?;
     let payload = hash(Path::new(BIN))?;
-    if !out.status.success() || payload != anchor("elf")? || hash(Path::new(UNIT))? != anchor("unit")? {
+    if !out.status.success()
+        || payload != anchor("elf")?
+        || hash(Path::new(UNIT))? != anchor("unit")?
+    {
         return Err(Unverified);
     }
     match version {
-        OLD => Ok(Installed::Older { version: OLD.into(), payload }),
-        NEW => Ok(Installed::Current { version: NEW.into(), payload }),
+        OLD => Ok(Installed::Older {
+            version: OLD.into(),
+            payload,
+        }),
+        NEW => Ok(Installed::Current {
+            version: NEW.into(),
+            payload,
+        }),
         _ => Err(Unverified),
     }
 }
@@ -85,7 +94,9 @@ fn scope() -> bool {
         && !Path::new("/run/systemd/system").exists()
         && fs::read_to_string("/proc/1/comm").is_ok_and(|s| s.trim() != "systemd")
         && fs::read_to_string("/proc/self/status").is_ok_and(|s| {
-            s.lines().any(|l| l.starts_with("Uid:") && l.split_ascii_whitespace().skip(1).all(|n| n == "0"))
+            s.lines().any(|l| {
+                l.starts_with("Uid:") && l.split_ascii_whitespace().skip(1).all(|n| n == "0")
+            })
         })
 }
 
@@ -159,11 +170,22 @@ impl SystemOperations for AptFixture {
         let nonce = format!("{:032x}", self.nonce);
         let output = Command::new("/usr/sbin/runuser")
             .args([
-                "-u", "nobody", "--", "/usr/bin/gdbus", "call", "--system",
-                "--timeout", "120", "--dest", "org.lanveriq.CI.LifecycleLab",
-                "--object-path", "/org/lanveriq/CI/LifecycleLab",
-                "--method", "org.lanveriq.CI.LifecycleLab.Execute",
-                &format!("'{operation}'"), &format!("'{nonce}'"),
+                "-u",
+                "nobody",
+                "--",
+                "/usr/bin/gdbus",
+                "call",
+                "--system",
+                "--timeout",
+                "120",
+                "--dest",
+                "org.lanveriq.CI.LifecycleLab",
+                "--object-path",
+                "/org/lanveriq/CI/LifecycleLab",
+                "--method",
+                "org.lanveriq.CI.LifecycleLab.Execute",
+                &format!("'{operation}'"),
+                &format!("'{nonce}'"),
             ])
             .output()
             .map_err(|_| Unverified)?;
@@ -212,7 +234,10 @@ fn real_signed_apt_lifecycle_through_rust_coordinator_and_sqlite() {
     assert_eq!(run(&path, Action::Install, 1), Outcome::Committed);
     assert!(matches!(installed(), Ok(Installed::Older { .. })));
     assert_eq!(retained().unwrap(), original);
-    for (file, content) in [(CFG, b"CI config retained".as_slice()), (DATA, b"CI state retained".as_slice())] {
+    for (file, content) in [
+        (CFG, b"CI config retained".as_slice()),
+        (DATA, b"CI state retained".as_slice()),
+    ] {
         fs::create_dir_all(Path::new(file).parent().unwrap()).unwrap();
         fs::write(file, content).unwrap();
     }
@@ -237,7 +262,11 @@ fn real_signed_apt_lifecycle_through_rust_coordinator_and_sqlite() {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
     let locked = ready.exists();
-    let result = if locked { Some(run(&path, Action::Install, 5)) } else { None };
+    let result = if locked {
+        Some(run(&path, Action::Install, 5))
+    } else {
+        None
+    };
     let _ = lock.kill();
     let _ = lock.wait();
     assert!(locked);
@@ -248,5 +277,7 @@ fn real_signed_apt_lifecycle_through_rust_coordinator_and_sqlite() {
     assert_eq!(run(&path, Action::Install, 6), Outcome::RecoveryRequired);
     assert_eq!(installed(), Ok(Installed::Absent));
     assert_eq!(retained().unwrap(), saved);
-    println!("PASS: Rust coordinator + SQLx ledger + native signed APT install/upgrade/remove and real lock failure; CI fixture only");
+    println!(
+        "PASS: Rust coordinator + SQLx ledger + native signed APT install/upgrade/remove and real lock failure; CI fixture only"
+    );
 }

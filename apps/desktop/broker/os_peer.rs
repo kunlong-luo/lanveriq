@@ -20,9 +20,8 @@ fn unique_name(s: &str) -> bool {
     s.len() <= 255
         && s.strip_prefix(':').is_some_and(|v| {
             v.contains('.')
-                && v.split('.').all(|part| {
-                    !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit())
-                })
+                && v.split('.')
+                    .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
         })
 }
 
@@ -157,10 +156,22 @@ fn bus_identity(sender: &str) -> Result<(u32, u32, u64), Unverified> {
         return Err(Unverified);
     }
     let uid = unsigned(&busctl(&[
-        "call", DBUS, DBUS_PATH, DBUS, "GetConnectionUnixUser", "s", sender,
+        "call",
+        DBUS,
+        DBUS_PATH,
+        DBUS,
+        "GetConnectionUnixUser",
+        "s",
+        sender,
     ])?)?;
     let pid = unsigned(&busctl(&[
-        "call", DBUS, DBUS_PATH, DBUS, "GetConnectionUnixProcessID", "s", sender,
+        "call",
+        DBUS,
+        DBUS_PATH,
+        DBUS,
+        "GetConnectionUnixProcessID",
+        "s",
+        sender,
     ])?)?;
     if uid == 0 || pid == 0 {
         return Err(Unverified);
@@ -183,7 +194,13 @@ fn session_user(value: &str, uid: u32) -> bool {
 fn active_session(pid: u32, uid: u32) -> Result<String, Unverified> {
     let pid = pid.to_string();
     let value = busctl(&[
-        "call", LOGIN, LOGIN_PATH, MANAGER, "GetSessionByPID", "u", &pid,
+        "call",
+        LOGIN,
+        LOGIN_PATH,
+        MANAGER,
+        "GetSessionByPID",
+        "u",
+        &pid,
     ])?;
     let path = quoted(&value, "o ")?;
     if !object_path(path) {
@@ -201,7 +218,11 @@ fn active_session(pid: u32, uid: u32) -> Result<String, Unverified> {
     }
     let id = property("Id")?;
     let id = quoted(&id, "s ")?;
-    if id.len() > 128 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
+    if id.len() > 128
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
         return Err(Unverified);
     }
     Ok(id.into())
@@ -320,7 +341,10 @@ mod tests {
 
     #[test]
     fn policy_yes_is_not_a_product_grant() {
-        assert_eq!(policy_result(Some(0)), Ok(PolicyObservation::OsYesNotApproved));
+        assert_eq!(
+            policy_result(Some(0)),
+            Ok(PolicyObservation::OsYesNotApproved)
+        );
         assert_eq!(policy_result(Some(1)), Ok(PolicyObservation::Denied));
         for code in [Some(2), Some(124), Some(127), None] {
             assert!(policy_result(code).is_err());
