@@ -137,6 +137,97 @@ impl OutboxStore {
         })
     }
 
+    /// Development caller only: never creates or migrates a database.
+    /// The caller must first validate owner custody of the existing file.
+    pub async fn open_existing_heartbeat_store(path: &Path) -> Result<Self, StoreError> {
+        if !path.is_absolute() || !path.is_file() {
+            return Err(StoreError::InvalidPath);
+        }
+        let opts = SqliteConnectOptions::new()
+            .filename(path)
+            .create_if_missing(false)
+            .foreign_keys(true)
+            .synchronous(SqliteSynchronous::Full)
+            .busy_timeout(Duration::from_secs(5));
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .min_connections(1)
+            .connect_with(opts)
+            .await?;
+        let version: String = sqlx::query_scalar("SELECT sqlite_version()")
+            .fetch_one(&pool)
+            .await?;
+        let journal: String = sqlx::query_scalar("PRAGMA journal_mode")
+            .fetch_one(&pool)
+            .await?;
+        if !is_patched_sqlite(&version) || !journal.eq_ignore_ascii_case("wal") {
+            pool.close().await;
+            return Err(StoreError::UnsafeSqlite);
+        }
+        Ok(Self {
+            pool,
+            sqlite_version: version,
+        })
+    }
+
+    /// The local MVP sender reports only an actually empty queue and no
+    /// recorded gaps. Any backlog or unknown schema stops this narrow path;
+    /// it must not claim zero telemetry by manufacturing synthetic fields.
+    pub async fn local_idle_heartbeat(
+        &self,
+        device_id: Uuid,
+        policy_version: i64,
+    ) -> Result<crate::transport::Heartbeat, StoreError> {
+        if device_id.is_nil() || policy_version <= 0 {
+            return Err(StoreError::HeartbeatConflict);
+        }
+        let mut tx = self.pool.begin().await?;
+        verify_heartbeat_owner(&mut tx, device_id).await?;
+        let owner: Option<String> = sqlx::query_scalar(
+            "SELECT device_id FROM inventory_latest_state WHERE singleton=1",
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        let counts: (i64, i64, i64, i64) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM outbox_events), \
+             (SELECT count(*) FROM inventory_pending), \
+             (SELECT count(*) FROM collection_gaps), \
+             (SELECT count(*) FROM upload_batches)",
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        if owner.as_deref() != Some(&device_id.to_string()) || counts != (0, 0, 0, 0) {
+            return Err(StoreError::HeartbeatConflict);
+        }
+        let sent_at: String = sqlx::query_scalar("SELECT strftime('%Y-%m-%dT%H:%M:%SZ','now')")
+            .fetch_one(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(crate::transport::Heartbeat {
+            schema_version: 1,
+            device_id,
+            // Replaced by the coordinator's durable request ID before POST.
+            request_id: Uuid::nil(),
+            sent_at,
+            agent_version: env!("CARGO_PKG_VERSION").into(),
+            policy_version,
+            status: "running",
+            capabilities: [
+                ("hardware_inventory".into(), "not_collected".into()),
+                ("app_activity".into(), "not_collected".into()),
+            ]
+            .into_iter()
+            .collect(),
+            queue_count: 0,
+            queue_bytes: 0,
+            oldest_pending_at: None,
+            last_successful_upload_at: None,
+            dropped_count: 0,
+            integrity_degraded: false,
+            collection_errors: Vec::new(),
+        })
+    }
+
     pub fn sqlite_version(&self) -> &str {
         &self.sqlite_version
     }
