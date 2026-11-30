@@ -7,6 +7,8 @@ on:
       - 'apps/web/scripts/test_local_owner_web.py'
       - 'apps/web/scripts/local-owner-heartbeat.py'
       - 'apps/web/scripts/test_local_owner_heartbeat.py'
+      - 'apps/web/scripts/local-owner-renewal.py'
+      - 'apps/web/scripts/test_local_owner_renewal.py'
       - '.github/workflows/local-owner-web-helper.yml'
 permissions:
   contents: read
@@ -22,6 +24,7 @@ jobs:
         run: |
           python3 apps/web/scripts/test_local_owner_web.py
           python3 apps/web/scripts/test_local_owner_heartbeat.py
+          python3 apps/web/scripts/test_local_owner_renewal.py
       - name: Adapt actual Caddy 2.11.9 syntax in disposable container (no host network)
         run: |
           set -euo pipefail

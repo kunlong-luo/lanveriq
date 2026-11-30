@@ -219,6 +219,8 @@ def load_stage(stage, data, config):
     require(identity in (config / "agent/device-identity.pem", data / "pki/agent-identity.pem"),
             "RENEWAL_TARGET_NOT_APPROVED_PATH")
     hb.private_file(identity)
+    hb.private_file(stage / "old-leaf.crt")
+    hb.private_file(stage / "new-leaf.crt")
     require(fingerprint(stage / "old-leaf.crt") == record["old_fingerprint"]
             and fingerprint(stage / "new-leaf.crt") == record["new_fingerprint"],
             "RENEWAL_STAGED_LEAF_CHANGED")
@@ -359,6 +361,7 @@ def main():
         hb.clean_renewal_store(Path(value["state_file"]), device)
         record = stage_leaf(stage, identity, ca, key, device, epoch, fp)
         print("RENEWAL_LEAF_STAGED; no database change yet", flush=True)
+    record = load_stage(stage, data, config)
     host_guard(record["device"])
     require(fingerprint(ca) == record["ca_fingerprint"], "RENEWAL_CA_CHANGED")
     database = data / "agent/devices" / record["device"] / "outbox.db"
