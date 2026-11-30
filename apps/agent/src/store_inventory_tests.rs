@@ -70,7 +70,11 @@ async fn local_idle_heartbeat_requires_existing_bound_empty_store() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("idle-heartbeat.sqlite");
     let device = Uuid::now_v7();
-    assert!(OutboxStore::open_existing_heartbeat_store(&path).await.is_err());
+    assert!(
+        OutboxStore::open_existing_heartbeat_store(&path)
+            .await
+            .is_err()
+    );
     assert!(!path.exists());
     let store = OutboxStore::open(&path).await.unwrap();
     assert!(store.local_idle_heartbeat(device, 1).await.is_err());
@@ -96,7 +100,10 @@ async fn local_idle_heartbeat_requires_existing_bound_empty_store() {
     assert!(heartbeat.request_id.is_nil());
     assert_eq!(heartbeat.queue_count, 0);
     assert_eq!(heartbeat.queue_bytes, 0);
-    assert_eq!(heartbeat.capabilities["hardware_inventory"], "not_collected");
+    assert_eq!(
+        heartbeat.capabilities["hardware_inventory"],
+        "not_collected"
+    );
     assert!(heartbeat.sent_at.ends_with('Z'));
     assert!(store.local_idle_heartbeat(Uuid::now_v7(), 1).await.is_err());
     assert!(store.local_idle_heartbeat(device, 0).await.is_err());

@@ -42,6 +42,8 @@ jobs:
           cargo +1.100.0 metadata --locked --no-deps --format-version 1 > /dev/null
       - name: Core L1 format, unit, examples and Clippy (standard report)
         run: python3 ../../tools/check.py unit agent
+      - name: Test nonrelease local heartbeat session profile
+        run: cargo +1.100.0 test --locked --example local_heartbeat_session
       - name: Preserve committed Cargo.lock
         uses: actions/upload-artifact@v4
         with:
