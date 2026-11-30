@@ -684,6 +684,11 @@
 - [5dbb8a38](https://github.com/kunlong-luo/lanveriq/commit/5dbb8a382200e177d6e57f1e8824cf951659b386) 增加离线 durable pending-before-send、重启 ACK、错 epoch/CA、legacy/reviewer 互斥、未知 ACK 隔离负测。44969e42 Agent #46375420537、418db749 Agent #46375646126、5dbb8a38 Agent #46375823165 首轮均 Rustfmt FAIL，编译/单测 NOT RUN；实际格式差异逐项修复于 [0db96a74](https://github.com/kunlong-luo/lanveriq/commit/0db96a7409efc0cb32184e4a8b069e7fa399e72c) 和 [884e1266](https://github.com/kunlong-luo/lanveriq/commit/884e126662320df84dd2e3c810866d91bf249584)，完整功能复验待完成。418db749 Server #46375646138、RD-2 #46375646168 SUCCESS；5dbb8a38 RD-2 #46375823305、GPUI #46375823185 SUCCESS，其 Linux #46375823209 待验。0400b006 四项 docs #46375179448、source #46375179439、Next #46375179434、RD-2 #46375179447 SUCCESS。
 - 方案 A 本机受控精确设备 Caddy 入口、既有 profile 简化准备、Spring 专用配置及安全收尾执行卡仍待完成；当前不可要求所有人运行发送、修改 Caddy 或迁移数据库。真实本机状态/安全收尾仍 NOT RUN；保持 71/100、14/16、Gate 0/10，不进入 MVP-16。
 
+- 884e1266 Agent #46376012805 SUCCESS，实际日志 78 library tests PASS（plan_a_exact_ack_then_epoch_mismatch_and_legacy_exclusion、plan_a_unknown_ack_is_sticky_and_prior_reviewer_denies_lookup 均 ok）及 schema v2 example profile 单测 PASS；Polkit #46376012847、APT #46376012796、RD-2 #46376012929 SUCCESS。dde66833 四项 docs #46376142411、source #46376142471、RD-2 #46376142395、Next #46376142361 SUCCESS；5dbb8a38 Linux #46375823209、418db749 Linux #46375646183 CANCELLED，不计 PASS；418db749 owner Web HTTPS #46375646160 SUCCESS。
+- [5b84e328](https://github.com/kunlong-luo/lanveriq/commit/5b84e328157f284638495033100676a998c46983) 复用 local-owner-web.py 已知 HARDENED Caddy 基线，新增纯 renderer：仅原 Agent loopback/TLS1.3/require_and_verify/固定 client CA/503 关闭站点，保留 Console/Enroll 字节，仅限定同一设备 GET credential-epoch 与 POST heartbeat，剥除伪造身份头后注入真实 TLS fingerprint、独立 upstream mTLS，默认 503；未知基线、错方法/路径、重复生成拒绝。实际 Caddy 2.11.9 无网络 adapt 与 helper #46377086605 SUCCESS；Next #46377086470、native #46377086404、Pages #46377086390、RD-2 #46377086492 SUCCESS。Linux workflow 新增测试/入口路径触发，#46377086413 尚在执行，不计 PASS。
+- [ed002612](https://github.com/kunlong-luo/lanveriq/commit/ed0026125669a679e20becbdfbfff79797837269) 增加 owner-only [启动器](../../apps/web/scripts/local-owner-heartbeat.py)，一次性从既有 device-id.txt、设备级 outbox.db、批准 edge-ca.sha256 及所有人指定原 CA/合并 PEM 保存私有 profile（不自批/不输出私有值）；复用 Web Caddy connection profile，离线构建、仅 loopback、已关闭基线、固定两条临时路由、备份/摘要/容器一致性验证、真实 epoch GET 与错路由/缺证书拒绝、前台启动和退出恢复。不得同时修改共享 Caddy 配置，异常冲突保留备份并 STOP；恢复不触及 SQLite pending/pin 或凭据。ad045e2a 新增 owner 私有托管与恢复冲突单测；12b4a5b8 恢复后用无有效请求体的 POST 验证关闭，另加错设备 POST 503，RD-2 #46377423620 SUCCESS，helper #46377423652 待验。启动器未在真实主机运行；已知固定基线/证书路径/已存在私有 XDG 文件可能与实际主机不匹配，不自动修改权限、创建库或猜测替代路径。
+- [MVP-15 本机操作卡](../operations/mvp15-local-owner-heartbeat.md) 为候选执行卡，待 L2 与 helper 最终复核后才交付操作；独立 IDEA flags、实际数据库迁移/设备状态及收尾仍 NOT RUN。工程 71/100、14/16、Gate 0/10 不变，不进入 MVP-16。
+
 ### MVP-16 · 完整用户操作流程与发布差距复核（TODO）
 
 - 仅在前置验收齐全后，由维护者走完整受授权安装→配置→注册→查看→停止/卸载；复核 G-01～10、真实独立 L3 和组织签收，不自动批准发布，不创建发行件或开启生产。
@@ -692,13 +697,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线/功能 | 263968b6 完整 L2；084a9ba5 L1 PASS；884e1266 方案 A 开发候选。 |
-| 本轮 | 2026-11-30 MVP-15 **IN PROGRESS**；方案 A 已批准，独立 SQLite/loopback 会话及测试候选提交；CI 待验。 |
-| CI | 084a9ba5 四项 SUCCESS；0400b006 四项 SUCCESS；44969e42/418db749/5dbb8a38 Agent Rustfmt FAIL，884e1266 修复待复验；418db749 Server/RD-2 SUCCESS，5dbb8a38 RD-2/GPUI SUCCESS；Linux #46375823209 待验。 |
+| 基线/功能 | 884e1266 方案 A L1 PASS；5b84e328 renderer PASS；12b4a5b8 本机启动器候选。 |
+| 本轮 | 2026-11-30 MVP-15 **IN PROGRESS**；方案 A L1 PASS、Caddy renderer PASS；启动器及操作卡候选，完整 L2 待验。 |
+| CI | 884e1266 四项 SUCCESS；dde66833 四项 SUCCESS；5b84e328 helper #46377086605 等五项 SUCCESS、Linux #46377086413 待验；12b4a5b8 RD-2 SUCCESS、helper #46377423652 待验；旧 FAIL/CANCELLED 留证。 |
 | 本机 | HEAD 59f71f3d，预检 STOP: UNSAFE_PATH，原因未核实；身份审批、真实心跳/状态/收尾 NOT RUN。停止要求重复人工排查；独立 L3 NOT RUN。 |
 | 锁/风险 | 旧驱动拒绝 pinned store；epoch 只读匹配非发送授权，不伪造 reviewer、不清除 pin/pending/quarantine、不换 UUID 重发、不启自动恢复。 |
 | 评分/上线 | **71/100；14/16（87.5%）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 继续 MVP-15 方案 A：复核 884e1266 L1/L2，修复失败；实现限定设备 Caddy 入口、简化 profile 与 Spring/收尾执行卡，完成真实本机业务验收前不启入口。不启动 MVP-16。 |
+| **下次唯一任务** | 继续 MVP-15：核实 Linux #46377086413、helper #46377423652 与最终 docs CI；修复失败，确认本机操作卡可交付，再由维护者验收真实在线/离线/恢复及收尾。不启动 MVP-16。 |
 | 约束 | main only；不启生产、不新增真实注册/CA、不发行、不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
