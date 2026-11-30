@@ -742,13 +742,15 @@
 - **最终联合业务链**：340186a4 [#46388202328 attempt 2](https://github.com/kunlong-luo/lanveriq/actions/runs/46388202328/attempts/2) 三 jobs SUCCESS；job 141747240628 原始 Source SHA 与 BUILD SUCCESSFUL，job 141747241858 原始日志确认同一合成 Rust 设备经真实 TLS1.3、Caddy/Tomcat/PG18 激活/心跳/严格 ACK，过期/撤销拒绝、SQLite 保留 pending、断网与恢复、重复/冲突拒绝、同一请求库存提交、真实 HTTPS/Chromium/Next.js 精确显示一个设备、跨组 404、登出清 DOM/API 401。恢复 job SUCCESS（同管理域，不是独立 DR）；首轮 FAIL 保留。联合 PG18 #46388202316 Testcontainers 与 mandatory JUnit steps SUCCESS。此为已执行的联合业务 L2，不是一次完整安装→卸载，不追加无目的测试。
 - **结项判断**：MVP-08/09/10/12 所有人窗口/检测/离线演练/诊断及 MVP-13/14/15 业务、MVP-15 7 ACK 与四项安全收尾原记录保留；本轮实机重跑 NOT RUN，既有本机 HEAD、第二次 ACK 数、实际多页/跨组、真实新注册、正式 broker/签名安装、宿主升级/卸载/可选数据删除/实际中断恢复、独立 COSMIC L3 与组织签收均未新增证据。仓库默认 application.yml Agent ingress/activation/heartbeat/inventory/epoch、Console/directory/overview/revocation 等默认 false，远控锁定；未修改任何生产代码或配置、无新包/发行件。发布登记 G-01～10 仍 OPEN，评分 71/100 不变；本轮无新功能 SHA、无新 CI 执行，文档 push CI 未核实。维护者批准的本机范围满足，**MVP-16 DONE（限定本机方案 A），16/16（100%），Gate 0/10，v0.1 NOT RELEASE READY。** 单任务闭环完成，停止；之后仅独立批准发布前置专项，不擅自进入新任务。
 
+- **2026-11-30 结项后 CI 收尾复核（仅文档）**：精确结项 [e169dd33](https://github.com/kunlong-luo/lanveriq/commit/e169dd33ea8a8cfa70f9a4788c7254ddb8449005) 的 [docs #46398434763](https://github.com/kunlong-luo/lanveriq/actions/runs/46398434763)、[RD-2 #46398434773](https://github.com/kunlong-luo/lanveriq/actions/runs/46398434773) 均 SUCCESS，实际文档权威/本地链接检查、默认拒绝及负例步骤通过。前驱 879d1ae2 两项 #46398193731/#46398193740、9c8d0204 两项 #46398228247/#46398228167、8c1d889f 两项 #46398360643/#46398360464 均 SUCCESS；36adf2e8 docs #46398418651 SUCCESS、RD-2 #46398418844 CANCELLED；b9d2a0bd docs #46398426554、[Next #46398426670](https://github.com/kunlong-luo/lanveriq/actions/runs/46398426670)、[source preview #46398426777](https://github.com/kunlong-luo/lanveriq/actions/runs/46398426777) SUCCESS，RD-2 #46398426594 CANCELLED。Next 实际 L1/typecheck/build/preview HTTP steps SUCCESS；非新增业务 L2。保留取消历史，不宣称通过；本次仅记录已执行 CI，不增加功能或本机操作，记录提交自身 CI 不作为产品验收。16/16、71/100、G-01～10 OPEN、NO-GO 不变。
+
 ## 最新一次交接（每个会话只覆盖本区，勿累积报告）
 
 | 字段 | 当前内容 |
 | --- | --- |
 | 基线/功能 | 1391506c；最终联合功能 340186a4；本轮文档变更，无新功能 SHA。 |
 | 本轮 | MVP-16 **DONE（限定本机方案 A）**；维护者明确批准分层退出，统一操作入口与 DoD 更新。 |
-| CI | 原始日志复核隔离 APT/Polkit #46229663324、systemd #46228305005、最终 Linux #46388202328；其他实际 jobs/steps 如上 SUCCESS；本轮未重跑，新文档 push CI 未核实。 |
+| CI | 原始日志复核隔离 APT/Polkit #46229663324、systemd #46228305005、最终 Linux #46388202328；其他实际 jobs/steps 如上 SUCCESS；本轮未重跑；结项 e169dd33 docs/RD-2 均 SUCCESS，前驱 Next/source preview SUCCESS，两个取消保留；本次证据记录提交自身 CI 尚未核实。 |
 | 本机 | 既有所有人观察及收尾 PASS 保留；本轮连续宿主安装/配置/新注册/查看/停止卸载与独立 L3 NOT RUN；不重复验收。 |
 | 锁/风险 | 获批签名/独立高水位/broker、真实注册/CA、COSMIC L3 和组织签收仍须独立批准；全部生产 OFF。 |
 | 评分/上线 | **71/100；16/16（100%，限定本机）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
