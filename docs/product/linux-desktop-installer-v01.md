@@ -168,6 +168,12 @@ Implementation layout **proposal only**: apps/desktop for the GPUI native Rust G
 
 [3dfb2463](https://github.com/kunlong-luo/lanveriq/commit/3dfb2463db99ff2c37a1bca260b8b11b5f8fd2cf) docs #46411005972、RD-2 #46411006122、Next #46411006260、preview #46411006057、离线 release-denial #46411006135 SUCCESS。源 guard 与 12 个负测 PASS（#46411006010 job 141821582465 原始日志），但该 run 的直接 rustc 纯模型编译 E0433 FAIL：错误把 zbus 客户端挂到 lib.rs。Broker #46411005984 job 141821582168 在共享 client test 的 PATH 常量 E0425 FAIL，新增测试未执行；原有 core/SQLite 步骤 PASS。修复：保持原纯模型 lib 无外部依赖，固定只读模块移至 GPUI binary main.rs；IPC 测试引用 crate::OBJECT_PATH；补齐 query-boundary 触发路径，不删旧测试或降低 guard。原共享 client 字节与锁不变，未开放任何按钮。Agent/GPUI 构建及完整 OCI 回归待复核；本次修复 SHA CI PENDING。G-05 OPEN，71/100。
 
+### G-05.3 实际桌面 capability 查询及动作范围（2026-11-30）
+
+[3dfb2463 / Agent #46411006181](https://github.com/kunlong-luo/lanveriq/actions/runs/46411006181) SUCCESS（含 Clippy）；[1ebce927 / Broker #46411382104](https://github.com/kunlong-luo/lanveriq/actions/runs/46411382104)、[GPUI query #46411382114](https://github.com/kunlong-luo/lanveriq/actions/runs/46411382114)、docs #46411382324、Next #46411382198、RD-2 #46411382501、preview #46411382129 SUCCESS。GPUI 完整构建及 OCI 重验当时仍 RUNNING。
+
+在现有系统总线 OCI 验收中复用真实 GPUI shared client，以 nobody 进程独立调用固定系统 socket，核对 root-owned 未批准服务、服务未注册/退出后 unavailable；子进程必须真正执行 1 test 且返回精确状态。无新服务激活、宿主 policy 或 package operation。GUI 增加纯模型 PackageReview 三种说明、影响与前置条件（默认保留数据、默认停止、联网注册独立），切换时清除旧 notice、离页重置；不创建真实计划，不请求 Polkit，不伪造事务进度，原实际按钮仍禁用。增加纯模型回归，复用现有 GPUI Kit 组件。CI PENDING；真实窗口、认证对话框、单一产品执行 provider、独立信任托管与发行仍待验收。保持 G-05 OPEN，71/100。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

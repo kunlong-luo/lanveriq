@@ -458,11 +458,46 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "invoked as nonroot child by disposable system bus fixture"]
+    fn isolated_nonroot_desktop_capability_probe() {
+        assert!(std::path::Path::new("/.dockerenv").is_file());
+        assert!(!std::path::Path::new("/run/systemd/system").exists());
+        let pid = std::process::id();
+        let status = std::fs::read_to_string("/proc/self/status").unwrap();
+        let uid: u32 = status.lines().find_map(|l| l.strip_prefix("Uid:"))
+            .unwrap().split_ascii_whitespace().next().unwrap().parse().unwrap();
+        assert_eq!(uid, 65534);
+        assert!(transaction::os_peer::verify_kernel(pid, uid).is_ok());
+        let expected = match std::env::var("LANVERIQ_CI_CAPABILITY_EXPECTED").as_deref() {
+            Ok("absent") => client::CapabilityStatus::Unavailable,
+            Ok("denied") => client::CapabilityStatus::ReleaseNotApproved,
+            _ => panic!("unrecognized isolated test expectation"),
+        };
+        assert_eq!(client::inspect_bounded(), expected);
+        println!("PASS: nonroot shared desktop client observed {expected:?}");
+    }
+
+    fn probe_desktop_client(expected: &str) {
+        let output = std::process::Command::new("/usr/sbin/runuser")
+            .args(["-u", "nobody", "--", "/usr/bin/env",
+                &format!("LANVERIQ_CI_CAPABILITY_EXPECTED={expected}"),
+                "/mnt/lanveriq-ipc-tests", "--ignored", "--exact",
+                "tests::isolated_nonroot_desktop_capability_probe", "--nocapture"])
+            .output().unwrap();
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert!(output.status.success(), "child probe failed: {stdout} {}", String::from_utf8_lossy(&output.stderr));
+        assert!(stdout.contains("1 passed"));
+        assert!(stdout.contains("PASS: nonroot shared desktop client observed"));
+        print!("{stdout}");
+    }
+
+    #[test]
     #[ignore = "requires disposable networkless OCI with isolated system bus"]
     fn isolated_system_bus_rejects_missing_logind_and_root() {
         assert_eq!(std::env::var("LANVERIQ_SYSTEM_REVIEW_OCI").as_deref(), Ok("disposable-only"));
         assert!(std::path::Path::new("/.dockerenv").is_file());
         assert!(!std::path::Path::new("/run/systemd/system").exists());
+        probe_desktop_client("absent");
         let _server = Builder::address("unix:path=/run/dbus/system_bus_socket")
             .unwrap()
             .name(BUS_NAME)
@@ -481,6 +516,7 @@ mod tests {
             "org.freedesktop.DBus").unwrap();
         let logind: bool = bus.call("NameHasOwner", &("org.freedesktop.login1",)).unwrap();
         assert!(!logind);
+        probe_desktop_client("denied");
         let proxy = Proxy::new(&client, BUS_NAME, OBJECT_PATH, INTERFACE).unwrap();
         let root: (String, String) = proxy.call("PrepareInstall", &()).unwrap();
         assert_eq!(root, response(INVALID));
@@ -504,6 +540,9 @@ mod tests {
         assert!(result.status.success(), "native Polkit request transport failed");
         assert_eq!(String::from_utf8(result.stdout).unwrap().trim(), "('NATIVE_DENIED',)");
         println!("PASS: same-bus typed native Polkit CheckAuthorization returned explicit DENIED");
+        drop(proxy);
+        drop(_server);
+        probe_desktop_client("absent");
     }
 
     #[test]

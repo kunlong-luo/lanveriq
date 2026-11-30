@@ -204,19 +204,61 @@ impl ServerDraft {
     }
 }
 
+/// Page-local action review only. No plan token, command, or OS authority.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum PackageReview {
+    #[default]
+    Install,
+    Upgrade,
+    Remove,
+}
+
+impl PackageReview {
+    pub const ALL: [Self; 3] = [Self::Install, Self::Upgrade, Self::Remove];
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Install => "review-package-install",
+            Self::Upgrade => "review-package-upgrade",
+            Self::Remove => "review-package-remove",
+        }
+    }
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Install => "安装说明",
+            Self::Upgrade => "升级说明",
+            Self::Remove => "卸载说明",
+        }
+    }
+    pub const fn impact(self) -> &'static str {
+        match self {
+            Self::Install => "仅安装批准版本的 Agent 软件包；不启动服务、不注册设备、不启用联网。",
+            Self::Upgrade => "仅更新批准版本的软件包；不得覆盖已有配置、凭据或持久数据。",
+            Self::Remove => "仅卸载软件包；默认保留本机配置、凭据和持久数据，不执行清除。",
+        }
+    }
+    pub const fn requirement(self) -> &'static str {
+        match self {
+            Self::Install => "需独立发行批准、已核验未安装状态和逐次管理员授权。",
+            Self::Upgrade => "需已核验旧版本、停止且未启用的服务、签名新版本和逐次管理员授权。",
+            Self::Remove => "需已核验包身份、停止且未启用的服务和逐次管理员授权。",
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct Workspace {
     page: Page,
     idle_interval: IdleInterval,
     server_draft: ServerDraft,
     notices: NoticeReview,
+    package_review: PackageReview,
     host_identity: HostIdentity,
     runtime_metadata: RuntimeMetadata,
 }
 
 impl Default for Workspace {
     fn default() -> Self {
-        Self { page: Page::Overview, idle_interval: IdleInterval::default(), server_draft: ServerDraft::default(), notices: NoticeReview::default(), host_identity: HostIdentity::default(), runtime_metadata: RuntimeMetadata::default() }
+        Self { page: Page::Overview, idle_interval: IdleInterval::default(), server_draft: ServerDraft::default(), notices: NoticeReview::default(), package_review: PackageReview::default(), host_identity: HostIdentity::default(), runtime_metadata: RuntimeMetadata::default() }
     }
 }
 
@@ -230,6 +272,7 @@ impl Workspace {
             self.idle_interval = IdleInterval::default();
             self.server_draft = ServerDraft::default();
             self.notices = NoticeReview::default();
+            self.package_review = PackageReview::default();
         }
         self.page = page;
     }
@@ -274,6 +317,17 @@ impl Workspace {
         }
     }
 
+    pub fn package_review(&self) -> PackageReview {
+        self.package_review
+    }
+
+    pub fn select_package_review(&mut self, action: PackageReview) {
+        if self.page == Page::Setup {
+            self.package_review = action;
+            self.notices = NoticeReview::default();
+        }
+    }
+
     pub fn notices(&self) -> NoticeReview {
         self.notices
     }
@@ -299,6 +353,26 @@ pub const LOCKED_ACTIONS: [&str; 10] = [
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn package_action_review_is_page_local_and_never_unlocks_actions() {
+        let mut w = Workspace::default();
+        w.select_package_review(PackageReview::Remove);
+        assert_eq!(w.package_review(), PackageReview::Install);
+        w.navigate(Page::Setup);
+        for action in PackageReview::ALL {
+            for notice in Notice::ALL { w.set_notice(notice, true); }
+            assert!(w.notices().all_read());
+            w.select_package_review(action);
+            assert_eq!(w.package_review(), action);
+            assert!(!w.notices().all_read());
+            assert_eq!(w.page().locked_actions(), &["安装 Agent", "升级 Agent", "卸载 Agent"]);
+        }
+        w.navigate(Page::Overview);
+        w.navigate(Page::Setup);
+        assert_eq!(w.package_review(), PackageReview::Install);
+        assert!(!w.notices().all_read());
+    }
 
     #[test]
     fn all_destinations_are_distinct_and_navigable() {

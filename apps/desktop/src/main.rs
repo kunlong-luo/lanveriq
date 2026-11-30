@@ -11,7 +11,7 @@ use gpui_kit::component::{
 use gpui_kit::base::{SelectableText, StyledExt};
 use gpui_kit::*;
 use gpui_kit::prelude::FluentBuilder;
-use lanveriq_desktop_gpui_candidate::{IdleInterval, Page, ThemePreference, Workspace, compact_navigation, AGENT_DRAFT_ORIGIN, ServerDraft};
+use lanveriq_desktop_gpui_candidate::{IdleInterval, Page, PackageReview, ThemePreference, Workspace, compact_navigation, AGENT_DRAFT_ORIGIN, ServerDraft};
 
 use lanveriq_desktop_gpui_candidate::review::{runtime_review_gates, Notice, runtime_diagnostic};
 use lanveriq_desktop_gpui_candidate::host_identity::HostIdentity;
@@ -469,6 +469,16 @@ impl Render for Desktop {
             );
         }
         if page == Page::Setup {
+            let selected = self.workspace.package_review();
+            let operation_review = PackageReview::ALL.into_iter().fold(
+                div().flex().flex_wrap().gap_2(),
+                |group, action| group.child(Button::new(action.id())
+                    .label(action.label()).selected(selected == action).toggled(selected == action)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.workspace.select_package_review(action);
+                        cx.notify();
+                    }))),
+            );
             let gates = runtime_review_gates(self.workspace.host_identity(), self.workspace.runtime_metadata()).iter().fold(div().flex().flex_col().gap_3(), |group, gate| {
                 group.child(div().id(gate.id).flex().flex_col().gap_1().p_3()
                     .rounded(cx.theme().radius).border_1().border_color(cx.theme().border)
@@ -495,6 +505,11 @@ impl Render for Desktop {
                     .child(Button::new("refresh-broker-capabilities").label("重新检测")
                         .disabled(self.broker_checking)
                         .on_click(cx.listener(|this, _, _, cx| { this.refresh_broker(cx); cx.notify(); }))))
+                 .child(panel(cx).child(section_title("操作范围"))
+                    .child(operation_review)
+                    .child(Label::new(selected.impact()))
+                    .child(hint(selected.requirement(), cx))
+                    .child(hint("仅查看操作说明，未创建安装计划、未申请权限、未执行。", cx)))
                  .child(panel(cx).child(section_title("安装前置条件 · 独立安全审核")).child(gates))
                 .child(panel(cx).child(section_title("权限与安装限制（非授权）"))
                 .child(notices)
