@@ -18,7 +18,7 @@
 
 2026-11-26 跨 runner PG18 恢复 L2 [#45742025955 三 job SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45742025955) 将自动验收 18→19，总分 70→71（同一 GitHub 管理域，非独立 L3）。实体机 DR 与签名 APT/安装准备均不加分；原始证据及历史失败见[修订前固定评分](https://github.com/kunlong-luo/lanveriq/blob/87c83ec02fa50510774e0a3caea30883ea915850/docs/planning/project-scorecard.md)及[发布门禁](release-gap-register.md)。
 
-**本机 15/16（93.75%）：** MVP-01～15 限定 DONE；MVP-14 93c1bdee 七项 CI/L2 PASS，所有人业务、安全及四项收尾 PASS；本机多页/跨组与独立 L3 NOT RUN。MVP-15 限定 DONE（方案 A L1/L2/helper、联合 PG18、最终 Linux attempt 2 PASS；首轮 FAIL 保留；所有人续期、7 ACK、状态转换及四项收尾 PASS；独立 L3 NOT RUN）；MVP-16 TODO。新增本机功能闭环不自动提高成熟度；当前自动验收已 19/20，未取得新增独立发布证据，各维度保持原分。WEB-UI-01 独立非编号任务 DONE（限定设计/隔离验收；55 独立截图、759次重点对比度采样及业务安全回归 PASS），没有新增评分维度依据，评分不增加；完整分层证据和 NOT RUN 见[任务账本](local-mvp-tasks.md)。无独立 L3 或发行授权，**71/100、Gate 0/10**。
+**本机 15/16（93.75%）：** MVP-01～15 限定 DONE；MVP-14 93c1bdee 七项 CI/L2 PASS，所有人业务、安全及四项收尾 PASS；本机多页/跨组与独立 L3 NOT RUN。MVP-15 限定 DONE（方案 A L1/L2/helper、联合 PG18、最终 Linux attempt 2 PASS；首轮 FAIL 保留；所有人续期、7 ACK、状态转换及四项收尾 PASS；独立 L3 NOT RUN）；MVP-16 已授权并完成分层证据及发布差距复核，原连续实机退出条件 BLOCKED（签名安装/broker、真实注册独立授权未齐）；无新功能或独立 L3 证据，不加分。新增本机功能闭环不自动提高成熟度；当前自动验收已 19/20，未取得新增独立发布证据，各维度保持原分。WEB-UI-01 独立非编号任务 DONE（限定设计/隔离验收；55 独立截图、759次重点对比度采样及业务安全回归 PASS），没有新增评分维度依据，评分不增加；完整分层证据和 NOT RUN 见[任务账本](local-mvp-tasks.md)。无独立 L3 或发行授权，**71/100、Gate 0/10**。
 
 ## 生产发布能力：NO-GO（0/10 已关闭）
 
