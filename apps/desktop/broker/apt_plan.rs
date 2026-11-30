@@ -176,11 +176,17 @@ mod tests {
             PackageIdentity::IsolatedPreview,
         ] {
             let name = identity.name();
-            let install = AptPlan::review(identity, Action::Install, &Installed::Absent, "2")
-                .unwrap();
+            let install =
+                AptPlan::review(identity, Action::Install, &Installed::Absent, "2").unwrap();
             assert_eq!(
                 install.arguments(),
-                ["--no-install-recommends", "--no-remove", "-y", "install", &format!("{name}=2")]
+                [
+                    "--no-install-recommends",
+                    "--no-remove",
+                    "-y",
+                    "install",
+                    &format!("{name}=2")
+                ]
             );
             let good = format!("Inst {name} (2 lab [amd64])\nConf {name} (2 lab [amd64])\n");
             assert!(install.matches_simulation(&good));
@@ -209,7 +215,9 @@ mod tests {
             assert!(!remove.matches_simulation(&format!("Remv {name} [2]\n")));
             assert_eq!(remove.arguments(), ["-y", "remove", name]);
             for bad in ["", "--allow-unauthenticated", "2/other", "2\n"] {
-                assert!(AptPlan::review(identity, Action::Install, &Installed::Absent, bad).is_err());
+                assert!(
+                    AptPlan::review(identity, Action::Install, &Installed::Absent, bad).is_err()
+                );
             }
             assert!(AptPlan::review(identity, Action::Upgrade, &Installed::Absent, "2").is_err());
             assert!(AptPlan::review(identity, Action::Install, &older, "2").is_err());

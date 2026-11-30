@@ -44,7 +44,8 @@ permissions:
 
 concurrency:
   group: lanveriq-polkit-runtime-oci-${{ github.ref }}
-  cancel-in-progress: true
+  # Preserve running lifecycle evidence; newer revisions can queue, not cancel it.
+  cancel-in-progress: false
 
 jobs:
   native-polkit-deny:
@@ -64,7 +65,8 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          rustup toolchain install 1.100.0 --profile minimal
+          rustup toolchain install 1.100.0 --profile minimal --component rustfmt
+          cargo +1.100.0 fmt --manifest-path apps/agent/Cargo.toml --all -- --check
           gate_dir=$(mktemp -d -t lanveriq-polkit-gate.XXXXXXXX)
           chmod 0755 "$gate_dir"
           echo "LANVERIQ_POLKIT_GATE=$gate_dir" >> "$GITHUB_ENV"

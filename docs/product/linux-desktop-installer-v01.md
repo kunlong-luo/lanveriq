@@ -210,6 +210,10 @@ ce21c1cd 的 [Broker #46413607976](https://github.com/kunlong-luo/lanveriq/actio
 
 按收口顺序 2 提取 [apt_plan.rs](../../apps/desktop/broker/apt_plan.rs) 纯固定操作计划；产品候选 lanveriq-agent 与隔离 preview 身份使用同一 enum，release.rs 和实际隔离 adapter 复用，固定版本/动作/状态约束和实际 amd64 simulation Inst→Conf、旧版本匹配、精确 Remv，拒绝额外包、purge、错架构、错序列、非法版本。旧 preview dev0/dev1 约束保留；测试移至共享模块覆盖两身份，不新增执行入口或产品批准；实际 native APT 仍仅限 OCI test。源级计划不证明锁内闭包、正式身份批准、可信时间、完整宿主保留目录或授权。新功能 SHA CI PENDING；继续完成产品根侧状态及信任 provider 后才可真实 GUI 安装。评分 71/100，G-05 OPEN。
 
+### G-05.3 共享规划回归与 CI 收敛（2026-11-30）
+
+[5bf8c850](https://github.com/kunlong-luo/lanveriq/commit/5bf8c8506a62e532577b1f12f7f5cf6aba67cc6b) [Broker #46415099628](https://github.com/kunlong-luo/lanveriq/actions/runs/46415099628)、docs #46415099669、Next #46415099541、RD-2 #46415099599、preview #46415099687 SUCCESS；[Agent #46415099683](https://github.com/kunlong-luo/lanveriq/actions/runs/46415099683) FAIL（job 141835666650，apt_plan.rs 和 broker_apt_oci.rs 的 4 个 rustfmt hunk，unit/clippy NOT RUN）。按原始日志精确应用四处格式修复，保留测试与授权边界不变；[直接 APT OCI #46415099612](https://github.com/kunlong-luo/lanveriq/actions/runs/46415099612) 仍 RUNNING，不能据 Broker PASS 替代。为避免同分支后续提交取消耗时实际安装证据，OCI workflow 改为不取消已运行 job，排队的新 SHA 仍需独立核验；容器构建前使用已有 Rust 1.100 fmt 检查，格式错误提前退出，保留所有原有 OCI 验收及 40 分钟上限。该工程调度变更不授予任何权限。当前修复 SHA CI PENDING；产品完整宿主状态、独立发行信任与实际授权仍未完成。评分与 Gate 不变。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

@@ -2,10 +2,10 @@
 //! Test-only bridge. Product authorization is NOT implemented here: the
 //! fixture independently verifies its own D-Bus caller and CI Polkit grant.
 use super::*;
-use transaction::apt_plan::{AptPlan, PackageIdentity};
 use sha2::{Digest as _, Sha256};
 use std::fs;
 use std::process::Command;
+use transaction::apt_plan::{AptPlan, PackageIdentity};
 
 const PKG: &str = PackageIdentity::IsolatedPreview.name();
 const OLD: &str = "0.1.0~dev0";
