@@ -19,9 +19,18 @@ python3 apps/web/scripts/local-owner-heartbeat.py doctor
 
 仅在凭据合法续期、CI 复核通过后继续；当前不要求重复运行。普通 IDEA 配置不变；之后使用既有 [MVP-14 Web](mvp14-local-owner-web.md) 专用 IDEA Local Web、pnpm dev 环境，复用已获准的 agent-upstream-mtls-acceptance（TLS1.3、client-auth=need、已批准 LANVERIQ_CADDY_UPSTREAM_CLIENT_DER_SHA256、canonical LANVERIQ_AGENT_INGRESS_EXPECTED_HOST=agent.lanveriq.internal），仅在专用 IDEA 临时启用 LANVERIQ_AGENT_INGRESS_ASSERTIONS_ENABLED、LANVERIQ_AGENT_CREDENTIAL_EPOCH_HTTP_ENABLED、LANVERIQ_AGENT_HEARTBEAT_HTTP_ENABLED；原普通配置保持 false。核对有效 JVM 参数、loopback、其他业务 OFF。工具不控制共享 IDEA 进程或更改默认 application.yml。
 
-## 续期准备（源码候选，不是实际续期）
+## 一次性本机续期（隔离回归已通过，本机 NOT RUN）
 
-新增 `renewal-plan` 只读检查候选：既有唯一过期身份、固定 local-test-devices、无 pending/heartbeat history；维护者只确认原 SQLite writer 已停，工具检查原库设备绑定、空队列、正式/legacy/开发 heartbeat rows 与 sticky markers，前后快照一致。任何阻塞禁止自动重建、清除或换 epoch。PG18 续期核心 [#46384410280](https://github.com/kunlong-luo/lanveriq/actions/runs/46384410280) 与只读计划 [#46384495257](https://github.com/kunlong-luo/lanveriq/actions/runs/46384495257) SUCCESS；新增 local-owner-renewal.py 的 renew/recover 仅候选：原 CA/同钥/48h、独立授权、真实管理员离线审核、数据库精确 audit 后原子安装，私有 journal 保留冲突，禁止并行 heartbeat。临时 OpenSSL 与安装恢复 [#46385980829](https://github.com/kunlong-luo/lanveriq/actions/runs/46385980829)、普通权限 PG18 恢复证明 [#46386392561](https://github.com/kunlong-luo/lanveriq/actions/runs/46386392561) SUCCESS，互斥版本 #46386604158 SUCCESS；5e897509 严格绑定新叶指纹；联合验收 d98e4495 首轮因合成 EC key 编码失败，340186a4 修复 PKCS#8 后 [联合 PG18 #46388202316](https://github.com/kunlong-luo/lanveriq/actions/runs/46388202316) SUCCESS；真实 OpenSSL、真实 Argon2 认证、私有 manifest、精确新叶绑定、PG18 提交/审计及文件安装串联通过；仅替换测试库只读查询运输层，未运行真实 owner CLI。最终 Linux 回归待复核，真实签发仍须独立批准，**暂不要求本机执行**。不使用 SQL 延期、跳过 TLS 或重新注册设备来解决过期。
+新增 `renewal-plan` 只读检查候选：既有唯一过期身份、固定 local-test-devices、无 pending/heartbeat history；维护者只确认原 SQLite writer 已停，工具检查原库设备绑定、空队列、正式/legacy/开发 heartbeat rows 与 sticky markers，前后快照一致。任何阻塞禁止自动重建、清除或换 epoch。PG18 续期核心 [#46384410280](https://github.com/kunlong-luo/lanveriq/actions/runs/46384410280) 与只读计划 [#46384495257](https://github.com/kunlong-luo/lanveriq/actions/runs/46384495257) SUCCESS；新增 local-owner-renewal.py 的 renew/recover 仅候选：原 CA/同钥/48h、独立授权、真实管理员离线审核、数据库精确 audit 后原子安装，私有 journal 保留冲突，禁止并行 heartbeat。临时 OpenSSL 与安装恢复 [#46385980829](https://github.com/kunlong-luo/lanveriq/actions/runs/46385980829)、普通权限 PG18 恢复证明 [#46386392561](https://github.com/kunlong-luo/lanveriq/actions/runs/46386392561) SUCCESS，互斥版本 #46386604158 SUCCESS；5e897509 严格绑定新叶指纹；联合验收 d98e4495 首轮因合成 EC key 编码失败，340186a4 修复 PKCS#8 后 [联合 PG18 #46388202316](https://github.com/kunlong-luo/lanveriq/actions/runs/46388202316) SUCCESS；真实 OpenSSL、真实 Argon2 认证、私有 manifest、精确新叶绑定、PG18 提交/审计及文件安装串联通过；仅替换测试库只读查询运输层，未运行真实 owner CLI。最终 [Linux #46388202328 attempt 2](https://github.com/kunlong-luo/lanveriq/actions/runs/46388202328/attempts/2) 三 jobs SUCCESS；首轮跨 runner 来源组合校验 FAIL 保留，根因未证实，复验未改校验。维护者要求不再新增独立检查脚本，直接进入一次性本机续期；真实签发仍须原 CA 独立批准和真实管理员确认。不使用 SQL 延期、跳过 TLS 或重新注册设备来解决过期。
+
+先停止专用 IDEA、Next.js 与全部 Agent SQLite writer，保持原 Agent Caddy 入口关闭；使用普通所有人交互终端，不使用 sudo。在仓库根确认未审查的改动不会被覆盖，快进同步 main，执行现有入口（无需另跑 doctor 或 renewal-plan）：
+
+```bash
+git pull --ff-only origin main
+python3 apps/web/scripts/local-owner-renewal.py renew
+```
+
+仅确认原独立批准的 client CA、一次 48 小时测试叶和所有 writer 已停止时，输入 `RENEW LOCAL TEST`；按工具提示进行本机密码和真实管理员认证、确认。原 CA/key 或本机状态不满足则 STOP，不替换或生成新 CA。只回报 `LOCAL_RENEWAL=PASS; no Agent ingress opened` 或脱敏 STOP；若存在 pending journal，不重复 renew、不删除，按现有 recover 语义处理。成功后才启动专用 IDEA/Web 和下述心跳入口。实际本机续期和心跳尚未观察。
 
 ## 验收流程（凭据合法且自动预检成功后）
 
