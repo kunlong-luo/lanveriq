@@ -1,6 +1,6 @@
 # MVP-14 所有人本机 Web 设备详情与查询执行卡
 
-**BLOCKED：46e54fa1 隔离 archive/native 业务 L2 [已通过 #46265748134](https://github.com/kunlong-luo/lanveriq/actions/runs/46265748134)，93c1bdee 本机预检新增回归未全部核实，暂勿开启本机真实入口。** 执行前以[任务账本](../planning/local-mvp-tasks.md)确认精确功能 SHA 的完整 L1/L2 通过及本机执行条件。不是生产部署或授权新增采集。
+**可进入限定本机验收：最终功能 93c1bdee 七项 CI SUCCESS，archive/native 业务 L2 [#46266064589](https://github.com/kunlong-luo/lanveriq/actions/runs/46266064589) 双模式 PASS，544a864c 四项文档/安全 CI SUCCESS。** MVP-14 尚未结项，实际本机及独立 L3 NOT RUN。仅在现有授权本机窗口执行，非生产部署或授权新增采集。执行证据以[任务账本](../planning/local-mvp-tasks.md)为准。
 
 ## 范围与复用
 沿用 [MVP-13](mvp13-local-owner-web.md) 已准备的规范 HTTPS、私有 loopback Caddy、独立 IDEA Local Web、原可信 CA/代理 mTLS、既有授权管理员和已存在设备。该卡中的历史 MVP-13 路径范围不被追溯修改；MVP-14 只在临时/日常本机 renderer 额外允许 GET /api/v1/devices/{canonical UUID}，详情在 /devices 工作区切换，直接 /devices/{id} 不成为真实本机详情路由。禁止新增设备/权限/库存、后台采集、心跳接收、远控、注册、证书签发及生产入口。

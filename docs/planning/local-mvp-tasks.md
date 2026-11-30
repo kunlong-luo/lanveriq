@@ -649,6 +649,7 @@
 - 932ea58c 最终复查：六项 SUCCESS（含 Chromium #46265683379）；Server #46265683300 CANCELLED，后继 46e54fa1 #46265748113 SUCCESS；owner HTTPS #46265683346 两模式 FAIL（jobs 141355001911/141355002089，mvp14_return_table_keyboard_scroll）。独立原页、原游标、无文档溢出及表格可滚动断言已通过；即时读取 scrollLeft 的失败不能直接证明键盘本身不可用。46e54fa1 采用现有 fixture 的 wait_for_function，RD-2 #46265748104 SUCCESS，HTTPS #46265748134 双模式尚在执行。5009fb7a 四项文档/source/Next/RD-2 SUCCESS（#46265835424/#46265835398/#46265835502/#46265835473）。
 - [93c1bdee](https://github.com/kunlong-luo/lanveriq/commit/93c1bdee54a1e67d998540bbbcc62cc187d78960)：补齐本机原生 dev 启动安全预检，复用临时 helper 的全部匿名/伪造 proof/路径/方法拒绝检查；Next 未启动仅将 login 期望设为 502，任何其他拒绝失败立即停止，不改生产、权限或后端。新增 mock 单测证明正常 502 预检、详情匿名 200 及非法后缀 200 均拒绝错误配置；实际本机 NOT RUN。RD-2 #46266064621 SUCCESS；helper #46266064632、native #46266064547、Next #46266064549、Pages #46266064566、Chromium #46266064608、owner HTTPS #46266064589 待最终复核。
 - 46e54fa1 精确源码 [owner HTTPS #46265748134](https://github.com/kunlong-luo/lanveriq/actions/runs/46265748134) archive job 141355635175/native job 141355635261 均 SUCCESS，实际日志 MVP-14 OWNER WEB ... narrow layout PASS 及 MVP-13 SYNTHETIC OWNER WEB PASS；完整 L2（真实合成 PG18 双组、前缀/组交集、空集、双向游标、独立详情、404/无效参数、窄屏/键盘、刷新、离线/登出与拒绝）通过。46e54fa1 Server/RD-2 SUCCESS。93c1bdee helper #46266064632、native #46266064547、Next #46266064549、Pages #46266064566、RD-2 #46266064621 SUCCESS，Chromium #46266064608、HTTPS #46266064589 仍运行；该提交只改变本机预检及对应单测，不改变上述页面或业务源码。a3073067 四项 SUCCESS（docs #46266163135、source #46266163167、Next #46266163161、RD-2 #46266163121）。隔离业务 L2 已通过，仍须核实最终原生预检提交的完整回归，再进入本机执行卡。真实主机、实际本机严格 Caddy 路由与独立 L3 NOT RUN。
+- 2026-11-30 复核精确功能 93c1bdee：七项全部 SUCCESS，含 [owner HTTPS #46266064589](https://github.com/kunlong-luo/lanveriq/actions/runs/46266064589) archive job 141356289302/native job 141356288945 两模式实际日志 MVP-14 OWNER WEB PASS 与 MVP-13 SYNTHETIC OWNER WEB PASS，native 真实 hydration/HMR 101；[Chromium #46266064608](https://github.com/kunlong-luo/lanveriq/actions/runs/46266064608) SUCCESS。helper/native/Next/Pages/RD-2 已在上段核实；Server 精确业务前驱 46e54fa1 SUCCESS，后继仅本机 Python 预检及文档，无 server 源码变化。544a864c 文档 #46266279888、Next #46266279878、source #46266279812、RD-2 #46266279818 SUCCESS。满足进入明确授权本机开发验收条件，按 [执行卡](../operations/mvp14-local-owner-web.md) 复用既有账号、现存设备、可信 TLS/mTLS 与专用 IDEA；旧固定入口先关闭再生成，必须完整安全收尾。实际本机 NOT RUN、独立 L3 NOT RUN，禁止用合成样本代替本机或新增设备；若本机缺多设备/跨组目标如实记 NOT RUN，是否满足结项范围仍按原条件及维护者授权。
 - 当前 BLOCKED，71/100、13/16、G-01～10 OPEN；不修改退出标准，不提前实施 MVP-15。
 
 ### MVP-15 · Web 心跳与在线证据（TODO）
@@ -664,12 +665,12 @@
 | 字段 | 当前内容 |
 | --- | --- |
 | 基线/功能 | c4b98595；932ea58c 窄屏修复，46e54fa1 键盘测试，93c1bdee 原生入口预检。 |
-| 本轮 | MVP-14 **BLOCKED**；46e54fa1 完整隔离业务 L2 双模式 PASS，93c1bdee 本机入口预检回归待全部通过。 |
-| CI | 46e54fa1 HTTPS 双模式/Server/RD-2 PASS；93c1bdee 五项 SUCCESS、两项浏览器回归运行中；a3073067 四项 PASS；历史失败留证。详见 MVP-14 节。 |
+| 本轮 | MVP-14 **BLOCKED（待所有人本机验收）**；93c1bdee 完整隔离业务 L2 双模式及七项 CI SUCCESS，可进入限定本机验收窗口。 |
+| CI | 93c1bdee 七项 SUCCESS；HTTPS #46266064589 双模式 PASS、Chromium #46266064608 PASS；544a864c 四项 SUCCESS；历史失败留证。详见 MVP-14 节。 |
 | 锁/风险 | 无依赖、后端、数据库或生产配置变更；本机临时/日常 renderer 精确 UUID GET，实际本机未运行。仅当前授权页组选项、同工作区详情。 |
 | 本机 | 新功能真实授权 UI、完整安全拒绝、收尾、独立 L3 NOT RUN。 |
 | 评分/上线 | **71/100；13/16（81.25%）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 继续 MVP-14：核实 93c1bdee 最终两项回归及文档，随后所有人本机执行卡与安全收尾；不进入 MVP-15。 |
+| **下次唯一任务** | 继续 MVP-14：所有人按执行卡提供脱敏本机业务/安全收尾证据，核实未运行项与退出条件后结项；不进入 MVP-15。 |
 | 约束 | main only；不启生产、不安装真实主机、不发行，不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**

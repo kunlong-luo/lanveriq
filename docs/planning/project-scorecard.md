@@ -18,7 +18,7 @@
 
 2026-11-26 跨 runner PG18 恢复 L2 [#45742025955 三 job SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45742025955) 将自动验收 18→19，总分 70→71（同一 GitHub 管理域，非独立 L3）。实体机 DR 与签名 APT/安装准备均不加分；原始证据及历史失败见[修订前固定评分](https://github.com/kunlong-luo/lanveriq/blob/87c83ec02fa50510774e0a3caea30883ea915850/docs/planning/project-scorecard.md)及[发布门禁](release-gap-register.md)。
 
-**本机 13/16（81.25%）：** MVP-01～13 限定 DONE，MVP-14 已启动但 BLOCKED（46e54fa1 隔离 L2 PASS，本机待验），MVP-15～16 TODO。WEB-UI-01 独立非编号任务 DONE（限定设计/隔离验收；55 独立截图、759次重点对比度采样及业务安全回归 PASS），没有新增评分维度依据，评分不增加；完整分层证据和 NOT RUN 见[任务账本](local-mvp-tasks.md)。无独立 L3 或发行授权，**71/100、Gate 0/10**。
+**本机 13/16（81.25%）：** MVP-01～13 限定 DONE，MVP-14 已启动但 BLOCKED（93c1bdee 七项 CI/L2 PASS，本机待验），MVP-15～16 TODO。WEB-UI-01 独立非编号任务 DONE（限定设计/隔离验收；55 独立截图、759次重点对比度采样及业务安全回归 PASS），没有新增评分维度依据，评分不增加；完整分层证据和 NOT RUN 见[任务账本](local-mvp-tasks.md)。无独立 L3 或发行授权，**71/100、Gate 0/10**。
 
 ## 生产发布能力：NO-GO（0/10 已关闭）
 

@@ -45,7 +45,7 @@
 
 ## 下一项退出目标（不等于批准上线）
 
-**MVP-13 DONE（限定本机）**：`52a49072` 九项 CI SUCCESS，含[真实 archive/native HTTPS/PG18 双组浏览器 #46256444791](https://github.com/kunlong-luo/lanveriq/actions/runs/46256444791) 与 Linux 回归；所有人六项业务、四项收尾 PASS。本机跨组与独立 L3 NOT RUN。MVP-14 BLOCKED：46e54fa1 L2 PASS；本机待验。[WEB-UI-01](development/frontend-design-system.md) 独立专项：**DONE（限定设计/隔离验收）**：0dd35de 七项 SUCCESS；b6251e8 [Chromium #46261998219](https://github.com/kunlong-luo/lanveriq/actions/runs/46261998219) PASS，55 独立截图及759次重点对比度采样复核 PASS；本机/全量 WCAG/L3 NOT RUN。证据见[任务账本](planning/local-mvp-tasks.md)。G-01～10 OPEN；71/100，NO-GO。
+**MVP-13 DONE（限定本机）**：`52a49072` 九项 CI SUCCESS，含[真实 archive/native HTTPS/PG18 双组浏览器 #46256444791](https://github.com/kunlong-luo/lanveriq/actions/runs/46256444791) 与 Linux 回归；所有人六项业务、四项收尾 PASS。本机跨组与独立 L3 NOT RUN。MVP-14 BLOCKED：93c1bdee CI PASS；本机待验。[WEB-UI-01](development/frontend-design-system.md) 独立专项：**DONE（限定设计/隔离验收）**：0dd35de 七项 SUCCESS；b6251e8 [Chromium #46261998219](https://github.com/kunlong-luo/lanveriq/actions/runs/46261998219) PASS，55 独立截图及759次重点对比度采样复核 PASS；本机/全量 WCAG/L3 NOT RUN。证据见[任务账本](planning/local-mvp-tasks.md)。G-01～10 OPEN；71/100，NO-GO。
 
 ## 证据、历史及维护
 
