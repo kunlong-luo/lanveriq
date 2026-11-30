@@ -167,7 +167,7 @@ fn valid(s: &Snapshot, sender: &str, action: Action) -> bool {
 
 /// Called only by the future trusted transport using a server-generated ID.
 /// Prepare reads; it neither authorizes nor reserves any package mutation.
-pub fn prepare<P: Platform>(
+pub fn prepare<P: SystemOperations + ?Sized>(
     platform: &mut P,
     sender: &str,
     id: RequestId,

@@ -110,6 +110,12 @@ Implementation layout **proposal only**: apps/desktop for the GPUI native Rust G
 
 新增独立 [Rust zbus 接口库](../../apps/desktop/broker/ipc/src/lib.rs)，复用 GPUI 已锁 zbus 5.19.0，不改变 GUI Cargo.toml/lock 或 Agent graph。候选协议 org.lanveriq.Agent.Package1 固定对象路径、GetCapabilities、PrepareInstall/Upgrade/Remove（均无 caller 参数）；状态明示 release 未批准、不发计划、无 Execute/Cancel/Start/Enable/Purge/通用命令。zbus 直接提取真实消息 header；当前仅验证 sender 存在，不将私有总线 sender 误用于 system bus 查询、不声称身份认证。使用真实 dbus-run-session CI 验证调用/错误参数/不存在方法/introspection；独立候选 lock 先由现有桌面 lock seed 解析且全部 registry 身份与 checksum 必须为其子集，待 CI 后固化精确 lock。没有生产 daemon、激活文件或授权政策；未连接真实 OS adapter/SQLite 执行，保持产品交付门禁。新协议编译/私有总线验收 PENDING；system bus 交互及发行信任 NOT RUN。
 
+### G-05.2 IPC 与准备事务接线（2026-11-30，源码候选）
+
+前轮精确功能 [2ac55f1c](https://github.com/kunlong-luo/lanveriq/commit/2ac55f1c1d81306e59412f99389f27841c93b843) [Broker #46404446778](https://github.com/kunlong-luo/lanveriq/actions/runs/46404446778) SUCCESS，job 141799013130 原始日志固定私有总线测试 1/1 PASS，registry checksum 子集 PASS；docs #46404446544、Next #46404446549、RD-2 #46404446608、源码预览 #46404446604 SUCCESS。将该 CI 输出的 86 包精确 Cargo.lock 固化，仅将已经在其中的 getrandom 0.4.3 加为直接依赖；新 CI 用 --locked，不再自动 seed。未声称产品系统总线或授权已通过。
+
+本轮将固定 D-Bus Prepare 方法接入既有 Rust coordinator 的纯准备阶段，准备仅需 SystemOperations 观察、不需要 Ledger 写入；OS 随机 128-bit ID、单个内存未执行计划、60s TTL、真实消息 sender 绑定、CancelPrepared 仅丢弃所属的未执行计划、过期/错 token/跨 sender 拒绝。默认 backend 仍永久 release-denied，不能构造可执行计划；正向非执行准备只存在 cfg(test) 合成 provider，不接触系统总线/Polkit/真实包或生产数据。真实 private bus 双连接测试计划生成、互斥、取消、重放、Execute 不存在；另测 TTL。无 Execute、daemon、激活政策、root 授权、实际包事务或持久恢复；本轮 CI PENDING。下一步系统总线真实身份/交互认证候选与独立发行信任接线，随后才接 GPUI。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

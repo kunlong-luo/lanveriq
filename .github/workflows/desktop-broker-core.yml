@@ -38,11 +38,7 @@ jobs:
           test "$RUNNER_ENVIRONMENT" = github-hosted
           command -v dbus-run-session
           ipc=apps/desktop/broker/ipc
-          # Seed from existing reviewed desktop lock; reject any new registry
-          # package/version/checksum before compiling the candidate library.
-          if [[ ! -f "$ipc/Cargo.lock" ]]; then
-            cp apps/desktop/Cargo.lock "$ipc/Cargo.lock"
-            cargo +1.100.0 metadata --manifest-path "$ipc/Cargo.toml" --format-version 1 >/dev/null
-          fi
+          # Committed exact lock; never silently re-resolve dependencies.
+          test -f "$ipc/Cargo.lock"
           python3 "$ipc/verify-lock.py" apps/desktop/Cargo.lock "$ipc/Cargo.lock"
           dbus-run-session -- cargo +1.100.0 test --locked --manifest-path "$ipc/Cargo.toml"
