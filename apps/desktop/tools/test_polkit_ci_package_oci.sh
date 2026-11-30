@@ -48,6 +48,13 @@ absent() {
 }
 start_lab
 absent
+if [[ "${LANVERIQ_RUST_BROKER_OCI:-}" == disposable-only ]]; then
+  [[ "${LANVERIQ_CI_PACKAGE_CASE:-}" == upgrade && -x /mnt/rust-broker-test ]]
+  /mnt/rust-broker-test --ignored --exact broker_apt_oci::real_signed_apt_lifecycle_through_rust_coordinator_and_sqlite --nocapture
+  absent
+  grep -Ei 'lock.*(held|unable|could not)|could not get lock|unable to acquire' /tmp/lanveriq-ci-package.log
+  exit 0
+fi
 case "${LANVERIQ_CI_PACKAGE_CASE:-}" in
   tampered-deb|wrong-signer)
     expected=ARTIFACT_DENIED

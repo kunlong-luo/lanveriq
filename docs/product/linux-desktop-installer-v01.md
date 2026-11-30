@@ -140,6 +140,12 @@ Implementation layout **proposal only**: apps/desktop for the GPUI native Rust G
 
 在既有 release adapter 上新增 verify_package_candidate：gpgv 验证后输出签名 Release 明文，唯一 SHA256+size 的固定未压缩 main/binary-amd64/Packages 索引，唯一准确包名/版本/架构与 deb SHA256+size。复用 [既有 Agent 原生归档审计](../../apps/agent/tools/linux/verify-offline-agent-deb.py) 的严格 tar 成员/权限/无维护脚本、原生 dpkg-deb 私有提取和精确 unit 验证，候选分支固定 lanveriq-agent、严格 control allowlist、ELF SHA 匹配见证、unit SHA 记录；旧 preview 默认审计及测试不改变。Rust 源码候选仅通过编译期 repo 路径调用既有 Python 审计，非已审核宿主运行依赖。CI 使用真正的 dpkg-deb 生成归档（/usr/bin/true 测试 ELF，不是 Agent 业务程序），原生双签名及索引/ELF/unit 绑定、索引篡改和大小负测。无安装或执行、不验证真实 apt-get resolver/完整依赖或可信时间、撤销/独立托管，不将候选证据转为批准 Release。CI PENDING；下一步应连接已验的实际 Agent 隔离 APT 事务和持久核心，而不是继续重复单层签名测试。
 
+### G-05.3 Rust coordinator + 真实隔离 APT 联合候选（2026-11-30）
+
+[ced8a073 / #46407410008](https://github.com/kunlong-luo/lanveriq/actions/runs/46407410008) SUCCESS，job 141809229297 原始日志核心 10/10、SQLite 14/14、IPC 15/15、原生双签名以及实际 OCI D-Bus/Polkit DENIED 1/1；脚本首轮 FAIL 已保留。索引/归档功能 [71f9ab9e / #46408089110](https://github.com/kunlong-luo/lanveriq/actions/runs/46408089110) 核心、SQLite、含签名索引/包审计的 private IPC 步骤 SUCCESS；最后 OCI 步骤待复核。
+
+新增 [Rust OCI adapter test](../../apps/agent/tests/support/broker_apt_oci.rs)，复用原生签名 APT 真实 Agent preview 包、原有 D-Bus/Polkit CI grant fixture 与 SQLx Ledger/transaction core，不新增安装命令或依赖。旧四 case 保留，新增第五个干净 networkless OCI 容器只挂已编译 test binary 与 RO 合成签名/anchor；Rust prepare→reserve→实际 fixture D-Bus→真实 APT→post→commit，真实 dev0→dev1（同 ELF）、remove、保留状态、原生 dpkg lock 失败、Rust ledger 重开阻止旧/新 ID。Rust 侧 peer/授权/见证是合成 CI 适配，实际 OS grant 由下游 fixture 验证，两个 ledger 独立；不等于产品独立信任/真实活动 logind/GPUI/单一生产 broker 联合，未调用新 release::verify_package_candidate，也无实际中途崩溃恢复。CI PENDING；所有产品门禁保持 OFF，G-05 仍 OPEN。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

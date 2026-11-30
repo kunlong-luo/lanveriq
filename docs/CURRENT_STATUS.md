@@ -47,7 +47,7 @@
 
 **MVP-01～16 与 WEB-UI-01 限定结项**，完整功能 SHA、CI、所有人观察、历史失败及 NOT RUN 见[任务账本](planning/local-mvp-tasks.md)。实际宿主安装、新注册、连续流程及独立 L3 未验。G-01～10 OPEN；71/100，NO-GO。
 
-**G-05 独立专项进行中**：优先一键安装；[产品规范与证据](product/linux-desktop-installer-v01.md)。隔离签名升级 L2、产品 Rust 事务核心 L1（6/6）PASS；SQLite 持久接线 L1 PASS；OS 身份观察 L1 PASS；固定私有 D-Bus PASS；准备/取消 PASS；系统总线拒绝 L2 PASS；Polkit 隔离脚本 FAIL 待复验；双签名私有 CI PASS；索引/包审计接线待 CI，无宿主安装或正式发行许可。评分 71/100、Gate 0/10 不变。
+**G-05 独立专项进行中**：优先一键安装；[产品规范与证据](product/linux-desktop-installer-v01.md)。隔离签名升级 L2、产品 Rust 事务核心 L1（6/6）PASS；SQLite 持久接线 L1 PASS；OS 身份观察 L1 PASS；固定私有 D-Bus PASS；准备/取消 PASS；系统总线拒绝 L2 PASS；Polkit/双签名 PASS；索引包审计 IPC PASS；Rust+APT 隔离联合待 CI，无宿主安装或发行许可。评分 71/100、Gate 0/10 不变。
 
 ## 证据、历史及维护
 

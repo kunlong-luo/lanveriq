@@ -174,3 +174,6 @@ fn missing_wrong_schema_and_insecure_paths_never_initialize() {
     });
     assert!(SqliteLedger::open_existing(&path).is_err());
 }
+
+#[path = "support/broker_apt_oci.rs"]
+mod broker_apt_oci;

@@ -27,6 +27,10 @@ on:
       - 'apps/desktop/tools/verify_polkit_ci_package_oci.py'
       - 'apps/desktop/tools/verify_desktop_agent_signed_apt_oci_lab.py'
       - 'apps/agent/src/**'
+      - 'apps/agent/tests/broker_ledger_sqlite.rs'
+      - 'apps/agent/tests/support/broker_apt_oci.rs'
+      - 'apps/desktop/broker/transaction.rs'
+      - 'apps/desktop/broker/ledger.rs'
       - 'apps/agent/Cargo.lock'
       - 'apps/agent/deploy/systemd/lanveriq-agent.service'
       - 'apps/agent/tools/linux/build-offline-agent-deb.sh'
@@ -158,6 +162,9 @@ jobs:
           tmp=$(mktemp -d -t lanveriq-ci-package.XXXXXXXX)
           trap 'rm -rf --one-file-system -- "$tmp"' EXIT
           bash apps/agent/tools/linux/build-offline-agent-deb.sh apps/agent/target/release/lanveriq-agent "$tmp"
-          LANVERIQ_CI_PACKAGE_TRANSACTION_L2=1 python3 apps/desktop/tools/verify_polkit_ci_package_oci.py "$tmp/lanveriq-agent-offline-preview_0.1.0~dev1_amd64.deb"
+          cargo +1.100.0 test --locked --manifest-path apps/agent/Cargo.toml --test broker_ledger_sqlite --no-run --message-format=json > "$tmp/broker-build.jsonl"
+          binary=$(python3 -c 'import json,sys; a=[x["executable"] for l in open(sys.argv[1]) if (x:=json.loads(l)).get("reason")=="compiler-artifact" and x.get("profile",{}).get("test") and x.get("executable")]; assert len(a)==1; print(a[0])' "$tmp/broker-build.jsonl")
+          test -x "$binary"
+          LANVERIQ_RUST_BROKER_TEST="$binary" LANVERIQ_CI_PACKAGE_TRANSACTION_L2=1 python3 apps/desktop/tools/verify_polkit_ci_package_oci.py "$tmp/lanveriq-agent-offline-preview_0.1.0~dev1_amd64.deb"
           python3 apps/desktop/tools/verify_gpui_readonly.py
           python3 apps/desktop/tools/verify_desktop_polkit_review.py

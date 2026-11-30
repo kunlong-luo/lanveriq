@@ -73,6 +73,20 @@ def main():
                    "-seuo", "pipefail"]
             subprocess.run(cmd, input=(ROOT / "test_polkit_ci_lifecycle_oci.sh").read_bytes(),
                            timeout=240, check=True)
+            # Separate clean container, reusing the identical signed fixture.
+            # Optional binary is a compiled Rust test, never a host executable
+            # installed by this driver. Existing four cases remain mandatory.
+            rust_test = os.getenv("LANVERIQ_RUST_BROKER_TEST")
+            if case == "upgrade" and rust_test:
+                binary = pathlib.Path(rust_test).resolve(strict=True)
+                apt.check(binary.is_file() and os.access(binary, os.X_OK),
+                          "Rust broker test executable required")
+                extra = ["--mount", f"type=bind,src={binary},dst=/mnt/rust-broker-test,readonly",
+                         "--env", "LANVERIQ_RUST_BROKER_OCI=disposable-only"]
+                pos = cmd.index("--entrypoint")
+                subprocess.run(cmd[:pos] + extra + cmd[pos:],
+                               input=(ROOT / "test_polkit_ci_lifecycle_oci.sh").read_bytes(),
+                               timeout=240, check=True)
 
 
 if __name__ == "__main__":
