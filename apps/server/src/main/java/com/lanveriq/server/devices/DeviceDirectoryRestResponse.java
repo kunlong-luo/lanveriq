@@ -31,7 +31,8 @@ public final class DeviceDirectoryRestResponse {
             @JsonProperty("os_version") String osVersion,
             @JsonProperty("cpu_model") String cpuModel,
             @JsonProperty("memory_total_bytes") Long memoryTotalBytes,
-            @JsonProperty("inventory_received_at") Instant inventoryReceivedAt) {
+            @JsonProperty("inventory_received_at") Instant inventoryReceivedAt,
+            @JsonProperty("connectivity_status") String connectivityStatus) {
 
         public static DeviceItem from(DeviceDirectoryEntry source) {
             return new DeviceItem(

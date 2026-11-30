@@ -26,7 +26,7 @@ EXPECTED_FIELDS = {
     "device_id", "group_id", "group_name", "label", "enrollment_state",
     "last_seen_at", "heartbeat_received_at", "agent_version",
     "queue_count", "queue_bytes", "os_family", "os_name", "os_version", "cpu_model",
-    "memory_total_bytes", "inventory_received_at",
+    "memory_total_bytes", "inventory_received_at", "connectivity_status",
 }
 PAGE_FIELDS = {"items", "next_cursor"}
 SESSION_FIELDS = {"login"}

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Activity, Fingerprint, LockKeyhole, LogOut, Monitor, RefreshCcw } from 'lucide-react';
 import { LoginFrame } from './components/login-preview';
 import { ConsoleShell } from './components/console-shell';
-import { DeviceDirectory, type DirectoryState } from './components/device-directory';
+import { DeviceDirectory, statusLabel, type DirectoryState } from './components/device-directory';
 import { DeviceDetailTabs } from './components/device-detail-tabs';
 import { Input } from './components/ui/input';
 import { ConsoleSelect } from './components/ui/console-select';
@@ -397,7 +397,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false}: Readonly<
             <h2 tabIndex={-1} ref={resultHeading}>设备详情</h2>
             {ownerDetail.kind === 'ready' ? <>
               <Card><CardHeader><CardTitle>{ownerDetail.row.label}</CardTitle>
-                <CardDescription>设备组：{ownerDetail.row.group} · 连接状态：待确认</CardDescription></CardHeader></Card>
+                <CardDescription>设备组：{ownerDetail.row.group} · 连接状态：{statusLabel[ownerDetail.row.connectivity]}</CardDescription></CardHeader></Card>
               <DeviceDetailTabs row={ownerDetail.row}/>
             </> : <p role="status">设备不存在或当前账号无权访问。</p>}
           </> : <>
@@ -407,7 +407,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false}: Readonly<
               onOpenDetail={id => void ownerRead(ownerQuery, id)}
               scopedControls={<OwnerDirectoryControls page={directory} request={ownerQuery} onRead={ownerRead}/>}/>}
           </>}
-          <p className="freshness-note">只展示服务端授权的当前页。在线状态待确认，不根据注册状态推断。</p>
+          <p className="freshness-note">只展示服务端授权的当前页。连接状态为本次服务端查询时的心跳证据，手动刷新后重新确认；不根据注册状态推断。</p>
         </section>}
       </section>
     </ConsoleShell>;

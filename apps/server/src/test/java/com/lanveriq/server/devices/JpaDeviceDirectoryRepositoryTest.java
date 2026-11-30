@@ -38,7 +38,7 @@ class JpaDeviceDirectoryRepositoryTest {
                 deviceId, groupId, "Engineering", "Synthetic laptop", "active",
                 1_800_000_000L, 1_800_000_001L, "0.1.0", 12L, 1500L,
                 "linux", "Synthetic Linux", "24.04", "Synthetic CPU", 16_000_000_000L,
-                1_800_000_002L};
+                1_800_000_002L, "online"};
     }
 
     @Test
@@ -53,6 +53,7 @@ class JpaDeviceDirectoryRepositoryTest {
         assertEquals(Instant.ofEpochSecond(1_800_000_001L), summary.heartbeatReceivedAt());
         assertEquals(Instant.ofEpochSecond(1_800_000_002L), summary.inventoryReceivedAt());
         assertEquals(12L, summary.queueCount());
+        assertEquals("online", summary.connectivityStatus());
         assertEquals("24.04", summary.osVersion());
         assertEquals(16_000_000_000L, summary.memoryTotalBytes());
         var sql = ArgumentCaptor.forClass(String.class);
@@ -60,6 +61,9 @@ class JpaDeviceDirectoryRepositoryTest {
         assertTrue(sql.getValue().contains("u.disabled_at IS NULL"));
         assertTrue(sql.getValue().contains("s.device_group_id=d.group_id"));
         assertTrue(sql.getValue().contains("EXISTS"));
+        assertTrue(sql.getValue().contains("statement_timestamp()"));
+        assertTrue(sql.getValue().contains("INTERVAL '90 seconds'"));
+        assertTrue(sql.getValue().contains("INTERVAL '300 seconds'"));
         assertTrue(sql.getValue().contains("ORDER BY d.id ASC"));
         assertFalse(sql.getValue().contains("device_inventory_addresses"));
         assertFalse(sql.getValue().contains("mac_address"));
@@ -127,6 +131,7 @@ class JpaDeviceDirectoryRepositoryTest {
         row[13] = null;
         row[14] = null;
         row[15] = null;
+        row[16] = "offline";
         when(query.getResultList()).thenReturn(List.<Object[]>of(row));
         var result = repo.find(adminId, deviceId).orElseThrow();
         assertNull(result.heartbeatReceivedAt());
@@ -136,6 +141,7 @@ class JpaDeviceDirectoryRepositoryTest {
         assertNull(result.memoryTotalBytes());
         assertNull(result.inventoryReceivedAt());
         assertEquals("active", result.enrollmentState());
+        assertEquals("offline", result.connectivityStatus());
     }
 
     @Test

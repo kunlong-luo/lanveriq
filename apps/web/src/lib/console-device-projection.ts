@@ -11,6 +11,7 @@ import { isCanonicalUuid } from './uuid';
  * that is validated by the backend on every request, with independent
  * PostgreSQL, Caddy TLS and browser acceptance required before wiring.
  */
+const connectivityStates = new Set(['online', 'stale', 'offline', 'revoked', 'unknown']);
 const enrollments = new Set(['pending_certificate', 'active', 'revoked', 'retired']);
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -43,6 +44,11 @@ function parseRow(raw: unknown): DirectoryRow | null {
         !Number.isSafeInteger(raw.memory_total_bytes) || raw.memory_total_bytes < 0)) ||
       !optionalText(raw.agent_version) ||
       !receivedAt(raw.heartbeat_received_at) ||
+      (raw.connectivity_status != null &&
+        (typeof raw.connectivity_status !== 'string' || !connectivityStates.has(raw.connectivity_status))) ||
+      ((raw.connectivity_status === 'online' || raw.connectivity_status === 'stale') &&
+        (raw.enrollment_state !== 'active' || typeof raw.heartbeat_received_at !== 'string')) ||
+      (raw.enrollment_state !== 'active' && raw.connectivity_status === 'offline') ||
       (raw.queue_count !== null && raw.queue_count !== undefined &&
        (typeof raw.queue_count !== 'number' ||
         !Number.isSafeInteger(raw.queue_count) || raw.queue_count < 0))) {
@@ -58,10 +64,8 @@ function parseRow(raw: unknown): DirectoryRow | null {
     cpu: typeof raw.cpu_model === 'string' ? raw.cpu_model : null,
     memoryBytes: typeof raw.memory_total_bytes === 'number' ? raw.memory_total_bytes : null,
     enrollment: raw.enrollment_state as DirectoryRow['enrollment'],
-    // The current REST projection includes enrollment + last heartbeat
-    // evidence but NO authoritative connectivity status. Do not infer
-    // online/stale/offline from a client-side clock or enrollment state.
-    connectivity: 'unknown',
+    // Server snapshot only; absent evidence never implies online.
+    connectivity: (raw.connectivity_status ?? 'unknown') as DirectoryRow['connectivity'],
     heartbeat: typeof raw.heartbeat_received_at === 'string'
       ? new Date(raw.heartbeat_received_at).toISOString() : null,
     queue: typeof raw.queue_count === 'number' ? raw.queue_count : null,

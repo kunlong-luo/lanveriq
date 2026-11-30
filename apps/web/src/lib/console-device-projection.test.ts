@@ -140,6 +140,26 @@ describe('MVP-07 same authorized device and inventory', () => {
   });
 });
 
+describe('MVP-15 server connectivity snapshot', () => {
+  it('projects server states without using the browser clock', () => {
+    for (const connectivity_status of ['online', 'stale', 'offline', 'unknown'] as const) {
+      expect(validateScopedDirectoryPage(page([{...device(), connectivity_status,
+        heartbeat_received_at: '2026-11-01T07:05:09.123Z'}])))
+        .toMatchObject({kind:'ready',rows:[{connectivity:connectivity_status}]});
+    }
+    expect(projectConsoleDetail({kind:'ok',data:{...device(),enrollment_state:'revoked',
+      connectivity_status:'revoked'}},one)).toMatchObject({kind:'ready',row:{connectivity:'revoked'}});
+  });
+  it('rejects invalid or contradictory status instead of showing online', () => {
+    for (const patch of [
+      {connectivity_status:'invented'}, {connectivity_status:'online'},
+      {connectivity_status:'stale'}, {connectivity_status:'online',enrollment_state:'revoked',
+        heartbeat_received_at:'2026-11-01T07:05:09Z'},
+    ]) expect(validateScopedDirectoryPage(page([{...device(),...patch}])))
+      .toEqual({kind:'unavailable'});
+  });
+});
+
 describe('MVP-14 scoped directory and detail projection', () => {
   it('rejects a returned row outside the requested group intersection', () => {
     const groupId=device().group_id;

@@ -3,7 +3,7 @@
 import { Tabs } from '@base-ui/react/tabs';
 import { Activity, Cpu, Network } from 'lucide-react';
 import { EvidenceNotice, EvidenceValue, type EvidenceStatus } from './ui/evidence-state';
-import type { DirectoryRow } from './device-directory';
+import { statusLabel, type DirectoryRow } from './device-directory';
 import { Card, CardHeader, CardTitle, CardDescription } from './ui/card';
 
 const tabs = [
@@ -62,6 +62,10 @@ export function DeviceDetailTabs({row}: Readonly<{row?: DirectoryRow}> = {}) {
             ] as const).map(([label,value]) => <div className="detail-summary-item" key={label}>
               <dt>{label}</dt><dd>{value || <EvidenceValue status="unverified" context={label}/>}</dd>
             </div>)}
+          </dl> : row && id === 'health' ? <dl className="detail-summary-grid">
+            <div className="detail-summary-item"><dt>连接状态（查询时）</dt><dd>{statusLabel[row.connectivity]}</dd></div>
+            <div className="detail-summary-item"><dt>服务器最近接收心跳（UTC）</dt><dd>{row.heartbeat ?? '尚无已接收心跳'}</dd></div>
+            <div className="detail-summary-item"><dt>采集覆盖</dt><dd>未验证</dd></div>
           </dl> : <EvidenceNotice status={detail.status} title={detail.title}
             description={detail.message} />}
         </Tabs.Panel>;

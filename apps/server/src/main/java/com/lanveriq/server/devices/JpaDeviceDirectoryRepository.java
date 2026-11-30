@@ -28,7 +28,15 @@ class JpaDeviceDirectoryRepository implements DeviceDirectoryRepository {
                    CAST(EXTRACT(EPOCH FROM h.received_at) AS BIGINT),
                    h.agent_version, h.queue_count, h.queue_bytes,
                    i.os_family, i.os_name, i.os_version, i.cpu_model, i.memory_total_bytes,
-                   CAST(EXTRACT(EPOCH FROM i.received_at) AS BIGINT)
+                   CAST(EXTRACT(EPOCH FROM i.received_at) AS BIGINT),
+                   CASE
+                       WHEN d.revoked_at IS NOT NULL OR d.enrollment_state='revoked' THEN 'revoked'
+                       WHEN d.enrollment_state<>'active' THEN 'unknown'
+                       WHEN h.received_at>statement_timestamp() THEN 'unknown'
+                       WHEN h.received_at>=statement_timestamp()-INTERVAL '90 seconds' THEN 'online'
+                       WHEN h.received_at>=statement_timestamp()-INTERVAL '300 seconds' THEN 'stale'
+                       ELSE 'offline'
+                   END
             FROM devices AS d
             JOIN device_groups AS g ON g.id=d.group_id
             LEFT JOIN device_heartbeat_latest AS h ON h.device_id=d.id
@@ -119,7 +127,7 @@ class JpaDeviceDirectoryRepository implements DeviceDirectoryRepository {
     }
 
     private static DeviceDirectoryEntry map(Object[] row) {
-        if (row.length != 16) {
+        if (row.length != 17) {
             throw new IllegalStateException("Unexpected device projection shape");
         }
         return new DeviceDirectoryEntry(
@@ -127,6 +135,6 @@ class JpaDeviceDirectoryRepository implements DeviceDirectoryRepository {
                 (String) row[4], asInstant(row[5]), asInstant(row[6]),
                 (String) row[7], asLong(row[8]), asLong(row[9]),
                 (String) row[10], (String) row[11], (String) row[12], (String) row[13],
-                asLong(row[14]), asInstant(row[15]));
+                asLong(row[14]), asInstant(row[15]), (String) row[16]);
     }
 }

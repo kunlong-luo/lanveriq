@@ -26,7 +26,7 @@ export type DirectoryRow = Readonly<{
   group: string;
   groupId?: string;
   enrollment: 'pending_certificate' | 'active' | 'revoked' | 'retired';
-  connectivity: 'online' | 'stale' | 'offline' | 'unknown';
+  connectivity: 'online' | 'stale' | 'offline' | 'revoked' | 'unknown';
   heartbeat: string | null;
   queue: number | null;
 }>;
@@ -36,8 +36,8 @@ export type DirectoryState =
   | Readonly<{ kind: 'ready'; rows: readonly DirectoryRow[]; hasMore: boolean; nextCursor?: string | null }>;
 
 
-const statusLabel: Record<DirectoryRow['connectivity'], string> = {
-  online: '在线', stale: '延迟', offline: '离线', unknown: '待确认',
+export const statusLabel: Record<DirectoryRow['connectivity'], string> = {
+  online: '在线', stale: '延迟', offline: '离线', revoked: '已撤销', unknown: '待确认',
 };
 const enrollmentLabel: Record<DirectoryRow['enrollment'], string> = {
   pending_certificate: '待注册', active: '已注册', revoked: '证书已撤销', retired: '已退役',
@@ -213,7 +213,7 @@ export function DeviceDirectory({
                     : ''}</small>}
             </TableHead>
             <TableCell>{row.group}</TableCell><TableCell>{enrollmentLabel[row.enrollment]}</TableCell>
-            <TableCell><span className={`health-pill health-${row.connectivity}`}>
+            <TableCell><span className={`health-pill health-${row.connectivity === 'revoked' ? 'unknown' : row.connectivity}`}>
               {statusLabel[row.connectivity]}</span></TableCell>
             <TableCell>{row.heartbeat ?? '尚无已接收心跳'}</TableCell>
             <TableCell>{row.queue === null ? '未上报' : `${row.queue} 条`}</TableCell>

@@ -271,6 +271,19 @@ class PostgreSqlDeviceDirectoryIT {
                         .setParameter("is_stale", device.equals(stale)).executeUpdate();
             }
         });
+        var rows = directory.list(null, 100).items();
+        for (var row : rows) {
+            String expected = switch (row.label()) {
+                case "Synthetic stale" -> "stale";
+                case "Synthetic offline", "Synthetic never-seen" -> "offline";
+                case "Synthetic revoked" -> "revoked";
+                case "Synthetic retired" -> "unknown";
+                default -> row.deviceId().equals(first) ? "online" : "unknown";
+            };
+            assertEquals(expected, row.connectivityStatus());
+            assertEquals(expected, directory.find(row.deviceId()).orElseThrow().connectivityStatus());
+        }
+        assertTrue(directory.find(outsider).isEmpty());
         var result = monitoring.overview();
         assertEquals(7L, result.total());
         assertEquals(1L, result.online());
