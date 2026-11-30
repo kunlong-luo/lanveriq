@@ -1,0 +1,28 @@
+name: Desktop product broker transaction core (source only)
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/desktop/broker/transaction.rs'
+      - '.github/workflows/desktop-broker-core.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  broker-core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Compile and exercise product transaction ordering (no privileged adapter)
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          rustup toolchain install 1.100.0 --profile minimal
+          temp=$(mktemp -d)
+          trap 'rm -rf -- "$temp"' EXIT
+          rustc +1.100.0 --edition=2024 --crate-type lib -D warnings apps/desktop/broker/transaction.rs -o "$temp/libtransaction.rlib"
+          rustc +1.100.0 --edition=2024 --test -D warnings apps/desktop/broker/transaction.rs -o "$temp/transaction-tests"
+          "$temp/transaction-tests"

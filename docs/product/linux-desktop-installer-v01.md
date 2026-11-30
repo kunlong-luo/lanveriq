@@ -86,6 +86,12 @@ Implementation layout **proposal only**: apps/desktop for the GPUI native Rust G
 - 既有 [固定动作签名 APT OCI #46229663324](https://github.com/kunlong-luo/lanveriq/actions/runs/46229663324)、[systemd #46228305005](https://github.com/kunlong-luo/lanveriq/actions/runs/46228305005)、[GPUI #46238570026](https://github.com/kunlong-luo/lanveriq/actions/runs/46238570026) 已复核 SUCCESS（历史分层）。本轮直接扩展既有 networkless OCI package transaction：固定 dev0→dev1 签名 APT 升级、独立升级 grant、实际 dpkg 版本和固定 ELF/unit 摘要、留存数据、拒绝同版重复升级；复用既有 prior repack（同 ELF，不是不同源码版本）。未新增产品 Polkit policy、root 运行入口、GUI 权限或正式包。
 - 修复既有 OCI 事务对包操作异常直接记 failed 的不安全语义：APT update 明确失败时尚未调用安装；实际 APT mutation 或最终状态未知时保留持久 executing 预约，拒绝同/新请求。新增真实 dpkg frontend lock 导致的 APT 安装失败、服务重启后新请求阻断测试，不宣称真实 dpkg 中途崩溃或可恢复。所有新测试 PENDING，尚无 PASS；独立发行根、高水位、可信时间、正式产品 broker、授权宿主 L3 仍 NOT RUN，G-05/G-09 OPEN。
 
+### G-05.2 产品事务核心（源码候选，2026-11-30）
+
+新增 [Rust transaction coordinator](../../apps/desktop/broker/transaction.rs)，与现有 OCI Python fixture 分离，不复制或部署 ReviewLab、不引入第三方依赖。仅内部固定 Install/Upgrade/Remove；由未来受审服务端 adapter 获取真实 D-Bus sender、活跃 logind、已独立验证的发行证据、原生版本/包状态、数据留存摘要。核心绑定计划 ID/动作/主体/发行与实际状态；授权前、授权后和持久预约后复核，调用原生事务前必须预约，核验实际安装状态及保留数据后才能 commit；任一不确定结果保持未决。平台 port 明确要求原生锁/防替换、持久原子预约和独立信任，不以结构体或 mock 当成真实认证。当前无 adapter、D-Bus 服务、政策、包、GUI 接线或生产调用方；六组 fake L1 测试与独立编译 CI 待验，真实联合 L2/host L3 NOT RUN。新增 [source-only CI](../../.github/workflows/desktop-broker-core.yml) 避免仅改此核心就重跑已有大型 GPUI/OCI jobs，不取代联合 L2。
+
+基线 f8d8624c 的 [RD-2 #46400443621](https://github.com/kunlong-luo/lanveriq/actions/runs/46400443621) SUCCESS；文档修复 db9c05d4 的 docs #46400379915、Next #46400379979、RD-2 #46400379867、源码预览 #46400379929 SUCCESS。f8d8624c [Polkit/APT #46400443615](https://github.com/kunlong-luo/lanveriq/actions/runs/46400443615) 和 [GPUI #46400443741](https://github.com/kunlong-luo/lanveriq/actions/runs/46400443741) 在本轮查询时仍进行中；不声称升级通过。下一步优先受审的真实 OS/发行验证 adapter 与持久事务存储接线，而非再造密码学或安装器。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.
