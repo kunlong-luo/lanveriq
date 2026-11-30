@@ -133,52 +133,167 @@ def selected_database(agent, database):
     return device, database
 
 
-def configure(path):
-    agent = xdg("XDG_DATA_HOME", ".local/share") / "agent"
-    id_path = agent / "device-id.txt"
-    private_file(id_path)
-    default_device = device_id(id_path.read_text().strip())
-    default_database = agent / "devices" / default_device / "outbox.db"
-    if not default_database.exists() and not default_database.is_symlink():
-        # The global local identifier can differ from an enrolled test device.
-        # Never guess from directory enumeration or change device-id.txt.
-        print("Existing default device database not found; select the previously approved test device.")
-        database = Path(getpass.getpass("Existing approved device outbox.db absolute path: "))
+def openssl(*args):
+    result = subprocess.run(["openssl", *args], capture_output=True, timeout=10)
+    require(result.returncode == 0, "LOCAL_CERTIFICATE_CHECK_FAILED")
+    return result.stdout
+
+
+def identity_candidates(data, config):
+    # Only established owner paths; no recursive key search, no copying keys.
+    candidates = {}
+    for identity in (config / "agent/device-identity.pem", data / "pki/agent-identity.pem"):
+        if not identity.exists() and not identity.is_symlink():
+            continue
+        private_file(identity)
+        der = openssl("x509", "-in", str(identity), "-outform", "DER")
+        san = openssl("x509", "-in", str(identity), "-noout", "-ext", "subjectAltName")
+        match = re.fullmatch(rb"X509v3 Subject Alternative Name:[^\n]*\n\s*URI:urn:uuid:([0-9a-f-]{36})\s*", san)
+        require(match is not None, "IDENTITY_SAN_NOT_CANONICAL")
+        device = device_id(match[1].decode())
+        database = data / "agent/devices" / device / "outbox.db"
+        if not database.exists() and not database.is_symlink():
+            continue
+        selected_database(data / "agent", database)
+        fingerprint = hashlib.sha256(der).hexdigest()
+        # Identical leaf copies are not different identities; prefer config copy.
+        candidates.setdefault((device, fingerprint), {
+            "device_id": device, "state_file": str(database), "identity_pem": str(identity)})
+    require(bool(candidates), "NO_EXISTING_DEVICE_IDENTITY_AND_DATABASE_MATCH")
+    return candidates
+
+
+def credential_rows(candidates, config):
+    # Use the existing documented personal PG18 container, never search
+    # arbitrary Docker hosts or use Spring's production connection settings.
+    require(not os.environ.get("DOCKER_HOST") and not os.environ.get("DOCKER_CONTEXT"),
+            "EXPLICIT_DOCKER_OVERRIDE_NOT_SUPPORTED")
+    endpoint = web.command("docker", "context", "inspect", "--format",
+                           "{{.Endpoints.docker.Host}}").decode().strip()
+    require(endpoint.startswith("unix:///") and "\n" not in endpoint,
+            "LOCAL_DOCKER_CONTEXT_REQUIRED")
+    require(web.command("docker", "inspect", "-f", "{{.State.Running}}",
+                        "spark-postgres").strip() == b"true", "LOCAL_POSTGRES_NOT_RUNNING")
+    secret = config / "server/secrets/LANVERIQ_DB_PASSWORD"
+    if secret.exists() or secret.is_symlink():
+        private_file(secret)
+        require(secret.stat().st_size <= 4096, "INVALID_LOCAL_DATABASE_PASSWORD_FILE")
+        password = secret.read_text().rstrip("\n")
     else:
-        database = default_database
-    device, database = selected_database(agent, database)
-    pin = xdg("XDG_CONFIG_HOME", ".config") / "agent/edge-ca.sha256"
-    private_file(pin)
-    ca = Path(getpass.getpass("Existing approved Agent edge CA PEM absolute path: "))
-    identity = Path(getpass.getpass("Existing private combined Agent identity PEM absolute path: "))
+        password = getpass.getpass("Existing local PostgreSQL password (once): ")
+    require(0 < len(password) <= 4096 and "\n" not in password and "\r" not in password
+            and "\0" not in password, "INVALID_LOCAL_DATABASE_PASSWORD")
+    values = []
+    for i, (device, fingerprint) in enumerate(candidates):
+        device_id(device)
+        require(re.fullmatch(r"[a-f0-9]{64}", fingerprint), "INVALID_LOCAL_FINGERPRINT")
+        values.append(f"({i}, '{device}'::uuid, '{fingerprint}')")
+    query = """BEGIN READ ONLY;
+SELECT CASE WHEN current_database()='lanveriq' AND current_user='lanveriq'
+ AND current_setting('server_version_num')::integer BETWEEN 180000 AND 189999
+ AND current_setting('transaction_read_only')='on' THEN 'DB_OK' ELSE 'DB_DENIED' END;
+WITH candidate(idx, device_id, fp) AS (VALUES """ + ",".join(values) + """)
+SELECT x.idx || ':' || CASE
+ WHEN d.id IS NULL OR c.id IS NULL THEN 'UNREGISTERED'
+ WHEN d.enrollment_state <> 'active' OR d.revoked_at IS NOT NULL
+   OR c.status <> 'active' OR c.revoked_at IS NOT NULL THEN 'INACTIVE_OR_REVOKED'
+ WHEN c.issued_at > now() THEN 'NOT_YET_VALID'
+ WHEN c.expires_at <= now() THEN 'EXPIRED'
+ WHEN c.credential_epoch_id IS NULL
+   OR c.credential_epoch_id = '00000000-0000-0000-0000-000000000000'::uuid THEN 'NO_EPOCH'
+ ELSE 'ACTIVE' END
+FROM candidate x LEFT JOIN public.devices d ON d.id=x.device_id
+LEFT JOIN public.device_credentials c ON c.device_id=d.id AND c.client_cert_sha256_fingerprint=x.fp
+ORDER BY x.idx;
+COMMIT;
+"""
+    # Password is passed only on stdin to the fixed local container, never
+    # command arguments, output, a new file, or a persisted environment.
+    result = subprocess.run(["docker", "exec", "-i", "spark-postgres", "sh", "-c",
+        "IFS= read -r PGPASSWORD && export PGPASSWORD && "
+        "exec psql -X -w -qAt -h 127.0.0.1 -U lanveriq -d lanveriq "
+        "-v ON_ERROR_STOP=1 -f -"], input=(password + "\n" + query).encode(),
+        capture_output=True, timeout=20)
+    require(result.returncode == 0, "LOCAL_POSTGRES_READ_ONLY_CHECK_FAILED")
+    return result.stdout.decode().splitlines()
+
+
+def select_registered(candidates, rows):
+    require(rows and rows[0] == "DB_OK" and len(rows) == len(candidates) + 1,
+            "LOCAL_POSTGRES_IDENTITY_CHECK_UNVERIFIED")
+    states = []
+    for i, row in enumerate(rows[1:]):
+        match = re.fullmatch(r"([0-9]+):(UNREGISTERED|INACTIVE_OR_REVOKED|NOT_YET_VALID|EXPIRED|NO_EPOCH|ACTIVE)", row)
+        require(match is not None and int(match[1]) == i, "LOCAL_POSTGRES_IDENTITY_CHECK_UNVERIFIED")
+        states.append(match[2])
+    # Never choose between multiple registered device identities, even if
+    # one has expired. Owner scope is one preapproved test device only.
+    matches = [i for i, state in enumerate(states) if state != "UNREGISTERED"]
+    require(len(matches) == 1, "NO_UNIQUE_REGISTERED_TEST_IDENTITY")
+    index = matches[0]
+    require(states[index] == "ACTIVE", "DEVICE_CREDENTIAL_" + states[index])
+    return list(candidates.values())[index].copy()
+
+
+def check_leaf(value):
+    identity = Path(value["identity_pem"])
     private_file(identity)
-    value = {"schema_version": 2, "device_id": device, "policy_version": 1,
-             "state_file": str(database), "ca_pem": str(ca), "identity_pem": str(identity),
-             "approved_ca_sha256": pin.read_text().strip()}
+    openssl("x509", "-in", str(identity), "-checkend", "0", "-noout")
+    # SSL verifies certificate/key consistency; the server performs actual
+    # PKIX, current epoch, revocation and device authorization on every send.
     tls_context(value)
-    require(input("Confirm this is the previously approved registered test device and local policy version 1? Type yes: ") == "yes",
+
+
+def discover_profile():
+    data = xdg("XDG_DATA_HOME", ".local/share")
+    config = xdg("XDG_CONFIG_HOME", ".config")
+    pin = config / "agent/edge-ca.sha256"
+    require(pin.is_file(), "APPROVED_EDGE_CA_PIN_MISSING")
+    private_file(pin)
+    ca = data / "pki/edge-ca.crt"
+    value = {"schema_version": 2, "policy_version": 1,
+             "ca_pem": str(ca), "approved_ca_sha256": pin.read_text().strip()}
+    tls_context(value, False)
+    print("EDGE_CA=PASS", flush=True)
+    candidates = identity_candidates(data, config)
+    print("LOCAL_IDENTITY_CANDIDATES=PASS", flush=True)
+    value.update(select_registered(candidates, credential_rows(candidates, config)))
+    check_leaf(value)
+    print("REGISTERED_DEVICE_AND_CREDENTIAL=PASS", flush=True)
+    return value
+
+
+def configure(path):
+    require(not path.exists() and not path.is_symlink(), "Existing profile; use run or doctor")
+    value = discover_profile()
+    require(input("Confirm the uniquely matched, previously approved test device and local policy version 1? Type yes: ") == "yes",
             "Owner confirmation required")
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     web.private_dir(path.parent)
     with path.open("x") as f:
         for key, item in value.items():
-            f.write(f"{key} = {json.dumps(item)}\n")
+            f.write(f"{key} = {json.dumps(item)}\\n")
     print("PROFILE_READY=PASS; no service or database changed")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("configure", "run", "recover"))
+    parser.add_argument("action", choices=("doctor", "configure", "run", "recover"))
     args = parser.parse_args()
     require(os.getuid() != 0 and sys.stdin.isatty() and not os.environ.get("CI")
             and os.environ.get("GITHUB_ACTIONS") != "true", "Interactive local owner only")
     os.umask(0o077)
     profile_path = xdg("XDG_CONFIG_HOME", ".config") / "agent/heartbeat-local.toml"
     state = xdg("XDG_STATE_HOME", ".local/state") / "acceptance/mvp15-heartbeat"
-    if args.action == "configure":
+    if args.action == "doctor":
+        discover_profile()
+        print("IDENTITY_PREFLIGHT=PASS; no service or database changed")
+        return
+    if args.action == "configure" or (args.action == "run" and not profile_path.exists()):
         require(not state.exists(), "Existing heartbeat session; recover first")
         configure(profile_path)
-        return
+        if args.action == "configure":
+            return
     profile = load_profile(profile_path)
     context = tls_context(profile)
     settings = web.read_profile(web.profile_location())
@@ -190,6 +305,7 @@ def main():
         recover(config, container, state, context, device)
         return
     require(not state.exists() and not state.is_symlink(), "Existing heartbeat session; recover first")
+    check_leaf(profile)
     root = Path(web.command("git", "rev-parse", "--show-toplevel").decode().strip())
     sha = web.command("git", "-C", str(root), "rev-parse", "HEAD").decode().strip()
     require(web.command("git", "-C", str(root), "branch", "--show-current").strip() == b"main",

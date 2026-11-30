@@ -72,6 +72,29 @@ class HeartbeatTests(unittest.TestCase):
             self.assertEqual(identifier.read_text(), "00000000-0000-7000-8000-000000000002")
             self.assertEqual(database.read_bytes(), b"unchanged fixture")
 
+    def test_registered_match_refuses_expired_revoked_ambiguous_and_bad_report(self):
+        candidates = {(DEVICE, "a" * 64): {"identity_pem": "first"},
+                      (DEVICE, "b" * 64): {"identity_pem": "second"}}
+        self.assertEqual(heartbeat.select_registered(candidates,
+            ["DB_OK", "0:UNREGISTERED", "1:ACTIVE"]), {"identity_pem": "second"})
+        for rows in (["DB_OK", "0:UNREGISTERED", "1:EXPIRED"],
+                     ["DB_OK", "0:UNREGISTERED", "1:INACTIVE_OR_REVOKED"],
+                     ["DB_OK", "0:EXPIRED", "1:ACTIVE"],
+                     ["DB_OK", "0:UNREGISTERED", "1:UNREGISTERED"],
+                     ["DB_DENIED", "0:UNREGISTERED", "1:ACTIVE"],
+                     ["DB_OK", "1:ACTIVE", "0:UNREGISTERED"]):
+            with self.assertRaises(RuntimeError):
+                heartbeat.select_registered(candidates, rows)
+
+    def test_discovery_does_not_save_profile_on_expiry(self):
+        with tempfile.TemporaryDirectory() as d:
+            profile = Path(d) / "heartbeat-local.toml"
+            with patch.object(heartbeat, "discover_profile",
+                              side_effect=RuntimeError("DEVICE_CREDENTIAL_EXPIRED")):
+                with self.assertRaisesRegex(RuntimeError, "DEVICE_CREDENTIAL_EXPIRED"):
+                    heartbeat.configure(profile)
+            self.assertFalse(profile.exists())
+
     def test_recovery_refuses_changed_shared_config(self):
         import json
         with tempfile.TemporaryDirectory() as d:
