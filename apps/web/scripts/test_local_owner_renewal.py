@@ -58,7 +58,7 @@ class RenewalTests(unittest.TestCase):
                         renewal.install_committed(stage, rec, lambda: state)
                     self.assertEqual(identity.read_bytes(), old)
                 # A failure after atomic rename leaves a resumable journal.
-                with patch.object(renewal, "sync_dir", side_effect=OSError("simulated interruption")):
+                with patch.object(renewal, "sync_dir", side_effect=[None, OSError("simulated interruption")]):
                     with self.assertRaises(OSError):
                         renewal.install_committed(stage, rec, lambda: "COMMITTED")
                 self.assertTrue(stage.exists())
@@ -72,6 +72,16 @@ class RenewalTests(unittest.TestCase):
                 self.assertTrue((archived[0] / "old-leaf.crt").exists())
         finally:
             os.umask(old_umask)
+
+    def test_shared_owner_operation_lock_rejects_parallel_mutator(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            with renewal.hb.operation_lock(root):
+                with self.assertRaisesRegex(RuntimeError, "LOCAL_OPERATION_ALREADY_RUNNING"):
+                    with renewal.hb.operation_lock(root):
+                        self.fail("parallel mutation allowed")
+            with renewal.hb.operation_lock(root):
+                pass
 
     def test_conflicting_target_is_never_overwritten(self):
         with tempfile.TemporaryDirectory() as d:

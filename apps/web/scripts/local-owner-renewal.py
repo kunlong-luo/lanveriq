@@ -11,7 +11,6 @@ import secrets
 import ssl
 import subprocess
 import sys
-import tempfile
 
 spec = importlib.util.spec_from_file_location("heartbeat", Path(__file__).with_name("local-owner-heartbeat.py"))
 hb = importlib.util.module_from_spec(spec)
@@ -243,23 +242,26 @@ def install_committed(stage, record, database_proof):
         hb.private_file(staged)
         new = staged.read_bytes()
         require(digest(new) == record["new_digest"], "RENEWAL_STAGED_IDENTITY_CHANGED")
-        fd, name = tempfile.mkstemp(prefix=".renewal-install-", dir=identity.parent)
-        temp = Path(name)
-        try:
-            with os.fdopen(fd, "wb") as out:
-                os.fchmod(out.fileno(), 0o600)
-                out.write(new)
-                out.flush()
-                os.fsync(out.fileno())
-            require(database_proof() == "COMMITTED" and digest(identity.read_bytes()) == current,
-                    "RENEWAL_COMMIT_OR_TARGET_CHANGED")
-            os.replace(temp, identity)
-            sync_dir(identity.parent)
-        finally:
-            if temp.exists():
-                temp.unlink()
+        temp = identity.with_name(".lanveriq-renewal-install.pem")
+        if temp.exists() or temp.is_symlink():
+            hb.private_file(temp)
+            require(digest(temp.read_bytes()) == record["new_digest"],
+                    "RENEWAL_INSTALL_TEMP_CONFLICT; preserve stage")
+        else:
+            write_new(temp, new)
+        require(database_proof() == "COMMITTED" and digest(identity.read_bytes()) == current,
+                "RENEWAL_COMMIT_OR_TARGET_CHANGED")
+        os.replace(temp, identity)
+        sync_dir(identity.parent)
     require(digest(identity.read_bytes()) == record["new_digest"]
             and database_proof() == "COMMITTED", "RENEWAL_INSTALL_UNVERIFIED")
+    temp = identity.with_name(".lanveriq-renewal-install.pem")
+    if temp.exists() or temp.is_symlink():
+        hb.private_file(temp)
+        require(digest(temp.read_bytes()) == record["new_digest"],
+                "RENEWAL_INSTALL_TEMP_CONFLICT; preserve stage")
+        temp.unlink()
+        sync_dir(identity.parent)
     # The active identity now holds the same key; remove only our staged copy,
     # not original credentials, database history or previous evidence.
     staged = stage / "new-identity.pem"
@@ -317,6 +319,11 @@ def main():
             and sys.stdin.isatty() and sys.stderr.isatty()
             and "CI" not in os.environ and "GITHUB_ACTIONS" not in os.environ, "LOCAL_OWNER_ONLY")
     os.umask(0o077)
+    with hb.operation_lock(hb.xdg("XDG_CONFIG_HOME", ".config") / "agent"):
+        dispatch(args)
+
+
+def dispatch(args):
     require(hb.web.command("git", "-C", str(ROOT), "branch", "--show-current").strip() == b"main"
             and not hb.web.command("git", "-C", str(ROOT), "status", "--porcelain",
                  "--untracked-files=normal", "--", "apps/server", "apps/agent", "apps/web/scripts"),

@@ -2,6 +2,8 @@
 """MVP-15 Plan A owner-only foreground heartbeat, not a deployment tool."""
 import argparse
 import getpass
+import fcntl
+import stat
 import hashlib
 import http.client
 import importlib.util
@@ -12,7 +14,7 @@ import re
 import signal
 import socket
 import sqlite3
-from contextlib import closing
+from contextlib import closing, contextmanager
 import ssl
 import subprocess
 import sys
@@ -355,6 +357,26 @@ def configure(path):
     print("PROFILE_READY=PASS; no service or database changed")
 
 
+@contextmanager
+def operation_lock(config_agent):
+    """Serialize only cooperating local owner tools; never claims OS-wide writer exclusion."""
+    web.private_dir(config_agent)
+    path = config_agent / "local-operation.lock"
+    fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    try:
+        info = os.fstat(fd)
+        require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
+                and info.st_nlink == 1 and not info.st_mode & 0o077,
+                "UNSAFE_LOCAL_OPERATION_LOCK")
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RuntimeError("LOCAL_OPERATION_ALREADY_RUNNING") from exc
+        yield
+    finally:
+        os.close(fd)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("doctor", "renewal-plan", "configure", "run", "recover"))
@@ -362,6 +384,14 @@ def main():
     require(os.getuid() != 0 and sys.stdin.isatty() and not os.environ.get("CI")
             and os.environ.get("GITHUB_ACTIONS") != "true", "Interactive local owner only")
     os.umask(0o077)
+    if args.action in ("doctor", "renewal-plan"):
+        dispatch(args)
+    else:
+        with operation_lock(xdg("XDG_CONFIG_HOME", ".config") / "agent"):
+            dispatch(args)
+
+
+def dispatch(args):
     profile_path = xdg("XDG_CONFIG_HOME", ".config") / "agent/heartbeat-local.toml"
     state = xdg("XDG_STATE_HOME", ".local/state") / "acceptance/mvp15-heartbeat"
     renewal_state = xdg("XDG_CONFIG_HOME", ".config") / "agent/renewal-pending"
