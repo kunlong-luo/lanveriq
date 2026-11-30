@@ -29,10 +29,10 @@
 | **MVP-12** | 客户端诊断、隔离安装与 KDE/X11 原生窗口（方案 A） | MVP-11 | **DONE（限定本机 MVP）**：方案 A 批准；所有人 12/12 和诊断前后 PASS，功能八项及修复后原生四 jobs SUCCESS；正式 G-05/G-09 不豁免 |
 | **MVP-13** | Web 正式形态的授权本机登录与设备页面 | MVP-12、MVP-07 | **DONE（限定本机 MVP）**：所有人六项业务、四项安全收尾 PASS；功能九项 CI SUCCESS，隔离双组 PASS，本机跨组/独立 L3 NOT RUN |
 | **MVP-14** | Web 设备详情、分组、搜索与筛选 | MVP-13、WEB-UI-01 | **DONE（限定本机 MVP）**：93c1bdee 七项 CI SUCCESS；所有人查询/详情、安全、四项收尾 PASS；本机多页/跨组及独立 L3 NOT RUN |
-| **MVP-15** | Web 授权心跳与真实在线状态 | MVP-14、另行接收批准 | **TODO** |
+| **MVP-15** | Web 授权心跳与真实在线状态 | MVP-14、已批准单机接收；可信 pin 与发送待核实 | **BLOCKED**：最新 CI 10/10 SUCCESS；真实发送与本机验收 NOT RUN |
 | **MVP-16** | 完整本机用户流程及发布差距复核 | MVP-15 | **TODO** |
 
-**MVP-01～07 DONE（第一阶段 7/7）。** 2026-11-27 维护者批准客户端 UI 优先，新增 MVP-08～16 为后续任务清单；MVP-08～12 已限定本机结项（2026-11-29）；MVP-10 真实注册延期独立授权。MVP-11 方案 A 分层 CI 验收完成；正式 G-05 前置不豁免。MVP-12 方案 A 所有人观察和分层隔离证据齐备，修复后全量 CI SUCCESS。MVP-13 已限定本机结项（13/16）；维护者已批准 WEB-UI-01（独立专项，限定设计/隔离验收 DONE）；2026-11-30 维护者明确接受分层证据，MVP-14 限定本机 DONE（14/16），本机多页/跨组及独立 L3 NOT RUN；MVP-15 TODO，另行批准后开始。TODO 不批准网络/安装/注册/生产权限，前置 Gate 未通过须 BLOCKED。
+**MVP-01～07 DONE（第一阶段 7/7）。** 2026-11-27 维护者批准客户端 UI 优先，新增 MVP-08～16 为后续任务清单；MVP-08～12 已限定本机结项（2026-11-29）；MVP-10 真实注册延期独立授权。MVP-11 方案 A 分层 CI 验收完成；正式 G-05 前置不豁免。MVP-12 方案 A 所有人观察和分层隔离证据齐备，修复后全量 CI SUCCESS。MVP-13 已限定本机结项（13/16）；维护者已批准 WEB-UI-01（独立专项，限定设计/隔离验收 DONE）；2026-11-30 维护者明确接受分层证据，MVP-14 限定本机 DONE（14/16），本机多页/跨组及独立 L3 NOT RUN；MVP-15 单机测试心跳接收已获批准，真实发送前置缺失，BLOCKED。TODO 不批准网络/安装/注册/生产权限，前置 Gate 未通过须 BLOCKED。
 
 ## 可执行任务卡
 
@@ -655,9 +655,14 @@
 - 最终收尾：2026-11-30 所有人明确确认本次四项 PASS：Next 停止/3100 无监听、Caddy 原配置及六路径 503/入口证明清理、三个 Console/directory flags false 且无 JVM true 覆盖、临时 DEBUG 移除（如曾添加）及默认 Spring 正常重启。证据为 OWNER_REPORTED_PASS，前次终端 503 不替代本次确认；助手未直连本机，不宣称独立 L3。
 - 维护者明确批准按本机业务/收尾与隔离 L2 分层证据正式结项：**MVP-14 DONE（限定本机 MVP）**，14/16（87.5%），工程 71/100 保持（未满足评分表新增维度/独立发行条件）；G-01～10 OPEN，v0.1 NOT RELEASE READY。无真实心跳/在线证明、生产或注册授权；MVP-15 TODO，须另行批准心跳接收，本轮停止。
 
-### MVP-15 · Web 心跳与在线证据（TODO）
+### MVP-15 · Web 心跳与在线证据（BLOCKED）
 
-- 另行批准单机测试心跳接收；复用 Rust 心跳/PG18 时间证据及既有 Spring 聚合；禁止根据库存/注册状态推断在线。验收首次/过期/掉线/恢复/撤销/跨组与清理；不启后台采集或生产远控。
+- 2026-11-30 维护者明确批准既有单台自有本机测试设备受控心跳接收；不含新注册/CA、伪造 reviewer、后台采集、自动恢复、生产远控。复用 Rust、Spring/PG18 时间证据与 Next.js；不得由库存/注册推断在线。验收首次/过期/掉线/恢复/撤销/跨组与清理。
+- [d548ec87](https://github.com/kunlong-luo/lanveriq/commit/d548ec8718ca0d67c9312e891ffe2623d43bd5d3) 新增服务端列表/详情 connectivity_status 与 Web 状态/心跳证据。PG18 statement_timestamp() 按接收时间分类：active 且年龄 ≤90s online，≤300s stale，更久或无心跳 offline；未来接收时间/非 active unknown、撤销 revoked；Web 不从浏览器时钟/库存推断在线，覆盖率仍未知。首轮 Server #46354541290、compile #46354541297、HTTPS #46354541493、Linux #46354541497 FAIL（REST DTO 转换缺参数）；[900d831f](https://github.com/kunlong-luo/lanveriq/commit/900d831f6b3f7330286e76bb97a92fecdbe6f32c) 修复并添加断言，Server #46354678367、compile #46354678365、RD-2 #46354678452 SUCCESS。
+- [feec2691](https://github.com/kunlong-luo/lanveriq/commit/feec269152aabee4df3c2749cbed3d20729f29fa) 添加 PG18 授权状态转换与恢复（合成时间夹具、跨组拒绝）、浏览器与 API 对照、详情刷新、CI 路径范围。精确 SHA：Server #46354872539、compile #46354872515、Next #46354872497、generated #46354872481、native #46354872482、Pages #46354872531、RD-2 #46354872458、Chromium #46354872498、[owner HTTPS #46354872455](https://github.com/kunlong-luo/lanveriq/actions/runs/46354872455) SUCCESS。
+- [Linux #46354872484 attempt 1](https://github.com/kunlong-luo/lanveriq/actions/runs/46354872484/attempts/1) 核心 jobs 141636527881/141636528141 SUCCESS；跨 runner PG18 job 141637931668 FAIL：归档下载 SHA256 PASS，来源 SHA/run/runner-host/fingerprint 组合校验拒绝，具体字段不明。未改校验，同 SHA 触发失败任务复验；[attempt 2](https://github.com/kunlong-luo/lanveriq/actions/runs/46354872484/attempts/2) 三 jobs 141640428776/141640469785/141640427917 SUCCESS；实际日志确认另一 disposable runner PG18.7 恢复重启、库存/Flyway 指纹匹配、无 host ports。精确功能 SHA 最新 10/10 SUCCESS；保留原 FAIL，不宣称根因修复或独立 L3。
+- 真实发送前置 BLOCKED：Agent service idle；旧 run_explicit_heartbeat_once 拒绝 pinned store，inspect_explicit_heartbeat_epoch_preflight 只读匹配不授权发送。首次 pin 需已可信 reviewer 公钥、当前 mTLS 叶证书/epoch 与独立有效签名审核；无已核实本机 reviewer/审核/已审 pin，未有身份绑定受控发送入口。参考 [epoch/ledger 规范](../architecture/heartbeat-request-ledger-epoch-retention.md)。禁止用合成 reviewer、无 pin 旧驱动、删除 SQLite/pin/pending/quarantine、换 UUID 重发绕过授权。
+- 真实单次发送、在线→延迟→离线→恢复、本机撤销/跨组、安全收尾、独立 L3 NOT RUN。下一步先设计并验证身份绑定单次发送及负测、核实可信审核与已审 pin；前置满足再编制本机执行卡。只有已确认 ACK 后的静默断线可凭下一次明确授权发送验证恢复，未知 ACK 仍隔离。工程 71/100、14/16、Gate 0/10 不变；不进入 MVP-16。
 
 ### MVP-16 · 完整用户操作流程与发布差距复核（TODO）
 
@@ -667,13 +672,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线/功能 | c4b98595；932ea58c 窄屏修复，46e54fa1 键盘测试，93c1bdee 最终功能。 |
-| 本轮 | 2026-11-30 MVP-14 **DONE（限定本机 MVP）**，维护者明确接受分层业务、安全与收尾证据；只做结项文档。 |
-| CI | 93c1bdee 七项 SUCCESS；HTTPS #46266064589 archive/native PASS、Chromium #46266064608 PASS；a24c49bb 四项 SUCCESS；首轮失败保留。 |
-| 本机 | 所有人查询/详情/分页边界/键盘/窄屏/安全预检/离线/登出及四项收尾 PASS；多页/跨组、独立 L3 NOT RUN；本机精确 HEAD 未提供。 |
-| 锁/风险 | 同工作区详情、仅当前授权页组选项；403 根因未证实，疑似 Trancy 注入 hydration 提示未复验，不改安全/业务源码或生产配置。 |
+| 基线/功能 | ffebe545；d548ec87 状态投影，900d831f 转换修复，feec2691 最终功能/测试。 |
+| 本轮 | 2026-11-30 MVP-15 **BLOCKED**；单台测试接收已批准，真实发送前置未满足。 |
+| CI | feec2691 最新 10/10 SUCCESS；HTTPS #46354872455，Linux #46354872484 attempt 2 三 jobs SUCCESS；首轮恢复来源校验 FAIL 保留，根因未证实。 |
+| 本机 | 可信 reviewer/审核/已审 pin、真实心跳、超时/掉线/恢复/撤销/跨组及收尾 NOT RUN；独立 L3 NOT RUN。 |
+| 锁/风险 | 旧驱动拒绝 pinned store；epoch 只读匹配非发送授权，不伪造 reviewer、不清除 pin/pending/quarantine、不换 UUID 重发、不启自动恢复。 |
 | 评分/上线 | **71/100；14/16（87.5%）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | MVP-15 TODO：仅在新会话获明确单机测试心跳接收批准后，复核前置并实施真实在线证据；本轮停止、不实施 MVP-15。 |
-| 约束 | main only；不启生产、不安装真实主机、不发行，不自行降低退出条件。 |
+| **下次唯一任务** | 继续 MVP-15：核实可信审核/已审 pin、实现身份绑定单次发送及负测；前置满足后本机执行卡及真实验收。不启动 MVP-16。 |
+| 约束 | main only；不启生产、不新增真实注册/CA、不发行、不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
