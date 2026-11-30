@@ -695,8 +695,8 @@
 - 所有人执行 configure 返回 STOP: Expected private owner directory；只读 stat 证明 agent、devices、config/agent 三现有目录均 0700，当前全局 device-id.txt 对应设备目录不存在；与此前确认存在的已注册测试设备级 outbox 路径不同。不是已证实的权限错误，不修改全局 ID、不新注册、不创建/复制库。 [f76bfd3f](https://github.com/kunlong-luo/lanveriq/commit/f76bfd3f12fef641dffcce71a9b94048cb789435) 修复：仅默认设备库不存在时隐藏询问原已批准设备级 outbox.db 绝对路径，限定 XDG agent/devices/<canonical UUID>/outbox.db，原私有托管检查不变，从目录提取 ID，明确确认既有批准设备；禁止自动枚举/猜测/全局 outbox 替代，读取 profile 时再次比对目录与设备 UUID。新增选择、错误路径和原文件不变测试。CI 待复核；真实 owner/epoch 仍由 Rust/服务端验证，configure 不触网或修改 DB。本机验收仍未完成。
  
 - **2026-11-30 本机阻塞已查明（所有人只读证据）：** 已批准设备级数据库存在、全局 ID 对应目录不存在；原持久 CA 摘要文件缺失，所有人确认原独立保管 Edge CA 后重新批准并保存 CA_PIN=PASS（新本机批准记录，不声称找回历史摘要）。两份已有合并 PEM 叶不一致；PostgreSQL 18 只读查询对原测试设备唯一绑定记录返回 device-identity.pem，设备和凭据均 active、未撤销，但 not_expired=false（2026-11-29 已过期）。不能通过修改 expires_at、跳过 TLS 或自行签发解决。未获独立续期授权，实际发送/状态与收尾 NOT RUN，生产 OFF。f76bfd3f helper #46379621074 SUCCESS，RD-2 #46379621021 SUCCESS。
-- 维护者要求减少人工环境排查并同意完善本机自动化。 [109aae26](https://github.com/kunlong-luo/lanveriq/commit/109aae2645ecd763197a372632fd4adb68925c43) 复用既有 XDG Edge CA/批准 pin 与两个已知私有身份文件：从 canonical URI SAN 导出设备目录，检查原设备级 outbox 存在/托管，不依赖全局 ID，不递归寻找密钥、不写 DB。固定既有个人 spark-postgres、Docker 本地 Unix context、PG18/lanveriq role/read-only 事务、限定候选设备/证书 DER fingerprint；仅输出固定分类，唯一已注册 active/current epoch 才可配置，过期/撤销/无匹配/多匹配拒绝；复用已有私有 DB 密码文件或一次隐藏输入，不新增密码存储。doctor 只读，configure 保存一次私有 TOML，run 缺 profile 时调用同一准备过程，已有 profile 复用并检查证书有效期；保持原 Caddy/前台 ACK/恢复机制和业务门禁。IDEA/Web 仍使用原 native 入口，不自动控制共享服务。109aae26 helper #46382808271、RD-2 #46382808193 SUCCESS；[6f1e274a](https://github.com/kunlong-luo/lanveriq/commit/6f1e274aa66dee874389cae92573e815f8a39ff2) 修正 TOML 换行、补充保存一次与过期测试，helper #46382914919 13+7 tests PASS，RD-2 #46382914901 SUCCESS。[1f84ba3a](https://github.com/kunlong-luo/lanveriq/commit/1f84ba3aded90d1bf43c53ac53e082cc8ffeccec) 增加真实 disposable PG18 V1/V12 只读查询证据，CI 待验。此为本机工具改进，不是续期 API、签发或生产授权。
-- AGENTS 及操作卡明确一次只读诊断、复用持久配置、只在授权/业务观察时人工交互；不得让所有人重复已证明的检查。下一步核实新 PG18 helper CI；凭据续期另需明确授权及安全设计，当前无需所有人再次运行命令。71/100、14/16、Gate 0/10 不变，不进入 MVP-16。
+- 维护者要求减少人工环境排查并同意完善本机自动化。 [109aae26](https://github.com/kunlong-luo/lanveriq/commit/109aae2645ecd763197a372632fd4adb68925c43) 复用既有 XDG Edge CA/批准 pin 与两个已知私有身份文件：从 canonical URI SAN 导出设备目录，检查原设备级 outbox 存在/托管，不依赖全局 ID，不递归寻找密钥、不写 DB。固定既有个人 spark-postgres、Docker 本地 Unix context、PG18/lanveriq role/read-only 事务、限定候选设备/证书 DER fingerprint；仅输出固定分类，唯一已注册 active/current epoch 才可配置，过期/撤销/无匹配/多匹配拒绝；复用已有私有 DB 密码文件或一次隐藏输入，不新增密码存储。doctor 只读，configure 保存一次私有 TOML，run 缺 profile 时调用同一准备过程，已有 profile 复用并检查证书有效期；保持原 Caddy/前台 ACK/恢复机制和业务门禁。IDEA/Web 仍使用原 native 入口，不自动控制共享服务。109aae26 helper #46382808271、RD-2 #46382808193 SUCCESS；[6f1e274a](https://github.com/kunlong-luo/lanveriq/commit/6f1e274aa66dee874389cae92573e815f8a39ff2) 修正 TOML 换行、补充保存一次与过期测试，helper #46382914919 13+7 tests PASS，RD-2 #46382914901 SUCCESS。[1f84ba3a](https://github.com/kunlong-luo/lanveriq/commit/1f84ba3aded90d1bf43c53ac53e082cc8ffeccec) 增加真实 disposable PG18 V1/V12 只读查询证据，[helper #46383120516](https://github.com/kunlong-luo/lanveriq/actions/runs/46383120516) SUCCESS（实际日志 PASS: real PG18 read-only credential selection distinguishes expired registered leaf from unrelated leaf；真实 V1/V12、网络 none、仅容器 loopback，检查过期行仍保持 active/expired），RD-2 #46383120506 SUCCESS。此为本机工具改进，不是续期 API、签发或生产授权。
+- AGENTS 及操作卡明确一次只读诊断、复用持久配置、只在授权/业务观察时人工交互；不得让所有人重复已证明的检查。新 PG18 helper CI 已复核 PASS；凭据续期另需明确授权及安全设计，当前无需所有人再次运行命令。71/100、14/16、Gate 0/10 不变，不进入 MVP-16。
 
 ### MVP-16 · 完整用户操作流程与发布差距复核（TODO）
 
@@ -707,12 +707,12 @@
 | 字段 | 当前内容 |
 | --- | --- |
 | 基线/功能 | 884e1266 L1 PASS；5b84e328 完整 L2 PASS；12b4a5b8 helper CI PASS。 |
-| 本轮 | 2026-11-30 MVP-15 **IN PROGRESS**；L1/L2 PASS；自动身份预检 helper L1 PASS，PG18 预检 L2 待验，本机凭据过期阻塞。 |
+| 本轮 | 2026-11-30 MVP-15 **IN PROGRESS**；L1/L2 PASS；自动身份预检 helper L1/PG18 PASS，本机凭据过期阻塞。 |
 | CI | 884e1266 四项、5b84e328 八项（Linux #46377086413 三 jobs）、12b4a5b8 六项（helper #46377423652）、668f787d 四项 SUCCESS；旧 FAIL/CANCELLED 留证。 |
 | 本机 | 既有设备级 DB PASS、CA_PIN=PASS（重新批准）；PG18 只读确认唯一绑定 device-identity.pem 已过期，未撤销。发送/状态/收尾及独立 L3 NOT RUN。 |
 | 锁/风险 | 旧驱动拒绝 pinned store；epoch 只读匹配非发送授权，不伪造 reviewer、不清除 pin/pending/quarantine、不换 UUID 重发、不启自动恢复。 |
 | 评分/上线 | **71/100；14/16（87.5%）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 继续 MVP-15：复核自动预检 PG18 CI；等待独立本机凭据续期批准，设计/验收后才启本机心跳。不要求重复手工检查；不启动 MVP-16。 |
+| **下次唯一任务** | 继续 MVP-15：自动预检 CI PASS；等待独立本机凭据续期批准，设计/验收后才启本机心跳。不要求重复手工检查；不启动 MVP-16。 |
 | 约束 | main only；不启生产、不新增真实注册/CA、不发行、不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**

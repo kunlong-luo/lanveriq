@@ -6,7 +6,7 @@
 
 所有人已确认既有设备级 DB 存在、原 Edge CA 重新批准并保存 CA_PIN=PASS；PG18 唯一匹配的客户端叶已过期，未撤销。**目前不发送心跳；续期属于独立凭据生命周期授权，不自行签发或更新数据库有效期。** 不要求重复人工查询或输入路径。
 
-新 helper 复用 XDG 持久化位置（不创建凭据或数据库）：
+自动身份预检 [#46383120516](https://github.com/kunlong-luo/lanveriq/actions/runs/46383120516) 20 单测、真实 Caddy adapt 和隔离 PG18 只读查询 PASS；本机 NOT RUN。新 helper 复用 XDG 持久化位置（不创建凭据或数据库）：
 
 - agent 的已批准 edge-ca.sha256、原 pki/edge-ca.crt；必须匹配，不从当前 CA 自批。
 - 已知 config/agent/device-identity.pem 与 data/pki/agent-identity.pem；只读取公有叶/SAN，设备目录必须存在且私有。通过既有本机 spark-postgres 只读查询注册指纹、active/撤销、有效期及 epoch，唯一匹配才继续；无匹配、多匹配、过期均 STOP。
