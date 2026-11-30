@@ -222,6 +222,12 @@ ce21c1cd 的 [Broker #46413607976](https://github.com/kunlong-luo/lanveriq/actio
 
 补充源码复核：原 os_peer::verify_kernel 明确拒绝 uid 0（非特权 D-Bus peer），不可复用于 root worker 自身；在后续提交中改为有界 /proc/self/status 四 UID 全 0、拒绝重复/缺失/混合 UID，原 peer 校验不变。OCI 需验证实际 root worker 身份，仍不是正式授权。前一实现 SHA 3e304884 为未验候选，不能据其宣称根侧状态检查可用。
 
+### G-05.3 固定保留目录只读证据候选（2026-11-30）
+
+[3e304884 / Broker #46416662439](https://github.com/kunlong-luo/lanveriq/actions/runs/46416662439) SUCCESS（初版 root worker 调用逻辑缺陷已明确修复）；[97c0137c / Broker #46416770455](https://github.com/kunlong-luo/lanveriq/actions/runs/46416770455)、docs #46416770230、RD-2 #46416770239 SUCCESS。
+
+新增 [retained.rs](../../apps/desktop/broker/ipc/src/retained.rs)：仅观察固定 /etc/lanveriq-agent、/var/lib/private/lanveriq-agent 与受限 DynamicUser alias，不跟随目录内链接、不输出文件内容；Linux amd64 固定 open flags 与 pinned /proc/self/fd 目录子项，无新依赖，使用原生 sha256sum 对已打开 FD 求摘要；记录内容、存在性、UID/GID/mode/inode/时间戳，拒绝混合权限、硬链接、特殊文件、跨设备子项、变化或超限（512 项、256 MiB、12 层、20s 扫描期限及单 hash 5s）。临时匿名 manifest 仅包含摘要与相对名；HostEvidence 接入 retained_digest、前后复核包和 unit、运行目录存在则拒绝。纯临时目录负测和既有 OCI 的两次稳定缺省观察待 CI；不创建、删除、修复或备份任何真实数据。尚未证明原子一致性、同设备 bind mount/ACL/xattr、完整配置中引用的外部凭据路径、真实 DynamicUser 数据树、宿主 writer 排他或持久事务接线；期限为逐步检查，不是整个工作硬超时。候选证据不构成独立授权，G-05 OPEN，71/100。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

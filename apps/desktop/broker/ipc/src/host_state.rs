@@ -26,6 +26,7 @@ pub enum PackageState {
 pub struct HostEvidence {
     pub package: PackageState,
     pub stopped_and_disabled_observed: bool,
+    pub retained_digest: crate::transaction::Digest,
 }
 
 fn query(program: &str, args: &[&str]) -> Result<Output, Unverified> {
@@ -197,11 +198,12 @@ fn root_worker() -> Result<(), Unverified> {
 
 /// Intended for an independently authorized root-side worker only.
 /// The current IPC never calls this. No trusted time, historical-version
-/// comparison, complete retained-tree check or native transaction lock here.
+/// comparison, complete retained-state policy or native transaction lock here.
 pub fn inspect_candidate(candidate: &ArchiveEvidence) -> Result<HostEvidence, Unverified> {
     root_worker()?;
     if ![
         "/usr/local/bin/lanveriq-agent",
+        "/run/lanveriq-agent",
         "/etc/systemd/system/lanveriq-agent.service",
         "/run/systemd/system/lanveriq-agent.service",
         "/etc/systemd/system/multi-user.target.wants/lanveriq-agent.service",
@@ -210,7 +212,13 @@ pub fn inspect_candidate(candidate: &ArchiveEvidence) -> Result<HostEvidence, Un
     }
     let package = observe_package(candidate)?;
     inspect_unit(package == PackageState::InstalledMatchingCandidate)?;
-    Ok(HostEvidence { package, stopped_and_disabled_observed: true })
+    let retained_digest = crate::retained::observe()?;
+    // Re-read package and unit evidence after the bounded retained scan.
+    if observe_package(candidate)? != package {
+        return Err(Unverified);
+    }
+    inspect_unit(package == PackageState::InstalledMatchingCandidate)?;
+    Ok(HostEvidence { package, stopped_and_disabled_observed: true, retained_digest })
 }
 
 #[cfg(test)]
@@ -261,6 +269,8 @@ pub(crate) mod tests {
         assert_eq!(observed_version(NAME), Ok(None));
         assert_eq!(observed_version(PREVIEW), Ok(None));
         assert!(inspect_unit(false).is_err());
-        println!("PASS: actual dpkg absence and missing systemd refused");
+        let retained = crate::retained::observe().unwrap();
+        assert_eq!(retained, crate::retained::observe().unwrap());
+        println!("PASS: actual dpkg absence, stable retained observation and missing systemd refused");
     }
 }

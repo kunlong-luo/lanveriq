@@ -10,6 +10,7 @@ mod policy;
 pub mod client;
 pub mod release;
 pub mod host_state;
+mod retained;
 
 use std::fmt::Write;
 use std::sync::Mutex;
