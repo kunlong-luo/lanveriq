@@ -31,6 +31,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Test offline owner heartbeat readiness diagnostic
+        run: python3 -m unittest discover -s tools/linux -p test_inspect_local_heartbeat_readiness.py
       - name: Install pinned Rust toolchain
         run: rustup toolchain install 1.100.0 --profile minimal --component rustfmt --component clippy
       - name: Verify committed Cargo dependency lock (no updates)
