@@ -50,6 +50,36 @@ Implementation layout **proposal only**: apps/desktop for the GPUI native Rust G
 - Long-running Agent should be resilient to COSMIC logout and GUI closure, but systemd restart/automatic recovery policies are separately gated; existing idle unit's Restart=on-failure is a controlled template, **not** authorization for production self-recovery.
 - Configuration is schema-versioned, safe-by-default, bounded, nonsecret; privileged state belongs to OS-protected paths and existing custody strategy.
 
+## G-05 专项：普通用户一键安装（2026-11-30，设计与源码研发范围）
+
+维护者已授权独立推进 G-05，不改变 MVP-01～16 的限定结项，也不授予正式发行、真实宿主安装或生产运行权限。本节细化 ADR-0013/0014 的产品目标；实现决策需接受安全审查，发行门禁以 [LIVE-GAP](../planning/release-gap-register.md) 为准。
+
+### 用户路径与可信首次引导
+
+拟采用 **GPUI 管理器 + 独立 Rust Agent + 固定动作系统 broker + 原生签名 APT 仓库**，不引入第二套 GUI、包管理器或后台运行时。用户只需从已批准可信入口获取管理器，打开安装向导、阅读一页明确告知、选择安装并完成系统原生管理员认证。安装后显示真实版本、已安装/未启动及后续配置入口；不需要 Rust/Cargo/Node、终端、手填包路径或手改配置。不把系统权限对话框或必要的首次可信来源建立伪装成无交互安装。
+
+- **首次引导是独立边界**：发行者身份、接收端预置或经独立批准渠道取得的专用 Signed-By keyring、撤销/可信时间及防回退高水位须先被验证。不得由未知来源的 GUI/.deb 自行注册信任根后认证自身，不以 HTTPS 下载、同源摘要、dpkg 安装成功或 Polkit YES 代替发行许可。候选交付采用获批 OS 软件中心/原生包管理器的认证入口；具体接收端预置和发行托管方式尚待独立批准。普通双击裸 .deb 不自动验证 APT 仓库签名，不能当成完整安全引导。
+- **管理器引导与 Agent 安装分离**：管理员通过获批原生软件安装入口建立最小管理器/broker 安装信任；随后普通权限 GPUI 向导通过固定系统 D-Bus 接口请求 Agent 安装。管理器包不得依赖 Agent 导致未经其单独确认就安装；broker 不具备自动启动/启用 Agent 的安装副作用。实际包名、依赖、签名根和发布仓库待审；现有 preview 包名/锁和测试政策不重命名、不发布。
+- **一次事务，一次授权**：明确安装目标及版本，系统认证成功后才提交经重新核验的固定事务，结果必须由实际包状态和签名来源复核；认证取消不安装。进入安装后不能假定取消会原子撤销 dpkg；以真实状态显示进行中/待恢复/完成，任何不确定状态拒绝继续修改。结束后独立选择配置、启动与开机自启；默认全部未授权。
+
+### Broker 开发合同（拟议，非可部署政策）
+
+| 边界 | 约束 |
+| --- | --- |
+| GUI | 仅普通权限、现有安装向导与服务/诊断页；显示固定操作、来源、版本、权限、数据保留及事务状态，不接受任意命令、路径、URL、环境或管理员密码。 |
+| OS 调用主体 | 系统 D-Bus 真实 sender 及内核 UID/PID、进程生存期、活跃 logind 会话；root 侧验证，拒绝非活动会话、主体消失/变化、跨主体复用；逐动作 Polkit 认证，无保留授权/隐含授权。 |
+| 发行权威 | 发行信任和独立高水位/可信时间先于事务并在授权后再次核验；APT 原生验签及版本比较、固定仓库/包身份和精确工件；缺失、撤销、过期、降级或源/工件变化拒绝。Polkit YES 不能覆盖该边界。 |
+| 最小权限 | install、upgrade、remove 分离；另行审查恢复、配置及固定 Agent systemd 生命周期操作；只使用受审 OS 包管理/服务 API，不暴露 shell、任意 argv、任意包名或通用 root IPC；不复制现有 OCI ReviewLab、恶意规则、测试锚点或 test-only broker 到宿主。 |
+| 事务和审计 | 单事务锁、一次性请求绑定动作/主体/目标/证据；持久化未决记录和重放拒绝；认证与执行之间复核、仅在可取消边界取消、失败或重启后先检查真实 dpkg/systemd 状态；禁止自动清除未决事务、未知配置或既有密钥/SQLite。审计只保留必要动作、版本、结果和关联标识，不记密钥/口令。 |
+| 数据及生命周期 | Agent 独立 DynamicUser/systemd；安装结束未启动且未启用；明确告知，启动/自启另行授权。默认卸载留存配置和数据，安全停止/禁用须核验，清除数据独立授权，禁止任意版本回滚；获批恢复仍满足独立高水位，不以降级绕过。 |
+
+### 实施顺序与实际退出证据
+
+1. **G-05.1**：核实既有源码/CI、明确首次引导、实际签名/时间/高水位托管责任和最小 broker 契约；本次文档启动。获批外部发行信任尚未建立。
+2. **G-05.2**：复用当前 GPUI archive audit、Agent 非激活原生包和 apt-secure，开发受审候选交付链及产品 broker 源码；测试与正式信任分离，优先使用现有隔离 OCI 和固定动作 CI。真实产品 broker、双版本事务、断电/中断恢复、签名来源与高水位负测均需新增实际联合证据，当前 NOT RUN。
+3. **G-05.3**：GPUI 向导接入固定接口，仅在受审隔离环境走安装→真实包状态→升级/恢复→卸载保留数据；用原生系统权限对话框验证拒绝、取消、伪造主体、重复请求和签名/版本替换。没有产品 broker 时不打开安装按钮；不重复已有分层 PASS 冒充本轮联合验收。
+4. **G-05.4**：独立批准真实签名/托管、设备与操作者范围后，进行具名 Pop!_OS 24.04 实机流程及 COSMIC/Wayland 发行 L3；KDE/X11 是既有本机开发主会话，不能替代 COSMIC L3。单次 GUI 验收汇总为脱敏报告，不要求普通用户编译/逐条命令。真实宿主安装、发布、生产权限均未批准，G-05/G-09 OPEN。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

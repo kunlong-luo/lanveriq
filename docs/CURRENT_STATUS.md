@@ -47,6 +47,8 @@
 
 **MVP-13～15 DONE（限定本机）**；WEB-UI-01 限定 DONE（55 截图、759 对比度采样 PASS）。MVP-14 `93c1bdee` 七项 CI SUCCESS；MVP-15 `340186a4` [PG18 #46388202316](https://github.com/kunlong-luo/lanveriq/actions/runs/46388202316)、[Linux attempt 2](https://github.com/kunlong-luo/lanveriq/actions/runs/46388202328/attempts/2) SUCCESS（首轮 FAIL 保留）；所有人续期、7 ACK、状态转换及四项收尾 PASS，独立 L3 NOT RUN。**MVP-16 方案 A DONE**：复核分层联合 L2，统一操作入口；真实新注册、签名安装/broker、宿主连续流程、独立 L3 NOT RUN。后续发布专项须另批。证据与限制见[任务账本](planning/local-mvp-tasks.md)。G-01～10 OPEN；71/100，NO-GO。
 
+**G-05 独立专项已启动（2026-11-30，设计/源码研发，未放行）**：维护者明确要求优先真正的一键安装。基线 [f65daeea](https://github.com/kunlong-luo/lanveriq/commit/f65daeeab1a3f33403c82aebd7c58b5066d437dc)，[docs #46398914475](https://github.com/kunlong-luo/lanveriq/actions/runs/46398914475)、[RD-2 #46398914366](https://github.com/kunlong-luo/lanveriq/actions/runs/46398914366) SUCCESS。复核历史 [固定动作签名 APT OCI #46229663324](https://github.com/kunlong-luo/lanveriq/actions/runs/46229663324)、[systemd #46228305005](https://github.com/kunlong-luo/lanveriq/actions/runs/46228305005) 和 [GPUI #46238570026](https://github.com/kunlong-luo/lanveriq/actions/runs/46238570026) jobs/steps SUCCESS，均为既有分层证据。复用 [安装器产品规范](product/linux-desktop-installer-v01.md) 明确首次可信引导、独立管理器与 Agent 安装、逐次 OS 授权/发行信任双重检查及事务恢复边界；本轮仅启动设计，未新增功能或运行 CI。下一项为确认独立发行身份/信任根/可信时间/高水位方案并开发受审候选包与产品 broker，保持现有非发行 GPUI/OCI 测试边界；真实 broker、宿主安装、正式发行和独立 L3 NOT RUN。新文档 CI PENDING。71/100、16/16、Gate 0/10 不变。
+
 ## 证据、历史及维护
 
 FIDO D4-C10、早期 NXT-28、旧合成测试 `2368163e588e6e94f74a748bdc6e162b9c4c6b9a` 与首轮失败，均保存在 [历史完整账本](planning/release-readiness-2026-11-13.md)、日期报告、[CHANGELOG](../CHANGELOG.md) 及 GitHub Actions；**它们不是当前生产批准**。技术决议按 [文档生命周期](governance/document-lifecycle.md) 维护，新功能必须先有真实**功能 SHA + run ID + PASS** 才更新本页；未执行标 **NOT RUN**。
