@@ -101,7 +101,7 @@ jobs:
             sleep 1
           done
           docker exec "$cid" pg_isready -h 127.0.0.1 -U lanveriq -d lanveriq >/dev/null
-          for migration in V1__device_identity_foundation.sql V12__bind_server_credential_epoch_identity.sql; do
+          for migration in V1__device_identity_foundation.sql V9__device_heartbeat_request_replay_guard.sql V12__bind_server_credential_epoch_identity.sql; do
             docker exec -i "$cid" psql -X -q -v ON_ERROR_STOP=1 -U lanveriq -d lanveriq \
               < "apps/server/src/main/resources/db/migration/$migration"
           done
@@ -126,6 +126,8 @@ jobs:
                         (device, "b"*64): {"identity_pem": "expired"}}
           rows = heartbeat.credential_rows(candidates, Path(sys.argv[1]))
           assert rows == ["DB_OK", "0:UNREGISTERED", "1:EXPIRED"], rows
+          blocked = heartbeat.credential_rows(candidates, Path(sys.argv[1]), renewal=True)
+          assert blocked == ["DB_OK", "0:UNREGISTERED", "1:RENEWAL_SCOPE_OR_HISTORY_BLOCKED"], blocked
           try:
               heartbeat.select_registered(candidates, rows)
           except RuntimeError as exc:
@@ -136,3 +138,19 @@ jobs:
           PY
           test "$(docker exec "$cid" psql -X -qAt -U lanveriq -d lanveriq \
             -c "SELECT count(*) FROM device_credentials WHERE status='active' AND expires_at<now()")" = 1
+          docker exec "$cid" psql -X -q -v ON_ERROR_STOP=1 -U lanveriq -d lanveriq \
+            -c "UPDATE device_groups SET name='local-test-devices' WHERE name='fixture'"
+          python3 - "$work" <<'PY'
+          import importlib.util
+          from pathlib import Path
+          import sys
+          spec = importlib.util.spec_from_file_location("heartbeat", Path("apps/web/scripts/local-owner-heartbeat.py"))
+          heartbeat = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(heartbeat)
+          device = "00000000-0000-7000-8000-000000000001"
+          candidates = {(device, "b"*64): {"identity_pem": "expired"}}
+          rows = heartbeat.credential_rows(candidates, Path(sys.argv[1]), renewal=True)
+          assert rows == ["DB_OK", "0:EXPIRED"], rows
+          assert heartbeat.select_registered(candidates, rows, required_state="EXPIRED") == {"identity_pem": "expired"}
+          print("PASS: renewal planning matches only expired identity in local-test-devices")
+          PY
