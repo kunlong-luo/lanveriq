@@ -113,17 +113,22 @@ fn direct_scope() -> bool {
             == Ok("disposable-oci-only")
         && std::env::var("LANVERIQ_LIFECYCLE_AUTH_L2").as_deref() == Ok("disposable-oci-only")
         && fs::read_to_string("/proc/self/mountinfo").is_ok_and(|mounts| {
-            [LAB, ANCHOR, "/mnt/lanveriq-broker-source", "/mnt/rust-broker-test"]
-                .iter()
-                .all(|path| {
-                    mounts.lines().any(|line| {
-                        let fields: Vec<_> = line.split_ascii_whitespace().collect();
-                        fields.get(4) == Some(path)
-                            && fields
-                                .get(5)
-                                .is_some_and(|opts| opts.split(',').any(|o| o == "ro"))
-                    })
+            [
+                LAB,
+                ANCHOR,
+                "/mnt/lanveriq-broker-source",
+                "/mnt/rust-broker-test",
+            ]
+            .iter()
+            .all(|path| {
+                mounts.lines().any(|line| {
+                    let fields: Vec<_> = line.split_ascii_whitespace().collect();
+                    fields.get(4) == Some(path)
+                        && fields
+                            .get(5)
+                            .is_some_and(|opts| opts.split(',').any(|o| o == "ro"))
                 })
+            })
         })
 }
 
@@ -214,12 +219,31 @@ fn apply_direct(plan: &Plan) -> Result<(), Unverified> {
     let target = format!("{PKG}={version}");
     let args: Vec<&str> = match (plan.action(), &plan.before().installed, version) {
         (Action::Install, Installed::Absent, OLD) => {
-            vec!["--no-install-recommends", "--no-remove", "-y", "install", &target]
+            vec![
+                "--no-install-recommends",
+                "--no-remove",
+                "-y",
+                "install",
+                &target,
+            ]
         }
         (Action::Upgrade, Installed::Older { version: prior, .. }, NEW) if prior == OLD => {
-            vec!["--only-upgrade", "--no-install-recommends", "--no-remove", "-y", "install", &target]
+            vec![
+                "--only-upgrade",
+                "--no-install-recommends",
+                "--no-remove",
+                "-y",
+                "install",
+                &target,
+            ]
         }
-        (Action::Remove, Installed::Current { version: current, .. }, NEW) if current == NEW => {
+        (
+            Action::Remove,
+            Installed::Current {
+                version: current, ..
+            },
+            NEW,
+        ) if current == NEW => {
             vec!["-y", "remove", PKG]
         }
         _ => return Err(Unverified),
@@ -492,16 +516,21 @@ fn real_signed_apt_lifecycle_through_rust_coordinator_and_sqlite() {
             .build()
             .unwrap();
         let rows: Vec<(String, i64)> = rt.block_on(async {
-            let mut conn = SqliteConnection::connect_with(&SqliteConnectOptions::new().filename(&path))
-                .await
-                .unwrap();
-            sqlx::query_as("SELECT status,count(*) FROM broker_transactions GROUP BY status ORDER BY status")
-                .fetch_all(&mut conn)
-                .await
-                .unwrap()
+            let mut conn =
+                SqliteConnection::connect_with(&SqliteConnectOptions::new().filename(&path))
+                    .await
+                    .unwrap();
+            sqlx::query_as(
+                "SELECT status,count(*) FROM broker_transactions GROUP BY status ORDER BY status",
+            )
+            .fetch_all(&mut conn)
+            .await
+            .unwrap()
         });
         assert_eq!(rows, vec![("committed".into(), 3), ("executing".into(), 1)]);
-        println!("PASS: direct Rust APT + single SQLx journal, native CI process Polkit, no Python transaction service");
+        println!(
+            "PASS: direct Rust APT + single SQLx journal, native CI process Polkit, no Python transaction service"
+        );
     } else {
         println!(
             "PASS: Rust coordinator + SQLx ledger + native signed APT install/upgrade/remove and real lock failure; CI fixture only"
