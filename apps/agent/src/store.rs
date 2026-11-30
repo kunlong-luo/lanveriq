@@ -227,6 +227,103 @@ impl OutboxStore {
         })
     }
 
+    /// Explicit Plan A schema preparation on an already opened, owner-bound
+    /// empty development outbox. No new database or trust material is created.
+    pub async fn prepare_local_development_schema(
+        &self,
+        device_id: Uuid,
+        policy_version: i64,
+    ) -> Result<(), StoreError> {
+        self.local_idle_heartbeat(device_id, policy_version).await?;
+        sqlx::migrate!("./migrations").run(&self.pool).await?;
+        Ok(())
+    }
+
+    pub(crate) async fn load_local_development_heartbeat(
+        &self,
+        device_id: Uuid,
+        ca_sha256: &str,
+    ) -> Result<Option<(HeartbeatCredentialPin, HeartbeatCheckpoint, i64)>, StoreError> {
+        let mut tx = self.pool.begin().await?;
+        let value = local_development_state(&mut tx, device_id, ca_sha256).await?;
+        tx.commit().await?;
+        Ok(value)
+    }
+
+    // Separate local development history. Binding and the FIRST pending UUID
+    // commit together; neither legacy nor formally reviewed writers can touch
+    // this checkpoint. No reset or credential rotation is provided.
+    pub(crate) async fn save_local_development_heartbeat(
+        &self,
+        pin: &HeartbeatCredentialPin,
+        ca_sha256: &str,
+        checkpoint: &HeartbeatCheckpoint,
+        expected_generation: i64,
+    ) -> Result<i64, StoreError> {
+        checkpoint
+            .validate(pin.device_id)
+            .map_err(|_| StoreError::HeartbeatConflict)?;
+        if !(0..i64::MAX - 1).contains(&expected_generation) {
+            return Err(StoreError::HeartbeatConflict);
+        }
+        let mut tx = self.pool.begin().await?;
+        let old = local_development_state(&mut tx, pin.device_id, ca_sha256).await?;
+        match old {
+            None => {
+                if expected_generation != 0
+                    || checkpoint.pending_request_id.is_none()
+                    || checkpoint.last_acknowledged_at.is_some()
+                    || checkpoint.halted.is_some()
+                {
+                    return Err(StoreError::HeartbeatConflict);
+                }
+                sqlx::query(
+                    "INSERT INTO local_development_heartbeat \
+                     (singleton,device_id,credential_epoch_id,cert_sha256_fingerprint,ca_sha256,state_json,generation) \
+                     VALUES(1,?,?,?,?,?,1)",
+                )
+                .bind(pin.device_id.to_string())
+                .bind(pin.credential_epoch_id.to_string())
+                .bind(&pin.cert_sha256_fingerprint)
+                .bind(ca_sha256)
+                .bind(serde_json::to_string(checkpoint)?)
+                .execute(&mut *tx)
+                .await?;
+                let marked = sqlx::query(
+                    "UPDATE agent_state SET local_development_heartbeat_seen=1 WHERE singleton=1 AND local_development_heartbeat_seen=0",
+                )
+                .execute(&mut *tx)
+                .await?
+                .rows_affected();
+                if marked != 1 {
+                    return Err(StoreError::HeartbeatConflict);
+                }
+            }
+            Some((saved, old, generation)) => {
+                if saved != *pin
+                    || generation != expected_generation
+                    || !heartbeat_checkpoint_transition_valid(&old, checkpoint)
+                {
+                    return Err(StoreError::HeartbeatConflict);
+                }
+                let affected = sqlx::query(
+                    "UPDATE local_development_heartbeat SET state_json=?,generation=generation+1 \
+                     WHERE singleton=1 AND generation=?",
+                )
+                .bind(serde_json::to_string(checkpoint)?)
+                .bind(expected_generation)
+                .execute(&mut *tx)
+                .await?
+                .rows_affected();
+                if affected != 1 {
+                    return Err(StoreError::HeartbeatConflict);
+                }
+            }
+        }
+        tx.commit().await?;
+        Ok(expected_generation + 1)
+    }
+
     pub fn sqlite_version(&self) -> &str {
         &self.sqlite_version
     }
@@ -1334,6 +1431,61 @@ impl OutboxStore {
     pub async fn close(self) {
         self.pool.close().await;
     }
+}
+
+// Every development read/write rejects formal or legacy state, including
+// erased rows with a surviving seen marker. All checks share the transaction.
+async fn local_development_state(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    device_id: Uuid,
+    ca_sha256: &str,
+) -> Result<Option<(HeartbeatCredentialPin, HeartbeatCheckpoint, i64)>, StoreError> {
+    if device_id.is_nil()
+        || ca_sha256.len() != 64
+        || !ca_sha256
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return Err(StoreError::HeartbeatConflict);
+    }
+    verify_heartbeat_owner(tx, device_id).await?;
+    let owner: Option<String> =
+        sqlx::query_scalar("SELECT device_id FROM inventory_latest_state WHERE singleton=1")
+            .fetch_optional(&mut **tx)
+            .await?;
+    if owner.as_deref() != Some(device_id.to_string().as_str()) {
+        return Err(StoreError::HeartbeatConflict);
+    }
+    let (formal, seen): (i64, i64) = sqlx::query_as(
+        "SELECT heartbeat_schedule_seen + heartbeat_credential_pin_seen + \
+         heartbeat_reviewer_public_key_seen + heartbeat_first_pin_review_seen + \
+         (SELECT count(*) FROM heartbeat_schedule_checkpoint) + \
+         (SELECT count(*) FROM heartbeat_credential_pin) + \
+         (SELECT count(*) FROM heartbeat_reviewer_public_key_pin) + \
+         (SELECT count(*) FROM heartbeat_first_pin_review_usage), local_development_heartbeat_seen \
+         FROM agent_state WHERE singleton=1",
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    let row: Option<(String, String, String, String, String, i64)> = sqlx::query_as(
+        "SELECT device_id,credential_epoch_id,cert_sha256_fingerprint,ca_sha256,state_json,generation \
+         FROM local_development_heartbeat WHERE singleton=1",
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    if formal != 0 || !matches!((seen, row.is_some()), (0, false) | (1, true)) {
+        return Err(StoreError::HeartbeatConflict);
+    }
+    let Some((owner, epoch, fingerprint, saved_ca, json, generation)) = row else {
+        return Ok(None);
+    };
+    if saved_ca != ca_sha256 {
+        return Err(StoreError::HeartbeatConflict);
+    }
+    let epoch = Uuid::parse_str(&epoch).map_err(|_| StoreError::HeartbeatConflict)?;
+    let pin = HeartbeatCredentialPin::new(device_id, epoch, &fingerprint)?;
+    let checkpoint = parse_heartbeat_checkpoint(device_id, &owner, &json, generation)?;
+    Ok(Some((pin, checkpoint, generation)))
 }
 
 // Local continuity only: the caller must separately obtain the approved
