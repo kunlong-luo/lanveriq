@@ -1,6 +1,6 @@
 # MVP-15 方案 A · 本机心跳验收操作卡
 
-**自动化验收通过，本机操作条件就绪（本机 NOT RUN）。** [Rust L1](https://github.com/kunlong-luo/lanveriq/actions/runs/46376012805)、[完整隔离 L2](https://github.com/kunlong-luo/lanveriq/actions/runs/46377086413)、[helper 单测与 Caddy adapt](https://github.com/kunlong-luo/lanveriq/actions/runs/46377423652) SUCCESS。helper 尚未真实运行于所有人主机。 仅限维护者批准的既有单台测试设备和个人 loopback 开发环境；不批准生产、注册、CA、采集、远控、自动恢复或正式 reviewer 信任。见[账本](../planning/local-mvp-tasks.md)。
+**心跳隔离验收通过，真实本机凭据过期阻塞（本机 NOT RUN）。** [Rust L1](https://github.com/kunlong-luo/lanveriq/actions/runs/46376012805)、[完整隔离 L2](https://github.com/kunlong-luo/lanveriq/actions/runs/46377086413)、[helper 单测与 Caddy adapt](https://github.com/kunlong-luo/lanveriq/actions/runs/46377423652) SUCCESS。helper 尚未真实运行于所有人主机。 仅限维护者批准的既有单台测试设备和个人 loopback 开发环境；不批准生产、注册、CA、采集、远控、自动恢复或正式 reviewer 信任。见[账本](../planning/local-mvp-tasks.md)。
 
 ## 当前本机阻塞与统一入口
 
@@ -21,7 +21,7 @@ python3 apps/web/scripts/local-owner-heartbeat.py doctor
 
 ## 续期准备（源码候选，不是实际续期）
 
-新增 `renewal-plan` 只读检查候选：既有唯一过期身份、固定 local-test-devices、无 pending/heartbeat history；维护者只确认原 SQLite writer 已停，工具检查原库设备绑定、空队列、正式/legacy/开发 heartbeat rows 与 sticky markers，前后快照一致。任何阻塞禁止自动重建、清除或换 epoch。PG18 续期核心 [#46384410280](https://github.com/kunlong-luo/lanveriq/actions/runs/46384410280) 与只读计划 [#46384495257](https://github.com/kunlong-luo/lanveriq/actions/runs/46384495257) SUCCESS；新增 local-owner-renewal.py 的 renew/recover 仅候选：原 CA/同钥/48h、独立授权、真实管理员离线审核、数据库精确 audit 后原子安装，私有 journal 保留冲突，禁止并行 heartbeat。临时 OpenSSL 与安装恢复 [#46385980829](https://github.com/kunlong-luo/lanveriq/actions/runs/46385980829)、普通权限 PG18 恢复证明 [#46386392561](https://github.com/kunlong-luo/lanveriq/actions/runs/46386392561) SUCCESS，最新互斥版本及完整端到端仍待复核。真实签发须独立批准，**暂不要求本机执行**。不使用 SQL 延期、跳过 TLS 或重新注册设备来解决过期。
+新增 `renewal-plan` 只读检查候选：既有唯一过期身份、固定 local-test-devices、无 pending/heartbeat history；维护者只确认原 SQLite writer 已停，工具检查原库设备绑定、空队列、正式/legacy/开发 heartbeat rows 与 sticky markers，前后快照一致。任何阻塞禁止自动重建、清除或换 epoch。PG18 续期核心 [#46384410280](https://github.com/kunlong-luo/lanveriq/actions/runs/46384410280) 与只读计划 [#46384495257](https://github.com/kunlong-luo/lanveriq/actions/runs/46384495257) SUCCESS；新增 local-owner-renewal.py 的 renew/recover 仅候选：原 CA/同钥/48h、独立授权、真实管理员离线审核、数据库精确 audit 后原子安装，私有 journal 保留冲突，禁止并行 heartbeat。临时 OpenSSL 与安装恢复 [#46385980829](https://github.com/kunlong-luo/lanveriq/actions/runs/46385980829)、普通权限 PG18 恢复证明 [#46386392561](https://github.com/kunlong-luo/lanveriq/actions/runs/46386392561) SUCCESS，互斥版本 #46386604158 SUCCESS；5e897509 严格绑定新叶指纹；联合验收 d98e4495 首轮因合成 EC key 编码失败，340186a4 修复 PKCS#8 待 CI。真实签发须独立批准，**暂不要求本机执行**。不使用 SQL 延期、跳过 TLS 或重新注册设备来解决过期。
 
 ## 验收流程（凭据合法且自动预检成功后）
 

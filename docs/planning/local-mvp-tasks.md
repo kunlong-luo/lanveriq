@@ -710,6 +710,10 @@
 - [8e4e0ca8](https://github.com/kunlong-luo/lanveriq/commit/8e4e0ca8d5139ff3ef3e1e11a3d2259862c04b03) 实际临时 OpenSSL CA/同钥新叶、安装前拒绝未提交/冲突、原子 rename 后模拟中断及恢复、私有文件冲突；helper #46385980829 13+9+2 单测/真实 Caddy adapt/PG18 scope SUCCESS。[0abe17cd](https://github.com/kunlong-luo/lanveriq/commit/0abe17cdebbcf832554fa1af3df6866e5321a8b5) 扩展真实 PG18 非超级用户恢复证明及 manifest 固定目录/root 拒绝；source #46386174762、Server #46386174669、RD-2 #46386174800 SUCCESS，helper #46386174698 FAIL（初始化 bootstrap superuser 不允许降权，测试夹具错误），[88f0290d](https://github.com/kunlong-luo/lanveriq/commit/88f0290d8c8d471231dd334ca3ceab0e33fffef2) 改为独立 bootstrap 管理员与普通 DB owner，helper #46386392561、RD-2 #46386392597 SUCCESS。Linux #46386174686 待复核。
 - [b73a9a0a](https://github.com/kunlong-luo/lanveriq/commit/b73a9a0a4cb038f82fcaa3842a9463f920124af3) 共用 owner operation flock（仅协作工具，非 OS 全 writer 排除），可恢复固定私有安装临时文件且摘要不匹配拒绝，测试并发互斥，helper #46386604158 待验。真实 host CA key 可用性、既有本机组/历史、配置兼容性、管理员实际认证和文件+DB 全链仍 NOT RUN；中途不完整 journal 保留 STOP，不自动清除。续期不是正式 rotation/已使用 heartbeat epoch 恢复；实际 CA 重新授权与 owner 执行仍独立，生产 OFF。MVP-15 IN PROGRESS、71/100、14/16、Gates 0/10，不进入 MVP-16。
 
+- **2026-11-30 续期联合验收：** b73a9a0a 六项工作流全部 SUCCESS（helper #46386604158、RD-2 #46386604165、native #46386604128、Next #46386604142、Pages #46386604104、Chromium #46386604163）；0abe17cd Linux #46386174686 SUCCESS；ed07f1fb 文档/源码预览/RD-2/Next 四项 SUCCESS。
+- [5e897509](https://github.com/kunlong-luo/lanveriq/commit/5e8975097bbb19a22e297df60f3b79f6cce36633) 增加新公有叶 DER fingerprint 到私有 manifest、Java 验证器及事务输入，必须与已暂存叶完全一致，拒绝同钥同 CA 但不同新叶；复用现有真实管理员 authenticate(char[]) 与 renewStaged，不新增 HTTP 或 CA 信任。八项 source/unit/Web/helper/RD-2 等 CI SUCCESS，PG18 #46387449907、Linux #46387449892 被新源码取消，非 PASS。
+- [d98e4495](https://github.com/kunlong-luo/lanveriq/commit/d98e449522483952d633a00e5801ee87240eb75c) 联合真实 OpenSSL 临时 P256 PKI/原过期叶、Python 实际 stage/load/proof/install 函数、Java 私有 manifest、真实 PG18 Argon2 管理员（错密码拒绝、实际正确密码认证/清空 char[]）、精确新叶摘要、原 credential 撤销/新 epoch、审计与安装前后证明；桥接仅为 Testcontainers 专用测试库/role 的只读查询运输层，不运行被 CI 禁止的 owner CLI，不修改真实 DB/CA/配置或开入口。JUnit gate 新增两个 mandatory renewal tests。source #46387650631、Server #46387650600、RD-2 #46387650536 SUCCESS。PG18 #46387650610 FAIL；原 JUnit artifact 15360554429 明确临时 Java EC key 无法由 OpenSSL pkey 读取（RENEWAL_CRYPTO_VALIDATION_FAILED，尚未进入续期事务）。[340186a4](https://github.com/kunlong-luo/lanveriq/commit/340186a4b570bacefc30b611a351970612643d9a) 只修复合成夹具 PEM 为标准 PKCS#8，不放松证书校验。PG18 #46388202316、Linux #46388202328 与源码/单测待复核。真实所有人终端/CA/本机续期 NOT RUN；保持独立授权，生产 OFF。
+ 
 ### MVP-16 · 完整用户操作流程与发布差距复核（TODO）
 
 - 仅在前置验收齐全后，由维护者走完整受授权安装→配置→注册→查看→停止/卸载；复核 G-01～10、真实独立 L3 和组织签收，不自动批准发布，不创建发行件或开启生产。
@@ -719,12 +723,12 @@
 | 字段 | 当前内容 |
 | --- | --- |
 | 基线/功能 | 884e1266 L1 PASS；5b84e328 完整 L2 PASS；12b4a5b8 helper CI PASS。 |
-| 本轮 | 2026-11-30 MVP-15 **IN PROGRESS**；既有 L1/L2 与自动预检 PASS，续期核心/只读计划 PASS，离线签发/管理员入口/文件恢复候选已接入，最新 CI 待验，真实凭据仍过期。 |
+| 本轮 | 2026-11-30 MVP-15 **IN PROGRESS**；既有 L1/L2 与自动预检 PASS，续期核心/只读计划 PASS，离线签发/管理员入口/文件恢复已接入，联合 CI 首轮夹具失败已修待复核，真实凭据仍过期。 |
 | CI | 884e1266 四项、5b84e328 八项（Linux #46377086413 三 jobs）、12b4a5b8 六项（helper #46377423652）、668f787d 四项 SUCCESS；旧 FAIL/CANCELLED 留证。 |
 | 本机 | 既有设备级 DB PASS、CA_PIN=PASS（重新批准）；PG18 只读确认唯一绑定 device-identity.pem 已过期，未撤销。发送/状态/收尾及独立 L3 NOT RUN。 |
 | 锁/风险 | 旧驱动拒绝 pinned store；epoch 只读匹配非发送授权，不伪造 reviewer、不清除 pin/pending/quarantine、不换 UUID 重发、不启自动恢复。 |
 | 评分/上线 | **71/100；14/16（87.5%）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 继续 MVP-15：复核 b73a9a0a helper、0abe17cd Linux 与最终 docs CI，完成续期工具端到端隔离验收；真实续期需独立批准，不重复手工排查、不进入 MVP-16。 |
+| **下次唯一任务** | 继续 MVP-15：核实 340186a4 联合 PG18 和 Linux CI；通过后只需独立授权一次本机续期，再进入真实心跳验收；不重复手工排查、不进入 MVP-16。 |
 | 约束 | main only；不启生产、不新增真实注册/CA、不发行、不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
