@@ -29,7 +29,7 @@
 | **MVP-12** | 客户端诊断、隔离安装与 KDE/X11 原生窗口（方案 A） | MVP-11 | **DONE（限定本机 MVP）**：方案 A 批准；所有人 12/12 和诊断前后 PASS，功能八项及修复后原生四 jobs SUCCESS；正式 G-05/G-09 不豁免 |
 | **MVP-13** | Web 正式形态的授权本机登录与设备页面 | MVP-12、MVP-07 | **DONE（限定本机 MVP）**：所有人六项业务、四项安全收尾 PASS；功能九项 CI SUCCESS，隔离双组 PASS，本机跨组/独立 L3 NOT RUN |
 | **MVP-14** | Web 设备详情、分组、搜索与筛选 | MVP-13、WEB-UI-01 | **DONE（限定本机 MVP）**：93c1bdee 七项 CI SUCCESS；所有人查询/详情、安全、四项收尾 PASS；本机多页/跨组及独立 L3 NOT RUN |
-| **MVP-15** | Web 授权心跳与真实在线状态 | MVP-14、已批准单机接收；可信 pin 与发送待核实 | **BLOCKED**：最新 CI 10/10 SUCCESS；真实发送与本机验收 NOT RUN |
+| **MVP-15** | Web 授权心跳与真实在线状态 | MVP-14、已批准单机接收；可信 pin 与发送待核实 | **BLOCKED**：Web/Server feec2691 CI 10/10 SUCCESS；Rust 单次发送候选 CI 待核实；本机 NOT RUN |
 | **MVP-16** | 完整本机用户流程及发布差距复核 | MVP-15 | **TODO** |
 
 **MVP-01～07 DONE（第一阶段 7/7）。** 2026-11-27 维护者批准客户端 UI 优先，新增 MVP-08～16 为后续任务清单；MVP-08～12 已限定本机结项（2026-11-29）；MVP-10 真实注册延期独立授权。MVP-11 方案 A 分层 CI 验收完成；正式 G-05 前置不豁免。MVP-12 方案 A 所有人观察和分层隔离证据齐备，修复后全量 CI SUCCESS。MVP-13 已限定本机结项（13/16）；维护者已批准 WEB-UI-01（独立专项，限定设计/隔离验收 DONE）；2026-11-30 维护者明确接受分层证据，MVP-14 限定本机 DONE（14/16），本机多页/跨组及独立 L3 NOT RUN；MVP-15 单机测试心跳接收已获批准，真实发送前置缺失，BLOCKED。TODO 不批准网络/安装/注册/生产权限，前置 Gate 未通过须 BLOCKED。
@@ -662,7 +662,9 @@
 - [feec2691](https://github.com/kunlong-luo/lanveriq/commit/feec269152aabee4df3c2749cbed3d20729f29fa) 添加 PG18 授权状态转换与恢复（合成时间夹具、跨组拒绝）、浏览器与 API 对照、详情刷新、CI 路径范围。精确 SHA：Server #46354872539、compile #46354872515、Next #46354872497、generated #46354872481、native #46354872482、Pages #46354872531、RD-2 #46354872458、Chromium #46354872498、[owner HTTPS #46354872455](https://github.com/kunlong-luo/lanveriq/actions/runs/46354872455) SUCCESS。
 - [Linux #46354872484 attempt 1](https://github.com/kunlong-luo/lanveriq/actions/runs/46354872484/attempts/1) 核心 jobs 141636527881/141636528141 SUCCESS；跨 runner PG18 job 141637931668 FAIL：归档下载 SHA256 PASS，来源 SHA/run/runner-host/fingerprint 组合校验拒绝，具体字段不明。未改校验，同 SHA 触发失败任务复验；[attempt 2](https://github.com/kunlong-luo/lanveriq/actions/runs/46354872484/attempts/2) 三 jobs 141640428776/141640469785/141640427917 SUCCESS；实际日志确认另一 disposable runner PG18.7 恢复重启、库存/Flyway 指纹匹配、无 host ports。精确功能 SHA 最新 10/10 SUCCESS；保留原 FAIL，不宣称根因修复或独立 L3。
 - 真实发送前置 BLOCKED：Agent service idle；旧 run_explicit_heartbeat_once 拒绝 pinned store，inspect_explicit_heartbeat_epoch_preflight 只读匹配不授权发送。首次 pin 需已可信 reviewer 公钥、当前 mTLS 叶证书/epoch 与独立有效签名审核；无已核实本机 reviewer/审核/已审 pin，未有身份绑定受控发送入口。参考 [epoch/ledger 规范](../architecture/heartbeat-request-ledger-epoch-retention.md)。禁止用合成 reviewer、无 pin 旧驱动、删除 SQLite/pin/pending/quarantine、换 UUID 重发绕过授权。
-- 真实单次发送、在线→延迟→离线→恢复、本机撤销/跨组、安全收尾、独立 L3 NOT RUN。下一步先设计并验证身份绑定单次发送及负测、核实可信审核与已审 pin；前置满足再编制本机执行卡。只有已确认 ACK 后的静默断线可凭下一次明确授权发送验证恢复，未知 ACK 仍隔离。工程 71/100、14/16、Gate 0/10 不变；不进入 MVP-16。
+- 本轮功能候选 [2225ef7a](https://github.com/kunlong-luo/lanveriq/commit/2225ef7a83a49a7aa52848f8389d0f7305b943c6)：新增 send_local_reviewed_heartbeat_once，显式 Option 审批（None 无网络/写入）、独立批准 CA 与 reviewer SHA256 输入、固定 loopback TLS1.3/禁代理重定向重试、同一真实 mTLS 客户端的当前 epoch GET 与单次 POST。复用 SQLx CAS，事务内核对本机 pin/审核使用记录/公钥摘要/seen 标记和 device/epoch/DER fingerprint；先持久化新 UUID，再发送并按严格 ACK 更新，同一 generation 核对；异常/旧 pending/quarantine 不清理，旧公开 writer 仍拒绝已 pin。30s 间隔仅手动门槛，不启 timer。API 是受控源码候选，不是已可信 reviewer 发行/本机调用入口或生产权限；传入真实授权字段须由后续调用方证明，不生成遥测。
+- [6ba9f5db](https://github.com/kunlong-luo/lanveriq/commit/6ba9f5db494cbbb1bfb75978f18fdd53f954dc41) 新增离线 SQLite 负测：无显式审批、错 reviewer 不调用网络、错 epoch、并发 CAS 变化、发送前 durable UUID、未知 ACK 持久隔离和 restart 不重发；新增隔离 CI 正向真实 loopback mTLS/PG18 严格 ACK 后 SQLite 重启，保留此前两条 synthetic 请求及旧 ACK-loss 负测，精确 PG18 计数 2→3 仅对应新增一次合成 POST，不放宽拒绝条件。Agent #46357051627 FAIL，实际 log 仅 Rustfmt 差异，unit/Clippy NOT RUN；保留原失败。[b113dc3b](https://github.com/kunlong-luo/lanveriq/commit/b113dc3b5f06727a6f984aa2f4c1ba14914cdd16) 只修复测试格式，RD-2 #46357196611 SUCCESS；Agent #46357196441、Linux #46357196466、APT OCI #46357196429、Polkit OCI #46357196490 待最终复核。前驱 2225ef7a RD-2/GPUI SUCCESS，其 Agent/Linux/APT/Polkit 已 CANCELLED；6ba9f5db Server #46357051588、GPUI #46357051780、RD-2 #46357051593 SUCCESS。de30b89e 文档/Next/source/RD-2 四项 CI SUCCESS。
+- 真实单次发送、在线→延迟→离线→恢复、本机撤销/跨组、安全收尾、独立 L3 NOT RUN。后续核实最终候选 L1/L2，处理失败；核实本机可信审核/已审 pin、真实字段与文件托管后才允许编制受控入口/执行卡。已确认 ACK 后的静默断线可凭下一次明确授权发送验证恢复，未知 ACK 仍隔离。不得合成 reviewer 自批真实设备；工程 71/100、14/16、Gate 0/10 不变，不进入 MVP-16。
 
 ### MVP-16 · 完整用户操作流程与发布差距复核（TODO）
 
@@ -672,13 +674,13 @@
 
 | 字段 | 当前内容 |
 | --- | --- |
-| 基线/功能 | ffebe545；d548ec87 状态投影，900d831f 转换修复，feec2691 最终功能/测试。 |
-| 本轮 | 2026-11-30 MVP-15 **BLOCKED**；单台测试接收已批准，真实发送前置未满足。 |
-| CI | feec2691 最新 10/10 SUCCESS；HTTPS #46354872455，Linux #46354872484 attempt 2 三 jobs SUCCESS；首轮恢复来源校验 FAIL 保留，根因未证实。 |
+| 基线/功能 | feec2691 Web/Server 已验；de30b89e 交接；2225ef7a Rust 候选、6ba9f5db 测试、b113dc3b Rustfmt 修复。 |
+| 本轮 | 2026-11-30 MVP-15 **BLOCKED**；身份绑定的本机单次发送源码候选及隔离测试已提交，真实审批与调用前置未满足。 |
+| CI | feec2691 10/10 SUCCESS；b113dc3b RD-2 #46357196611 SUCCESS，Agent #46357196441 与 Linux #46357196466 PENDING；6ba9f5db Rustfmt FAIL 保留。 |
 | 本机 | 可信 reviewer/审核/已审 pin、真实心跳、超时/掉线/恢复/撤销/跨组及收尾 NOT RUN；独立 L3 NOT RUN。 |
 | 锁/风险 | 旧驱动拒绝 pinned store；epoch 只读匹配非发送授权，不伪造 reviewer、不清除 pin/pending/quarantine、不换 UUID 重发、不启自动恢复。 |
 | 评分/上线 | **71/100；14/16（87.5%）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 继续 MVP-15：核实可信审核/已审 pin、实现身份绑定单次发送及负测；前置满足后本机执行卡及真实验收。不启动 MVP-16。 |
+| **下次唯一任务** | 继续 MVP-15：核实 b113dc3b L1/L2，修复失败；核实可信审核/已审 pin 和真实字段托管，完成受控本机调用入口/执行卡及验收。不启动 MVP-16。 |
 | 约束 | main only；不启生产、不新增真实注册/CA、不发行、不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
