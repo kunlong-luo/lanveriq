@@ -11,7 +11,7 @@ mod tests {
     fn private_transport_and_all_capability_combinations_remain_denied() {
         let name = "org.lanveriq.Agent.Package1.ClientTest";
         let server = Builder::session().unwrap().name(name).unwrap()
-            .serve_at(PATH, crate::PackageApi::default()).unwrap().build().unwrap();
+            .serve_at(crate::OBJECT_PATH, crate::PackageApi::default()).unwrap().build().unwrap();
         let connection = Connection::session().unwrap();
         let owner = server.unique_name().unwrap();
         assert_eq!(read(&connection, owner.as_str()).unwrap(), CapabilityStatus::ReleaseNotApproved);

@@ -164,6 +164,10 @@ Implementation layout **proposal only**: apps/desktop for the GPUI native Rust G
 
 本轮共享 [broker_client.rs](../../apps/desktop/src/broker_client.rs)，IPC crate 复用同一源文件；GPUI 安装页进入自动读固定系统 socket 的 root-owned unique service GetCapabilities，手动刷新复用后台任务，页面离开/旧 generation 结果丢弃，6s 展示截止、单 worker 约束，连接阻塞仍可能持续但不累积新 worker。仅显示拒绝/未核验/超时状态；无 Prepare/Confirm/执行/激活或权限 prompt。精确新增 zbus 5.19.0 直接依赖（已有 lock registry entry），更新 lock digest，静态 guard 仅允许精确共享 client SHA256，其他文件仍禁止 zbus；加入篡改和绕过负测。全部受限按钮保持禁用。依赖 graph/GUI 构建/真实宿主状态未验，CI PENDING；不算安装器交付，不开放生产、独立发行或宿主安装。下一步核实新 GUI/Agent CI，完成只读窗口实测与真正产品执行 provider 边界。
 
+### G-05.3 GPUI 接线首轮回归修复（2026-11-30）
+
+[3dfb2463](https://github.com/kunlong-luo/lanveriq/commit/3dfb2463db99ff2c37a1bca260b8b11b5f8fd2cf) docs #46411005972、RD-2 #46411006122、Next #46411006260、preview #46411006057、离线 release-denial #46411006135 SUCCESS。源 guard 与 12 个负测 PASS（#46411006010 job 141821582465 原始日志），但该 run 的直接 rustc 纯模型编译 E0433 FAIL：错误把 zbus 客户端挂到 lib.rs。Broker #46411005984 job 141821582168 在共享 client test 的 PATH 常量 E0425 FAIL，新增测试未执行；原有 core/SQLite 步骤 PASS。修复：保持原纯模型 lib 无外部依赖，固定只读模块移至 GPUI binary main.rs；IPC 测试引用 crate::OBJECT_PATH；补齐 query-boundary 触发路径，不删旧测试或降低 guard。原共享 client 字节与锁不变，未开放任何按钮。Agent/GPUI 构建及完整 OCI 回归待复核；本次修复 SHA CI PENDING。G-05 OPEN，71/100。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

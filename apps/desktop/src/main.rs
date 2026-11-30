@@ -18,7 +18,8 @@ use lanveriq_desktop_gpui_candidate::host_identity::HostIdentity;
 use lanveriq_desktop_gpui_candidate::runtime_metadata::inspect_runtime;
 use lanveriq_desktop_gpui_candidate::probe_channel::{ProbeState, SessionMode, session_mode, request_once, request_rehearsal_once};
 use lanveriq_desktop_gpui_candidate::enrollment_rehearsal::Rehearsal;
-use lanveriq_desktop_gpui_candidate::broker_client::{CapabilityStatus, inspect_bounded};
+mod broker_client;
+use broker_client::{CapabilityStatus, inspect_bounded};
 
 mod candidate_assets;
 mod system_summary;
