@@ -97,13 +97,15 @@ jobs:
           mkdir -p "$work/server/secrets"
           printf '%s\n' "$POSTGRES_PASSWORD" > "$work/server/secrets/LANVERIQ_DB_PASSWORD"
           cid="$(docker run -d --name spark-postgres --network none \
-            -e POSTGRES_USER=lanveriq -e POSTGRES_DB=lanveriq -e POSTGRES_PASSWORD postgres:18.7)"
-          unset POSTGRES_PASSWORD
+            -e POSTGRES_USER=fixture_admin -e POSTGRES_DB=postgres -e POSTGRES_PASSWORD postgres:18.7)"
           for i in $(seq 1 60); do
-            if docker exec "$cid" pg_isready -h 127.0.0.1 -U lanveriq -d lanveriq >/dev/null; then break; fi
+            if docker exec "$cid" pg_isready -h 127.0.0.1 -U fixture_admin -d postgres >/dev/null; then break; fi
             sleep 1
           done
-          docker exec "$cid" pg_isready -h 127.0.0.1 -U lanveriq -d lanveriq >/dev/null
+          docker exec "$cid" pg_isready -h 127.0.0.1 -U fixture_admin -d postgres >/dev/null
+          printf "CREATE ROLE lanveriq LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '%s';\nCREATE DATABASE lanveriq OWNER lanveriq;\nREVOKE ALL ON DATABASE lanveriq FROM PUBLIC;\n" "$POSTGRES_PASSWORD" |
+            docker exec -i "$cid" psql -X -q -v ON_ERROR_STOP=1 -U fixture_admin -d postgres
+          unset POSTGRES_PASSWORD
           for migration in V1__device_identity_foundation.sql V2__admin_authorization_foundation.sql V7__device_heartbeat_latest.sql V9__device_heartbeat_request_replay_guard.sql V12__bind_server_credential_epoch_identity.sql; do
             docker exec -i "$cid" psql -X -q -v ON_ERROR_STOP=1 -U lanveriq -d lanveriq \
               < "apps/server/src/main/resources/db/migration/$migration"
@@ -158,14 +160,6 @@ jobs:
           print("PASS: renewal planning matches only expired identity in local-test-devices")
           PY
 
-          # Change only the disposable fixture to the real non-superuser owner
-          # policy; the production/owner command never changes roles or ACLs.
-          docker exec -i "$cid" psql -X -q -v ON_ERROR_STOP=1 -U lanveriq -d lanveriq <<'SQL'
-          CREATE ROLE fixture_admin LOGIN SUPERUSER;
-          REVOKE ALL ON DATABASE lanveriq FROM PUBLIC;
-          SQL
-          docker exec "$cid" psql -X -q -v ON_ERROR_STOP=1 -U fixture_admin -d lanveriq \
-            -c "ALTER ROLE lanveriq NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS"
           python3 - "$work" <<'PY'
           import importlib.util
           from pathlib import Path
