@@ -61,7 +61,8 @@ async fn active_session(
         .call("GetSessionByPID", &(peer.pid,))
         .await
         .map_err(|_| Unverified)?;
-    if !path.as_str().starts_with("/org/freedesktop/login1/session/") {
+    if path.as_str().len() > 255 || !path.as_str().strip_prefix("/org/freedesktop/login1/session/")
+        .is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')) {
         return Err(Unverified);
     }
     // No property cache: subsequent reads must be fresh.

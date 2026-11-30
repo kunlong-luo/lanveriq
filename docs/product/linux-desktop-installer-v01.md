@@ -152,6 +152,12 @@ Implementation layout **proposal only**: apps/desktop for the GPUI native Rust G
 
 退出条件：先完成上述联合真实安装、升级、卸载及锁冲突，核对 Rust/下游账本和保留数据，Agent 全回归；如果失败按原始日志修复，不增加重复单层实验。GPUI 当前源码 guard 明确禁止 zbus、通用命令及特权操作，不能直接绕过。后续 GPUI 仅接固定非特权 client 协议，按现有安装向导复用布局：能力读取/阻断原因→明确所选动作及影响→准备→确认→单一事务状态→实际结果/需恢复；未知、超时、取消不标成功，不自动重试、不暴露 token/密钥、不附带启用或注册。必须单独审查 GUI 依赖与 guard 最小变更、验证真实 system bus/独立批准与完整产品 broker；在此之前不开放按钮、不交付新安装器。当前无可执行宿主安装或正式发行授权，评分及 Gate 不变。
 
+### G-05.3 联合实际安装 PASS 与只读客户端候选（2026-11-30）
+
+[b2afdbc0 / 隔离安装 #46409282796](https://github.com/kunlong-luo/lanveriq/actions/runs/46409282796) SUCCESS，job 141815774387 原始日志真实 Rust coordinator + SQLx + APT install/upgrade/remove 三次 PACKAGE_COMMITTED，真实 dpkg lock 后 RECOVERY_REQUIRED，账本重开及旧/新 ID 拒绝、下游 grant count 和 retained 检查 PASS，1/1；旧四个 case 同时 PASS。Broker #46409282736、RD-2 #46409282689 SUCCESS；Agent #46409282818 FAIL：format/unit/connection/enrollment PASS，Clippy 12 个 dead_code（job 141815628654）。docs-only 4f5ca919 的 docs #46409474013、Next #46409474025、RD-2 #46409474054、preview #46409473906 SUCCESS。CI grant/peer/witness 合成、同 ELF 升级、双账本，不等于产品完整授权。
+
+本轮删除已被 typed zbus 替代的旧 busctl/pkcheck adapter（仅保留实际复用的 /proc 校验及其测试），不屏蔽 Clippy；将 session path 约束迁到 typed adapter。新增 [只读 client candidate](../../apps/desktop/broker/ipc/src/client.rs)：固定系统 socket、GetNameOwner 后 pin unique owner/UID 0，前后重核，3s 单方法超时，GetCapabilities 唯一调用；未知/权限 true/协议不符拒绝，不激活服务、不执行 Prepare/Confirm 或包操作。私有 D-Bus 真实协议+全部 capability 组合测试；不等于系统 root 服务实测、签名服务证明或 GUI 接入，连接建立需另行整体限时。当前 GPUI guard、依赖及按钮不变，下一步经回归后将只读能力查询作为后台任务接入 GPUI，独立审批后再推进真实操作。新 CI PENDING；71/100，G-05 OPEN，全部生产门禁 OFF。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

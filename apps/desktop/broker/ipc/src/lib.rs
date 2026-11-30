@@ -7,6 +7,7 @@
 pub mod transaction;
 mod native;
 mod policy;
+pub mod client;
 pub mod release;
 
 use std::fmt::Write;
