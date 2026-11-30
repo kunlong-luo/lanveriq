@@ -17,7 +17,7 @@ mod linux {
 
     #[derive(Parser)]
     struct Args {
-        /// Consent to one local session of at most 12 heartbeats.
+        /// Consent to one local session (at most 12 heartbeats) and confirm all other writers stopped.
         #[arg(long)]
         approve_local_session: bool,
         /// Existing owner-private Plan A TOML from approved local records.
@@ -173,7 +173,9 @@ mod linux {
                 "a".repeat(64)
             );
             assert!(parse(source.as_bytes()).is_some());
-            assert!(parse(source.replace("schema_version=2", "schema_version=1").as_bytes()).is_none());
+            assert!(
+                parse(source.replace("schema_version=2", "schema_version=1").as_bytes()).is_none()
+            );
             assert!(parse(format!("{source}auto_reconnect=true\n").as_bytes()).is_none());
             assert!(parse(source.replace("/tmp/state", "relative").as_bytes()).is_none());
             assert!(parse(source.replace(&"a".repeat(64), "invalid").as_bytes()).is_none());

@@ -120,6 +120,181 @@ async fn local_idle_heartbeat_requires_existing_bound_empty_store() {
     store.close().await;
 }
 
+async fn development_fixture(store: &OutboxStore, device: Uuid) {
+    let pending = staged(
+        store
+            .stage_inventory_snapshot(device, OBSERVED, raw())
+            .await
+            .unwrap(),
+    );
+    assert!(
+        store
+            .acknowledge_inventory_snapshot(device, pending.snapshot_id, pending.revision)
+            .await
+            .unwrap()
+    );
+}
+
+#[tokio::test]
+async fn plan_a_exact_ack_then_epoch_mismatch_and_legacy_exclusion() {
+    use crate::heartbeat_runtime::{HeartbeatAttemptOutcome, run_local_development_once};
+    use crate::transport::{CredentialEpochDisposition, CurrentCredentialEpoch, DeliveryDisposition};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plan-a.sqlite");
+    let device = Uuid::now_v7();
+    let ca = "a".repeat(64);
+    let epoch = CurrentCredentialEpoch {
+        device_id: device,
+        credential_epoch_id: Uuid::now_v7(),
+        cert_sha256_fingerprint: "b".repeat(64),
+    };
+    let store = OutboxStore::open(&path).await.unwrap();
+    development_fixture(&store, device).await;
+    let result = run_local_development_once(
+        &store,
+        device,
+        &ca,
+        1_000,
+        |_| async { Ok(CredentialEpochDisposition::ObservedOnly(epoch.clone())) },
+        |id| {
+            let store = &store;
+            let ca = &ca;
+            async move {
+                let (_, checkpoint, generation) = store
+                    .load_local_development_heartbeat(device, ca)
+                    .await
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(generation, 1);
+                assert_eq!(checkpoint.pending_request_id, Some(id));
+                Ok(DeliveryDisposition::Accepted)
+            }
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(result, HeartbeatAttemptOutcome::Accepted);
+    store.close().await;
+    let store = OutboxStore::open(&path).await.unwrap();
+    let (_, checkpoint, generation) = store
+        .load_local_development_heartbeat(device, &ca)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(generation, 2);
+    assert!(checkpoint.pending_request_id.is_none());
+    assert_eq!(checkpoint.last_acknowledged_at, Some(1_000));
+    let mut wrong = epoch.clone();
+    wrong.credential_epoch_id = Uuid::now_v7();
+    assert!(
+        run_local_development_once(
+            &store,
+            device,
+            &ca,
+            1_030,
+            |_| async { Ok(CredentialEpochDisposition::ObservedOnly(wrong)) },
+            |_| async { panic!("different epoch must not send") },
+        )
+        .await
+        .is_err()
+    );
+    assert!(
+        store
+            .load_local_development_heartbeat(device, &"c".repeat(64))
+            .await
+            .is_err()
+    );
+    assert!(
+        store
+            .initialize_offline_reviewer_public_key(device, &[7; 32])
+            .await
+            .is_err()
+    );
+    let legacy = crate::heartbeat_schedule::HeartbeatCheckpoint::initial(device).unwrap();
+    assert!(
+        store
+            .save_heartbeat_schedule_checkpoint(&legacy, 0)
+            .await
+            .is_err()
+    );
+    store.close().await;
+}
+
+#[tokio::test]
+async fn plan_a_unknown_ack_is_sticky_and_prior_reviewer_denies_lookup() {
+    use crate::heartbeat_runtime::{HeartbeatAttemptOutcome, run_local_development_once};
+    use crate::heartbeat_schedule::HeartbeatHalt;
+    use crate::transport::{CredentialEpochDisposition, CurrentCredentialEpoch, TransportError};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plan-a-uncertain.sqlite");
+    let device = Uuid::now_v7();
+    let ca = "a".repeat(64);
+    let epoch = CurrentCredentialEpoch {
+        device_id: device,
+        credential_epoch_id: Uuid::now_v7(),
+        cert_sha256_fingerprint: "b".repeat(64),
+    };
+    let store = OutboxStore::open(&path).await.unwrap();
+    development_fixture(&store, device).await;
+    assert!(
+        run_local_development_once(
+            &store,
+            device,
+            &ca,
+            1_000,
+            |_| async { Ok(CredentialEpochDisposition::ObservedOnly(epoch)) },
+            |_| async { Err(TransportError::InvalidAcknowledgement) },
+        )
+        .await
+        .is_err()
+    );
+    store.close().await;
+    let store = OutboxStore::open(&path).await.unwrap();
+    let result = run_local_development_once(
+        &store,
+        device,
+        &ca,
+        100_000,
+        |_| async { panic!("quarantined attempt must not look up epoch") },
+        |_| async { panic!("quarantined attempt must not send") },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        result,
+        HeartbeatAttemptOutcome::Halted(HeartbeatHalt::Quarantine)
+    );
+    let (_, state, generation) = store
+        .load_local_development_heartbeat(device, &ca)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(generation, 2);
+    assert!(state.pending_request_id.is_some());
+    let formal = OutboxStore::open(&dir.path().join("formal.sqlite"))
+        .await
+        .unwrap();
+    development_fixture(&formal, device).await;
+    formal
+        .initialize_offline_reviewer_public_key(device, &[7; 32])
+        .await
+        .unwrap();
+    assert!(
+        run_local_development_once(
+            &formal,
+            device,
+            &ca,
+            1_000,
+            |_| async { panic!("formal history excludes local lookup") },
+            |_| async { panic!("formal history excludes local send") },
+        )
+        .await
+        .is_err()
+    );
+    store.close().await;
+    formal.close().await;
+}
+
 #[tokio::test]
 async fn unchanged_content_does_not_advance_revision_or_change_stable_pending_uuid() {
     let directory = tempfile::tempdir().unwrap();

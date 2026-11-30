@@ -473,7 +473,9 @@ where
     let client = &transport;
     run_bounded_heartbeat_session(
         || async {
-            let mut heartbeat = store.local_idle_heartbeat(device_id, policy_version).await?;
+            let mut heartbeat = store
+                .local_idle_heartbeat(device_id, policy_version)
+                .await?;
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_err(|_| HeartbeatDriverError::IdentityNotVerified)?

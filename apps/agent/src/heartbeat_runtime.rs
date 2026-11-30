@@ -254,12 +254,7 @@ where
         Err(error) => {
             checkpoint.note_uncertain_outcome()?;
             store
-                .save_local_development_heartbeat(
-                    &pin,
-                    ca_sha256,
-                    &checkpoint,
-                    pending_generation,
-                )
+                .save_local_development_heartbeat(&pin, ca_sha256, &checkpoint, pending_generation)
                 .await?;
             return Err(HeartbeatDriverError::Transport(error));
         }

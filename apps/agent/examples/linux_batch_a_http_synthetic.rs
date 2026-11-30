@@ -603,7 +603,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             assert_eq!(plan_a.end, HeartbeatSessionEnd::Stopped);
             assert!(reopened.load_heartbeat_credential_pin(device).await?.is_none());
             assert!(reopened.load_offline_reviewer_public_key(device).await?.is_none());
-            assert_eq!(reopened.load_heartbeat_schedule_recovery(device).await?.generation, 0);
+            assert_eq!(
+                reopened.load_heartbeat_schedule_recovery(device).await?.generation,
+                0
+            );
             reopened.close().await;
             println!("PASS: Plan A real loopback mTLS heartbeat, exact ACK, no formal trust.");
 
