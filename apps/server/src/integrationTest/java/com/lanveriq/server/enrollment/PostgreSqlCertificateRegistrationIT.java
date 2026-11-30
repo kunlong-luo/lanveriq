@@ -8,6 +8,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lanveriq.server.security.AdminPrincipal;
+import com.lanveriq.server.security.AdminAuthenticationAudit;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import jakarta.persistence.EntityManager;
 import java.math.BigInteger;
 import java.security.KeyPair;
@@ -87,6 +95,10 @@ class PostgreSqlCertificateRegistrationIT {
 
     @Autowired
     private PlatformTransactionManager txManager;
+
+    @Autowired private AuthenticationProvider realAuthenticationProvider;
+    @Autowired private PasswordEncoder passwordEncoder;
+    @Autowired private AdminAuthenticationAudit authenticationAudit;
 
     private UUID deviceId;
     private UUID adminId;
@@ -231,6 +243,120 @@ class PostgreSqlCertificateRegistrationIT {
         Mockito.when(principal.userId()).thenReturn(actor);
         SecurityContextHolder.getContext().setAuthentication(
                 UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of()));
+    }
+
+    private static void privatePem(Path path, Object... objects) throws Exception {
+        Files.createFile(path, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+        try (var writer = new JcaPEMWriter(Files.newBufferedWriter(path))) {
+            for (Object object : objects) {
+                writer.writeObject(object);
+            }
+        }
+    }
+
+    private void runRenewalBridge(String action, Path root, UUID epoch,
+            ClientCertificateProfileValidator.VerifiedLeaf old) throws Exception {
+        var process = new ProcessBuilder("python3", "scripts/test-local-renewal-chain.py",
+                action, root.toString(), postgres.getContainerId(), deviceId.toString(), epoch.toString(),
+                old.fingerprint(), old.issuerId(), old.csrSpkiSha256())
+                .redirectErrorStream(true).start();
+        if (!process.waitFor(45, TimeUnit.SECONDS)) {
+            process.destroyForcibly();
+            throw new AssertionError("Synthetic renewal bridge timed out");
+        }
+        String output = new String(process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals(0, process.exitValue(), output);
+        assertTrue(output.contains("stage".equals(action) ? "SYNTHETIC_STAGE_AND_PRECOMMIT_DENIAL=PASS"
+                : "SYNTHETIC_EXACT_COMMIT_AND_INSTALL=PASS"), output);
+    }
+
+    @Test
+    void realPasswordManifestOpenSslAndPostgresCommitInstallSameIdentity(@TempDir Path root) throws Exception {
+        var issuer = syntheticIssuer();
+        var keys = syntheticP256Keys();
+        String spki = new CertificateSigningRequestValidator()
+                .validate(syntheticP256Csr(keys)).spkiSha256Digest();
+        Instant now = Instant.now();
+        String expired = syntheticSignedLeaf(issuer, deviceId, keys, now.minusSeconds(600), now.minusSeconds(120));
+        var old = new ClientCertificateProfileValidator(issuer.root(),
+                Clock.fixed(now.minusSeconds(300), java.time.ZoneOffset.UTC)).validate(expired, deviceId, spki);
+        var validator = new ClientCertificateProfileValidator(issuer.root(), Clock.systemUTC());
+        Path agent = root.resolve("config/agent");
+        Files.createDirectories(agent, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+        Path identity = agent.resolve("device-identity.pem");
+        privatePem(root.resolve("ca.crt"), issuer.root());
+        privatePem(root.resolve("ca.key"), issuer.keys().getPrivate());
+        privatePem(identity, keys.getPrivate());
+        // OpenSSL accepts cert followed by the original private key.
+        Files.writeString(identity, expired + Files.readString(identity));
+        byte[] original = Files.readAllBytes(identity);
+        String login = "renewal." + UUID.randomUUID();
+        String password = "synthetic-only-" + UUID.randomUUID();
+        String passwordHash = passwordEncoder.encode(password);
+        UUID epoch = transaction().execute(ignored -> {
+            manager.createNativeQuery("UPDATE device_groups SET name='local-test-devices' WHERE id=:id")
+                    .setParameter("id", groupId).executeUpdate();
+            manager.createNativeQuery("UPDATE users SET normalized_login=:login,password_hash=:hash WHERE id=:id")
+                    .setParameter("login", login).setParameter("hash", passwordHash)
+                    .setParameter("id", adminId).executeUpdate();
+            manager.createNativeQuery("UPDATE devices SET enrollment_state='active' WHERE id=:id")
+                    .setParameter("id", deviceId).executeUpdate();
+            return (UUID) manager.createNativeQuery("""
+                    INSERT INTO device_credentials(device_id,client_cert_sha256_fingerprint,
+                        issuer_id,serial_number,csr_spki_digest,status,issued_at,expires_at)
+                    VALUES(:device,:fp,:issuer,:serial,:spki,'active',
+                        CAST(:issued AS timestamptz),CAST(:expires AS timestamptz))
+                    RETURNING credential_epoch_id
+                    """).setParameter("device", deviceId).setParameter("fp", old.fingerprint())
+                    .setParameter("issuer", old.issuerId()).setParameter("serial", old.serial())
+                    .setParameter("spki", spki).setParameter("issued", old.issuedAt().toString())
+                    .setParameter("expires", old.expiresAt().toString()).getSingleResult();
+        });
+        assertNotNull(epoch);
+        try {
+            runRenewalBridge("stage", root, epoch, old);
+            assertArrayEquals(original, Files.readAllBytes(identity));
+            Path manifest = agent.resolve("renewal-pending/renewal.properties");
+            var staged = LocalDeviceEnrollmentConfiguration.readRenewalManifest(manifest);
+            assertEquals(deviceId, staged.device());
+            assertEquals(epoch, staged.oldEpoch());
+            assertEquals(old.fingerprint(), staged.oldFingerprint());
+            assertThrows(BadCredentialsException.class, () ->
+                    LocalDeviceEnrollmentConfiguration.authenticate(
+                            "synthetic-wrong-password".toCharArray(), login, realAuthenticationProvider, authenticationAudit));
+            assertEquals(1L, count("credentials"));
+            assertEquals(0L, count("audit"));
+            char[] supplied = password.toCharArray();
+            var auth = LocalDeviceEnrollmentConfiguration.authenticate(
+                    supplied, login, realAuthenticationProvider, authenticationAudit);
+            assertEquals(adminId, ((AdminPrincipal) auth.getPrincipal()).userId());
+            assertArrayEquals(new char[supplied.length], supplied);
+            SecurityContextHolder.getContext().setAuthentication(auth);
+            // A different valid same-key leaf is still not the approved staged leaf.
+            var swapped = new LocalDeviceEnrollmentConfiguration.RenewalManifest(
+                    deviceId, epoch, old.fingerprint(), "e".repeat(64), staged.publicLeaf());
+            assertThrows(AccessDeniedException.class, () ->
+                    LocalDeviceEnrollmentConfiguration.renewStaged(manager, txManager, validator, swapped));
+            assertEquals(1L, count("credentials"));
+            var receipt = LocalDeviceEnrollmentConfiguration.renewStaged(manager, txManager, validator, staged);
+            assertEquals(epoch, receipt.oldEpoch());
+            assertTrue(!epoch.equals(receipt.newEpoch()));
+            assertArrayEquals(original, Files.readAllBytes(identity));
+            assertEquals(2L, count("credentials"));
+            assertEquals(1L, count("audit"));
+            runRenewalBridge("install", root, epoch, old);
+            assertEquals(staged.newFingerprint(), manager.createNativeQuery("""
+                    SELECT trim(client_cert_sha256_fingerprint) FROM device_credentials
+                    WHERE credential_epoch_id=:epoch AND status='active' AND revoked_at IS NULL
+                    """).setParameter("epoch", receipt.newEpoch()).getSingleResult());
+        } finally {
+            SecurityContextHolder.clearContext();
+            authenticationAudit.logoutAllowed(adminId);
+            transaction().executeWithoutResult(ignored -> manager.createNativeQuery(
+                    "UPDATE device_groups SET name=:name WHERE id=:id")
+                    .setParameter("name", "registration-" + UUID.randomUUID())
+                    .setParameter("id", groupId).executeUpdate());
+        }
     }
 
     @Test

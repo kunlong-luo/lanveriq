@@ -100,6 +100,8 @@ REQUIRED_CASES = {
         "expiredChallengeCannotBeConsumedEvenWithSyntheticVerifier",
     },
     "PostgreSqlCertificateRegistrationIT": {
+        "localExpiredRenewalIsScopedAtomicAndIssuesNewEpochWithoutRebindingHistory",
+        "realPasswordManifestOpenSslAndPostgresCommitInstallSameIdentity",
         "scopedTokenCsrAndReviewFormOnePostgresPendingIdentityLifecycle",
         "scopedOwnerReviewsAndRegistersOnlyPendingCredentialWithAudit",
         "unscopedAdminCannotReviewOrCreateCertificate",
