@@ -134,6 +134,12 @@ Implementation layout **proposal only**: apps/desktop for the GPUI native Rust G
 
 新增 [release evidence adapter](../../apps/desktop/broker/ipc/src/release.rs)，复用 gpgv/sha256sum 与已有锁 hex/tempfile。固定候选 package=lanveriq-agent（正式包身份仍待批）、独立 publisher/witness keyring SHA 和精确 signing fingerprint、原生 InRelease/独立 detached 签名、独立 witness digest 精确高水位及有效期、archive digest 与预期 payload 绑定；私有 byte snapshot、拒绝错误签名、同序列不同见证、低序列、过期/未来和不匹配 archive。原生 GPG 合成测试只生成一次性 CI 密钥，使用非可安装字节及合成时间；不是 APT 原生 closure、真实可信时钟/外部托管/撤销在线验证，不转换为 transaction::Release 或 Granted。产品 Unapproved 仍保持，无安装执行或发行信任；CI PENDING。下一步需真实 APT index→archive→ELF/unit 闭环及独立信任 provider 接线；不可用本地候选 anchor 代替外部权威。
 
+### G-05.2 签名索引及原生包审计接线（2026-11-30）
+
+前轮 [ced8a073](https://github.com/kunlong-luo/lanveriq/commit/ced8a073ccd276032bda936409d3c88794b7f52a) docs #46407410050、Next #46407410015、RD-2 #46407410043、源码预览 #46407410033 SUCCESS；[Broker #46407410008](https://github.com/kunlong-luo/lanveriq/actions/runs/46407410008) 核心、SQLite、私有总线含双签名测试步骤 SUCCESS，最终 OCI Polkit 待复核。
+
+在既有 release adapter 上新增 verify_package_candidate：gpgv 验证后输出签名 Release 明文，唯一 SHA256+size 的固定未压缩 main/binary-amd64/Packages 索引，唯一准确包名/版本/架构与 deb SHA256+size。复用 [既有 Agent 原生归档审计](../../apps/agent/tools/linux/verify-offline-agent-deb.py) 的严格 tar 成员/权限/无维护脚本、原生 dpkg-deb 私有提取和精确 unit 验证，候选分支固定 lanveriq-agent、严格 control allowlist、ELF SHA 匹配见证、unit SHA 记录；旧 preview 默认审计及测试不改变。Rust 源码候选仅通过编译期 repo 路径调用既有 Python 审计，非已审核宿主运行依赖。CI 使用真正的 dpkg-deb 生成归档（/usr/bin/true 测试 ELF，不是 Agent 业务程序），原生双签名及索引/ELF/unit 绑定、索引篡改和大小负测。无安装或执行、不验证真实 apt-get resolver/完整依赖或可信时间、撤销/独立托管，不将候选证据转为批准 Release。CI PENDING；下一步应连接已验的实际 Agent 隔离 APT 事务和持久核心，而不是继续重复单层签名测试。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

@@ -4,6 +4,9 @@ on:
     branches: [main]
     paths:
       - 'apps/desktop/broker/**'
+      - 'apps/agent/tools/linux/verify-offline-agent-deb.py'
+      - 'apps/agent/tools/linux/verify-systemd-popos24.py'
+      - 'apps/agent/deploy/systemd/lanveriq-agent.service'
       - 'apps/agent/tests/broker_ledger_sqlite.rs'
       - 'apps/agent/Cargo.toml'
       - 'apps/agent/Cargo.lock'
@@ -41,6 +44,8 @@ jobs:
           # Committed exact lock; never silently re-resolve dependencies.
           test -f "$ipc/Cargo.lock"
           python3 "$ipc/verify-lock.py" apps/desktop/Cargo.lock "$ipc/Cargo.lock"
+          command -v gpg gpgv dpkg-deb
+          python3 apps/agent/tools/linux/test_verify_offline_agent_deb.py
           dbus-run-session -- cargo +1.100.0 test --locked --manifest-path "$ipc/Cargo.toml"
       - name: Exercise product review protocol on isolated real system bus (no logind or grants)
         shell: bash

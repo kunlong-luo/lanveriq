@@ -5,7 +5,9 @@ Uses dpkg-deb for native package metadata/extraction. No network or host writes.
 Extraction/removal rehearsal is not a real dpkg upgrade/uninstall or Pop!_OS L3.
 """
 
+import hashlib
 import io
+import re
 import os
 import pathlib
 import subprocess
@@ -60,16 +62,40 @@ def archive_members(raw, kind):
     return result
 
 
-def validate(package):
+def validate(package, *, broker_version=None):
+    name, version = NAME, VERSION
+    if broker_version is not None:
+        if not re.fullmatch(r'[0-9][A-Za-z0-9.+:~-]{0,179}', broker_version):
+            fail('invalid broker candidate version')
+        name, version = 'lanveriq-agent', broker_version
     if not package.is_file() or package.is_symlink():
         fail("missing archive or symlink candidate")
     if package.stat().st_size > 100 * 1024 * 1024:
         fail("candidate package too large for isolated validation")
     info = run("dpkg-deb", "--field", str(package)).decode("utf-8")
-    if f"Package: {NAME}\n" not in info or f"Version: {VERSION}\n" not in info:
+    if f"Package: {name}\n" not in info or f"Version: {version}\n" not in info:
         fail("unapproved package identity/version")
     if "Architecture: amd64\n" not in info:
         fail("unsupported package architecture")
+    if broker_version is not None:
+        # For the no-dependency candidate do not allow package replacement,
+        # maintainer side effects, dependency expansion or extra control fields.
+        allowed = {"Package", "Version", "Architecture", "Section", "Priority",
+                   "Maintainer", "Description", "Installed-Size"}
+        fields = {}
+        previous = None
+        for line in info.splitlines():
+            if line.startswith((" ", "\t")):
+                if previous != "Description":
+                    fail("unexpected control continuation")
+                continue
+            field, sep, value = line.partition(":")
+            if not sep or field not in allowed or field in fields:
+                fail("unknown or duplicate broker candidate control field")
+            fields[field] = value.strip()
+            previous = field
+        if (fields.get("Package"), fields.get("Version"), fields.get("Architecture")) != (name, version, "amd64"):
+            fail("broker candidate identity mismatch")
     controls = archive_members(run("dpkg-deb", "--ctrl-tarfile", str(package)), "control")
     # dpkg-deb versions can add an ordinary md5sums member. It is inventory
     # metadata only, not a maintainer script or authority for signing.
@@ -103,6 +129,9 @@ def validate(package):
         if unit.read_bytes() != SOURCE_UNIT.read_bytes():
             fail("candidate service differs from approved source template")
         run(sys.executable, str(CHECK), str(unit))
+        if broker_version is not None:
+            return ("BROKER_ARCHIVE_V1\nelf_sha256=" + hashlib.sha256(binary.read_bytes()).hexdigest()
+                    + "\nunit_sha256=" + hashlib.sha256(unit.read_bytes()).hexdigest())
         config = root / "etc/lanveriq-agent/agent.toml"
         state = root / "var/lib/private/lanveriq-agent/synthetic-state"
         if config.exists() or state.exists():
@@ -133,6 +162,13 @@ def validate(package):
 
 def main(argv=None):
     arguments = sys.argv[1:] if argv is None else argv
+    if len(arguments) == 3 and arguments[0] == "--broker-candidate":
+        try:
+            print(validate(pathlib.Path(arguments[1]), broker_version=arguments[2]))
+        except (ValueError, OSError, UnicodeError) as exc:
+            print(f"FAIL: {exc}", file=sys.stderr)
+            return 2
+        return 0
     if len(arguments) != 1:
         print("FAIL: usage: verify-offline-agent-deb.py candidate.deb", file=sys.stderr)
         return 2

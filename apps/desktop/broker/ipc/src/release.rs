@@ -105,12 +105,16 @@ fn verify_signature(
     signed: &Path,
     detached: Option<&Path>,
     expected: &str,
+    plaintext: Option<&Path>,
 ) -> Result<(), Unverified> {
     let mut args = vec![
         Path::new("--homedir"), home,
         Path::new("--status-fd=1"),
         Path::new("--keyring"), keyring,
     ];
+    if let Some(path) = plaintext {
+        args.extend([Path::new("--output"), path]);
+    }
     if let Some(signature) = detached {
         args.push(signature);
     }
@@ -199,6 +203,33 @@ pub fn verify_candidate(
     anchor: &CandidateAnchor,
     bundle: Bundle<'_>,
 ) -> Result<CandidateEvidence, Unverified> {
+    verify_bundle(anchor, bundle, None).map(|(evidence, _)| evidence)
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct ArchiveEvidence {
+    pub release: CandidateEvidence,
+    pub packages_sha256: Digest,
+    pub elf_sha256: Digest,
+    pub unit_sha256: Digest,
+}
+
+/// Read-only candidate verification for the exact uncompressed amd64 index.
+/// No host APT update, installation, dependency closure or authority grant.
+pub fn verify_package_candidate(
+    anchor: &CandidateAnchor,
+    bundle: Bundle<'_>,
+    packages: &[u8],
+) -> Result<ArchiveEvidence, Unverified> {
+    let (_, archive) = verify_bundle(anchor, bundle, Some(packages))?;
+    archive.ok_or(Unverified)
+}
+
+fn verify_bundle(
+    anchor: &CandidateAnchor,
+    bundle: Bundle<'_>,
+    packages: Option<&[u8]>,
+) -> Result<(CandidateEvidence, Option<ArchiveEvidence>), Unverified> {
     if !fingerprint(&anchor.publisher_fingerprint)
         || !fingerprint(&anchor.witness_fingerprint)
         || anchor.publisher_fingerprint == anchor.witness_fingerprint
@@ -234,9 +265,90 @@ pub fn verify_candidate(
     {
         return Err(Unverified);
     }
-    verify_signature(dir.path(), &publisher, &release, None, &anchor.publisher_fingerprint)?;
-    verify_signature(dir.path(), &witness_key, &witness, Some(&signature), &anchor.witness_fingerprint)?;
-    parse_manifest(bundle.manifest, anchor, sha256(&release)?, sha256(&archive)?, sha256(&witness)?)
+    let plaintext = dir.path().join("Release");
+    verify_signature(dir.path(), &publisher, &release, None, &anchor.publisher_fingerprint,
+        packages.map(|_| plaintext.as_path()))?;
+    verify_signature(dir.path(), &witness_key, &witness, Some(&signature), &anchor.witness_fingerprint, None)?;
+    let evidence = parse_manifest(bundle.manifest, anchor, sha256(&release)?, sha256(&archive)?, sha256(&witness)?)?;
+    let Some(index) = packages else { return Ok((evidence, None)); };
+    if !bounded(index, MAX_META) { return Err(Unverified); }
+    let index_path = write("Packages", index)?;
+    let index_hash = sha256(&index_path)?;
+    let signed = fs::read_to_string(&plaintext).map_err(|_| Unverified)?;
+    if signed.len() > MAX_META { return Err(Unverified); }
+    verify_index(&signed, index, index_hash, &evidence, bundle.archive.len())?;
+    // Reuse the existing strict native dpkg archive and unit audit. Source
+    // tree only, never a runtime-discovered executable or GUI-supplied path.
+    let audit = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../agent/tools/linux/verify-offline-agent-deb.py");
+    let output = native("/usr/bin/python3", &[
+        &audit, Path::new("--broker-candidate"), &archive, Path::new(&evidence.version)
+    ])?;
+    let receipt = std::str::from_utf8(&output.stdout).map_err(|_| Unverified)?;
+    let rows: Vec<_> = receipt.strip_suffix('\n').ok_or(Unverified)?.split('\n').collect();
+    if rows.len() != 3 || rows[0] != "BROKER_ARCHIVE_V1" { return Err(Unverified); }
+    let elf = digest_text(rows[1].strip_prefix("elf_sha256=").ok_or(Unverified)?)?;
+    let unit = digest_text(rows[2].strip_prefix("unit_sha256=").ok_or(Unverified)?)?;
+    if elf != evidence.expected_payload_sha256 { return Err(Unverified); }
+    // Keep this evidence separate from the approved Release transaction type.
+    let receipt = ArchiveEvidence {
+        release: CandidateEvidence {
+            version: evidence.version.clone(),
+            archive_sha256: evidence.archive_sha256,
+            expected_payload_sha256: evidence.expected_payload_sha256,
+            inrelease_sha256: evidence.inrelease_sha256,
+            witness_sha256: evidence.witness_sha256,
+            sequence: evidence.sequence,
+        },
+        packages_sha256: index_hash, elf_sha256: elf, unit_sha256: unit,
+    };
+    Ok((evidence, Some(receipt)))
+}
+
+fn verify_index(
+    signed: &str, index: &[u8], index_hash: Digest,
+    evidence: &CandidateEvidence, archive_size: usize,
+) -> Result<(), Unverified> {
+    // Strict source candidate profile: one exact SHA256 entry for the
+    // uncompressed Packages file; no fallback to unsigned metadata.
+    let mut in_sha = false;
+    let mut sections = 0;
+    let mut matches = 0;
+    for line in signed.lines() {
+        if !line.starts_with([' ', '\t']) {
+            in_sha = line == "SHA256:";
+            if in_sha { sections += 1; }
+            continue;
+        }
+        if !in_sha { continue; }
+        let fields: Vec<_> = line.split_ascii_whitespace().collect();
+        if fields.len() != 3 { return Err(Unverified); }
+        if fields[2] == "main/binary-amd64/Packages" {
+            matches += 1;
+            if digest_text(fields[0])? != index_hash
+                || numeric(fields[1])? != index.len() as u64 { return Err(Unverified); }
+        }
+    }
+    if sections != 1 || matches != 1 { return Err(Unverified); }
+    let text = std::str::from_utf8(index).map_err(|_| Unverified)?;
+    let mut target = 0;
+    for paragraph in text.trim_end_matches('\n').split("\n\n") {
+        let mut fields = std::collections::BTreeMap::new();
+        for line in paragraph.lines() {
+            if line.starts_with([' ', '\t']) { continue; }
+            let (key, value) = line.split_once(": ").ok_or(Unverified)?;
+            if fields.insert(key, value).is_some() { return Err(Unverified); }
+        }
+        if fields.get("Package") != Some(&PACKAGE)
+            || fields.get("Version") != Some(&evidence.version.as_str()) { continue; }
+        target += 1;
+        if fields.get("Architecture") != Some(&"amd64")
+            || fields.get("SHA256").and_then(|v| digest_text(v).ok()) != Some(evidence.archive_sha256)
+            || fields.get("Size").and_then(|v| numeric(v).ok()) != Some(archive_size as u64)
+        { return Err(Unverified); }
+    }
+    if target != 1 { return Err(Unverified); }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -275,16 +387,45 @@ mod tests {
             fs::write(&p, bytes).unwrap();
             p
         };
-        let release = write("Release", b"Origin: Lanveriq CI only\n");
+        // Genuine native .deb with a harmless ELF fixture and the exact
+        // checked-in idle unit. This does not install or execute the ELF.
+        let root = dir.path().join("pkg");
+        let bin = root.join("usr/bin/lanveriq-agent");
+        let unit = root.join("usr/lib/systemd/system/lanveriq-agent.service");
+        fs::create_dir_all(bin.parent().unwrap()).unwrap();
+        fs::create_dir_all(unit.parent().unwrap()).unwrap();
+        fs::create_dir(root.join("DEBIAN")).unwrap();
+        fs::copy("/usr/bin/true", &bin).unwrap();
+        fs::write(&unit, include_bytes!("../../../../../agent/deploy/systemd/lanveriq-agent.service")).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        for path in ["", "DEBIAN", "usr", "usr/bin", "usr/lib", "usr/lib/systemd", "usr/lib/systemd/system"] {
+            fs::set_permissions(root.join(path), fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        fs::set_permissions(&bin, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::set_permissions(&unit, fs::Permissions::from_mode(0o644)).unwrap();
+        fs::write(root.join("DEBIAN/control"), "Package: lanveriq-agent\nVersion: 0.1.0~dev1\nArchitecture: amd64\nMaintainer: CI fixture\nDescription: Unapproved fixture\n").unwrap();
+        fs::set_permissions(root.join("DEBIAN/control"), fs::Permissions::from_mode(0o644)).unwrap();
+        let deb = dir.path().join("fixture.deb");
+        let output = Command::new("/usr/bin/dpkg-deb").arg("--build").arg("--root-owner-group")
+            .arg(&root).arg(&deb).output().unwrap();
+        assert!(output.status.success());
+        let archive_bytes = fs::read(&deb).unwrap();
+        let archive = archive_bytes.as_slice();
+        let archive_hash = sha256(&deb).unwrap();
+        let payload_hash = sha256(&bin).unwrap();
+        let packages = format!("Package: lanveriq-agent\nVersion: 0.1.0~dev1\nArchitecture: amd64\nFilename: pool/fixture.deb\nSize: {}\nSHA256: {}\n\n",
+            archive.len(), hex::encode(archive_hash));
+        let packages_hash = sha256(&write("Packages", packages.as_bytes())).unwrap();
+        let release_text = format!("Origin: Lanveriq CI only\nSHA256:\n {} {} main/binary-amd64/Packages\n",
+            hex::encode(packages_hash), packages.len());
+        let release = write("Release", release_text.as_bytes());
         let signed = dir.path().join("InRelease");
         gpg(&publisher_home, &["--output", signed.to_str().unwrap(), "--clearsign", release.to_str().unwrap()]);
         let inrelease = fs::read(&signed).unwrap();
-        let archive = b"synthetic archive, not an installable package";
-        let archive_hash = sha256(&write("archive", archive)).unwrap();
         let release_hash = sha256(&signed).unwrap();
         let make = |version: &str, seq: u64| format!(
             "{SCHEMA}\npackage={PACKAGE}\nversion={version}\nsequence={seq}\nnot_before=1000\nnot_after=2000\ninrelease_sha256={}\narchive_sha256={}\npayload_sha256={}\n",
-            hex::encode(release_hash), hex::encode(archive_hash), hex::encode([7; 32])
+            hex::encode(release_hash), hex::encode(archive_hash), hex::encode(payload_hash)
         );
         let sign = |name: &str, manifest: &str, home: &Path| {
             let input = write(name, manifest.as_bytes());
@@ -313,6 +454,17 @@ mod tests {
         let result = verify(&anchor, &good, &good_sig, archive).unwrap();
         assert_eq!(result.sequence, 2);
         assert_eq!(result.archive_sha256, archive_hash);
+        let verify_chain = |index: &[u8]| verify_package_candidate(&anchor, Bundle {
+            publisher_keyring: &pubkey, witness_keyring: &witkey,
+            inrelease: &inrelease, manifest: good.as_bytes(),
+            witness_signature: &good_sig, archive,
+        }, index);
+        let chain = verify_chain(packages.as_bytes()).unwrap();
+        assert_eq!(chain.elf_sha256, payload_hash);
+        assert_eq!(chain.unit_sha256, sha256(&unit).unwrap());
+        assert_eq!(chain.packages_sha256, packages_hash);
+        assert!(verify_chain(b"changed index").is_err());
+        assert!(verify_index(&release_text, packages.as_bytes(), packages_hash, &result, archive.len()+1).is_err());
         assert!(verify(&anchor, &good, &good_sig, b"changed").is_err());
         let forged = sign("forged.manifest", &good, &publisher_home);
         assert!(verify(&anchor, &good, &forged, archive).is_err());
