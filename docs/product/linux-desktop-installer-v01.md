@@ -204,6 +204,12 @@ ce21c1cd 的 [Broker #46413607976](https://github.com/kunlong-luo/lanveriq/actio
 
 **外部审批交接只需一次完整书面记录：** 发布责任方、独立见证/安全责任方及各自实际公钥指纹和保管域（不得交付私钥）、受审发行源/包名/版本/工件摘要、可信时间/撤销/高水位来源及失联行为、具名验收设备与操作者、允许操作范围及退出/收尾条件。任何缺项继续拒绝；这份清单本身不是审批，也不要求现在生成密钥、安装或配置宿主。该外部批准不能用额外 CI 次数替代。只按现有 G-05/G-09 门禁验收，不新设并行权威或自动加分；71/100，G-01～10 OPEN，v0.1 NOT RELEASE READY。
 
+### G-05.3 单账本实证 PASS 与共享固定操作规划（2026-11-30）
+
+功能 SHA [3f9ec586](https://github.com/kunlong-luo/lanveriq/commit/3f9ec586704878c351d7c9842620d2670b5cd9e8) [单账本 OCI #46414001396](https://github.com/kunlong-luo/lanveriq/actions/runs/46414001396) SUCCESS（job 141832013100 原始日志：真实 Inst/Conf dev0、dev1、Remv dev1、dpkg frontend lock 错误、Rust 直接 APT 1/1；断言 3 committed/1 executing、retained、重开拒绝及无 Python grant DB）；[Agent #46414001377](https://github.com/kunlong-luo/lanveriq/actions/runs/46414001377) SUCCESS（job 141831917445 含 format/unit/Clippy）；[Broker #46414001446](https://github.com/kunlong-luo/lanveriq/actions/runs/46414001446) SUCCESS（job 141831916814 core 8/8、SQLite 13/13、IPC 15/15、系统总线 1/1）。此阶段固定 SHA 验收结束，不再重跑同一实验作为新增证据。
+
+按收口顺序 2 提取 [apt_plan.rs](../../apps/desktop/broker/apt_plan.rs) 纯固定操作计划；产品候选 lanveriq-agent 与隔离 preview 身份使用同一 enum，release.rs 和实际隔离 adapter 复用，固定版本/动作/状态约束和实际 amd64 simulation Inst→Conf、旧版本匹配、精确 Remv，拒绝额外包、purge、错架构、错序列、非法版本。旧 preview dev0/dev1 约束保留；测试移至共享模块覆盖两身份，不新增执行入口或产品批准；实际 native APT 仍仅限 OCI test。源级计划不证明锁内闭包、正式身份批准、可信时间、完整宿主保留目录或授权。新功能 SHA CI PENDING；继续完成产品根侧状态及信任 provider 后才可真实 GUI 安装。评分 71/100，G-05 OPEN。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

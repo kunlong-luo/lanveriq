@@ -11,7 +11,7 @@ use std::process::{Command, Output, Stdio};
 
 const MAX_META: usize = 1024 * 1024;
 const MAX_ARCHIVE: usize = 128 * 1024 * 1024;
-const PACKAGE: &str = "lanveriq-agent";
+const PACKAGE: &str = crate::transaction::apt_plan::PackageIdentity::ProductCandidate.name();
 const SCHEMA: &str = "LANVERIQ-AGENT-RELEASE-WITNESS-V1";
 
 /// Candidate inputs must eventually come from independently reviewed custody

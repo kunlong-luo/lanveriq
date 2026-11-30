@@ -30,6 +30,7 @@ on:
       - 'apps/agent/tests/broker_ledger_sqlite.rs'
       - 'apps/agent/tests/support/broker_apt_oci.rs'
       - 'apps/desktop/broker/transaction.rs'
+      - 'apps/desktop/broker/apt_plan.rs'
       - 'apps/desktop/broker/ledger.rs'
       - 'apps/agent/Cargo.lock'
       - 'apps/agent/deploy/systemd/lanveriq-agent.service'

@@ -5,6 +5,7 @@ on:
     paths:
       - 'apps/agent/**'
       - 'apps/desktop/broker/transaction.rs'
+      - 'apps/desktop/broker/apt_plan.rs'
       - 'apps/desktop/broker/os_peer.rs'
       - 'apps/desktop/broker/ledger.rs'
       - 'tools/check.py'
@@ -13,6 +14,7 @@ on:
     paths:
       - 'apps/agent/**'
       - 'apps/desktop/broker/transaction.rs'
+      - 'apps/desktop/broker/apt_plan.rs'
       - 'apps/desktop/broker/os_peer.rs'
       - 'apps/desktop/broker/ledger.rs'
       - 'tools/check.py'

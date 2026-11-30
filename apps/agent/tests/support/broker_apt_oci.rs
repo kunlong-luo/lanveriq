@@ -2,11 +2,12 @@
 //! Test-only bridge. Product authorization is NOT implemented here: the
 //! fixture independently verifies its own D-Bus caller and CI Polkit grant.
 use super::*;
+use transaction::apt_plan::{AptPlan, PackageIdentity};
 use sha2::{Digest as _, Sha256};
 use std::fs;
 use std::process::Command;
 
-const PKG: &str = "lanveriq-agent-offline-preview";
+const PKG: &str = PackageIdentity::IsolatedPreview.name();
 const OLD: &str = "0.1.0~dev0";
 const NEW: &str = "0.1.0~dev1";
 const BIN: &str = "/usr/bin/lanveriq-agent";
@@ -168,92 +169,33 @@ fn native_apt(args: &[&str]) -> Result<String, Unverified> {
     Ok(stdout)
 }
 
-// Additional native resolver observation, NOT a lock or final closure proof.
-fn exact_simulation(output: &str, action: Action, version: &str) -> bool {
-    let mut counts = [0; 3];
-    for line in output.lines() {
-        let fields: Vec<_> = line.split_ascii_whitespace().collect();
-        match fields.first().copied() {
-            Some("Inst" | "Conf") => {
-                if action == Action::Remove
-                    || fields.get(1) != Some(&PKG)
-                    || fields
-                        .iter()
-                        .skip(2)
-                        .find(|v| v.starts_with('('))
-                        .and_then(|v| v.strip_prefix('('))
-                        != Some(version)
-                {
-                    return false;
-                }
-                counts[usize::from(fields[0] == "Conf")] += 1;
-            }
-            Some("Remv") => {
-                if action != Action::Remove
-                    || fields.get(1) != Some(&PKG)
-                    || fields
-                        .get(2)
-                        .and_then(|v| v.strip_prefix('['))
-                        .and_then(|v| v.strip_suffix(']'))
-                        != Some(version)
-                {
-                    return false;
-                }
-                counts[2] += 1;
-            }
-            Some("Purg") => return false,
-            _ => {}
-        }
-    }
-    match action {
-        Action::Install | Action::Upgrade => counts == [1, 1, 0],
-        Action::Remove => counts == [0, 0, 1],
-    }
-}
-
 fn apply_direct(plan: &Plan) -> Result<(), Unverified> {
     if !direct_scope() || !absent(BOOT) {
         return Err(Unverified);
     }
+    // The existing disposable fixture remains restricted to exact dev0/dev1.
     let version = plan.before().release.version.as_str();
-    let target = format!("{PKG}={version}");
-    let args: Vec<&str> = match (plan.action(), &plan.before().installed, version) {
-        (Action::Install, Installed::Absent, OLD) => {
-            vec![
-                "--no-install-recommends",
-                "--no-remove",
-                "-y",
-                "install",
-                &target,
-            ]
-        }
-        (Action::Upgrade, Installed::Older { version: prior, .. }, NEW) if prior == OLD => {
-            vec![
-                "--only-upgrade",
-                "--no-install-recommends",
-                "--no-remove",
-                "-y",
-                "install",
-                &target,
-            ]
-        }
+    match (plan.action(), &plan.before().installed, version) {
+        (Action::Install, Installed::Absent, OLD) => {}
+        (Action::Upgrade, Installed::Older { version: prior, .. }, NEW) if prior == OLD => {}
         (
             Action::Remove,
             Installed::Current {
                 version: current, ..
             },
             NEW,
-        ) if current == NEW => {
-            vec!["-y", "remove", PKG]
-        }
+        ) if current == NEW => {}
         _ => return Err(Unverified),
-    };
+    }
+    let operation = AptPlan::from_plan(PackageIdentity::IsolatedPreview, plan)?;
+    let arguments = operation.arguments();
+    let args: Vec<&str> = arguments.iter().map(String::as_str).collect();
     if plan.action() != Action::Remove {
         native_apt(&["update"])?;
     }
     let mut simulation = vec!["--simulate"];
     simulation.extend_from_slice(&args);
-    if !exact_simulation(&native_apt(&simulation)?, plan.action(), version) {
+    if !operation.matches_simulation(&native_apt(&simulation)?) {
         return Err(Unverified);
     }
     native_apt(&args)?;
@@ -293,33 +235,6 @@ fn authorize_direct(action: Action) -> Result<Authorization, Unverified> {
         Some(1) => Ok(Authorization::Denied),
         _ => Err(Unverified),
     }
-}
-
-#[test]
-fn apt_simulation_rejects_other_packages_and_purge() {
-    let good = format!("Inst {PKG} ({OLD} lab [amd64])\nConf {PKG} ({OLD} lab [amd64])\n");
-    assert!(exact_simulation(&good, Action::Install, OLD));
-    assert!(!exact_simulation(&good, Action::Install, NEW));
-    assert!(!exact_simulation(
-        &format!("{good}Inst other (1 lab [amd64])\n"),
-        Action::Install,
-        OLD
-    ));
-    assert!(!exact_simulation(
-        &format!("{good}Purg other [1]\n"),
-        Action::Install,
-        OLD
-    ));
-    assert!(exact_simulation(
-        &format!("Remv {PKG} [{NEW}]\n"),
-        Action::Remove,
-        NEW
-    ));
-    assert!(!exact_simulation(
-        &format!("Remv {PKG} [{OLD}]\n"),
-        Action::Remove,
-        NEW
-    ));
 }
 
 struct AptFixture {

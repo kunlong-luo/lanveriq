@@ -3,6 +3,9 @@
 //! An independently reviewed platform adapter must supply every observation;
 //! GUI input must never be deserialized into these internal authority types.
 
+#[path = "apt_plan.rs"]
+pub mod apt_plan;
+
 #[path = "os_peer.rs"]
 pub mod os_peer;
 
