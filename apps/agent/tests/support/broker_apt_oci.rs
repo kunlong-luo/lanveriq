@@ -99,7 +99,7 @@ impl SystemOperations for AptFixture {
         if !scope() {
             return Err(Unverified);
         }
-        let version = if self.action == Action::Install && self.nonce == 1 {
+        let version = if self.action == Action::Install {
             OLD
         } else {
             NEW

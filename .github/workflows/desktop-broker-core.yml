@@ -8,6 +8,7 @@ on:
       - 'apps/agent/tools/linux/verify-systemd-popos24.py'
       - 'apps/agent/deploy/systemd/lanveriq-agent.service'
       - 'apps/agent/tests/broker_ledger_sqlite.rs'
+      - 'apps/agent/tests/support/broker_apt_oci.rs'
       - 'apps/agent/Cargo.toml'
       - 'apps/agent/Cargo.lock'
       - '.github/workflows/desktop-broker-core.yml'

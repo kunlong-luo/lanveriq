@@ -53,6 +53,16 @@ if [[ "${LANVERIQ_RUST_BROKER_OCI:-}" == disposable-only ]]; then
   /mnt/rust-broker-test --ignored --exact broker_apt_oci::real_signed_apt_lifecycle_through_rust_coordinator_and_sqlite --nocapture
   absent
   grep -Ei 'lock.*(held|unable|could not)|could not get lock|unable to acquire' /tmp/lanveriq-ci-package.log
+  /usr/bin/python3 - <<'PY'
+import sqlite3
+with sqlite3.connect("/run/lanveriq-ci-package/transactions.sqlite") as conn:
+    rows = dict(conn.execute("SELECT nonce,status FROM grants"))
+    expected = {f"{n:032x}": status for n, status in
+                [(1, "committed"), (2, "committed"), (3, "pending"),
+                 (4, "committed"), (5, "executing"), (6, "pending")]}
+    if rows != expected:
+        raise SystemExit("FAIL: unexpected fixture grant lifecycle")
+PY
   exit 0
 fi
 case "${LANVERIQ_CI_PACKAGE_CASE:-}" in
