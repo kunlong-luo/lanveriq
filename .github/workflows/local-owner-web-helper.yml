@@ -5,6 +5,8 @@ on:
     paths:
       - 'apps/web/scripts/local-owner-web.py'
       - 'apps/web/scripts/test_local_owner_web.py'
+      - 'apps/web/scripts/local-owner-heartbeat.py'
+      - 'apps/web/scripts/test_local_owner_heartbeat.py'
       - '.github/workflows/local-owner-web-helper.yml'
 permissions:
   contents: read
@@ -17,7 +19,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Test renderer, denial checks and recovery guards (no host writes)
-        run: python3 apps/web/scripts/test_local_owner_web.py
+        run: |
+          python3 apps/web/scripts/test_local_owner_web.py
+          python3 apps/web/scripts/test_local_owner_heartbeat.py
       - name: Adapt actual Caddy 2.11.9 syntax in disposable container (no host network)
         run: |
           set -euo pipefail

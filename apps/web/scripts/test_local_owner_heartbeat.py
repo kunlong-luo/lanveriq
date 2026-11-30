@@ -1,0 +1,77 @@
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location("heartbeat", Path(__file__).with_name("local-owner-heartbeat.py"))
+heartbeat = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(heartbeat)
+DEVICE = "00000000-0000-7000-8000-000000000001"
+
+
+class HeartbeatTests(unittest.TestCase):
+    def test_device_and_closed_probes(self):
+        self.assertEqual(heartbeat.device_id(DEVICE), DEVICE)
+        for bad in ("*", DEVICE.upper().replace("0001", "000A"),
+                    "00000000-0000-0000-0000-000000000000"):
+            with self.assertRaises((ValueError, RuntimeError)):
+                heartbeat.device_id(bad)
+        with patch.object(heartbeat, "status", side_effect=[503, 503]) as status:
+            self.assertTrue(heartbeat.closed(None, DEVICE))
+            self.assertEqual(status.call_count, 2)
+            self.assertTrue(all(len(call.args) == 2 for call in status.call_args_list))
+        with patch.object(heartbeat, "status", return_value=200):
+            self.assertFalse(heartbeat.closed(None, DEVICE))
+
+    def test_private_custody_and_no_new_state(self):
+        import os
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            file = folder / "existing"
+            with self.assertRaises((RuntimeError, FileNotFoundError)):
+                heartbeat.private_file(file)
+            self.assertFalse(file.exists())
+            file.write_text("fixture")
+            file.chmod(0o600)
+            heartbeat.private_file(file)
+            link = folder / "link"
+            link.symlink_to(file)
+            with self.assertRaises(RuntimeError):
+                heartbeat.private_file(link)
+            file.chmod(0o644)
+            with self.assertRaises(RuntimeError):
+                heartbeat.private_file(file)
+            file.chmod(0o600)
+            os.link(file, folder / "hardlink")
+            with self.assertRaises(RuntimeError):
+                heartbeat.private_file(file)
+
+    def test_recovery_refuses_changed_shared_config(self):
+        import json
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            state = root / "state"
+            state.mkdir(mode=0o700)
+            config = root / "Caddyfile"
+            config.write_bytes(b"someone else's config")
+            original = b"closed"
+            (state / "Caddyfile.original").write_bytes(original)
+            (state / "record.json").write_text(json.dumps({
+                "config": str(config), "container": "container-id", "device": DEVICE,
+                "original": heartbeat.web.digest(original),
+                "active": heartbeat.web.digest(b"opened"),
+            }))
+            for file in state.iterdir():
+                file.chmod(0o600)
+            with patch.object(heartbeat.web, "mounted", return_value="container-id"), \
+                 patch.object(heartbeat.web, "replace_checked") as replace:
+                with self.assertRaises(RuntimeError):
+                    heartbeat.recover(config, "caddy", state, None, DEVICE)
+                replace.assert_not_called()
+            self.assertEqual(config.read_bytes(), b"someone else's config")
+            self.assertTrue(state.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
