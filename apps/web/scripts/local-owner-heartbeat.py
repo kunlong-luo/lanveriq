@@ -165,7 +165,7 @@ def identity_candidates(data, config):
     return candidates
 
 
-def credential_rows(candidates, config, renewal=False):
+def local_database_password(config):
     # Use the existing documented personal PG18 container, never search
     # arbitrary Docker hosts or use Spring's production connection settings.
     require(not os.environ.get("DOCKER_HOST") and not os.environ.get("DOCKER_CONTEXT"),
@@ -185,6 +185,24 @@ def credential_rows(candidates, config, renewal=False):
         password = getpass.getpass("Existing local PostgreSQL password (once): ")
     require(0 < len(password) <= 4096 and "\n" not in password and "\r" not in password
             and "\0" not in password, "INVALID_LOCAL_DATABASE_PASSWORD")
+    return password
+
+
+def local_read_query(password, query):
+    # Password is passed only on stdin to the fixed local container, never
+    # command arguments, output, a new file, or a persisted environment.
+    result = subprocess.run(["docker", "exec", "-i", "spark-postgres", "sh", "-c",
+        "IFS= read -r PGPASSWORD && export PGPASSWORD && "
+        "exec psql -X -w -qAt -h 127.0.0.1 -U lanveriq -d lanveriq "
+        "-v ON_ERROR_STOP=1 -f -"], input=(password + "\n" + query).encode(),
+        capture_output=True, timeout=20)
+    require(result.returncode == 0, "LOCAL_POSTGRES_READ_ONLY_CHECK_FAILED")
+    return result.stdout.decode().splitlines()
+
+
+def credential_rows(candidates, config, renewal=False, password=None):
+    if password is None:
+        password = local_database_password(config)
     values = []
     for i, (device, fingerprint) in enumerate(candidates):
         device_id(device)
@@ -195,6 +213,7 @@ def credential_rows(candidates, config, renewal=False):
       OR EXISTS (SELECT 1 FROM public.device_heartbeat_request_ids h WHERE h.device_id=d.id)
       OR (SELECT count(*) FROM public.device_credentials p WHERE p.device_id=d.id AND p.status='active')<>1
       OR EXISTS (SELECT 1 FROM public.device_credentials p WHERE p.device_id=d.id AND p.status='pending')
+      OR EXISTS (SELECT 1 FROM public.device_heartbeat_latest h WHERE h.device_id=d.id)
     ) THEN 'RENEWAL_SCOPE_OR_HISTORY_BLOCKED'""" if renewal else ""
     query = """BEGIN READ ONLY;
 SELECT CASE WHEN current_database()='lanveriq' AND current_user='lanveriq'
@@ -216,16 +235,7 @@ LEFT JOIN public.device_credentials c ON c.device_id=d.id AND c.client_cert_sha2
 ORDER BY x.idx;
 COMMIT;
 """
-    # Password is passed only on stdin to the fixed local container, never
-    # command arguments, output, a new file, or a persisted environment.
-    result = subprocess.run(["docker", "exec", "-i", "spark-postgres", "sh", "-c",
-        "IFS= read -r PGPASSWORD && export PGPASSWORD && "
-        "exec psql -X -w -qAt -h 127.0.0.1 -U lanveriq -d lanveriq "
-        "-v ON_ERROR_STOP=1 -f -"], input=(password + "\n" + query).encode(),
-        capture_output=True, timeout=20)
-    require(result.returncode == 0, "LOCAL_POSTGRES_READ_ONLY_CHECK_FAILED")
-    return result.stdout.decode().splitlines()
-
+    return local_read_query(password, query)
 
 def select_registered(candidates, rows, required_state="ACTIVE"):
     require(rows and rows[0] == "DB_OK" and len(rows) == len(candidates) + 1,
@@ -354,6 +364,9 @@ def main():
     os.umask(0o077)
     profile_path = xdg("XDG_CONFIG_HOME", ".config") / "agent/heartbeat-local.toml"
     state = xdg("XDG_STATE_HOME", ".local/state") / "acceptance/mvp15-heartbeat"
+    renewal_state = xdg("XDG_CONFIG_HOME", ".config") / "agent/renewal-pending"
+    require(not renewal_state.exists() and not renewal_state.is_symlink(),
+            "LOCAL_RENEWAL_PENDING; complete independent renewal recovery first")
     if args.action == "renewal-plan":
         require(not state.exists() and not state.is_symlink(), "Existing heartbeat session; recover first")
         renewal_plan()

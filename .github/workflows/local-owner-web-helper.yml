@@ -101,7 +101,7 @@ jobs:
             sleep 1
           done
           docker exec "$cid" pg_isready -h 127.0.0.1 -U lanveriq -d lanveriq >/dev/null
-          for migration in V1__device_identity_foundation.sql V9__device_heartbeat_request_replay_guard.sql V12__bind_server_credential_epoch_identity.sql; do
+          for migration in V1__device_identity_foundation.sql V7__device_heartbeat_latest.sql V9__device_heartbeat_request_replay_guard.sql V12__bind_server_credential_epoch_identity.sql; do
             docker exec -i "$cid" psql -X -q -v ON_ERROR_STOP=1 -U lanveriq -d lanveriq \
               < "apps/server/src/main/resources/db/migration/$migration"
           done
