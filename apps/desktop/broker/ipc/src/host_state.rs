@@ -5,6 +5,7 @@
 use crate::release::{ArchiveEvidence, sha256};
 use crate::transaction::{Unverified, apt_plan::PackageIdentity};
 use std::fs;
+use std::io::Read;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
@@ -176,11 +177,29 @@ fn observe_package(candidate: &ArchiveEvidence) -> Result<PackageState, Unverifi
     }
 }
 
+// The transport peer validator intentionally refuses uid 0. The worker
+// itself has the opposite role: require all four native UIDs to be root.
+fn root_ids(status: &str) -> bool {
+    let mut rows = status.lines().filter_map(|line| line.strip_prefix("Uid:"));
+    let Some(row) = rows.next() else { return false; };
+    rows.next().is_none() && row.split_ascii_whitespace().eq(["0", "0", "0", "0"])
+}
+
+fn root_worker() -> Result<(), Unverified> {
+    let mut status = String::new();
+    fs::File::open("/proc/self/status").map_err(|_| Unverified)?
+        .take(16385).read_to_string(&mut status).map_err(|_| Unverified)?;
+    if status.len() > 16384 || !root_ids(&status) {
+        return Err(Unverified);
+    }
+    Ok(())
+}
+
 /// Intended for an independently authorized root-side worker only.
 /// The current IPC never calls this. No trusted time, historical-version
 /// comparison, complete retained-tree check or native transaction lock here.
 pub fn inspect_candidate(candidate: &ArchiveEvidence) -> Result<HostEvidence, Unverified> {
-    crate::transaction::os_peer::verify_kernel(std::process::id(), 0)?;
+    root_worker()?;
     if ![
         "/usr/local/bin/lanveriq-agent",
         "/etc/systemd/system/lanveriq-agent.service",
@@ -200,6 +219,10 @@ pub(crate) mod tests {
 
     #[test]
     fn package_and_service_observations_reject_ambiguous_state() {
+        assert!(root_ids("Uid:\t0\t0\t0\t0\n"));
+        assert!(!root_ids("Uid: 1000 0 0 0\n"));
+        assert!(!root_ids("Uid: 0 0 0 0\nUid: 0 0 0 0\n"));
+        assert!(!root_ids("Uid: 0 0 0\n"));
         let absent = format!("dpkg-query: no packages found matching {NAME}\n");
         assert_eq!(package_version(Some(1), "", &absent, NAME), Ok(None));
         assert!(package_version(Some(1), "", "", NAME).is_err());
@@ -232,6 +255,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn real_package_absence_and_no_systemd_refuse() {
+        assert!(root_worker().is_ok());
         assert!(Path::new("/.dockerenv").is_file());
         assert!(!Path::new("/run/systemd/system").exists());
         assert_eq!(observed_version(NAME), Ok(None));
