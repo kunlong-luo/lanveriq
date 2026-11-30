@@ -358,6 +358,8 @@ name = "lanveriq-desktop-broker-ipc"
 version = "0.1.0"
 dependencies = [
  "getrandom",
+ "hex",
+ "tempfile",
  "zbus",
 ]
 

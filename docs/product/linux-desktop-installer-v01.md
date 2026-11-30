@@ -128,6 +128,12 @@ Implementation layout **proposal only**: apps/desktop for the GPUI native Rust G
 
 本轮 [typed Polkit](../../apps/desktop/broker/ipc/src/policy.rs) 复用 zbus 同连接 CheckAuthorization，system-bus-name 主体、固定 action，区分拒绝/challenge/dismissed/OS YES 未批准；保留或临时授权结果拒绝。ConfirmPrepared 消费所属未执行计划（跨 sender/重放拒绝），私有 bus 不发 prompt；system review 前后核验完整 Peer，默认 Unapproved 无计划，因此真实用户不会被提示、不会执行安装。新增真实隔离 polkitd 原生非交互拒绝验收，沿用 inert policy，测试专属接口仅 cfg(test)，不部署。CI PENDING；实际认证 agent 对话框、超时/取消交互授权、独立发行根及 APT 执行 adapter NOT RUN。独立信任仍无批准，不能将 OS YES 转为 Granted 或开放 Execute。下一阶段优先完成独立发行证据接线与受限真实 APT 产品执行，再联合 GPUI；不再将单个 review 扩展计作完整安装。
 
+### G-05.2 原生发行双签名证据候选（2026-11-30）
+
+前轮 [228e66d3](https://github.com/kunlong-luo/lanveriq/commit/228e66d3950a4a346b7e450e3dd3160494190797) docs #46406697631、Next #46406697469、RD-2 #46406697400、源码预览 #46406697364 SUCCESS；[Broker #46406697470](https://github.com/kunlong-luo/lanveriq/actions/runs/46406697470) 已核实核心/SQLite/私有总线步骤 SUCCESS，隔离 Polkit 步骤待最终复核。
+
+新增 [release evidence adapter](../../apps/desktop/broker/ipc/src/release.rs)，复用 gpgv/sha256sum 与已有锁 hex/tempfile。固定候选 package=lanveriq-agent（正式包身份仍待批）、独立 publisher/witness keyring SHA 和精确 signing fingerprint、原生 InRelease/独立 detached 签名、独立 witness digest 精确高水位及有效期、archive digest 与预期 payload 绑定；私有 byte snapshot、拒绝错误签名、同序列不同见证、低序列、过期/未来和不匹配 archive。原生 GPG 合成测试只生成一次性 CI 密钥，使用非可安装字节及合成时间；不是 APT 原生 closure、真实可信时钟/外部托管/撤销在线验证，不转换为 transaction::Release 或 Granted。产品 Unapproved 仍保持，无安装执行或发行信任；CI PENDING。下一步需真实 APT index→archive→ELF/unit 闭环及独立信任 provider 接线；不可用本地候选 anchor 代替外部权威。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

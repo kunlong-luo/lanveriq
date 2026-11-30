@@ -1,0 +1,339 @@
+//! Native signed release/witness evidence candidate. NOT a release authority.
+//! No approved anchor or trusted clock provider ships. A caller-supplied
+//! CandidateAnchor is explicitly untrusted for production authorization.
+//! This verifies byte snapshots only; native APT closure, actual ELF and
+//! system state verification remain independent requirements.
+//! No conversion into transaction::Release, no package mutation.
+use crate::transaction::{Digest, Unverified};
+use std::fs;
+use std::path::Path;
+use std::process::{Command, Output, Stdio};
+
+const MAX_META: usize = 1024 * 1024;
+const MAX_ARCHIVE: usize = 128 * 1024 * 1024;
+const PACKAGE: &str = "lanveriq-agent";
+const SCHEMA: &str = "LANVERIQ-AGENT-RELEASE-WITNESS-V1";
+
+/// Candidate inputs must eventually come from independently reviewed custody
+/// and trusted time, not from a GUI, the repository or the machine clock.
+/// This type cannot itself attest that those providers have been approved.
+pub struct CandidateAnchor {
+    pub publisher_keyring_sha256: Digest,
+    pub witness_keyring_sha256: Digest,
+    pub publisher_fingerprint: String,
+    pub witness_fingerprint: String,
+    pub approved_witness_sha256: Digest,
+    pub exact_high_water: u64,
+    pub trusted_epoch_candidate: u64,
+}
+
+pub struct Bundle<'a> {
+    pub publisher_keyring: &'a [u8],
+    pub witness_keyring: &'a [u8],
+    pub inrelease: &'a [u8],
+    pub manifest: &'a [u8],
+    pub witness_signature: &'a [u8],
+    pub archive: &'a [u8],
+}
+
+/// Review evidence only. It deliberately lacks actual installed payload
+/// and APT closure facts; it cannot create a transaction authorization.
+#[derive(Debug, PartialEq, Eq)]
+pub struct CandidateEvidence {
+    pub version: String,
+    pub archive_sha256: Digest,
+    pub expected_payload_sha256: Digest,
+    pub inrelease_sha256: Digest,
+    pub witness_sha256: Digest,
+    pub sequence: u64,
+}
+
+fn digest_text(value: &str) -> Result<Digest, Unverified> {
+    if value.len() != 64
+        || !value.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return Err(Unverified);
+    }
+    let mut digest = [0; 32];
+    hex::decode_to_slice(value, &mut digest).map_err(|_| Unverified)?;
+    if digest == [0; 32] {
+        return Err(Unverified);
+    }
+    Ok(digest)
+}
+
+fn fingerprint(value: &str) -> bool {
+    matches!(value.len(), 40 | 64)
+        && value.bytes().all(|b| b.is_ascii_digit() || (b'A'..=b'F').contains(&b))
+}
+
+fn bounded(value: &[u8], max: usize) -> bool {
+    !value.is_empty() && value.len() <= max
+}
+
+fn native(program: &str, args: &[&Path]) -> Result<Output, Unverified> {
+    // Only fixed internal programs and private snapshot paths are used.
+    // No shell, inherited PATH, GNUPGHOME, or user-supplied options.
+    let output = Command::new("/usr/bin/timeout")
+        .args(["--kill-after=1s", "15s", program])
+        .args(args)
+        .env_clear()
+        .env("LC_ALL", "C")
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|_| Unverified)?;
+    if !output.status.success() || output.stdout.len() > MAX_META || output.stderr.len() > MAX_META {
+        return Err(Unverified);
+    }
+    Ok(output)
+}
+
+fn sha256(path: &Path) -> Result<Digest, Unverified> {
+    let output = native("/usr/bin/sha256sum", &[path])?;
+    let text = std::str::from_utf8(&output.stdout).map_err(|_| Unverified)?;
+    let (hash, name) = text.strip_suffix('\n').ok_or(Unverified)?
+        .split_once("  ").ok_or(Unverified)?;
+    if Path::new(name) != path {
+        return Err(Unverified);
+    }
+    digest_text(hash)
+}
+
+fn verify_signature(
+    home: &Path,
+    keyring: &Path,
+    signed: &Path,
+    detached: Option<&Path>,
+    expected: &str,
+) -> Result<(), Unverified> {
+    let mut args = vec![
+        Path::new("--homedir"), home,
+        Path::new("--status-fd=1"),
+        Path::new("--keyring"), keyring,
+    ];
+    if let Some(signature) = detached {
+        args.push(signature);
+    }
+    args.push(signed);
+    let output = native("/usr/bin/gpgv", &args)?;
+    let status = std::str::from_utf8(&output.stdout).map_err(|_| Unverified)?;
+    let mut good = 0;
+    let mut valid = 0;
+    for line in status.lines() {
+        let row = line.strip_prefix("[GNUPG:] ").ok_or(Unverified)?;
+        let mut fields = row.split_ascii_whitespace();
+        match fields.next().ok_or(Unverified)? {
+            "GOODSIG" => good += 1,
+            "VALIDSIG" => {
+                // Pin the exact signing fingerprint; a later approved
+                // signer rotation requires a new independent anchor.
+                if fields.next() != Some(expected) {
+                    return Err(Unverified);
+                }
+                valid += 1;
+            }
+            "BADSIG" | "ERRSIG" | "EXPSIG" | "EXPKEYSIG" | "REVKEYSIG"
+            | "KEYEXPIRED" | "SIGEXPIRED" | "KEYREVOKED" | "NO_PUBKEY"
+            | "NODATA" | "FAILURE" | "ERROR" => return Err(Unverified),
+            _ => {}
+        }
+    }
+    if good != 1 || valid != 1 {
+        return Err(Unverified);
+    }
+    Ok(())
+}
+
+fn numeric(value: &str) -> Result<u64, Unverified> {
+    if value.is_empty() || value.starts_with('0') || !value.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(Unverified);
+    }
+    value.parse().map_err(|_| Unverified)
+}
+
+fn parse_manifest(
+    bytes: &[u8],
+    anchor: &CandidateAnchor,
+    release: Digest,
+    archive: Digest,
+    witness: Digest,
+) -> Result<CandidateEvidence, Unverified> {
+    let text = std::str::from_utf8(bytes).map_err(|_| Unverified)?;
+    let rows: Vec<_> = text.strip_suffix('\n').ok_or(Unverified)?.split('\n').collect();
+    if rows.len() != 9 || rows[0] != SCHEMA || rows[1] != format!("package={PACKAGE}") {
+        return Err(Unverified);
+    }
+    let field = |i: usize, prefix: &str| rows[i].strip_prefix(prefix).ok_or(Unverified);
+    let version = field(2, "version=")?;
+    if version.is_empty() || version.len() > 180
+        || !version.bytes().all(|b| b.is_ascii_alphanumeric() || b".+:~-".contains(&b))
+    {
+        return Err(Unverified);
+    }
+    let sequence = numeric(field(3, "sequence=")?)?;
+    let start = numeric(field(4, "not_before=")?)?;
+    let end = numeric(field(5, "not_after=")?)?;
+    if sequence != anchor.exact_high_water
+        || start >= end
+        || anchor.trusted_epoch_candidate < start
+        || anchor.trusted_epoch_candidate >= end
+        || digest_text(field(6, "inrelease_sha256=")?)? != release
+        || digest_text(field(7, "archive_sha256=")?)? != archive
+    {
+        return Err(Unverified);
+    }
+    Ok(CandidateEvidence {
+        version: version.into(),
+        archive_sha256: archive,
+        expected_payload_sha256: digest_text(field(8, "payload_sha256=")?)?,
+        inrelease_sha256: release,
+        witness_sha256: witness,
+        sequence,
+    })
+}
+
+/// Verify exact byte snapshots using native gpgv and sha256sum.
+/// This is deliberately not the product trust provider: no input here
+/// confers release approval or permits a root package operation.
+pub fn verify_candidate(
+    anchor: &CandidateAnchor,
+    bundle: Bundle<'_>,
+) -> Result<CandidateEvidence, Unverified> {
+    if !fingerprint(&anchor.publisher_fingerprint)
+        || !fingerprint(&anchor.witness_fingerprint)
+        || anchor.publisher_fingerprint == anchor.witness_fingerprint
+        || anchor.publisher_keyring_sha256 == anchor.witness_keyring_sha256
+        || anchor.exact_high_water == 0
+        || anchor.trusted_epoch_candidate == 0
+        || ![
+            bundle.publisher_keyring, bundle.witness_keyring, bundle.inrelease,
+            bundle.manifest, bundle.witness_signature,
+        ].into_iter().all(|b| bounded(b, MAX_META))
+        || !bounded(bundle.archive, MAX_ARCHIVE)
+    {
+        return Err(Unverified);
+    }
+    // Native verifiers only read private immutable copies of the exact
+    // bytes passed in. This does not establish original source custody,
+    // trusted-clock approval, or protection against a hostile local root.
+    let dir = tempfile::tempdir_in("/tmp").map_err(|_| Unverified)?;
+    let write = |name: &str, bytes: &[u8]| {
+        let path = dir.path().join(name);
+        fs::write(&path, bytes).map_err(|_| Unverified)?;
+        Ok::<_, Unverified>(path)
+    };
+    let publisher = write("publisher.gpg", bundle.publisher_keyring)?;
+    let witness_key = write("witness.gpg", bundle.witness_keyring)?;
+    let release = write("InRelease", bundle.inrelease)?;
+    let witness = write("witness.manifest", bundle.manifest)?;
+    let signature = write("witness.sig", bundle.witness_signature)?;
+    let archive = write("candidate.deb", bundle.archive)?;
+    if sha256(&publisher)? != anchor.publisher_keyring_sha256
+        || sha256(&witness_key)? != anchor.witness_keyring_sha256
+        || sha256(&witness)? != anchor.approved_witness_sha256
+    {
+        return Err(Unverified);
+    }
+    verify_signature(dir.path(), &publisher, &release, None, &anchor.publisher_fingerprint)?;
+    verify_signature(dir.path(), &witness_key, &witness, Some(&signature), &anchor.witness_fingerprint)?;
+    parse_manifest(bundle.manifest, anchor, sha256(&release)?, sha256(&archive)?, sha256(&witness)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn gpg(home: &Path, args: &[&str]) -> Vec<u8> {
+        let output = Command::new("/usr/bin/gpg")
+            .arg("--homedir").arg(home)
+            .args(["--batch", "--yes", "--pinentry-mode", "loopback", "--passphrase", ""])
+            .args(args).output().unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        output.stdout
+    }
+
+    fn key(home: &Path, name: &str) -> (Vec<u8>, String) {
+        fs::create_dir(home).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(home, fs::Permissions::from_mode(0o700)).unwrap();
+        gpg(home, &["--quick-generate-key", name, "ed25519", "sign", "1d"]);
+        let rows = String::from_utf8(gpg(home, &["--with-colons", "--fingerprint", "--list-keys"])).unwrap();
+        let fp = rows.lines().find(|l| l.starts_with("fpr:")).unwrap()
+            .split(':').nth(9).unwrap().to_owned();
+        (gpg(home, &["--export"]), fp)
+    }
+
+    #[test]
+    fn real_native_signatures_and_independent_exact_anchor_reject_replay() {
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let publisher_home = dir.path().join("publisher");
+        let witness_home = dir.path().join("witness");
+        let (pubkey, publisher_fingerprint) = key(&publisher_home, "Lanveriq CI Publisher");
+        let (witkey, witness_fingerprint) = key(&witness_home, "Lanveriq CI Witness");
+        let write = |name: &str, bytes: &[u8]| {
+            let p = dir.path().join(name);
+            fs::write(&p, bytes).unwrap();
+            p
+        };
+        let release = write("Release", b"Origin: Lanveriq CI only\n");
+        let signed = dir.path().join("InRelease");
+        gpg(&publisher_home, &["--output", signed.to_str().unwrap(), "--clearsign", release.to_str().unwrap()]);
+        let inrelease = fs::read(&signed).unwrap();
+        let archive = b"synthetic archive, not an installable package";
+        let archive_hash = sha256(&write("archive", archive)).unwrap();
+        let release_hash = sha256(&signed).unwrap();
+        let make = |version: &str, seq: u64| format!(
+            "{SCHEMA}\npackage={PACKAGE}\nversion={version}\nsequence={seq}\nnot_before=1000\nnot_after=2000\ninrelease_sha256={}\narchive_sha256={}\npayload_sha256={}\n",
+            hex::encode(release_hash), hex::encode(archive_hash), hex::encode([7; 32])
+        );
+        let sign = |name: &str, manifest: &str, home: &Path| {
+            let input = write(name, manifest.as_bytes());
+            let sig = input.with_extension("sig");
+            gpg(home, &["--output", sig.to_str().unwrap(), "--detach-sign", input.to_str().unwrap()]);
+            fs::read(sig).unwrap()
+        };
+        let good = make("0.1.0~dev1", 2);
+        let good_sig = sign("good.manifest", &good, &witness_home);
+        let mut anchor = CandidateAnchor {
+            publisher_keyring_sha256: sha256(&write("pub.gpg", &pubkey)).unwrap(),
+            witness_keyring_sha256: sha256(&write("wit.gpg", &witkey)).unwrap(),
+            publisher_fingerprint,
+            witness_fingerprint,
+            approved_witness_sha256: sha256(&write("anchor", good.as_bytes())).unwrap(),
+            exact_high_water: 2,
+            trusted_epoch_candidate: 1500,
+        };
+        let verify = |a: &CandidateAnchor, manifest: &str, sig: &[u8], art: &[u8]| {
+            verify_candidate(a, Bundle {
+                publisher_keyring: &pubkey, witness_keyring: &witkey,
+                inrelease: &inrelease, manifest: manifest.as_bytes(),
+                witness_signature: sig, archive: art,
+            })
+        };
+        let result = verify(&anchor, &good, &good_sig, archive).unwrap();
+        assert_eq!(result.sequence, 2);
+        assert_eq!(result.archive_sha256, archive_hash);
+        assert!(verify(&anchor, &good, &good_sig, b"changed").is_err());
+        let forged = sign("forged.manifest", &good, &publisher_home);
+        assert!(verify(&anchor, &good, &forged, archive).is_err());
+        let replay = make("0.1.0~dev0", 2);
+        let replay_sig = sign("replay.manifest", &replay, &witness_home);
+        assert!(verify(&anchor, &replay, &replay_sig, archive).is_err());
+        let old = make("0.1.0~dev0", 1);
+        let old_sig = sign("old.manifest", &old, &witness_home);
+        anchor.approved_witness_sha256 = sha256(&write("old-anchor", old.as_bytes())).unwrap();
+        assert!(verify(&anchor, &old, &old_sig, archive).is_err());
+        anchor.approved_witness_sha256 = sha256(&write("good-anchor", good.as_bytes())).unwrap();
+        anchor.trusted_epoch_candidate = 2000;
+        assert!(verify(&anchor, &good, &good_sig, archive).is_err());
+        anchor.trusted_epoch_candidate = 999;
+        assert!(verify(&anchor, &good, &good_sig, archive).is_err());
+        anchor.trusted_epoch_candidate = 1500;
+        anchor.witness_keyring_sha256 = anchor.publisher_keyring_sha256;
+        assert!(verify(&anchor, &good, &good_sig, archive).is_err());
+        for home in [&publisher_home, &witness_home] {
+            let _ = Command::new("/usr/bin/gpgconf").arg("--homedir").arg(home)
+                .args(["--kill", "gpg-agent"]).status();
+        }
+    }
+}
