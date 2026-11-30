@@ -9,6 +9,7 @@ mod native;
 mod policy;
 pub mod client;
 pub mod release;
+pub mod host_state;
 
 use std::fmt::Write;
 use std::sync::Mutex;
@@ -535,6 +536,9 @@ mod tests {
         assert_eq!(std::env::var("LANVERIQ_SYSTEM_REVIEW_OCI").as_deref(), Ok("disposable-only"));
         assert!(std::path::Path::new("/.dockerenv").is_file());
         assert!(!std::path::Path::new("/run/systemd/system").exists());
+        // Reuse the same OCI to check real dpkg absence and refusal when
+        // there is no systemd. No fake clean-service or package evidence.
+        host_state::tests::real_package_absence_and_no_systemd_refuse();
         probe_desktop_client("absent");
         let _server = Builder::address("unix:path=/run/dbus/system_bus_socket")
             .unwrap()

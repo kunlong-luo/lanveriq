@@ -88,7 +88,7 @@ fn native(program: &str, args: &[&Path]) -> Result<Output, Unverified> {
     Ok(output)
 }
 
-fn sha256(path: &Path) -> Result<Digest, Unverified> {
+pub(crate) fn sha256(path: &Path) -> Result<Digest, Unverified> {
     let output = native("/usr/bin/sha256sum", &[path])?;
     let text = std::str::from_utf8(&output.stdout).map_err(|_| Unverified)?;
     let (hash, name) = text.strip_suffix('\n').ok_or(Unverified)?
