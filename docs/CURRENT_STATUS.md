@@ -18,7 +18,7 @@
 
 ## 本机 MVP（个人开发环境，非生产 L3）
 
-**MVP-01～14 DONE（14/16，限定本机）。** GPUI 唯一桌面；MVP-08 KDE/X11 12/12；MVP-09 GUI mTLS/隔离断开/超时/收尾 PASS，共享后端停机/GUI 负例 NOT RUN；MVP-10 方案 A 合成 CSR、PG18 负测及原生/本机分层 PASS，真实注册 NOT RUN；G-08 两次恢复 FAIL 保留。MVP-11 方案 A 隔离签名 APT/授权/systemd PASS，实机安装及正式 broker NOT RUN。完整 SHA、CI 与限制见[任务账本](planning/local-mvp-tasks.md)。
+**MVP-01～15 DONE（15/16，限定本机）。** GPUI 唯一桌面；MVP-08 KDE/X11 12/12；MVP-09 GUI mTLS/隔离断开/超时/收尾 PASS，共享后端停机/GUI 负例 NOT RUN；MVP-10 方案 A 合成 CSR、PG18 负测及原生/本机分层 PASS，真实注册 NOT RUN；G-08 两次恢复 FAIL 保留。MVP-11 方案 A 隔离签名 APT/授权/systemd PASS，实机安装及正式 broker NOT RUN。完整 SHA、CI 与限制见[任务账本](planning/local-mvp-tasks.md)。
 
 ## 最近确实通过的关键验收
 
@@ -45,7 +45,7 @@
 
 ## 下一项退出目标（不等于批准上线）
 
-**MVP-13/14 DONE（限定本机）**：MVP-14 `93c1bdee` 七项 CI SUCCESS，[双模式 PG18 HTTPS #46266064589](https://github.com/kunlong-luo/lanveriq/actions/runs/46266064589) PASS；所有人查询/详情、安全及收尾 PASS；本机多页/跨组、独立 L3 NOT RUN。[WEB-UI-01](development/frontend-design-system.md) 限定 DONE，55 截图、759 对比度采样 PASS，完整 WCAG/L3 NOT RUN。MVP-15 **IN PROGRESS**：方案 A 获批；[`feec2691` / #46354872484 attempt 2](https://github.com/kunlong-luo/lanveriq/actions/runs/46354872484/attempts/2) 最新 CI 10/10 SUCCESS。`263968b6` L2 PASS；`3b41392f` 会话业务 PASS/恢复 FAIL；方案 A L1/L2、续期联合 PG18 PASS；340186a4 [最终 Linux attempt 2](https://github.com/kunlong-luo/lanveriq/actions/runs/46388202328/attempts/2) 三 jobs SUCCESS（首轮恢复 FAIL 保留）；2026-11-30 本机一次性 48h 叶续期 OWNER_REPORTED_PASS（DB commit、原子安装成功标志及临时 Java 正常退出）；下一步仅真实心跳和收尾，均 NOT RUN。不重复续期。详见[任务账本](planning/local-mvp-tasks.md)。G-01～10 OPEN；71/100，NO-GO。
+**MVP-13/14 DONE（限定本机）**：MVP-14 `93c1bdee` 七项 CI SUCCESS，[双模式 PG18 HTTPS #46266064589](https://github.com/kunlong-luo/lanveriq/actions/runs/46266064589) PASS；所有人查询/详情、安全及收尾 PASS；本机多页/跨组、独立 L3 NOT RUN。[WEB-UI-01](development/frontend-design-system.md) 限定 DONE，55 截图、759 对比度采样 PASS，完整 WCAG/L3 NOT RUN。MVP-15 **DONE（限定本机）**：方案 A L1/L2、[联合 PG18 #46388202316](https://github.com/kunlong-luo/lanveriq/actions/runs/46388202316)、340186a4 [最终 Linux attempt 2](https://github.com/kunlong-luo/lanveriq/actions/runs/46388202328/attempts/2) 三 jobs SUCCESS（首轮 FAIL 保留）。所有人报告一次性续期、首次 7 ACK、在线/延迟/离线/恢复及四项收尾 PASS；第二次 ACK 数、本机 HEAD 未报告；本机撤销/跨组、独立 L3 NOT RUN。MVP-16 TODO，须另行授权；本轮停止。详见[任务账本](planning/local-mvp-tasks.md)。G-01～10 OPEN；71/100，NO-GO。
 
 ## 证据、历史及维护
 
