@@ -98,6 +98,12 @@ Implementation layout **proposal only**: apps/desktop for the GPUI native Rust G
 
 前一证据提交 [7f651326](https://github.com/kunlong-luo/lanveriq/commit/7f65132631a4b67a99776bc93f0a2e4a7d4f1f59) docs #46401231542、Next #46401231365、RD-2 #46401231315、源码预览 #46401231389 SUCCESS。GPUI #46400443741 四 jobs SUCCESS。6204188d 的 Agent #46402322368 FAIL 于 rustfmt（实际格式差异）；按原检查器输出修复格式，不放宽标准，功能验收待复核。Broker #46402322188 旧核心 6/6 通过，但 SQLx 0.9 拒绝测试初始化的动态 PRAGMA SQL（E0277），真实 SQLite 测试未执行；改为固定 SQL literal，不使用 AssertSqlSafe 绕过。评分 71/100 不变。
 
+### G-05.2 系统身份与授权适配（2026-11-30，源码候选）
+
+持久层验收：功能 [87a627d8](https://github.com/kunlong-luo/lanveriq/commit/87a627d8c4b73dd6659ea1ea10c2e5b3393c2455) [Broker #46402549846](https://github.com/kunlong-luo/lanveriq/actions/runs/46402549846) SUCCESS，job 141792460320 真实 SQLite 集成日志 10/10（6 原核心 + 4 新增），独立核心 6/6；Agent #46402549842、docs #46402549853、RD-2 #46402549857 SUCCESS。先前格式及 SQLx 编译 FAIL 留证。GPUI #46400443741 四 jobs SUCCESS。未证明外部防回退、root 目录托管或宿主安装。
+
+新增 [Linux OS peer adapter](../../apps/desktop/broker/os_peer.rs)，接入 Rust 核心模块；复用系统 busctl/pkcheck、内核 proc 与 logind，不改变 Agent/Cargo.lock/GPUI 依赖。只接受未来服务端真实 unique sender（不是客户端声明），固定原生查询 UID/PID/start ticks、活动本地图形会话、UID 匹配、重复核验；无会话/远程/非活动/root/异常拒绝。固定三个产品动作的非交互 Polkit 观察，YES 仅 OsYesNotApproved，绝不生成 Granted；尚未接入 SystemOperations 的真实发行/包执行，未导出 D-Bus 服务、交互认证或安装权限。四组新增源码/真实 proc 测试 PENDING；实际 system D-Bus/logind 联合、交互 Polkit 与发行 adapter NOT RUN。需在后续隔离原生环境验证 busctl 精确输出和 GPUI 进程实际 logind 会话映射；不能通过环境或猜测会话降级。保持所有生产权限关闭。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

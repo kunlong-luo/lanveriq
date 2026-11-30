@@ -3,6 +3,9 @@
 //! An independently reviewed platform adapter must supply every observation;
 //! GUI input must never be deserialized into these internal authority types.
 
+#[path = "os_peer.rs"]
+pub mod os_peer;
+
 pub type Digest = [u8; 32];
 pub type RequestId = [u8; 16];
 
