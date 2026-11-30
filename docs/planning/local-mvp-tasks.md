@@ -704,6 +704,12 @@
 - [dbb6dc93](https://github.com/kunlong-luo/lanveriq/commit/dbb6dc93e7c8da3bb96a3bb03f0c323dc8ccbced) 增加 renewal-plan 自动只读预检：唯一既有过期身份且固定本机测试组、无其他 pending/多 active/服务端 heartbeat history，停止全部 SQLite writer 后复用既有 inspector 文件快照保护及 immutable RO，设备绑定、队列空、正式/legacy/本机 heartbeat 所有 row/sticky markers 空，前后文件属性一致才报告 READY_FOR_SEPARATE_REVIEW；不创建 schema、不签发、不改库、不重置 history。f14ef406 强化无 epoch 先拒绝、脱敏具体 SQLite 诊断；[b18fd14b](https://github.com/kunlong-luo/lanveriq/commit/b18fd14b8ab1400e5bdbf6e4d7b16df5b097176f) 追加 disposable PG18 真实只读 renewal scope 正负测，[#46384495257](https://github.com/kunlong-luo/lanveriq/actions/runs/46384495257) SUCCESS（13+9 tests、实际 Caddy adapt、真实 PG18 日志 PASS: renewal planning matches only expired identity in local-test-devices），RD-2 #46384495223 SUCCESS。dbb6dc93 六项工作流 SUCCESS。当前未接真实认证/独立 CA 审批与签发、文件暂存/提交/崩溃恢复；不得交付真实续期命令，所有人无需重复排查。
 - MVP-15 保持 IN PROGRESS/本机过期阻塞；独立续期批准与完整安全验收后才恢复真实心跳。71/100、14/16、Gate 0/10 不变，不进入 MVP-16。
 
+- **2026-11-30 维护者继续同意完善续期工具，未执行真实签发。** 5071a4a2 四项 docs CI SUCCESS；f14ef406 Linux #46384410302 FAIL（业务链与 PG18 事务两个 jobs SUCCESS，跨 runner restore job 141733058018 FAIL，日志获取中断，不能断言根因）。后续 e4688a87 Linux #46385267621 全部 SUCCESS，旧失败留证。
+- [e4688a87](https://github.com/kunlong-luo/lanveriq/commit/e4688a876550c42e2dceab08b9cdcf45ddf08ad1) 复用既有 offline LocalDeviceEnrollmentConfiguration 的真实管理员认证、角色/PG18 限定及终端确认，新增 renew action 和独立 renewal-approved、固定私有 manifest、无 HTTP/Flyway/其他能力；PKIX 公有新叶传给 LocalExpiredCredentialRenewal，旧组名锁定并拒绝 latest/ledger 既有历史。source #46385267680、Server #46385267779、RD-2 #46385267672、Linux #46385267621 SUCCESS。真实 owner 管理员终端尚未运行，不能用模拟 principal 代替。
+- [59312e16](https://github.com/kunlong-luo/lanveriq/commit/59312e1699be923b972d680f894581ed705602c0) 共享固定本机 PG 只读访问/一次密码输入、禁止 heartbeat 在 renewal-pending 存在时运行；六项 CI SUCCESS。[9fff43fe](https://github.com/kunlong-luo/lanveriq/commit/9fff43fecec7c247d405295383fe99edbd42de0c) 新增 local-owner-renewal.py renew/recover：固定既有本机证书/DB、独立原 CA 确认及 DB issuer/SPKI/epoch 精确匹配，停止 IDEA/Web/全部 Agent writer、已关闭 Agent Caddy 基线只读验证、离线 Gradle build，明确一次 48h 同钥叶签发批准，OpenSSL 创建临时 CSR/新叶，不写 CA 私钥或新建 CA；原证书历史签名验证仅用旧已过期叶，不用于实时 TLS。新叶当前 PKIX/密钥一致性、owner-private fsync journal、旧公有叶与新合并 PEM 暂存，Java 真实管理员登录+独立操作确认后提交；只读重新确认旧撤销、新 active 新 epoch、唯一 active、精确审计 old/new IDs 后原子安装，失败保留暂存记录、不回退数据库、不自动重签。成功移除仅工具生成的额外 staged 合并 PEM，保留旧公有叶/脱敏私有证据。此入口尚未实际运行在 owner host。
+- [8e4e0ca8](https://github.com/kunlong-luo/lanveriq/commit/8e4e0ca8d5139ff3ef3e1e11a3d2259862c04b03) 实际临时 OpenSSL CA/同钥新叶、安装前拒绝未提交/冲突、原子 rename 后模拟中断及恢复、私有文件冲突；helper #46385980829 13+9+2 单测/真实 Caddy adapt/PG18 scope SUCCESS。[0abe17cd](https://github.com/kunlong-luo/lanveriq/commit/0abe17cdebbcf832554fa1af3df6866e5321a8b5) 扩展真实 PG18 非超级用户恢复证明及 manifest 固定目录/root 拒绝；source #46386174762、Server #46386174669、RD-2 #46386174800 SUCCESS，helper #46386174698 FAIL（初始化 bootstrap superuser 不允许降权，测试夹具错误），[88f0290d](https://github.com/kunlong-luo/lanveriq/commit/88f0290d8c8d471231dd334ca3ceab0e33fffef2) 改为独立 bootstrap 管理员与普通 DB owner，helper #46386392561、RD-2 #46386392597 SUCCESS。Linux #46386174686 待复核。
+- [b73a9a0a](https://github.com/kunlong-luo/lanveriq/commit/b73a9a0a4cb038f82fcaa3842a9463f920124af3) 共用 owner operation flock（仅协作工具，非 OS 全 writer 排除），可恢复固定私有安装临时文件且摘要不匹配拒绝，测试并发互斥，helper #46386604158 待验。真实 host CA key 可用性、既有本机组/历史、配置兼容性、管理员实际认证和文件+DB 全链仍 NOT RUN；中途不完整 journal 保留 STOP，不自动清除。续期不是正式 rotation/已使用 heartbeat epoch 恢复；实际 CA 重新授权与 owner 执行仍独立，生产 OFF。MVP-15 IN PROGRESS、71/100、14/16、Gates 0/10，不进入 MVP-16。
+
 ### MVP-16 · 完整用户操作流程与发布差距复核（TODO）
 
 - 仅在前置验收齐全后，由维护者走完整受授权安装→配置→注册→查看→停止/卸载；复核 G-01～10、真实独立 L3 和组织签收，不自动批准发布，不创建发行件或开启生产。
@@ -713,12 +719,12 @@
 | 字段 | 当前内容 |
 | --- | --- |
 | 基线/功能 | 884e1266 L1 PASS；5b84e328 完整 L2 PASS；12b4a5b8 helper CI PASS。 |
-| 本轮 | 2026-11-30 MVP-15 **IN PROGRESS**；既有 L1/L2 与自动预检 PASS，续期事务/只读计划 CI PASS，未接入真实签发与文件安装，真实凭据仍过期。 |
+| 本轮 | 2026-11-30 MVP-15 **IN PROGRESS**；既有 L1/L2 与自动预检 PASS，续期核心/只读计划 PASS，离线签发/管理员入口/文件恢复候选已接入，最新 CI 待验，真实凭据仍过期。 |
 | CI | 884e1266 四项、5b84e328 八项（Linux #46377086413 三 jobs）、12b4a5b8 六项（helper #46377423652）、668f787d 四项 SUCCESS；旧 FAIL/CANCELLED 留证。 |
 | 本机 | 既有设备级 DB PASS、CA_PIN=PASS（重新批准）；PG18 只读确认唯一绑定 device-identity.pem 已过期，未撤销。发送/状态/收尾及独立 L3 NOT RUN。 |
 | 锁/风险 | 旧驱动拒绝 pinned store；epoch 只读匹配非发送授权，不伪造 reviewer、不清除 pin/pending/quarantine、不换 UUID 重发、不启自动恢复。 |
 | 评分/上线 | **71/100；14/16（87.5%）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下次唯一任务** | 继续 MVP-15：续期核心 PG18 与只读计划 CI PASS；复核完整 Linux 与文档 CI，完善独立授权/离线签发及安装恢复闭环，真实续期需单独批准；不要求重复排查、不进入 MVP-16。 |
+| **下次唯一任务** | 继续 MVP-15：复核 b73a9a0a helper、0abe17cd Linux 与最终 docs CI，完成续期工具端到端隔离验收；真实续期需独立批准，不重复手工排查、不进入 MVP-16。 |
 | 约束 | main only；不启生产、不新增真实注册/CA、不发行、不自行降低退出条件。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**
