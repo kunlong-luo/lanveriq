@@ -396,7 +396,7 @@ mod tests {
         fs::create_dir_all(unit.parent().unwrap()).unwrap();
         fs::create_dir(root.join("DEBIAN")).unwrap();
         fs::copy("/usr/bin/true", &bin).unwrap();
-        fs::write(&unit, include_bytes!("../../../../../agent/deploy/systemd/lanveriq-agent.service")).unwrap();
+        fs::write(&unit, include_bytes!("../../../../agent/deploy/systemd/lanveriq-agent.service")).unwrap();
         use std::os::unix::fs::PermissionsExt;
         for path in ["", "DEBIAN", "usr", "usr/bin", "usr/lib", "usr/lib/systemd", "usr/lib/systemd/system"] {
             fs::set_permissions(root.join(path), fs::Permissions::from_mode(0o755)).unwrap();
