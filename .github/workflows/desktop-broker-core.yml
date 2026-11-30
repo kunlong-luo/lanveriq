@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - 'apps/desktop/broker/**'
+      - 'apps/desktop/src/broker_client.rs'
+      - 'apps/desktop/Cargo.lock'
       - 'apps/agent/tools/linux/verify-offline-agent-deb.py'
       - 'apps/agent/tools/linux/verify-systemd-popos24.py'
       - 'apps/agent/deploy/systemd/lanveriq-agent.service'

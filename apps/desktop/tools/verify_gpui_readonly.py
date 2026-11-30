@@ -4,6 +4,7 @@
 Static source policy only, not a sandbox, dependency review or release approval.
 The existing native build guard remains in place during the staged migration.
 """
+import hashlib
 import pathlib
 import sys
 import tomllib
@@ -17,7 +18,8 @@ def validate(root=DESKTOP):
     root = pathlib.Path(root)
     p = tomllib.loads((root / "Cargo.toml").read_text())
     assert p["package"]["publish"] is False
-    assert set(p["dependencies"]) == {"gpui-kit", "sysinfo"}
+    assert set(p["dependencies"]) == {"gpui-kit", "sysinfo", "zbus"}
+    assert p["dependencies"]["zbus"] == "=5.19.0"
     assert p["dependencies"]["sysinfo"] == {"version": "=0.31.4", "default-features": False, "features": ["system"]}
     d = p["dependencies"]["gpui-kit"]
     assert d["version"] == "=0.11.0" and d["default-features"] is False
@@ -29,7 +31,12 @@ def validate(root=DESKTOP):
     for path in (root / "src").rglob("*.rs"):
         data = path.read_text()
         path = path.relative_to(root)
+        if path == pathlib.Path("src/broker_client.rs"):
+            # Narrow exception for the exact reviewed shared read-only adapter.
+            assert hashlib.sha256((root / path).read_bytes()).hexdigest() == "9fe0d3f6771aa4dd9a4960616e7ecc064df1517a28f7d1de32b3a60715835a35", path
         for token in ("std::net", "unsafe {", "reqwest::", "zbus::", "tokio::", "include_bytes!", "include_str!", "OpenOptions", "File::create", "std::io::Write"):
+            if token == "zbus::" and path == pathlib.Path("src/broker_client.rs"):
+                continue
             assert token not in data, (path, token)
         if path == pathlib.Path("src/host_identity.rs"):
             assert data.count("std::fs") == 1 and "std::fs::File::open(path)" in data
@@ -62,7 +69,9 @@ def validate(root=DESKTOP):
             assert data.count("std::env") == 3
             for name in ("XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "WAYLAND_DISPLAY"):
                 assert f'std::env::var("{name}")' in data
-    assert ".disabled(true)" in (root / "src/main.rs").read_text()
+    assert (root / "src/broker_client.rs").is_file()
+    main = (root / "src/main.rs").read_text()
+    assert '.disabled(true).tooltip("未获独立授权，当前不可操作")' in main
     return "PASS: GPUI read-only source boundary (nonrelease)"
 
 

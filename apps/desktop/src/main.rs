@@ -18,6 +18,7 @@ use lanveriq_desktop_gpui_candidate::host_identity::HostIdentity;
 use lanveriq_desktop_gpui_candidate::runtime_metadata::inspect_runtime;
 use lanveriq_desktop_gpui_candidate::probe_channel::{ProbeState, SessionMode, session_mode, request_once, request_rehearsal_once};
 use lanveriq_desktop_gpui_candidate::enrollment_rehearsal::Rehearsal;
+use lanveriq_desktop_gpui_candidate::broker_client::{CapabilityStatus, inspect_bounded};
 
 mod candidate_assets;
 mod system_summary;
@@ -28,6 +29,9 @@ actions!(lanveriq_desktop, [Quit]);
 struct Desktop {
     workspace: Workspace,
     inspecting: bool,
+    broker_generation: u64,
+    broker_checking: bool,
+    broker_status: Option<CapabilityStatus>,
     local_probe: ProbeState,
     enrollment_rehearsal: Rehearsal,
     system_summary: SystemSummary,
@@ -58,6 +62,9 @@ impl Desktop {
         Self {
             workspace: Workspace::default(),
             inspecting: false,
+            broker_generation: 0,
+            broker_checking: false,
+            broker_status: None,
             local_probe: ProbeState::new(session == SessionMode::Probe),
             enrollment_rehearsal: Rehearsal::new(session == SessionMode::Rehearsal),
             system_summary: SystemSummary::default(),
@@ -65,6 +72,24 @@ impl Desktop {
             appearance,
             _appearance_subscription: subscription,
         }
+    }
+
+    fn refresh_broker(&mut self, cx: &mut Context<Self>) {
+        if self.workspace.page() != Page::Setup || self.broker_checking { return; }
+        self.broker_generation = self.broker_generation.wrapping_add(1);
+        let generation = self.broker_generation;
+        self.broker_checking = true;
+        self.broker_status = None;
+        cx.spawn(async move |this, cx| {
+            let status = cx.background_spawn(async { inspect_bounded() }).await;
+            this.update(cx, |this, cx| {
+                if this.workspace.page() == Page::Setup && this.broker_generation == generation {
+                    this.broker_status = Some(status);
+                    this.broker_checking = false;
+                    cx.notify();
+                }
+            }).ok();
+        }).detach();
     }
 }
 
@@ -183,6 +208,9 @@ impl Render for Desktop {
             handler: std::rc::Rc::new(cx.listener(move |this, _, window, cx| {
                 if this.workspace.page() != destination {
                     // Drop connection evidence when leaving the page; no new request.
+                    this.broker_generation = this.broker_generation.wrapping_add(1);
+                    this.broker_checking = false;
+                    this.broker_status = None;
                     this.local_probe.invalidate();
                     this.enrollment_rehearsal.cancel();
                     // Drop the entire editing entity on leaving About.
@@ -192,7 +220,9 @@ impl Render for Desktop {
                             .context_menu(false)))
                     } else { None };
                 }
+                let changed = this.workspace.page() != destination;
                 this.workspace.navigate(destination);
+                if changed && destination == Page::Setup { this.refresh_broker(cx); }
                 cx.notify();
             })),
         });
@@ -223,6 +253,7 @@ impl Render for Desktop {
                     .on_click(cx.listener(|this, _, _, cx| {
                         if this.inspecting { return; }
                         this.inspecting = true;
+                        this.refresh_broker(cx);
                         this.workspace.replace_host_identity(HostIdentity::NotChecked);
                         this.system_summary = SystemSummary::default();
                         cx.notify();
@@ -455,6 +486,14 @@ impl Render for Desktop {
                     })))
             });
             content = content
+                 .child(panel(cx)
+                    .child(section_title("安装服务"))
+                    .child(Label::new(if self.broker_checking { "正在检测安装服务…" }
+                        else { self.broker_status.map_or("尚未核验", CapabilityStatus::label) }))
+                    .child(hint("只读本机系统总线；不启动服务、不请求管理员权限。安装、升级和卸载仍未授权。", cx))
+                    .child(Button::new("refresh-broker-capabilities").label("重新检测")
+                        .disabled(self.broker_checking)
+                        .on_click(cx.listener(|this, _, _, cx| { this.refresh_broker(cx); cx.notify(); }))))
                  .child(panel(cx).child(section_title("安装前置条件 · 独立安全审核")).child(gates))
                 .child(panel(cx).child(section_title("权限与安装限制（非授权）"))
                 .child(notices)

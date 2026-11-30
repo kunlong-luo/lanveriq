@@ -69,6 +69,17 @@ class GPUIReadonlyTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             guard.validate(self.root)
 
+    def test_broker_client_only_exact_readonly_source_allowed(self):
+        self.mutate("src/broker_client.rs", '"GetCapabilities"', '"ConfirmPrepared"')
+        with self.assertRaises(AssertionError):
+            guard.validate(self.root)
+
+    def test_other_source_cannot_access_zbus(self):
+        target = self.root / "src/main.rs"
+        target.write_text(target.read_text() + "\nuse zbus::Connection;\n")
+        with self.assertRaises(AssertionError):
+            guard.validate(self.root)
+
     def test_disabled_actions_rejected(self):
         self.mutate("src/main.rs", ".disabled(true)", ".disabled(false)")
         with self.assertRaises(AssertionError):

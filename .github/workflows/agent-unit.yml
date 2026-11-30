@@ -4,11 +4,17 @@ on:
   push:
     paths:
       - 'apps/agent/**'
+      - 'apps/desktop/broker/transaction.rs'
+      - 'apps/desktop/broker/os_peer.rs'
+      - 'apps/desktop/broker/ledger.rs'
       - 'tools/check.py'
       - '.github/workflows/agent-unit.yml'
   pull_request:
     paths:
       - 'apps/agent/**'
+      - 'apps/desktop/broker/transaction.rs'
+      - 'apps/desktop/broker/os_peer.rs'
+      - 'apps/desktop/broker/ledger.rs'
       - 'tools/check.py'
       - '.github/workflows/agent-unit.yml'
 

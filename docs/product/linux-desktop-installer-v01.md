@@ -158,6 +158,12 @@ Implementation layout **proposal only**: apps/desktop for the GPUI native Rust G
 
 本轮删除已被 typed zbus 替代的旧 busctl/pkcheck adapter（仅保留实际复用的 /proc 校验及其测试），不屏蔽 Clippy；将 session path 约束迁到 typed adapter。新增 [只读 client candidate](../../apps/desktop/broker/ipc/src/client.rs)：固定系统 socket、GetNameOwner 后 pin unique owner/UID 0，前后重核，3s 单方法超时，GetCapabilities 唯一调用；未知/权限 true/协议不符拒绝，不激活服务、不执行 Prepare/Confirm 或包操作。私有 D-Bus 真实协议+全部 capability 组合测试；不等于系统 root 服务实测、签名服务证明或 GUI 接入，连接建立需另行整体限时。当前 GPUI guard、依赖及按钮不变，下一步经回归后将只读能力查询作为后台任务接入 GPUI，独立审批后再推进真实操作。新 CI PENDING；71/100，G-05 OPEN，全部生产门禁 OFF。
 
+### G-05.3 GPUI 只读能力查询接入（2026-11-30）
+
+前轮 [45455b71 / Broker #46410132990](https://github.com/kunlong-luo/lanveriq/actions/runs/46410132990) SUCCESS，docs #46410133069、Next #46410133097、RD-2 #46410132981、preview #46410133070 SUCCESS；该 SHA 未触发 Agent unit，补齐跨目录 broker core 触发规则，不以 Broker CI 冒充 Agent Clippy。
+
+本轮共享 [broker_client.rs](../../apps/desktop/src/broker_client.rs)，IPC crate 复用同一源文件；GPUI 安装页进入自动读固定系统 socket 的 root-owned unique service GetCapabilities，手动刷新复用后台任务，页面离开/旧 generation 结果丢弃，6s 展示截止、单 worker 约束，连接阻塞仍可能持续但不累积新 worker。仅显示拒绝/未核验/超时状态；无 Prepare/Confirm/执行/激活或权限 prompt。精确新增 zbus 5.19.0 直接依赖（已有 lock registry entry），更新 lock digest，静态 guard 仅允许精确共享 client SHA256，其他文件仍禁止 zbus；加入篡改和绕过负测。全部受限按钮保持禁用。依赖 graph/GUI 构建/真实宿主状态未验，CI PENDING；不算安装器交付，不开放生产、独立发行或宿主安装。下一步核实新 GUI/Agent CI，完成只读窗口实测与真正产品执行 provider 边界。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

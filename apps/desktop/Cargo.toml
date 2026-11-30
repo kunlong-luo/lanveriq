@@ -12,5 +12,8 @@ gpui-kit = { version = "=0.11.0", default-features = false, features = ["compone
 # Reuse the already resolved sysinfo package, activate only system metadata.
 sysinfo = { version = "=0.31.4", default-features = false, features = ["system"] }
 
+# Fixed read-only broker capability query; existing reviewed registry version.
+zbus = "=5.19.0"
+
 [profile.dev]
 debug = 0
