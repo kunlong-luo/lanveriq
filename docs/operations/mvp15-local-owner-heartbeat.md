@@ -1,12 +1,12 @@
 # MVP-15 方案 A · 本机心跳验收操作卡
 
-**候选（NOT RUN），不可在完整 L2/启动器 CI 复核前执行。** 仅限维护者批准的既有单台测试设备和个人 loopback 开发环境；不批准生产、注册、CA、采集、远控、自动恢复或正式 reviewer 信任。见[账本](../planning/local-mvp-tasks.md)。
+**自动化验收通过，本机操作条件就绪（本机 NOT RUN）。** [Rust L1](https://github.com/kunlong-luo/lanveriq/actions/runs/46376012805)、[完整隔离 L2](https://github.com/kunlong-luo/lanveriq/actions/runs/46377086413)、[helper 单测与 Caddy adapt](https://github.com/kunlong-luo/lanveriq/actions/runs/46377423652) SUCCESS。helper 尚未真实运行于所有人主机。 仅限维护者批准的既有单台测试设备和个人 loopback 开发环境；不批准生产、注册、CA、采集、远控、自动恢复或正式 reviewer 信任。见[账本](../planning/local-mvp-tasks.md)。
 
 ## 一次性准备
 
 从仓库根核对 main、工作树与已核实 SHA。复用 MVP-09 已有的 owner-only 合并身份 PEM、独立批准的 Agent edge CA PEM 与 XDG config 根下 agent/edge-ca.sha256；不从当前 CA 自行生成批准值。既有 XDG data 根下 agent/device-id.txt 和 agent/devices/<device>/outbox.db 必须由当前用户私有持有，不能使用旧全局 outbox 替代。原数据库已绑定同一设备、没有未发队列或正式/legacy heartbeat 历史、停止所有 writer 后才可测试；任何不确定或不安全路径 STOP，不改权限、不重建/复制数据库、不删 sidecar 或 pending。启动器仅支持已知的 owner Caddy 基线，未知配置 STOP。
 
-仅在本机专用配置执行；普通 IDEA 配置不变。先使用既有 [MVP-14 Web](mvp14-local-owner-web.md) 专用 IDEA Local Web 及 pnpm dev 环境，并在专用 IDEA 中另外临时启用：
+仅在本机专用配置执行；普通 IDEA 配置不变。先完成下方 configure（无需启动任何服务）。成功后使用既有 [MVP-14 Web](mvp14-local-owner-web.md) 专用 IDEA Local Web 及 pnpm dev 环境，复用已获准的 agent-upstream-mtls-acceptance 配置（TLS1.3、client-auth=need、现有 LANVERIQ_CADDY_UPSTREAM_CLIENT_DER_SHA256，不新建或重新自批摘要；canonical LANVERIQ_AGENT_INGRESS_EXPECTED_HOST=agent.lanveriq.internal），并在专用 IDEA 中另外临时启用：
 
 - LANVERIQ_AGENT_INGRESS_ASSERTIONS_ENABLED=true（如果原专用配置已为 true，保留）
 - LANVERIQ_AGENT_CREDENTIAL_EPOCH_HTTP_ENABLED=true
@@ -22,7 +22,7 @@ python3 apps/web/scripts/local-owner-heartbeat.py configure
 
 只需本机隐藏输入既有 CA 和合并身份 PEM 路径；确认现有测试 policy_version=1，非该版本 STOP。工具不会在 Git/聊天打印 UUID、指纹、路径或证书。已有 profile 不覆盖。若先前预检 STOP: UNSAFE_PATH，不能推断该问题已修复；新入口仍要求既有私有路径，不自动迁移。
 
-## 验收流程（CI 放行后）
+## 验收流程（configure 成功后）
 
 在根目录执行：
 
