@@ -1,4 +1,4 @@
-name: Local owner Web helper (unit only)
+name: Local owner Web helper (unit and disposable PG18)
 on:
   push:
     branches: [main]
@@ -13,7 +13,7 @@ permissions:
 jobs:
   unit:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -75,3 +75,64 @@ jobs:
           assert '"no-referrer"' in json.dumps(data)
           print("PASS: actual Caddy adapter parsed both helper outputs; no TLS service started")
           PY
+
+      - name: Run real read-only identity selection against disposable PostgreSQL 18
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_OS" = Linux
+          work="$(mktemp -d)"
+          cid=""
+          trap 'if [[ -n "$cid" ]]; then docker rm -f "$cid" >/dev/null; fi; rm -rf "$work"' EXIT
+          if docker inspect spark-postgres >/dev/null 2>&1; then
+            echo "STOP: existing container; no fixture created"
+            exit 1
+          fi
+          export POSTGRES_PASSWORD
+          POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+          mkdir -p "$work/server/secrets"
+          printf '%s\n' "$POSTGRES_PASSWORD" > "$work/server/secrets/LANVERIQ_DB_PASSWORD"
+          cid="$(docker run -d --name spark-postgres --network none \
+            -e POSTGRES_USER=lanveriq -e POSTGRES_DB=lanveriq -e POSTGRES_PASSWORD postgres:18.7)"
+          unset POSTGRES_PASSWORD
+          for i in $(seq 1 60); do
+            if docker exec "$cid" pg_isready -h 127.0.0.1 -U lanveriq -d lanveriq >/dev/null; then break; fi
+            sleep 1
+          done
+          docker exec "$cid" pg_isready -h 127.0.0.1 -U lanveriq -d lanveriq >/dev/null
+          for migration in V1__device_identity_foundation.sql V12__bind_server_credential_epoch_identity.sql; do
+            docker exec -i "$cid" psql -X -q -v ON_ERROR_STOP=1 -U lanveriq -d lanveriq \
+              < "apps/server/src/main/resources/db/migration/$migration"
+          done
+          docker exec -i "$cid" psql -X -q -v ON_ERROR_STOP=1 -U lanveriq -d lanveriq <<'SQL'
+          INSERT INTO device_groups(id,name) VALUES ('00000000-0000-7000-8000-000000000010','fixture');
+          INSERT INTO devices(id,group_id,enrollment_state) VALUES
+            ('00000000-0000-7000-8000-000000000001','00000000-0000-7000-8000-000000000010','active');
+          INSERT INTO device_credentials(device_id,client_cert_sha256_fingerprint,issuer_id,serial_number,
+            csr_spki_digest,status,issued_at,expires_at)
+            VALUES ('00000000-0000-7000-8000-000000000001',repeat('b',64),'fixture','1',repeat('c',64),
+            'active',now()-interval '2 days',now()-interval '1 day');
+          SQL
+          python3 - "$work" <<'PY'
+          import importlib.util
+          from pathlib import Path
+          import sys
+          spec = importlib.util.spec_from_file_location("heartbeat", Path("apps/web/scripts/local-owner-heartbeat.py"))
+          heartbeat = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(heartbeat)
+          device = "00000000-0000-7000-8000-000000000001"
+          candidates = {(device, "a"*64): {"identity_pem": "unregistered"},
+                        (device, "b"*64): {"identity_pem": "expired"}}
+          rows = heartbeat.credential_rows(candidates, Path(sys.argv[1]))
+          assert rows == ["DB_OK", "0:UNREGISTERED", "1:EXPIRED"], rows
+          try:
+              heartbeat.select_registered(candidates, rows)
+          except RuntimeError as exc:
+              assert str(exc) == "DEVICE_CREDENTIAL_EXPIRED"
+          else:
+              raise AssertionError("expired credential accepted")
+          print("PASS: real PG18 read-only credential selection distinguishes expired registered leaf from unrelated leaf")
+          PY
+          test "$(docker exec "$cid" psql -X -qAt -U lanveriq -d lanveriq \
+            -c "SELECT count(*) FROM device_credentials WHERE status='active' AND expires_at<now()")" = 1
