@@ -234,6 +234,12 @@ ce21c1cd 的 [Broker #46413607976](https://github.com/kunlong-luo/lanveriq/actio
 
 本轮 host_state.rs 增加 inspect_with_history；原 inspect_candidate 仍默认无历史证据。native dpkg --validate-version 与 --compare-versions lt（无输出、固定退出码、C locale、固定选项）检查 Debian epoch/tilde/数字语义，拒绝语义同版本、逆向与非法版本。历史候选必须低于当前 sequence、archive digest 不同、所有摘要非零、payload 绑定一致；精确匹配已安装版本才可核对该历史 ELF/unit 的 root custody、dpkg 归属和摘要，并复查 retained 与 stopped/disabled 观察。未知版本、preview 冲突、downgrade、错历史摘要拒绝；不加入新依赖。新增 native dpkg 单测和复用已有无 systemd OCI 的真实版本比较；CI PENDING。这里的 ArchiveEvidence 仍是不受信任的候选值，未实现独立历史发行保管、原始历史签名有效期/撤销/历史高水位政策、真实旧 ELF 安装或真实 systemd 正向验收；不得把低 sequence 当作当前可安装发行或把历史证据转换为批准。无实际 APT 调用、无 GUI 入口、无 host 安装授权。G-05 OPEN，71/100。
 
+### G-05.3 统一候选证据入口（2026-11-30）
+
+[6923ade1 / Broker #46418346132](https://github.com/kunlong-luo/lanveriq/actions/runs/46418346132) SUCCESS，job 141846739258 core 9/9、SQLite 13/13（1 ignored）、IPC 19/19、真实系统总线 OCI PASS（实际 dpkg ordering，无降级授权）；docs #46418346198、Next #46418346347、RD-2 #46418346131、preview #46418346139 SUCCESS。
+
+新增 [review.rs](../../apps/desktop/broker/ipc/src/review.rs)：单一 root-side 只读候选入口，先验证当前和可选历史原生签名、索引、归档，再用既有历史版本比较和 host_state / retained 检查；返回不可直接构造的 ReviewEvidence，仅只读访问。ArchiveEvidence 字段限制 crate 内，外部不能直接构造或修改归档回执。历史候选同 publisher/witness keyring、fingerprint、候选时钟且独立不同 witness 与低 sequence；保守拒绝轮换或历史过期（尚无批准策略），不等于正式信任批准。复用已有原生 GPG/dpkg 夹具测试组合签名链、篡改索引、重复历史；增加兼容性负测。新 CI PENDING。真实 root/systemd 正向组合、独立批准来源及历史策略、持久 ledger + 原生执行接线仍未完成；PackageApi 默认 Unapproved，无授权转换、无宿主执行或生产门禁变化。71/100，G-05 OPEN。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

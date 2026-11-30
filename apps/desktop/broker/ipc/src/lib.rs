@@ -11,6 +11,7 @@ pub mod client;
 pub mod release;
 pub mod host_state;
 mod retained;
+pub mod review;
 
 use std::fmt::Write;
 use std::sync::Mutex;

@@ -208,10 +208,17 @@ pub fn verify_candidate(
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct ArchiveEvidence {
-    pub release: CandidateEvidence,
-    pub packages_sha256: Digest,
-    pub elf_sha256: Digest,
-    pub unit_sha256: Digest,
+    pub(crate) release: CandidateEvidence,
+    pub(crate) packages_sha256: Digest,
+    pub(crate) elf_sha256: Digest,
+    pub(crate) unit_sha256: Digest,
+}
+
+impl ArchiveEvidence {
+    pub fn release(&self) -> &CandidateEvidence { &self.release }
+    pub fn packages_sha256(&self) -> Digest { self.packages_sha256 }
+    pub fn elf_sha256(&self) -> Digest { self.elf_sha256 }
+    pub fn unit_sha256(&self) -> Digest { self.unit_sha256 }
 }
 
 /// Read-only candidate verification for the exact uncompressed amd64 index.
@@ -459,7 +466,22 @@ mod tests {
             inrelease: &inrelease, manifest: good.as_bytes(),
             witness_signature: &good_sig, archive,
         }, index);
-        let chain = verify_chain(packages.as_bytes()).unwrap();
+        macro_rules! input {
+            ($index:expr) => { crate::review::ReviewInput {
+                anchor: &anchor,
+                bundle: Bundle {
+                    publisher_keyring: &pubkey, witness_keyring: &witkey,
+                    inrelease: &inrelease, manifest: good.as_bytes(),
+                    witness_signature: &good_sig, archive,
+                },
+                packages: $index,
+            } };
+        }
+        let (chain, historical) = crate::review::verify_set(input!(packages.as_bytes()), None).unwrap();
+        assert!(historical.is_none());
+        assert_eq!(chain, verify_chain(packages.as_bytes()).unwrap());
+        assert!(crate::review::verify_set(input!(b"changed index"), None).is_err());
+        assert!(crate::review::verify_set(input!(packages.as_bytes()), Some(input!(packages.as_bytes()))).is_err());
         assert_eq!(chain.elf_sha256, payload_hash);
         assert_eq!(chain.unit_sha256, sha256(&unit).unwrap());
         assert_eq!(chain.packages_sha256, packages_hash);

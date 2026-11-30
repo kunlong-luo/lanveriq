@@ -213,7 +213,7 @@ fn check_archive_evidence(candidate: &ArchiveEvidence) -> Result<(), Unverified>
     Ok(())
 }
 
-fn check_history(candidate: &ArchiveEvidence, prior: Option<&ArchiveEvidence>)
+pub(crate) fn check_history(candidate: &ArchiveEvidence, prior: Option<&ArchiveEvidence>)
     -> Result<(), Unverified> {
     check_archive_evidence(candidate)?;
     if let Some(prior) = prior {
@@ -265,7 +265,7 @@ fn root_ids(status: &str) -> bool {
     rows.next().is_none() && row.split_ascii_whitespace().eq(["0", "0", "0", "0"])
 }
 
-fn root_worker() -> Result<(), Unverified> {
+pub(crate) fn root_worker() -> Result<(), Unverified> {
     let mut status = String::new();
     fs::File::open("/proc/self/status").map_err(|_| Unverified)?
         .take(16385).read_to_string(&mut status).map_err(|_| Unverified)?;
