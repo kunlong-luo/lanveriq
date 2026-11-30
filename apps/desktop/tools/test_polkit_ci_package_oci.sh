@@ -16,9 +16,11 @@ cfg=/etc/lanveriq-agent/agent.toml
 state=/var/lib/private/lanveriq-agent/ci-state
 /usr/bin/python3 "$src" init
 pid=
+lock_pid=
 cleanup() {
   local rc=$?
   if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || :; wait "$pid" 2>/dev/null || :; fi
+  if [[ -n "$lock_pid" ]]; then kill "$lock_pid" 2>/dev/null || :; wait "$lock_pid" 2>/dev/null || :; fi
   if ((rc)); then cat /tmp/lanveriq-ci-package.log >&2 || :; fi
 }
 trap cleanup EXIT
@@ -68,6 +70,60 @@ with sqlite3.connect("/run/lanveriq-ci-package/transactions.sqlite") as conn:
         raise SystemExit(f"FAIL: unexpected rejected transaction counts {counts}")
 PY
     echo "PASS: $LANVERIQ_CI_PACKAGE_CASE denied despite real OS grant; no package installed; failed grant cannot replay"
+    exit 0
+    ;;
+  upgrade)
+    call nobody Execute upgrade 1 NO_GRANT
+    call daemon Execute upgrade 2 NO_GRANT
+    call nobody Execute install 1 PACKAGE_COMMITTED
+    [[ "$(dpkg-query -W -f='${Status}|${Version}' "$pkg")" == 'install ok installed|0.1.0~dev0' ]]
+    [[ ! -e "$boot" && ! -L "$boot" ]]
+    install -d -m 0700 "$(dirname "$cfg")" "$(dirname "$state")"
+    printf '%s\n' 'schema_version = 1' '[runtime]' 'cycle_seconds = 30' > "$cfg"
+    printf '%s\n' 'CI synthetic state keep' > "$state"
+    before=$(sha256sum "$cfg" "$state")
+    call nobody Execute upgrade 2 PACKAGE_COMMITTED
+    [[ "$(dpkg-query -W -f='${Status}|${Version}' "$pkg")" == 'install ok installed|0.1.0~dev1' ]]
+    call nobody Execute upgrade 2 REPLAY_DENIED
+    call nobody Execute upgrade 3 STATE_DENIED
+    [[ ! -e "$boot" && ! -L "$boot" && "$(sha256sum "$cfg" "$state")" == "$before" ]]
+    call nobody Execute remove 4 PACKAGE_COMMITTED
+    absent
+    [[ "$(sha256sum "$cfg" "$state")" == "$before" ]]
+    # Real POSIX dpkg frontend lock causes the native APT install to fail.
+    # This proves error handling after invoking APT, not a mid-dpkg crash.
+    /usr/bin/python3 -u - <<'PY' > /tmp/lanveriq-ci-lock-ready &
+import fcntl
+import signal
+with open("/var/lib/dpkg/lock-frontend", "a") as lock:
+    fcntl.lockf(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    print("LOCKED", flush=True)
+    signal.pause()
+PY
+    lock_pid=$!
+    for _ in {1..50}; do
+      if grep -Fxq LOCKED /tmp/lanveriq-ci-lock-ready; then break; fi
+      kill -0 "$lock_pid"
+      sleep 0.1
+    done
+    grep -Fxq LOCKED /tmp/lanveriq-ci-lock-ready
+    call nobody Execute install 5 RECOVERY_REQUIRED
+    grep -Ei 'lock.*(held|unable|could not)|could not get lock|unable to acquire' /tmp/lanveriq-ci-package.log
+    kill "$lock_pid"; wait "$lock_pid" || :; lock_pid=
+    kill "$pid"; wait "$pid" || :; pid=
+    start_lab
+    call nobody Execute install 5 REPLAY_DENIED
+    call nobody Execute install 6 RECOVERY_REQUIRED
+    absent
+    [[ "$(sha256sum "$cfg" "$state")" == "$before" ]]
+    /usr/bin/python3 - <<'PY'
+import sqlite3
+with sqlite3.connect("/run/lanveriq-ci-package/transactions.sqlite") as conn:
+    counts = dict(conn.execute("SELECT status,count(*) FROM grants GROUP BY status"))
+    if counts != {"committed": 3, "failed": 1, "executing": 1, "pending": 1}:
+        raise SystemExit(f"FAIL: unexpected upgrade transaction counts {counts}")
+PY
+    echo 'PASS: two-version signed APT upgrade (same ELF control), no boot link, retained data, actual lock failure blocks all fresh grants after broker restart; OCI only'
     exit 0
     ;;
   approved) ;;

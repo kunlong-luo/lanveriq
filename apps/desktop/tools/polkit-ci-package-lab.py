@@ -27,7 +27,11 @@ REPO = pathlib.Path("/mnt/lanveriq-lab")
 ANCHOR = pathlib.Path("/mnt/lanveriq-anchor")
 NAME = "lanveriq-agent-offline-preview"
 VERSION = "0.1.0~dev1"
-DEB = REPO / "repo/pool/main/l/lanveriq-agent-offline-preview" / (NAME + "_" + VERSION + "_amd64.deb")
+PRIOR_VERSION = "0.1.0~dev0"
+CASE = os.environ.get("LANVERIQ_CI_PACKAGE_CASE")
+POOL = REPO / "repo/pool/main/l/lanveriq-agent-offline-preview"
+DEB = POOL / (NAME + "_" + VERSION + "_amd64.deb")
+PRIOR_DEB = POOL / (NAME + "_" + PRIOR_VERSION + "_amd64.deb")
 RELEASE = REPO / "repo/dists/lab/InRelease"
 BIN = pathlib.Path("/usr/bin/lanveriq-agent")
 UNIT = pathlib.Path("/usr/lib/systemd/system/lanveriq-agent.service")
@@ -48,6 +52,7 @@ def safe_scope():
     return (os.geteuid() == 0 and pathlib.Path("/.dockerenv").is_file()
             and os.environ.get("LANVERIQ_CI_PACKAGE_TRANSACTION_L2") == "disposable-oci-only"
             and os.environ.get("LANVERIQ_LIFECYCLE_AUTH_L2") == "disposable-oci-only"
+            and CASE in ("approved", "tampered-deb", "wrong-signer", "upgrade")
             and not pathlib.Path("/run/systemd/system").exists()
             and all(os.statvfs(p).f_flag & os.ST_RDONLY for p in (ROOT, REPO, ANCHOR)))
 
@@ -69,11 +74,14 @@ def package_state():
     result = subprocess.run(
         ["/usr/bin/dpkg-query", "-W", "-f=${Status}|${Version}", NAME],
         text=True, capture_output=True, timeout=5, check=False)
-    if result.returncode == 1 and not BIN.exists() and not UNIT.exists():
+    if result.returncode == 1 and all(not p.exists() and not p.is_symlink()
+                                      for p in (BIN, UNIT)):
         return "absent"
-    if result.returncode == 0 and result.stdout == "install ok installed|" + VERSION:
-        if digest(BIN) == approved("elf") and digest(UNIT) == approved("unit"):
-            return "installed"
+    versions = (PRIOR_VERSION, VERSION) if CASE == "upgrade" else (VERSION,)
+    for version in versions:
+        if result.returncode == 0 and result.stdout == "install ok installed|" + version:
+            if digest(BIN) == approved("elf") and digest(UNIT) == approved("unit"):
+                return version
     raise ValueError("unexpected package state")
 
 
@@ -90,19 +98,38 @@ def transact_package(operation):
         raise ValueError("scope changed")
     if digest(DEB) != approved("deb") or digest(RELEASE) != approved("release"):
         return "ARTIFACT_DENIED"
+    if CASE == "upgrade" and digest(PRIOR_DEB) != approved("prior-deb"):
+        return "ARTIFACT_DENIED"
     before = package_state()
-    retained = tuple(digest(p) if p.exists() else None for p in (CONFIG, STATE))
+    retained = tuple(digest(p) if p.exists() or p.is_symlink() else None
+                     for p in (CONFIG, STATE))
     if operation == "install" and before == "absent":
-        run_apt("update")
-        run_apt("--no-install-recommends", "-y", "install", NAME + "=" + VERSION)
-        expected = "installed"
-    elif operation == "remove" and before == "installed":
-        run_apt("-y", "remove", NAME)
+        expected = PRIOR_VERSION if CASE == "upgrade" else VERSION
+        arguments = ("--no-install-recommends", "--no-remove", "-y",
+                     "install", NAME + "=" + expected)
+    elif operation == "upgrade" and CASE == "upgrade" and before == PRIOR_VERSION:
+        expected = VERSION
+        arguments = ("--only-upgrade", "--no-install-recommends", "--no-remove",
+                     "-y", "install", NAME + "=" + expected)
+    elif operation == "remove" and before in (PRIOR_VERSION, VERSION):
         expected = "absent"
+        arguments = ("-y", "remove", NAME)
     else:
         return "STATE_DENIED"
+    if operation in ("install", "upgrade"):
+        try:
+            run_apt("update")
+        except (OSError, subprocess.SubprocessError) as exc:
+            # No package mutation has been invoked. Preserve the native
+            # apt-secure rejection log and spend the denied test grant.
+            print(f"CI package index failed: {type(exc).__name__}", flush=True)
+            return "UNVERIFIED"
+    # Any error from here on leaves the durable reservation unresolved.
+    # A subprocess exit/timeout does not establish dpkg rollback.
+    run_apt(*arguments)
     if (package_state() != expected or BOOT.exists() or BOOT.is_symlink()
-            or tuple(digest(p) if p.exists() else None for p in (CONFIG, STATE)) != retained):
+            or tuple(digest(p) if p.exists() or p.is_symlink() else None
+                     for p in (CONFIG, STATE)) != retained):
         raise ValueError("unexpected package or retained state")
     return "PACKAGE_COMMITTED"
 
@@ -115,7 +142,10 @@ def initialize():
     with sqlite3.connect(DB) as conn:
         conn.execute("CREATE TABLE grants(nonce TEXT PRIMARY KEY, uid INTEGER NOT NULL, "
                      "operation TEXT NOT NULL, status TEXT NOT NULL)")
-        for i, op in enumerate(("install", "install", "remove", "remove", "install", "install", "install"), 1):
+        operations = (("install", "upgrade", "upgrade", "remove", "install", "install")
+                      if CASE == "upgrade" else
+                      ("install", "install", "remove", "remove", "install", "install", "install"))
+        for i, op in enumerate(operations, 1):
             conn.execute("INSERT INTO grants VALUES (?, ?, ?, 'pending')",
                          (f"{i:032x}", uid, op))
     DB.chmod(0o600)
@@ -124,7 +154,8 @@ def initialize():
 class PackageLab(fixture.LifecycleLab):
     def transact(self, operation, nonce, sender, cancel):
         operation, nonce = str(operation), str(nonce)
-        if operation not in ("install", "remove") or fixture.NONCE.fullmatch(nonce) is None:
+        operations = ("install", "upgrade", "remove") if CASE == "upgrade" else ("install", "remove")
+        if operation not in operations or fixture.NONCE.fullmatch(nonce) is None:
             return "INVALID"
         try:
             if not safe_scope():
@@ -157,11 +188,13 @@ class PackageLab(fixture.LifecycleLab):
                 if result.returncode != 0 or self.peer(sender) != (uid, pid):
                     return "UNVERIFIED"
                 conn.execute("UPDATE grants SET status='executing' WHERE nonce=?", (nonce,))
-            outcome = "UNVERIFIED"
             try:
                 outcome = transact_package(operation)
             except (OSError, ValueError, subprocess.SubprocessError) as exc:
-                print(f"CI package transaction failed: {type(exc).__name__}", flush=True)
+                print(f"CI package transaction unresolved: {type(exc).__name__}", flush=True)
+                # Do not change executing to failed: a mutation may have
+                # partially completed. Same and fresh requests stay blocked.
+                return "RECOVERY_REQUIRED"
             with sqlite3.connect(DB, timeout=2) as conn:
                 conn.execute("UPDATE grants SET status=? WHERE nonce=? AND status='executing'",
                              ("committed" if outcome == "PACKAGE_COMMITTED" else "failed", nonce))

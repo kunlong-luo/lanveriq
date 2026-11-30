@@ -33,10 +33,15 @@ def main():
         for role in ("publisher", "attacker"):
             homes[role] = base / (role + "-gnupg")
             apt.private_signer(homes[role], public / (role + ".gpg"), role)
-        for case in ("approved", "tampered-deb", "wrong-signer"):
+        prior = apt.create_prior_version_archive(archive, base / apt.PRIOR_NAME)
+        for case in ("approved", "tampered-deb", "wrong-signer", "upgrade"):
             repo = base / (case + "-repo")
             repo.mkdir()
-            apt.prepare_case(repo, archive, "wrong-signer" if case == "wrong-signer" else "signed-install-reinstall-remove", homes, public)
+            repository_case = ("wrong-signer" if case == "wrong-signer" else
+                               apt.VERSION_CASES[0] if case == "upgrade" else
+                               "signed-install-reinstall-remove")
+            apt.prepare_case(repo, archive, repository_case, homes, public,
+                             historical=prior if case == "upgrade" else None)
             anchor = base / (case + "-anchor")
             anchor.mkdir()
             payload = base / (case + "-payload")
@@ -48,6 +53,9 @@ def main():
             ):
                 (anchor / (label + ".sha256")).write_text(
                     hashlib.sha256(file.read_bytes()).hexdigest() + "\n", encoding="ascii")
+            if case == "upgrade":
+                (anchor / "prior-deb.sha256").write_text(
+                    hashlib.sha256(prior.read_bytes()).hexdigest() + "\n", encoding="ascii")
             if case == "tampered-deb":
                 target = repo / "repo/pool/main/l/lanveriq-agent-offline-preview" / apt.NAME
                 with target.open("ab") as file:

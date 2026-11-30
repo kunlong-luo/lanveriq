@@ -80,6 +80,12 @@ Implementation layout **proposal only**: apps/desktop for the GPUI native Rust G
 3. **G-05.3**：GPUI 向导接入固定接口，仅在受审隔离环境走安装→真实包状态→升级/恢复→卸载保留数据；用原生系统权限对话框验证拒绝、取消、伪造主体、重复请求和签名/版本替换。没有产品 broker 时不打开安装按钮；不重复已有分层 PASS 冒充本轮联合验收。
 4. **G-05.4**：独立批准真实签名/托管、设备与操作者范围后，进行具名 Pop!_OS 24.04 实机流程及 COSMIC/Wayland 发行 L3；KDE/X11 是既有本机开发主会话，不能替代 COSMIC L3。单次 GUI 验收汇总为脱敏报告，不要求普通用户编译/逐条命令。真实宿主安装、发布、生产权限均未批准，G-05/G-09 OPEN。
 
+### G-05.2 实施记录（2026-11-30，隔离源码，待 CI）
+
+- 基线 [48263283](https://github.com/kunlong-luo/lanveriq/commit/48263283c97988668344e8774ea5be1977f44bcf) 的源码预览 #46399584913、RD-2 #46399584889 SUCCESS；[docs #46399584850](https://github.com/kunlong-luo/lanveriq/actions/runs/46399584850) FAIL，实际日志为 CURRENT_STATUS 超过 LIVE 预算；[Next #46399584919](https://github.com/kunlong-luo/lanveriq/actions/runs/46399584919) FAIL 于文档检查步骤（原日志读取失败）。缩短 LIVE 状态，保留原失败，不修改验证上限。
+- 既有 [固定动作签名 APT OCI #46229663324](https://github.com/kunlong-luo/lanveriq/actions/runs/46229663324)、[systemd #46228305005](https://github.com/kunlong-luo/lanveriq/actions/runs/46228305005)、[GPUI #46238570026](https://github.com/kunlong-luo/lanveriq/actions/runs/46238570026) 已复核 SUCCESS（历史分层）。本轮直接扩展既有 networkless OCI package transaction：固定 dev0→dev1 签名 APT 升级、独立升级 grant、实际 dpkg 版本和固定 ELF/unit 摘要、留存数据、拒绝同版重复升级；复用既有 prior repack（同 ELF，不是不同源码版本）。未新增产品 Polkit policy、root 运行入口、GUI 权限或正式包。
+- 修复既有 OCI 事务对包操作异常直接记 failed 的不安全语义：APT update 明确失败时尚未调用安装；实际 APT mutation 或最终状态未知时保留持久 executing 预约，拒绝同/新请求。新增真实 dpkg frontend lock 导致的 APT 安装失败、服务重启后新请求阻断测试，不宣称真实 dpkg 中途崩溃或可恢复。所有新测试 PENDING，尚无 PASS；独立发行根、高水位、可信时间、正式产品 broker、授权宿主 L3 仍 NOT RUN，G-05/G-09 OPEN。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.
