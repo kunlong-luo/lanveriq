@@ -391,6 +391,12 @@ ce21c1cd 的 [Broker #46413607976](https://github.com/kunlong-luo/lanveriq/actio
 
 在现有 IPC review 增加仅非发行的原生授权 port，复用同连接 policy::review_plan 及固定动作，root 检查、计划 ID 派生取消标识；OS YES 仍映射 Denied，取消独立，未决 challenge/错误不作为普通拒绝。同步 coordinator 区分 AuthorizationUnresolved；Journaled 同一 worker 锁住后续授权/预约/执行（未发生包事务，SQLite 不写预约；不是跨重启 prompt 防护）。现有 integration bridge 在同步 worker 内只对授权 future 使用现有 Tokio runtime，避免在 SQLite runtime 内嵌套；新增 nonroot 原生 port 拒绝及未决不写账本负测，复用现有 Agent SQLite tests，无新依赖、无新的可部署服务、默认 PackageApi 不变、无实际正向授权。新 SHA CI PENDING；尚不能证明同一具名 VM 图形会话内执行、跨重启 prompt 收尾或 native APT 完整锁。A-03 未结项，71/100，G-05 OPEN，Gate 0/10；正式发行及生产仍 OFF。
 
+### 方案 A-03：APT 原生锁内操作清单复核（2026-12-01）
+
+[96b15a66](https://github.com/kunlong-luo/lanveriq/commit/96b15a6676a961ade18e0c26ce7d410bf5f5479f) Broker #46584693526（含 integration-graph）、Agent #46584693525、docs #46584693514、Next #46584693485、RD-2 #46584693488、preview #46584693512 SUCCESS；Native Polkit OCI #46584693746 复核时 RUNNING。
+
+本轮直接扩展现有 OCI APT 执行端：保留全部原 scope 与前置 simulation，实际 mutation 增加固定 APT DPkg::Pre-Install-Pkgs v3 原生 hook（[Ubuntu 24.04 APT 手册](https://manpages.ubuntu.com/manpages/noble/man5/apt.conf.5.html)；[APT 2.7.14 实现](https://github.com/Debian/apt/blob/2.7.14/apt-pkg/deb/dpkgpm.cc)）。只在原 RO tools mount 调用 Python 标准库只读检查，不安装 host policy/新服务；检查 APT hook fd、frontend lock 标志及 /proc/locks 中同一 apt-get 祖先进程实际 POSIX 锁，精确单包旧/新版本/amd64/unpack/configure 或 remove 清单，实际 archive SHA256，拒绝额外操作、错误版本、缺锁/归档/未知协议；实际命令固定禁用 purge/autoremove/NoLocking，缺 hook PASS 标识保留未决。现有 OCI lifecycle 使用同一模块；workflow 增加协议正负测试。新 SHA CI PENDING。该原生 hook 只验证 dpkg 调用前检查点，不能保证整个系统事务锁、所有 triggers/maintainer hooks、外部 root 或 GUI/VM 状态，不是正式 host 执行端。无具名 VM、真实逐次认证/安装/升级/卸载联合验收 NOT RUN。A-03 未结项，71/100，G-05 OPEN，Gate 0/10。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

@@ -9,6 +9,7 @@ use crate::transaction::{
     apt_plan::{AptPlan, PackageIdentity},
     os_peer,
 };
+use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -64,11 +65,15 @@ pub(crate) fn direct_scope() -> bool {
         })
 }
 
-fn native_apt(args: &[&str]) -> Result<String, Unverified> {
+fn native_apt(
+    args: &[&str],
+    mutation: Option<(&Plan, PackageIdentity)>,
+) -> Result<String, Unverified> {
     if !direct_scope() {
         return Err(Unverified);
     }
-    let output = Command::new("/usr/bin/timeout")
+    let mut command = Command::new("/usr/bin/timeout");
+    command
         .args(["--kill-after=1s", "45s", "/usr/bin/apt-get"])
         .args([
             "-oDir::Etc::sourcelist=/mnt/lanveriq-lab/lab.sources",
@@ -82,19 +87,50 @@ fn native_apt(args: &[&str]) -> Result<String, Unverified> {
             "-oAcquire::Check-Date=true",
             "-oAPT::Update::Error-Mode=any",
             "-oAPT::Sandbox::User=root",
+            "-oDebug::NoLocking=false",
+            "-oDPkg::Lock::Timeout=0",
+            "-oAPT::Get::Purge=false",
+            "-oAPT::Get::AutomaticRemove=false",
         ])
-        .args(args)
         .env_clear()
         .env("LC_ALL", "C")
         .env("DEBIAN_FRONTEND", "noninteractive")
         .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
-        .stdin(std::process::Stdio::null())
-        .output()
-        .map_err(|_| Unverified)?;
+        .stdin(std::process::Stdio::null());
+    if let Some((plan, identity)) = mutation {
+        let action = match plan.action() {
+            Action::Install => "install",
+            Action::Upgrade => "upgrade",
+            Action::Remove => "remove",
+        };
+        let mut digest = String::with_capacity(64);
+        for byte in plan.before().release.archive {
+            write!(&mut digest, "{byte:02x}").map_err(|_| Unverified)?;
+        }
+        command
+            .args([
+                "-oDPkg::Pre-Install-Pkgs::=/usr/bin/python3 /mnt/lanveriq-broker-source/verify_apt_locked_operations.py",
+                "-oDPkg::Tools::options::/usr/bin/python3::Version=3",
+            ])
+            .env("LANVERIQ_LOCKED_APT_REVIEW", "disposable-only")
+            .env("LANVERIQ_LOCKED_APT_ACTION", action)
+            .env("LANVERIQ_LOCKED_APT_PACKAGE", identity.name())
+            .env("LANVERIQ_LOCKED_APT_ARCHIVE", digest);
+    }
+    let output = command.args(args).output().map_err(|_| Unverified)?;
     let stdout = String::from_utf8(output.stdout).map_err(|_| Unverified)?;
     println!("{stdout}");
     eprintln!("{}", String::from_utf8_lossy(&output.stderr));
     if !output.status.success() {
+        return Err(Unverified);
+    }
+    if mutation.is_some()
+        && stdout
+            .lines()
+            .filter(|line| *line == "PASS: native APT locked operation reviewed")
+            .count()
+            != 1
+    {
         return Err(Unverified);
     }
     Ok(stdout)
@@ -122,13 +158,13 @@ pub(crate) fn execute_oci(plan: &Plan, identity: PackageIdentity) -> Result<(), 
     let arguments = operation.arguments();
     let args: Vec<&str> = arguments.iter().map(String::as_str).collect();
     if plan.action() != Action::Remove {
-        native_apt(&["update"])?;
+        native_apt(&["update"], None)?;
     }
     let mut simulation = vec!["--simulate"];
     simulation.extend_from_slice(&args);
-    if !operation.matches_simulation(&native_apt(&simulation)?) {
+    if !operation.matches_simulation(&native_apt(&simulation, None)?) {
         return Err(Unverified);
     }
-    native_apt(&args)?;
+    native_apt(&args, Some((plan, identity)))?;
     Ok(())
 }

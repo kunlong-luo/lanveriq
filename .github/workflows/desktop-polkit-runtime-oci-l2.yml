@@ -25,6 +25,7 @@ on:
       - 'apps/desktop/tools/polkit-ci-package-lab.py'
       - 'apps/desktop/tools/test_polkit_ci_package_oci.sh'
       - 'apps/desktop/tools/verify_polkit_ci_package_oci.py'
+      - 'apps/desktop/tools/verify_apt_locked_operations.py'
       - 'apps/desktop/tools/verify_desktop_agent_signed_apt_oci_lab.py'
       - 'apps/agent/src/**'
       - 'apps/agent/tests/broker_ledger_sqlite.rs'
@@ -170,6 +171,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           python3 -m py_compile apps/desktop/tools/polkit-ci-package-lab.py apps/desktop/tools/verify_polkit_ci_package_oci.py
+          python3 apps/desktop/tools/verify_apt_locked_operations.py --self-test
           bash -n apps/desktop/tools/test_polkit_ci_package_oci.sh
           cargo +1.100.0 build --release --locked -p lanveriq-agent --manifest-path apps/agent/Cargo.toml
           tmp=$(mktemp -d -t lanveriq-ci-package.XXXXXXXX)
