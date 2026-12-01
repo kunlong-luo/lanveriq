@@ -2,7 +2,7 @@
 //! An OS result is not a release grant. No package operation or policy
 //! installation exists in this module. Interactive review is only reached
 //! after a fresh, owned prepared plan from the system-review backend.
-use crate::{native, transaction::{Action, Plan, Unverified}};
+use crate::{native, transaction::{Action, Authorization, Plan, Unverified}};
 use std::collections::HashMap;
 use zbus::{Connection, Proxy, zvariant::Value};
 
@@ -16,6 +16,17 @@ pub(crate) enum Observation {
     Challenge,
     Dismissed,
     OsYesNotApproved,
+}
+
+// No product or VM execution authority is available in this build.
+// OS YES is deliberately non-authoritative; an unresolved challenge
+// must not be interpreted as an explicit denial.
+pub(crate) fn coordinator_result(observation: Observation) -> Result<Authorization, Unverified> {
+    match observation {
+        Observation::Denied | Observation::OsYesNotApproved => Ok(Authorization::Denied),
+        Observation::Dismissed => Ok(Authorization::Cancelled),
+        Observation::Challenge => Err(Unverified),
+    }
 }
 
 fn action_id(action: Action) -> &'static str {
@@ -177,6 +188,14 @@ pub(crate) async fn test_native_denial(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn native_review_cannot_grant_coordinator_execution() {
+        assert_eq!(coordinator_result(Observation::Denied), Ok(Authorization::Denied));
+        assert_eq!(coordinator_result(Observation::OsYesNotApproved), Ok(Authorization::Denied));
+        assert_eq!(coordinator_result(Observation::Dismissed), Ok(Authorization::Cancelled));
+        assert_eq!(coordinator_result(Observation::Challenge), Err(Unverified));
+    }
+
     #[test]
     fn only_a_fresh_challenge_can_request_interaction() {
         assert_eq!(requires_prompt(&Observation::Challenge), Ok(true));

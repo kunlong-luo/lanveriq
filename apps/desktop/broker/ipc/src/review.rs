@@ -1,7 +1,7 @@
 //! Unified read-only candidate review, NOT an approved authority provider.
 use crate::host_state::{self, HostEvidence};
 use crate::release::{ArchiveEvidence, Bundle, CandidateAnchor, verify_package_candidate};
-use crate::transaction::Unverified;
+use crate::transaction::{Authorization, Plan, Unverified};
 
 pub struct ReviewInput<'a> {
     pub anchor: &'a CandidateAnchor,
@@ -69,6 +69,20 @@ pub fn inspect_signed_candidate(
     let (target, historical) = verify_set(current, prior)?;
     let host = host_state::inspect_with_history(&target, historical.as_ref())?;
     Ok(ReviewEvidence { target, historical, host })
+}
+
+/// Nonrelease authorization port for a dedicated coordinator worker.
+/// Only the receiving system-bus connection is acceptable to the caller;
+/// this is not a public D-Bus method or a positive execution authority.
+/// The current adapter can only deny, cancel or report uncertainty.
+pub async fn authorize_nonrelease(
+    connection: &zbus::Connection,
+    plan: &Plan,
+) -> Result<Authorization, Unverified> {
+    host_state::root_worker()?;
+    let cancellation_id = format!("lanveriq-{}", hex::encode(plan.id()));
+    let observation = crate::policy::review_plan(connection, plan, &cancellation_id).await?;
+    crate::policy::coordinator_result(observation)
 }
 
 #[cfg(test)]

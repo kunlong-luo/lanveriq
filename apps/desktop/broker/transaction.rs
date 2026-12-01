@@ -70,6 +70,7 @@ pub struct PostState {
 pub enum Outcome {
     Denied,
     Cancelled,
+    AuthorizationUnresolved,
     Changed,
     Replay,
     RecoveryRequired,
@@ -122,6 +123,9 @@ impl Plan {
 /// transaction boundary, and never start/enable services or delete data.
 pub trait SystemOperations {
     fn observe(&mut self, sender: &str) -> Result<Snapshot, Unverified>;
+    // An error means authorization is uncertain (e.g. an interrupted
+    // native prompt), not an explicit denial. The owning worker must
+    // refuse further requests until the uncertainty is independently resolved.
     fn authorize(&mut self, plan: &Plan) -> Result<Authorization, Unverified>;
     fn apply(&mut self, plan: &Plan) -> Result<(), Unverified>;
     fn verify_post(&mut self, plan: &Plan) -> Result<PostState, Unverified>;
@@ -232,7 +236,8 @@ pub fn execute<P: Platform>(platform: &mut P, sender: &str, plan: Plan) -> Outco
     match platform.authorize(&plan) {
         Ok(Authorization::Granted) => {}
         Ok(Authorization::Cancelled) => return Outcome::Cancelled,
-        _ => return Outcome::Denied,
+        Ok(Authorization::Denied) => return Outcome::Denied,
+        Err(_) => return Outcome::AuthorizationUnresolved,
     }
     if !unchanged(platform, &plan) {
         return Outcome::Changed;

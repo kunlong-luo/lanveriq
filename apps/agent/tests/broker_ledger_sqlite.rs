@@ -59,7 +59,7 @@ fn provision_at(path: &Path) {
 struct FakeSystem {
     fail: bool,
     target: u8,
-    authorization: Authorization,
+    authorization: Result<Authorization, Unverified>,
     change_on_authorize: bool,
 }
 impl SystemOperations for FakeSystem {
@@ -90,7 +90,7 @@ impl SystemOperations for FakeSystem {
         if self.change_on_authorize {
             self.target = 9;
         }
-        Ok(self.authorization)
+        self.authorization
     }
     fn apply(&mut self, _: &Plan) -> Result<(), Unverified> {
         if self.fail { Err(Unverified) } else { Ok(()) }
@@ -111,7 +111,7 @@ fn adapter(path: &Path, fail: bool, target: u8) -> Journaled<FakeSystem> {
         FakeSystem {
             fail,
             target,
-            authorization: Authorization::Granted,
+            authorization: Ok(Authorization::Granted),
             change_on_authorize: false,
         },
         SqliteLedger::open_existing(path).unwrap(),
@@ -158,7 +158,7 @@ fn actual_ledger_is_untouched_until_authorization_and_fresh_observation() {
             FakeSystem {
                 fail: true,
                 target: 1,
-                authorization,
+                authorization: Ok(authorization),
                 change_on_authorize,
             },
             SqliteLedger::open_existing(&path).unwrap(),
@@ -172,6 +172,36 @@ fn actual_ledger_is_untouched_until_authorization_and_fresh_observation() {
         let p = plan(&mut b, 7);
         assert_eq!(execute(&mut b, ":1.42", p), Outcome::Committed);
     }
+}
+
+#[test]
+fn uncertain_authorization_blocks_worker_without_package_reservation() {
+    let (_dir, path) = provision();
+    let mut a = Journaled::new(
+        FakeSystem {
+            fail: true,
+            target: 1,
+            authorization: Err(Unverified),
+            change_on_authorize: false,
+        },
+        SqliteLedger::open_existing(&path).unwrap(),
+    );
+    let first = plan(&mut a, 7);
+    assert_eq!(
+        execute(&mut a, ":1.42", first),
+        Outcome::AuthorizationUnresolved
+    );
+    let fresh = plan(&mut a, 8);
+    assert_eq!(a.readiness(&fresh), Err(Unverified));
+    assert_eq!(a.reserve(&fresh), Err(Unverified));
+    assert_eq!(a.apply(&fresh), Err(Unverified));
+    assert_eq!(execute(&mut a, ":1.42", fresh), Outcome::RecoveryRequired);
+    drop(a);
+    // The package ledger remains untouched. This does not authorize
+    // restarting a real worker while an OS prompt is still unresolved.
+    let mut reopened = adapter(&path, false, 1);
+    let first = plan(&mut reopened, 7);
+    assert_eq!(reopened.readiness(&first), Ok(Readiness::Available));
 }
 
 #[test]
@@ -194,7 +224,7 @@ fn durable_readiness_refuses_before_authorization_and_preserves_atomic_reserve()
         FakeSystem {
             fail: true,
             target: 1,
-            authorization: Authorization::Denied,
+            authorization: Ok(Authorization::Denied),
             change_on_authorize: false,
         },
         SqliteLedger::open_existing(&path).unwrap(),

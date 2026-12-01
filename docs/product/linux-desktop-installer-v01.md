@@ -385,6 +385,12 @@ ce21c1cd 的 [Broker #46413607976](https://github.com/kunlong-luo/lanveriq/actio
 
 复用现有 policy.rs：同一固定 system bus 上解析 Polkit authority unique owner，前置无交互检查必须是 Challenge 才请求交互，明确 Denied 不弹窗，已授权/取消/缓存或矛盾结果拒绝；前后重新核对 native sender/logind 与同一 authority owner，查询及超时取消固定到该 owner，变化视为不确定。新增前置分类负测；原 OsYesNotApproved、Unapproved、默认 capability 和 OCI scope 不变，无授权授予、无系统事务调用。此为原生逐次授权接线的前置加固而非真正执行端；无具名图形 VM，实际 prompt、正向执行、完整 APT 锁与 GPUI 安装闭环 NOT RUN。新功能 CI PENDING；A-03 未结项，71/100，G-05 OPEN，Gate 0/10。
 
+### 方案 A-03：原生授权与持久事务 worker 接缝（2026-12-01）
+
+[052cb9fa](https://github.com/kunlong-luo/lanveriq/commit/052cb9fab11b50ed4a1125d2b3847d377b129849) 六项 CI SUCCESS：Broker #46583483309、Native Polkit OCI #46583483347、docs #46583483247、Next #46583483326、RD-2 #46583483398、preview #46583483357；49187786 原生 OCI #46583048540 SUCCESS，13a39455 产品联合 #46577535640 SUCCESS。此前文档失败原样保留。
+
+在现有 IPC review 增加仅非发行的原生授权 port，复用同连接 policy::review_plan 及固定动作，root 检查、计划 ID 派生取消标识；OS YES 仍映射 Denied，取消独立，未决 challenge/错误不作为普通拒绝。同步 coordinator 区分 AuthorizationUnresolved；Journaled 同一 worker 锁住后续授权/预约/执行（未发生包事务，SQLite 不写预约；不是跨重启 prompt 防护）。现有 integration bridge 在同步 worker 内只对授权 future 使用现有 Tokio runtime，避免在 SQLite runtime 内嵌套；新增 nonroot 原生 port 拒绝及未决不写账本负测，复用现有 Agent SQLite tests，无新依赖、无新的可部署服务、默认 PackageApi 不变、无实际正向授权。新 SHA CI PENDING；尚不能证明同一具名 VM 图形会话内执行、跨重启 prompt 收尾或 native APT 完整锁。A-03 未结项，71/100，G-05 OPEN，Gate 0/10；正式发行及生产仍 OFF。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

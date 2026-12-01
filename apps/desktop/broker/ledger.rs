@@ -312,10 +312,17 @@ impl Ledger for SqliteLedger {
 pub struct Journaled<S> {
     system: S,
     ledger: SqliteLedger,
+    // A native authorization error must not be followed by another prompt
+    // on the same worker. No package reservation has been made at this point.
+    authorization_unresolved: bool,
 }
 impl<S: SystemOperations> Journaled<S> {
     pub fn new(system: S, ledger: SqliteLedger) -> Self {
-        Self { system, ledger }
+        Self {
+            system,
+            ledger,
+            authorization_unresolved: false,
+        }
     }
 }
 impl<S: SystemOperations> SystemOperations for Journaled<S> {
@@ -323,9 +330,19 @@ impl<S: SystemOperations> SystemOperations for Journaled<S> {
         self.system.observe(sender)
     }
     fn authorize(&mut self, plan: &Plan) -> Result<Authorization, Unverified> {
-        self.system.authorize(plan)
+        if self.authorization_unresolved {
+            return Err(Unverified);
+        }
+        let result = self.system.authorize(plan);
+        if result.is_err() {
+            self.authorization_unresolved = true;
+        }
+        result
     }
     fn apply(&mut self, plan: &Plan) -> Result<(), Unverified> {
+        if self.authorization_unresolved {
+            return Err(Unverified);
+        }
         self.ledger.custody.check()?;
         self.system.apply(plan)
     }
@@ -338,10 +355,16 @@ impl<S: SystemOperations> SystemOperations for Journaled<S> {
 }
 impl<S: SystemOperations> Ledger for Journaled<S> {
     fn readiness(&mut self, plan: &Plan) -> Result<Readiness, Unverified> {
+        if self.authorization_unresolved {
+            return Err(Unverified);
+        }
         self.ledger.readiness(plan)
     }
 
     fn reserve(&mut self, plan: &Plan) -> Result<Reservation, Unverified> {
+        if self.authorization_unresolved {
+            return Err(Unverified);
+        }
         self.ledger.reserve(plan)
     }
     fn commit(&mut self, plan: &Plan) -> Result<(), Unverified> {
