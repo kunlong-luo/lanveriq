@@ -47,7 +47,7 @@
 
 **MVP-01～16 与 WEB-UI-01 限定结项**，完整功能 SHA、CI、所有人观察、历史失败及 NOT RUN 见[任务账本](planning/local-mvp-tasks.md)。实际宿主安装、新注册、连续流程及独立 L3 未验。G-01～10 OPEN；71/100，NO-GO。
 
-**G-05 独立专项进行中**：[规范及证据](product/linux-desktop-installer-v01.md)。签名/单账本/不同 ELF/保留树 OCI、GPUI 计划、IPC/SQLx、共享 APT、Polkit 前置及授权 worker Broker/Agent PASS；锁内操作清单 OCI 待验。图形 VM/完整锁未验。71/100、Gate 0/10。
+**G-05 独立专项进行中**：[规范及证据](product/linux-desktop-installer-v01.md)。授权 worker CI 全过；原生锁内检查 Broker/Agent PASS，实际 OCI/GPUI CI 待验。图形 VM 未具名，正向集成阻塞。71/100、Gate 0/10。
 
 ## 证据、历史及维护
 
