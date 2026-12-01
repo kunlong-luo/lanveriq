@@ -264,6 +264,10 @@ ce21c1cd 的 [Broker #46413607976](https://github.com/kunlong-luo/lanveriq/actio
 
 复用既有 pinned 历史 checkout 与 locked Cargo、原生 archive 构建/审计、APT fixture、Rust AptPlan、SQLx 单账本及现有 CI-only native Polkit。原四 + 两个 preview OCI 不变；新增 product direct OCI 仅固定 lanveriq-agent，当前 .deb 原样沿用本 job 已通过双签名验证的工件；历史 dev0 用 pinned cd031894 真实不同 ELF、当前 idle unit 和严格归档审计构造（非历史正式发行包）。RO repo/anchor 中旧/新 ELF 分别绑定，要求不同摘要；实际安装/升级/卸载及真实锁、保留文件与重开拒绝仍执行同一个原有测试。新 APT repository 是另一次临时 CI publisher 签名（同一 archive bytes，非同一 InRelease/witness），产品信任未批准；不是实际产品 D-Bus/GUI/真实 systemd 正向或完整 retained tree 验收。无宿主安装或生产许可。新 SHA CI PENDING；71/100、G-05 OPEN。
 
+### G-05.3 产品联合验收格式修复（2026-12-01）
+
+[bd96ae70](https://github.com/kunlong-luo/lanveriq/commit/bd96ae70274bc58294b08971db0b735fa55083a6) GPUI #46559638723、APT #46559638785、Broker #46559638741、docs #46559638814、Next #46559638713、RD-2 #46559638832、preview #46559638921 SUCCESS。[Agent #46559638856](https://github.com/kunlong-luo/lanveriq/actions/runs/46559638856) job 142343487577 与 [Polkit/产品 APT #46559638735](https://github.com/kunlong-luo/lanveriq/actions/runs/46559638735) job 142343487249 FAIL：均为 broker_apt_oci.rs:393/463 两处 rustfmt，Agent unit/Clippy、产品真实不同 ELF 单账本 OCI NOT RUN；不把其他 APT SUCCESS 算作产品联合通过。严格按原始 rustfmt 输出修复两处格式，无行为变更、无依赖/权限变更；新 SHA 必须完整 CI 复验。已修复上一轮 LIVE-GAP 篇幅问题（docs、Next SUCCESS）。当前仍需实际产品生命周期 PASS 才进入同一 InRelease/witness 证据绑定；不引入额外实验或开放权限。71/100，G-05 OPEN。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

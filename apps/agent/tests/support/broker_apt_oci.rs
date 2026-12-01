@@ -393,7 +393,10 @@ fn real_signed_apt_lifecycle_through_rust_coordinator_and_sqlite() {
     }
     assert_eq!(installed(), Ok(Installed::Absent));
     if identity() == PackageIdentity::ProductCandidate {
-        assert_ne!(expected_payload(OLD).unwrap(), expected_payload(NEW).unwrap());
+        assert_ne!(
+            expected_payload(OLD).unwrap(),
+            expected_payload(NEW).unwrap()
+        );
     }
     let (_dir, path) = provision();
     let original = retained().unwrap();
@@ -463,7 +466,9 @@ fn real_signed_apt_lifecycle_through_rust_coordinator_and_sqlite() {
         });
         assert_eq!(rows, vec![("committed".into(), 3), ("executing".into(), 1)]);
         if identity() == PackageIdentity::ProductCandidate {
-            println!("PASS: product identity and distinct historical/current ELF through single SQLx journal");
+            println!(
+                "PASS: product identity and distinct historical/current ELF through single SQLx journal"
+            );
         }
         println!(
             "PASS: direct Rust APT + single SQLx journal, native CI process Polkit, no Python transaction service"
