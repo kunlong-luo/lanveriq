@@ -7,11 +7,70 @@ import pathlib
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("apt_fixture", ROOT / "verify_desktop_agent_signed_apt_oci_lab.py")
 apt = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(apt)
+
+
+def verify_product_repository(repo, anchor, homes, public):
+    """One actual signed APT repo; both manifests bind those same bytes."""
+    witness_dir = repo / 'witness'
+    witness_dir.mkdir()
+    apt.private_signer(homes['witness'], public / 'witness.gpg', 'witness')
+    (repo / 'keyrings/witness.gpg').write_bytes((public / 'witness.gpg').read_bytes())
+    now = int(time.time())
+    (anchor / 'epoch').write_text(f'{now}\n', encoding='ascii')
+
+    def digest(label):
+        return (anchor / f'{label}.sha256').read_text(encoding='ascii').strip()
+
+    def seal(label, file):
+        (anchor / f'{label}.sha256').write_text(
+            hashlib.sha256(file.read_bytes()).hexdigest() + '\n', encoding='ascii')
+
+    for role, label in (('publisher', 'publisher'), ('witness', 'witness-key')):
+        seal(label, repo / f'keyrings/{role}.gpg')
+        listing = apt.run(('gpg', '--batch', '--homedir', str(homes[role]),
+                           '--with-colons', '--fingerprint', '--list-keys')).stdout.decode('ascii')
+        fingerprints = [row.split(':')[9] for row in listing.splitlines()
+                        if row.startswith('fpr:')]
+        apt.check(len(fingerprints) == 1, 'exact fixture signing fingerprint required')
+        (anchor / f'{role}.fingerprint').write_text(fingerprints[0] + '\n', encoding='ascii')
+    seal('packages', repo / 'repo/dists/lab/main/binary-amd64/Packages')
+    for role, version, sequence, archive, elf, witness, signature in (
+        ('current', apt.VERSION, 2, 'deb', 'elf', 'witness', 'signature'),
+        ('prior', apt.PRIOR_VERSION, 1, 'prior-deb', 'prior-elf', 'prior-witness', 'prior-signature'),
+    ):
+        manifest = witness_dir / f'{role}.manifest'
+        sig = witness_dir / f'{role}.sig'
+        manifest.write_text(
+            'LANVERIQ-AGENT-RELEASE-WITNESS-V1\npackage=lanveriq-agent\n'
+            f'version={version}\nsequence={sequence}\nnot_before={now - 60}\n'
+            f'not_after={now + 3600}\ninrelease_sha256={digest("release")}\n'
+            f'archive_sha256={digest(archive)}\npayload_sha256={digest(elf)}\n',
+            encoding='ascii')
+        apt.detached_witness_signature(homes['witness'], manifest, sig)
+        seal(witness, manifest)
+        seal(signature, sig)
+    # Use the native Rust verifier with its committed locked dependencies.
+    # No private key enters the container; separate anchor and repo are RO.
+    result = subprocess.run(
+        ('cargo', '+1.100.0', 'test', '--locked', '--manifest-path',
+         str(apt.ROOT / 'apps/desktop/broker/ipc/Cargo.toml'), '--lib',
+         'release::tests::verify_exact_product_lifecycle_repository',
+         '--', '--ignored', '--exact', '--nocapture'),
+        env={**os.environ, 'LANVERIQ_CI_PRODUCT_REPO': str(repo),
+             'LANVERIQ_CI_PRODUCT_ANCHOR': str(anchor)},
+        capture_output=True, timeout=300, check=False)
+    print(result.stdout.decode('utf-8', 'replace'), flush=True)
+    if result.returncode:
+        print(result.stderr.decode('utf-8', 'replace'), file=sys.stderr, flush=True)
+    apt.check(result.returncode == 0 and b'1 passed' in result.stdout and
+              b'PASS: exact product APT repository and both archives verified' in result.stdout,
+              'actual product repository native verification required')
 
 
 def product_lifecycle(base, homes, public, rust_test, product, historical_elf):
@@ -45,6 +104,8 @@ def product_lifecycle(base, homes, public, rust_test, product, historical_elf):
     ):
         (anchor / (label + '.sha256')).write_text(
             hashlib.sha256(file.read_bytes()).hexdigest() + '\n', encoding='ascii')
+    homes['witness'] = base / 'product-witness-gnupg'
+    verify_product_repository(repo, anchor, homes, public)
     print('CI product lifecycle target archive:', hashlib.sha256(product.read_bytes()).hexdigest(), flush=True)
     print('CI product lifecycle distinct ELF:', *digests, flush=True)
     binary = pathlib.Path(rust_test).resolve(strict=True)

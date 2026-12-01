@@ -252,6 +252,32 @@ fn authorize_direct(action: Action) -> Result<Authorization, Unverified> {
     }
 }
 
+// The CI driver verifies this exact repository with the native product
+// signature verifier before mounting it and its separate anchors read-only.
+// Rebind all observed bytes here; still no independent production trust.
+fn product_witness(version: &str) -> Result<Digest, Unverified> {
+    if identity() != PackageIdentity::ProductCandidate || !direct_scope() {
+        return Err(Unverified);
+    }
+    let (role, witness, signature) = match version {
+        OLD => ("prior", "prior-witness", "prior-signature"),
+        NEW => ("current", "witness", "signature"),
+        _ => return Err(Unverified),
+    };
+    for (path, label) in [
+        ("repo/dists/lab/main/binary-amd64/Packages", "packages"),
+        ("keyrings/publisher.gpg", "publisher"),
+        ("keyrings/witness.gpg", "witness-key"),
+        (&format!("witness/{role}.manifest"), witness),
+        (&format!("witness/{role}.sig"), signature),
+    ] {
+        if hash(Path::new(&format!("{LAB}/{path}")))? != anchor(label)? {
+            return Err(Unverified);
+        }
+    }
+    anchor(witness)
+}
+
 struct AptFixture {
     action: Action,
     nonce: u8,
@@ -276,6 +302,11 @@ impl SystemOperations for AptFixture {
         {
             return Err(Unverified);
         }
+        let witness = if identity() == PackageIdentity::ProductCandidate {
+            product_witness(version)?
+        } else {
+            hash(Path::new(&format!("{ANCHOR}/release.sha256")))?
+        };
         Ok(Snapshot {
             // Synthetic coordinator peer. Actual OS sender verification and
             // CI Polkit grant occur INSIDE the existing fixture service.
@@ -292,9 +323,16 @@ impl SystemOperations for AptFixture {
                 payload: expected_payload(version)?,
                 signed_index,
                 publisher_root: hash(Path::new(&format!("{LAB}/keyrings/publisher.gpg")))?,
-                // CI anchor digest is NOT an independent witness signature.
-                independent_witness: hash(Path::new(&format!("{ANCHOR}/release.sha256")))?,
-                high_water_sequence: 2,
+                // Both branches are CI-only; the product witness is a
+                // real signature, but not an independently approved root.
+                independent_witness: witness,
+                high_water_sequence: if identity() == PackageIdentity::ProductCandidate
+                    && version == OLD
+                {
+                    1
+                } else {
+                    2
+                },
             },
             installed: installed()?,
             retained: retained()?,

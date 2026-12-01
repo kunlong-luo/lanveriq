@@ -382,6 +382,87 @@ mod tests {
         (gpg(home, &["--export"]), fp)
     }
 
+    // Called by the existing CI-only product lifecycle driver BEFORE its
+    // networkless OCI run. Verify the exact repository bytes, not a re-signed
+    // duplicate archive. No conversion to an approved release or OS grant.
+    #[test]
+    #[ignore = "GitHub-hosted disposable product repository only"]
+    fn verify_exact_product_lifecycle_repository() {
+        assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+        assert_eq!(std::env::var("RUNNER_ENVIRONMENT").as_deref(), Ok("github-hosted"));
+        assert_eq!(std::env::var("LANVERIQ_CI_PACKAGE_TRANSACTION_L2").as_deref(), Ok("1"));
+        let repo = std::path::PathBuf::from(std::env::var_os("LANVERIQ_CI_PRODUCT_REPO").unwrap());
+        let anchors = std::path::PathBuf::from(std::env::var_os("LANVERIQ_CI_PRODUCT_ANCHOR").unwrap());
+        assert!(repo.is_absolute() && anchors.is_absolute());
+        let read = |name: &str| fs::read(repo.join(name)).unwrap();
+        let text = |name: &str| fs::read_to_string(anchors.join(name)).unwrap()
+            .strip_suffix('\n').unwrap().to_owned();
+        let digest = |label: &str| digest_text(&text(&format!("{label}.sha256"))).unwrap();
+        let publisher = read("keyrings/publisher.gpg");
+        let witness = read("keyrings/witness.gpg");
+        let signed = read("repo/dists/lab/InRelease");
+        let index = read("repo/dists/lab/main/binary-amd64/Packages");
+        let make_anchor = |label: &str, sequence| CandidateAnchor {
+            publisher_keyring_sha256: digest("publisher"),
+            witness_keyring_sha256: digest("witness-key"),
+            publisher_fingerprint: text("publisher.fingerprint"),
+            witness_fingerprint: text("witness.fingerprint"),
+            approved_witness_sha256: digest(label),
+            exact_high_water: sequence,
+            trusted_epoch_candidate: numeric(&text("epoch")).unwrap(),
+        };
+        let current_anchor = make_anchor("witness", 2);
+        let prior_anchor = make_anchor("prior-witness", 1);
+        let current = read("repo/pool/main/l/lanveriq-agent/lanveriq-agent_0.1.0~dev1_amd64.deb");
+        let prior = read("repo/pool/main/l/lanveriq-agent/lanveriq-agent_0.1.0~dev0_amd64.deb");
+        let current_manifest = read("witness/current.manifest");
+        let prior_manifest = read("witness/prior.manifest");
+        let current_sig = read("witness/current.sig");
+        let prior_sig = read("witness/prior.sig");
+        assert_eq!(sha256(&repo.join("witness/current.sig")).unwrap(), digest("signature"));
+        assert_eq!(sha256(&repo.join("witness/prior.sig")).unwrap(), digest("prior-signature"));
+        let (target, historical) = crate::review::verify_set(
+            crate::review::ReviewInput {
+                anchor: &current_anchor,
+                bundle: Bundle {
+                    publisher_keyring: &publisher, witness_keyring: &witness,
+                    inrelease: &signed, manifest: &current_manifest,
+                    witness_signature: &current_sig, archive: &current,
+                },
+                packages: &index,
+            },
+            Some(crate::review::ReviewInput {
+                anchor: &prior_anchor,
+                bundle: Bundle {
+                    publisher_keyring: &publisher, witness_keyring: &witness,
+                    inrelease: &signed, manifest: &prior_manifest,
+                    witness_signature: &prior_sig, archive: &prior,
+                },
+                packages: &index,
+            }),
+        ).unwrap();
+        let historical = historical.unwrap();
+        for (receipt, archive, elf, witness_label, version) in [
+            (&target, "deb", "elf", "witness", "0.1.0~dev1"),
+            (&historical, "prior-deb", "prior-elf", "prior-witness", "0.1.0~dev0"),
+        ] {
+            assert_eq!(receipt.release.version, version);
+            assert_eq!(receipt.release.archive_sha256, digest(archive));
+            assert_eq!(receipt.release.inrelease_sha256, digest("release"));
+            assert_eq!(receipt.release.witness_sha256, digest(witness_label));
+            assert_eq!(receipt.packages_sha256, digest("packages"));
+            assert_eq!(receipt.elf_sha256, digest(elf));
+            assert_eq!(receipt.unit_sha256, digest("unit"));
+        }
+        assert_ne!(target.elf_sha256, historical.elf_sha256);
+        assert!(verify_package_candidate(&current_anchor, Bundle {
+            publisher_keyring: &publisher, witness_keyring: &witness,
+            inrelease: &signed, manifest: &current_manifest,
+            witness_signature: &prior_sig, archive: &current,
+        }, &index).is_err());
+        println!("PASS: exact product APT repository and both archives verified by native dual signatures; CI ONLY");
+    }
+
     #[test]
     fn real_native_signatures_and_independent_exact_anchor_reject_replay() {
         let dir = tempfile::tempdir_in("/tmp").unwrap();
