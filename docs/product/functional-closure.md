@@ -1,3 +1,5 @@
+**2026-12-01 当前计划覆盖旧状态叙述：** [CURRENT_STATUS](../CURRENT_STATUS.md) 是唯一现行功能事实，[ACTIVE PLAN PF-01～08](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 是唯一当前任务顺序。MVP-01～16 已限定结项；隔离 Linux 业务 L2 已通过，完整连续宿主流程与独立 L3 未验。G-05 专项 FROZEN、发行 Gate OPEN。先完成 v0.1 Loop A 隔离产品闭环；Loop B/C 及真实采集、远控、录制仍另行授权。下方旧状态矩阵仅历史，不作现状判断。
+
 > **2026-11-13 当前状态优先说明：** [Linux-first 上线差距与验收账本](../planning/release-readiness-2026-11-13.md) 是最新证据入口。`main` `758f8d9a` 的 Rust→Caddy→Tomcat TLS1.3→PG18 严格 ACK 已通过 [隔离 L2 #43356545857](https://github.com/kunlong-luo/lanveriq/actions/runs/43356545857)，不应再按旧记录认定“完全未运行”。但整批 A/B/C/D/E、正式 Pop!_OS 设备运行、Next.js/WSS/生产部署仍未完成；首发范围收敛到 **Pop!_OS 24 Linux-only**，Windows 11 另行 L3 验收，远控 RD-2 继续 OFF。本文原有时间线保留为历史，任何生产或真实数据启用须单独获批。
 
 # Product functional closure and milestone acceptance

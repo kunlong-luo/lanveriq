@@ -1,6 +1,6 @@
 # Lanveriq 工程成熟度自评（非发布许可）
 
-**ACTIVE · 2026-11-30 · `main` · 工程 71/100 · 发布 Gate 0/10 已关闭 · v0.1 NOT RELEASE READY。** 维护者自定义刻度，不是行业基准、独立审计、安全认证或上市批准。只由[唯一 G-01～G-10 发布门禁](release-gap-register.md)决定正式发行。
+**ACTIVE · 2026-12-01 · `main` · 工程 71/100 · 发布 Gate 0/10 已关闭 · v0.1 NOT RELEASE READY。** 维护者自定义刻度，不是行业基准、独立审计、安全认证或上市批准。只由[唯一 G-01～G-10 发布门禁](release-gap-register.md)决定正式发行。
 
 ## 当前评分（100 分）
 
@@ -19,6 +19,8 @@
 2026-11-26 跨 runner PG18 恢复 L2 [#45742025955 三 job SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45742025955) 将自动验收 18→19，总分 70→71（同一 GitHub 管理域，非独立 L3）。实体机 DR 与签名 APT/安装准备均不加分；原始证据及历史失败见[修订前固定评分](https://github.com/kunlong-luo/lanveriq/blob/87c83ec02fa50510774e0a3caea30883ea915850/docs/planning/project-scorecard.md)及[发布门禁](release-gap-register.md)。
 
 **本机 16/16（100%，限定本机）：** MVP-01～16 限定 DONE；MVP-14 93c1bdee 七项 CI/L2 PASS，所有人业务、安全及四项收尾 PASS；本机多页/跨组与独立 L3 NOT RUN。MVP-15 限定 DONE（方案 A L1/L2/helper、联合 PG18、最终 Linux attempt 2 PASS；首轮 FAIL 保留；所有人续期、7 ACK、状态转换及四项收尾 PASS；独立 L3 NOT RUN）；MVP-16 方案 A 经维护者明确批准，分层证据、联合业务 L2 原始日志、统一入口及发布差距复核完成；真实连续宿主流程、新注册、签名安装/broker 与独立 L3 NOT RUN，无新功能证据，不加分。新增本机功能闭环不自动提高成熟度；当前自动验收已 19/20，未取得新增独立发布证据，各维度保持原分。WEB-UI-01 独立非编号任务 DONE（限定设计/隔离验收；55 独立截图、759次重点对比度采样及业务安全回归 PASS），没有新增评分维度依据，评分不增加；完整分层证据和 NOT RUN 见[任务账本](local-mvp-tasks.md)。无独立 L3 或发行授权，**71/100、Gate 0/10**。
+
+**2026-12-01：** G-05 专项 FROZEN（Gate OPEN），99d67a6a 八项 CI SUCCESS 仅限既有 OCI/源码范围；图形 VM/完整系统锁/真实授权及 L3 NOT RUN。转向 [PF-01～08 产品功能](linux-v01-reuse-first-delivery-path-2026-11-24.md)，新任务 0/8，不是独立评分维度；本轮仅规划，无新增功能验收，不加分，71/100 不变。
 
 ## 生产发布能力：NO-GO（0/10 已关闭）
 

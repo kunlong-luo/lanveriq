@@ -84,6 +84,8 @@ pnpm dev:preview
 
 ## 安全与下一步
 
+2026-12-01：G-05 安装器专项暂时冻结，发行门禁仍 OPEN。当前按[产品功能 PF-01～08](docs/planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 单任务推进，下一项 PF-01 安全设备注册（隔离开发）；保留已有安装器成果与未验收项，不开启生产或正式发行。
+
 已有 [Agent→mTLS→Spring/PG18→Next.js 隔离合成链路](docs/testing/linux-readonly-os-cpu-ram-to-nextjs-l2-2026-11-24.md)，并有 [原生 signed-APT 有效旧 Release 被接受的风险证据](docs/development/desktop-tauri-l2b27-native-apt-signed-release-date-replay-oci-2026-11-24.md)。[L2B-28](docs/development/desktop-tauri-l2b28-apt-replay-evidence-boundary-2026-11-24.md) 只能阻止伪造高水位/发布批准的**源级声明**，并未实现真实可信防回退器、正式签名者或安装权限。
 
 必须补齐独立发行/可信时间/防回退高水位、受限 Polkit 安装授权、获得设备所有人许可的 COSMIC 实机 L3、正式管理员 MFA/CA、独立 WORM、法务许可及 SRE 灾备验收，才能重新评审 G-01～G-10。详见 [AGENTS](AGENTS.md)、[安全政策](SECURITY.md) 和 [发行 runbook](docs/operations/release.md)。**v0.1 NOT RELEASE READY。**

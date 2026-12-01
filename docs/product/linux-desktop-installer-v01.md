@@ -2,6 +2,8 @@
 
 **PRODUCT DESIGN BASELINE · 2026-11-27 · offline source preview / real device deployment NOT APPROVED**
 
+**2026-12-01 维护者决定：G-05 开发专项 FROZEN；发行门禁 OPEN，A-03 BLOCKED。** 冻结基线 [9cfc139c](https://github.com/kunlong-luo/lanveriq/commit/9cfc139c31a773ff600238cf6de76ef17ed484f6)，保留末尾 99d67a6a 八项 CI 成果与全部历史失败、原生锁内 OCI scope。真实图形 VM、逐次管理员认证、完整系统事务锁、联合 GPUI install/upgrade/remove、独立 L3 NOT RUN。暂停新增安装器正向集成及重复 LAB；不得启用 broker、安装动作、生产或发行。恢复条件仍为末尾具名 VM/隔离网络/快照/实验签名/操作者/授权范围交接及原全部退出要求，须另获批准。当前开发顺序改为[产品 PF-01～08](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)，本规范后续历史“下一步”均非当前任务。
+
 **2026-11-28 技术调整：** [ADR-0014](../architecture/adrs/0014-gpui-desktop-candidate.md) GPUI 原生只读功能及 KDE/X11 12/12 所有人验收已通过；源码切换至唯一 apps/desktop，迁移后 CI PASS，本机 MVP-08 DONE。旧 Tauri 描述仅为历史；安装权限不变。
 
 **MVP-08 Tauri 历史尝试（前端 L1 PASS，原生 APT 审计 FAIL，本机未验）：** 客户端优先，七入口工作区（概览、安装向导、服务器与配置、设备注册、Agent 服务、安全与诊断、关于），复用原只读检查、草稿、安装审核与诊断；无真实连接、凭据导入、注册、安装、启停。未核验显示未知，敏感动作禁用，紧凑窗保留可见导航。现有 [任务账本](../planning/local-mvp-tasks.md) 管理 MVP-08～16、前置条件、CI/本机退出验收。

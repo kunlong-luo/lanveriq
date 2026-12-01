@@ -47,7 +47,7 @@
 
 **MVP-01～16 与 WEB-UI-01 限定结项**，完整功能 SHA、CI、所有人观察、历史失败及 NOT RUN 见[任务账本](planning/local-mvp-tasks.md)。实际宿主安装、新注册、连续流程及独立 L3 未验。G-01～10 OPEN；71/100，NO-GO。
 
-**G-05 独立专项进行中**：[规范及证据](product/linux-desktop-installer-v01.md)。授权 worker、原生 APT 锁内检查（OCI）、GPUI 构建 CI 全过；正向集成 BLOCKED：无具名图形 VM。真实管理员授权/完整系统锁/VM 业务未验。71/100、Gate 0/10。
+**2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**下一项 PF-01 安全设备注册开发闭环**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
 ## 证据、历史及维护
 

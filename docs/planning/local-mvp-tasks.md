@@ -2,6 +2,8 @@
 
 **LOCAL TASK LEDGER · 2026-11-30 · main · v0.1 NOT RELEASE READY。** 只针对设备所有人明确授权的 **Pop!_OS 24.04 个人开发机**，完成 `once → SQLite → 手动 send/mTLS → Spring/PostgreSQL 18 → Next.js` 的最小可见链路。它不是生产 Agent 安装、员工采集批准或发布 Gate。产品实施路线见 [Linux 计划](linux-v01-reuse-first-delivery-path-2026-11-24.md)，生产阻塞见 [G-01～G-10](release-gap-register.md)，唯一当前功能事实见 [CURRENT_STATUS](../CURRENT_STATUS.md)。
 
+**2026-12-01 维护者批准：** MVP-01～16 和 WEB-UI-01 限定结项保留，本账本不再新增编号任务。G-05 专项 FROZEN（Gate OPEN，A-03 BLOCKED）；后续单任务开发及交接以 [现行 PF-01～08 产品任务账本](linux-v01-reuse-first-delivery-path-2026-11-24.md) 为准，下一项 PF-01。既有本机/CI/NOT RUN 证据均保留，不开放任何生产或正式发行门禁。
+
 ## 新会话固定协议
 
 1. 必须先读 [AGENTS.md](../../AGENTS.md)、[CURRENT_STATUS](../CURRENT_STATUS.md) 和**本任务清单**，核对 `main` SHA、对应源码、真实 CI。只选**一个任务 ID**；原则上处理最早未完成的前置任务，不能因为用户另选任务就跳过它的身份/安全条件。**2026-11-29 维护者批准：** MVP-09 与 MVP-10 分别按记录的分层证据限定本机 DONE；MVP-10 采用方案 A，仅离线注册准备，真实注册延期独立授权，保留 NOT RUN/PENDING。MVP-11 方案 A 已明确批准：仅隔离测试安装与生命周期开发验收；独立正式发行前置仍归 G-05，不豁免。MVP-12 方案 A 已批准：KDE/X11 所有人窗口和脱敏诊断 + 分层隔离签名 APT/Polkit/systemd 验收；正式实机安装、可选数据删除、实际中断恢复、COSMIC L3 仍归 G-05/G-09，不豁免；不实施下一任务。
@@ -754,7 +756,7 @@
 | 本机 | 既有所有人观察及收尾 PASS 保留；本轮连续宿主安装/配置/新注册/查看/停止卸载与独立 L3 NOT RUN；不重复验收。 |
 | 锁/风险 | 获批签名/独立高水位/broker、真实注册/CA、COSMIC L3 和组织签收仍须独立批准；全部生产 OFF。 |
 | 评分/上线 | **71/100；16/16（100%，限定本机）；G-01～10 OPEN，0/10；v0.1 NOT RELEASE READY。** |
-| **下一项** | 本机编号任务全部完成；仅另行授权发布前置专项（优先 G-05/G-09，见 release-gap register）；本轮停止。 |
+| **下一项** | 2026-12-01 决策覆盖旧交接：本机编号任务全部完成；G-05 专项冻结，下一项 [PF-01 安全设备注册](linux-v01-reuse-first-delivery-path-2026-11-24.md)；本账本停止追加任务。 |
 | 约束 | main only；不发行、不打开生产、不自行扩大验收或信任。 |
 
 **本地 MVP 不等于发行批准。v0.1 NOT RELEASE READY。**

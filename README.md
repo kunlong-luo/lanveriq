@@ -84,6 +84,8 @@ The next isolated business-loop milestone is [durable Linux inventory recovery a
 
 ## Release boundary and next work
 
+2026-12-01: G-05 installer development is frozen; its release gate remains OPEN. Follow the [product-first PF-01–08 task ledger](docs/planning/linux-v01-reuse-first-delivery-path-2026-11-24.md), starting with PF-01 isolated enrollment development. Preserve installer evidence and untested requirements; no production or release approval.
+
 An isolated [Agent→mTLS→Spring/PostgreSQL→Next.js synthetic chain](docs/testing/linux-readonly-os-cpu-ram-to-nextjs-l2-2026-11-24.md) has passed. Native [APT accepted a valid older signed Release](docs/development/desktop-tauri-l2b27-native-apt-signed-release-date-replay-oci-2026-11-24.md); the [L2B-28 source-only approval-denial contract](docs/development/desktop-tauri-l2b28-apt-replay-evidence-boundary-2026-11-24.md) does **not** implement an independent trusted anti-rollback high-water, release publisher or installation authorization.
 
 Before any production deployment: independently approved publisher root, secure monotonic high-water and trusted time, least-privilege Polkit authorization, consented Pop!_OS COSMIC L3, administrator MFA/CA, externally administered WORM, legal and SRE disaster-recovery sign-offs. See [AGENTS.md](AGENTS.md), [security policy](SECURITY.md) and [release runbook](docs/operations/release.md). **v0.1 NOT RELEASE READY.**

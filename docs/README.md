@@ -10,7 +10,7 @@
 | --- | --- |
 | 什么已经实现、哪次真实 CI 通过？ | [CURRENT_STATUS.md](CURRENT_STATUS.md)（LIVE-FACT） |
 | 能上线了吗、哪些 G-01～G-10 还缺外部批准？ | [release-gap register](planning/release-gap-register.md)（LIVE-GAP） |
-| 下一阶段优先实施什么？ | [Linux 首发实施路线](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)（ACTIVE PLAN） |
+| 下一阶段优先实施什么？ | [Linux 首发实施路线](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)（ACTIVE PLAN：PF-01～08 产品功能；G-05 专项暂时冻结，Gate OPEN） |
 | 如何一个任务一个会话完成本机 MVP？ | [本机 MVP 任务与交接清单](planning/local-mvp-tasks.md)（LOCAL TASK LEDGER，不替代发布 Gate） |
 | 桌面客户端布局与视觉规范？ | [原生桌面设计系统](development/desktop-design-system.md)（ACTIVE SPEC） |
 | 架构/技术/协议依据？ | [ADR](architecture/adrs/README.md)、[设备通信协议](architecture/device-communication-stack.md)、[技术栈](development/technology.md) |
