@@ -67,3 +67,37 @@ jobs:
             --mount "type=bind,src=$PWD/apps/desktop/polkit/org.lanveriq.agent.package.policy,dst=/mnt/inert-policy,readonly" \
             --env LANVERIQ_SYSTEM_REVIEW_OCI=disposable-only \
             --entrypoint /bin/bash lanveriq-system-review-ci-only:local /mnt/test-system-review.sh
+
+  integration-graph:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Resolve combined IPC and SQLx candidate from existing reviewed lock seeds
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          rustup toolchain install 1.100.0 --profile minimal
+          integration=apps/desktop/broker/integration
+          # This is source-only lock discovery. Do not update the committed
+          # Agent or IPC locks. No build scripts before registry identity review.
+          test ! -e "$integration/Cargo.lock"
+          cp apps/agent/Cargo.lock "$integration/Cargo.lock"
+          cargo +1.100.0 metadata --manifest-path "$integration/Cargo.toml" --format-version 1 > "$RUNNER_TEMP/broker-integration-metadata.json"
+          python3 apps/desktop/broker/ipc/verify-lock.py apps/desktop/Cargo.lock "$integration/Cargo.lock" apps/agent/Cargo.lock
+      - name: Test same-type IPC and actual ledger refusal in one nonrelease process
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test "$(id -u)" -ne 0
+          dbus-run-session -- cargo +1.100.0 test --locked --manifest-path apps/desktop/broker/integration/Cargo.toml --test bridge
+      - name: Archive candidate lock for independent source review (no binary)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: broker-integration-lock-candidate-nonrelease
+          path: apps/desktop/broker/integration/Cargo.lock
+          if-no-files-found: ignore
+          retention-days: 7

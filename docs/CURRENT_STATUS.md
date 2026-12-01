@@ -47,7 +47,7 @@
 
 **MVP-01～16 与 WEB-UI-01 限定结项**，完整功能 SHA、CI、所有人观察、历史失败及 NOT RUN 见[任务账本](planning/local-mvp-tasks.md)。实际宿主安装、新注册、连续流程及独立 L3 未验。G-01～10 OPEN；71/100，NO-GO。
 
-**G-05 独立专项进行中**：优先一键安装；[规范及精确证据](product/linux-desktop-installer-v01.md)。分层签名/SQLite/D-Bus/Polkit、GPUI、单账本 OCI PASS；根侧/历史版本/认证后复核 PASS；产品不同 ELF/同仓签名单账本 PASS；完整保留树产品 OCI PASS；账本保护/授权前检查 PASS；固定账本 OCI PASS；自包含审计 OCI PASS；方案 A 已批准，GPUI 计划检查待 CI；隔离图形 VM 未验，独立发行门禁不变。71/100、Gate 0/10 不变。
+**G-05 独立专项进行中**：优先一键安装；[规范及精确证据](product/linux-desktop-installer-v01.md)。分层签名/SQLite/D-Bus/Polkit、GPUI、单账本 OCI PASS；根侧/历史版本/认证后复核 PASS；产品不同 ELF/同仓签名单账本 PASS；完整保留树产品 OCI PASS；账本保护/授权前检查 PASS；固定账本 OCI PASS；自包含审计 OCI PASS；方案 A：计划检查 Broker PASS/GPUI 待验；统一 IPC/SQLx 图待 CI；图形 VM 未验。71/100、Gate 0/10 不变。
 
 ## 证据、历史及维护
 

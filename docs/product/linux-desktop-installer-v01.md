@@ -351,6 +351,14 @@ ce21c1cd 的 [Broker #46413607976](https://github.com/kunlong-luo/lanveriq/actio
 
 后续同一集成链：隔离构建受审 VM worker 与独立于正式信任的专用实验身份/固定来源（不得通过普通产品开关激活）→ 实际图形会话及逐次 native Polkit 与既有 coordinator/单账本 → GPUI 同连接确认/取消、执行及结果反馈 → 真实不同 ELF 安装升级卸载、拒绝/断连/锁异常及快照收尾；不得把实验签名或 OS YES 变成正式产品批准。当前无可访问具名 VM，VM/物理 L3 NOT RUN，71/100、G-05 OPEN、Gate 0/10。
 
+### 方案 A-03：统一 IPC/SQLx 执行端依赖接缝（2026-12-01）
+
+[0cb2d5cd](https://github.com/kunlong-luo/lanveriq/commit/0cb2d5cd2415b6b9c96465c06ef893378e0b3642) [Broker #46576745056](https://github.com/kunlong-luo/lanveriq/actions/runs/46576745056)、[产品联合 #46576745139](https://github.com/kunlong-luo/lanveriq/actions/runs/46576745139)、[原生 APT #46576745458](https://github.com/kunlong-luo/lanveriq/actions/runs/46576745458)、docs #46576745245、Next #46576745115、RD-2 #46576745260、preview #46576745222 及 GPUI query/owner/icon/intent/Ed25519/release-denial 子项 SUCCESS；[GPUI #46576745097](https://github.com/kunlong-luo/lanveriq/actions/runs/46576745097) 当时 RUNNING。真正窗口及完整构建最终结果未预记。方案 A-02 非执行准备/取消仍不请求 Polkit。
+
+实际 A-03 接缝：IPC 独立锁与 Agent SQLx 锁有重叠但不同的 registry 版本，禁止手工拼锁或未审查更新。新增现有 broker 下 **仅 integration test 目标**（autobins/autolib=false、publish=false，无 daemon/运行时、无产品 API）：同一 Rust 进程使用现有 IPC crate 的 transaction 类型，path 复用 ledger.rs；固定 zbus 5.19.0、SQLx 0.9.0、bundled libsqlite3-sys 0.37.0、Tokio 1.54.1、serde_json 1.0.154、tempfile 3.27.0，均来自两份已有锁。原有 Broker CI 增加候选 graph job，从 Agent 锁临时 seed 原生 Cargo metadata，先以 desktop+Agent 已审 registry identities/checksums 并集严格拒绝新条目，再 locked 编译；输出仅候选 lock（不是发行工件，不改现有锁）。真实 private D-Bus 默认拒绝 + 同一 transaction::execute / SqliteLedger 非特权集成：实际拒绝无 durable reservation、重开仍 Available；合成 snapshot 绝非 logind 或发行授权。CI PENDING，候选锁须经真实结果复核后才能提交锁及后续 worker 接线；未验证 graph 不能用于实际 VM。
+
+这不是另一个独立签名/安装 LAB，而是将现有系统总线/Polkit 与持久 coordinator 放入同一个可编译边界的前置。尚无实际 GUI 授权、受限执行端、正向真实 systemd 或具名 VM；下一交付以同一图形 VM 专用受审 worker（无正式信任绕过）为目标。保持生产/发行门禁关闭，71/100、G-05 OPEN、Gate 0/10。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.
