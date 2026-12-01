@@ -54,6 +54,12 @@ fn absent(path: &str) -> bool {
 }
 
 fn retained() -> Result<Digest, Unverified> {
+    if identity() == PackageIdentity::ProductCandidate {
+        if !direct_scope() {
+            return Err(Unverified);
+        }
+        return crate::retained::observe();
+    }
     let mut h = Sha256::new();
     for p in [CFG, DATA] {
         if absent(p) {
@@ -448,6 +454,34 @@ fn real_signed_apt_lifecycle_through_rust_coordinator_and_sqlite() {
         fs::create_dir_all(Path::new(file).parent().unwrap()).unwrap();
         fs::write(file, content).unwrap();
     }
+    if identity() == PackageIdentity::ProductCandidate {
+        // Synthetic nested state only. Use the exact same fixed-root
+        // scanner as the product's root-side candidate; no real credentials.
+        for (file, bytes) in [
+            (
+                "/etc/lanveriq-agent/credentials/fixture.pem",
+                b"CI placeholder".as_slice(),
+            ),
+            (
+                "/var/lib/private/lanveriq-agent/outbox/fixture.sqlite",
+                b"CI queue placeholder".as_slice(),
+            ),
+        ] {
+            fs::create_dir_all(Path::new(file).parent().unwrap()).unwrap();
+            fs::write(file, bytes).unwrap();
+        }
+        std::os::unix::fs::symlink(
+            "private/lanveriq-agent",
+            "/var/lib/lanveriq-agent",
+        )
+        .unwrap();
+        let unexpected = "/etc/lanveriq-agent/credentials/unexpected";
+        std::os::unix::fs::symlink("fixture.pem", unexpected).unwrap();
+        assert!(retained().is_err());
+        fs::remove_file(unexpected).unwrap();
+        let verified = retained().unwrap();
+        assert_eq!(verified, retained().unwrap());
+    }
     let saved = retained().unwrap();
     assert_eq!(run(&path, Action::Upgrade, 2), Outcome::Committed);
     assert!(matches!(installed(), Ok(Installed::Current { .. })));
@@ -507,6 +541,7 @@ fn real_signed_apt_lifecycle_through_rust_coordinator_and_sqlite() {
             println!(
                 "PASS: product identity and distinct historical/current ELF through single SQLx journal"
             );
+            println!("PASS: shared fixed retained tree evidence unchanged across product lifecycle");
         }
         println!(
             "PASS: direct Rust APT + single SQLx journal, native CI process Polkit, no Python transaction service"

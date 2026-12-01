@@ -33,10 +33,17 @@ fn open(path: &Path, directory: bool) -> std::io::Result<File> {
 }
 
 fn same(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev() && a.ino() == b.ino() && a.mode() == b.mode()
-        && a.uid() == b.uid() && a.gid() == b.gid() && a.nlink() == b.nlink()
-        && a.len() == b.len() && a.mtime() == b.mtime() && a.mtime_nsec() == b.mtime_nsec()
-        && a.ctime() == b.ctime() && a.ctime_nsec() == b.ctime_nsec()
+    a.dev() == b.dev()
+        && a.ino() == b.ino()
+        && a.mode() == b.mode()
+        && a.uid() == b.uid()
+        && a.gid() == b.gid()
+        && a.nlink() == b.nlink()
+        && a.len() == b.len()
+        && a.mtime() == b.mtime()
+        && a.mtime_nsec() == b.mtime_nsec()
+        && a.ctime() == b.ctime()
+        && a.ctime_nsec() == b.ctime_nsec()
 }
 
 // Walk root-owned non-writable ancestor directories using pinned fds.
@@ -101,12 +108,21 @@ impl Scan {
     }
 
     fn record(&mut self, text: &str) -> Result<(), Unverified> {
-        if Instant::now() >= self.deadline { return Err(Unverified); }
-        self.manifest.write_all(text.as_bytes()).map_err(|_| Unverified)
+        if Instant::now() >= self.deadline {
+            return Err(Unverified);
+        }
+        self.manifest
+            .write_all(text.as_bytes())
+            .map_err(|_| Unverified)
     }
 
-    fn entry(&mut self, path: &Path, label: &str, depth: usize, device: Option<u64>)
-        -> Result<(), Unverified> {
+    fn entry(
+        &mut self,
+        path: &Path,
+        label: &str,
+        depth: usize,
+        device: Option<u64>,
+    ) -> Result<(), Unverified> {
         self.entries += 1;
         if self.entries > MAX_ENTRIES || depth > 12 || Instant::now() >= self.deadline {
             return Err(Unverified);
@@ -125,8 +141,16 @@ impl Scan {
         }
         self.record(&format!(
             "{label}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}\n",
-            before.dev(), before.ino(), before.mode(), before.uid(), before.gid(),
-            before.nlink(), before.mtime(), before.mtime_nsec(), before.ctime(), before.ctime_nsec()
+            before.dev(),
+            before.ino(),
+            before.mode(),
+            before.uid(),
+            before.gid(),
+            before.nlink(),
+            before.mtime(),
+            before.mtime_nsec(),
+            before.ctime(),
+            before.ctime_nsec()
         ))?;
         if directory {
             let mut names = Vec::new();
@@ -136,25 +160,36 @@ impl Scan {
                 }
                 let name = entry.map_err(|_| Unverified)?.file_name();
                 let name = name.to_str().ok_or(Unverified)?;
-                if name.is_empty() || name.len() > 128 || !name.bytes().all(|b|
-                    b.is_ascii_alphanumeric() || b"._-".contains(&b)) {
+                if name.is_empty()
+                    || name.len() > 128
+                    || !name
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+                {
                     return Err(Unverified);
                 }
                 names.push(name.to_owned());
             }
             names.sort_unstable();
             for name in names {
-                self.entry(&fd_path(&file).join(&name), &format!("{label}/{name}"),
-                    depth + 1, Some(before.dev()))?;
+                self.entry(
+                    &fd_path(&file).join(&name),
+                    &format!("{label}/{name}"),
+                    depth + 1,
+                    Some(before.dev()),
+                )?;
             }
         } else {
             self.bytes = self.bytes.checked_add(before.len()).ok_or(Unverified)?;
-            if self.bytes > MAX_BYTES { return Err(Unverified); }
+            if self.bytes > MAX_BYTES {
+                return Err(Unverified);
+            }
             let digest = digest_file(&file)?;
             self.record(&format!("bytes|{}|{}\n", before.len(), hex::encode(digest)))?;
         }
         if !same(&before, &file.metadata().map_err(|_| Unverified)?)
-            || !same(&before, &fs::symlink_metadata(path).map_err(|_| Unverified)?) {
+            || !same(&before, &fs::symlink_metadata(path).map_err(|_| Unverified)?)
+        {
             return Err(Unverified);
         }
         Ok(())
@@ -162,8 +197,9 @@ impl Scan {
 
     fn tree(&mut self, path: &Path, label: &str) -> Result<(), Unverified> {
         match fs::symlink_metadata(path) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound =>
-                self.record(&format!("{label}|absent\n")),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                self.record(&format!("{label}|absent\n"))
+            }
             Ok(m) if m.is_dir() => self.entry(path, label, 0, None),
             _ => Err(Unverified),
         }
@@ -172,7 +208,10 @@ impl Scan {
     fn fixed_tree(&mut self, path: &str, label: &str) -> Result<(), Unverified> {
         let path = Path::new(path);
         match parent(path)? {
-            Some(dir) => self.tree(&fd_path(&dir).join(path.file_name().ok_or(Unverified)?), label),
+            Some(dir) => self.tree(
+                &fd_path(&dir).join(path.file_name().ok_or(Unverified)?),
+                label,
+            ),
             None => self.record(&format!("{label}|absent\n")),
         }
     }
@@ -211,7 +250,7 @@ pub(crate) fn observe() -> Result<Digest, Unverified> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::{symlink, PermissionsExt};
+    use std::os::unix::fs::{PermissionsExt, symlink};
 
     fn fixture(path: &Path) -> Result<Digest, Unverified> {
         let mut scan = Scan::new()?;

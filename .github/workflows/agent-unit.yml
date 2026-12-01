@@ -8,6 +8,7 @@ on:
       - 'apps/desktop/broker/apt_plan.rs'
       - 'apps/desktop/broker/os_peer.rs'
       - 'apps/desktop/broker/ledger.rs'
+      - 'apps/desktop/broker/ipc/src/retained.rs'
       - 'tools/check.py'
       - '.github/workflows/agent-unit.yml'
   pull_request:
@@ -17,6 +18,7 @@ on:
       - 'apps/desktop/broker/apt_plan.rs'
       - 'apps/desktop/broker/os_peer.rs'
       - 'apps/desktop/broker/ledger.rs'
+      - 'apps/desktop/broker/ipc/src/retained.rs'
       - 'tools/check.py'
       - '.github/workflows/agent-unit.yml'
 

@@ -274,6 +274,14 @@ ce21c1cd 的 [Broker #46413607976](https://github.com/kunlong-luo/lanveriq/actio
 
 下一步复用真实 APT product repository 本身：CI publisher 同一 InRelease 和 Packages 含历史/当前工件；临时 witness 使用现有 product schema 分别签名 dev0/dev1（序列 1/2、相同候选时钟），独立 RO anchor 固定 keyring、fingerprint、InRelease、Packages、归档、ELF、unit、manifest、signature 摘要；原生 Rust verify_set 在启动 OCI 前真实检查两份归档、双签名、历史绑定，并拒绝错配签名。现有单账本 adapter 在每次观察时重新核验 RO repo 的 index、keyring、manifest、sig，绑定相应 witness 摘要；原 preview 不变，原签名负测仍保留。此为同一仓库字节的 CI 验证候选，不是独立发行保管/可信时钟或实际产品 D-Bus 授权；历史序列 1 的安装仅限既有 disposable 测试，不是允许正式降级。新功能 SHA CI PENDING，正式执行端及实机仍未批准。G-05 OPEN，71/100。
 
+### G-05.3 同仓签名联合 PASS 与真实产品保留树接线（2026-12-01）
+
+[3d47a722](https://github.com/kunlong-luo/lanveriq/commit/3d47a722693b1d8845868a2154edd69d78ed5549) [产品联合 #46565339596](https://github.com/kunlong-luo/lanveriq/actions/runs/46565339596) SUCCESS（job 142362730412：原始日志确认 exact product APT repository and both archives verified by native dual signatures；当前 archive SHA256 3641bf98c9a6ee60af41c38508827736a581d733ec7efb2fed3f85302d90d93f；当前/历史 ELF c93a683bd714ca23e29a999feb78d09522c5aea081d0a9bf51ecbc5cc753fd40 / 7ae5f126457ae4a05aba1a370bd9cf414e39863760da9f2f910c7fb041888511；真实单账本、锁拒绝、数据保留 PASS）；Agent #46565339520、Broker #46565339362、GPUI #46565339518、docs #46565339439、Next #46565339615、RD-2 #46565339332、preview #46565339358 SUCCESS。同仓产品生命周期隔离技术证据成立，不是实际产品授权。
+
+收口顺序 2 的实际差距：旧产品 OCI adapter 只核对 CFG 与 DATA 两个文件，本轮复用同一个 root-side retained.rs（Agent test crate 通过 path 引用；不编入 Agent runtime），产品 direct OCI 每次 observe/verify_post 使用固定 /etc/lanveriq-agent、/var/lib/private/lanveriq-agent 与受限 alias 完整有界目录摘要，新增嵌套合成配置/凭据占位及 outbox 占位、内部非法链接拒绝；升级/卸载/真实锁失败与账本重开均比较同一树摘要。preview 原行为不变。Agent CI 增加共享 retained 触发；对原 scanner 做格式整理，不改变其权限/摘要策略。新 SHA CI PENDING，仍无真实 systemd positive、外部凭据路径/写入者排他及原子锁内状态保证；不把测试数据或 CI root/Polkit grant 当作产品批准。
+
+后续收口重点不是继续制造同类 LAB：根侧产品 worker 与真实 logind/Polkit/独立信任源必须共同接线；PackageApi 仍 Unapproved、GPUI 按钮保持禁用。独立批准资料尚未取得，依本规范既有一次书面交接清单办理；无宿主操作、无正式发行，71/100、G-05 OPEN。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

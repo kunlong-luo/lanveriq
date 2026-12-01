@@ -3,6 +3,8 @@
 #![cfg(target_os = "linux")]
 #[path = "../../desktop/broker/ledger.rs"]
 mod ledger;
+#[path = "../../desktop/broker/ipc/src/retained.rs"]
+mod retained;
 #[path = "../../desktop/broker/transaction.rs"]
 mod transaction;
 
