@@ -1,10 +1,10 @@
 # Lanveriq 本地开发环境与未来安装边界 / Local development runbook
 
-**ACTIVE · 2026-11-24 · development-only · v0.1 NOT RELEASE READY。** 本文件保留**实际需要的本地 PostgreSQL/Spring/Agent 隔离开发步骤**，不是可让普通 Pop!_OS 用户复制执行的安装流程，也不是生产授权。请先阅读 [中英根 README](../../README.zh.md)、[当前状态](../CURRENT_STATUS.md)、[发布 Gate](../planning/release-gap-register.md)。
+**ACTIVE · 2026-12-01 · development-only · v0.1 NOT RELEASE READY。** 本文件保留**实际需要的本地 PostgreSQL/Spring/Agent 隔离开发步骤**，不是可让普通 Pop!_OS 用户复制执行的安装流程，也不是生产授权。请先阅读 [中英根 README](../../README.zh.md)、[当前状态](../CURRENT_STATUS.md)、[发布 Gate](../planning/release-gap-register.md)。
 
 **正式用户的预期体验**是受签名认证、逐次管理员授权的 GPUI 原生 GUI（[ADR-0014](../architecture/adrs/0014-gpui-desktop-candidate.md) 已取代旧 GUI 选型），独立 Rust Agent 将来在**另行批准**后通过 systemd 后台运行、无持久托盘图标但可从应用菜单管理；不需要用户安装 Rust/Node 或手动输入命令。[ADR-0013](../architecture/adrs/0013-tauri-desktop-installer-idle-agent.md) · [用户流程](../product/linux-desktop-installer-v01.md) · [真实 L3 验收](../testing/linux-desktop-installer-acceptance.md)。
 
-**当前工程边界：** [L2B-23 Ubuntu24 OCI APT 真包 install/reinstall/remove](../development/desktop-tauri-l2b23-real-agent-signed-apt-oci-2026-11-24.md)和 [L2B-27 10/10 原生 APT 签名旧 Release Date 接受](../development/desktop-tauri-l2b27-native-apt-signed-release-date-replay-oci-2026-11-24.md)均仅在**临时无网络 CI**；实际发行者签名、独立高水位、root broker、具名 Pop!_OS24 COSMIC L3 均未批准，不能用于真实终端。生产联网、采集、远控、自动恢复、CA OFF。
+**当前工程边界：** [真实产品不同 ELF、同仓双签名、单账本及保留树 OCI #46570672078 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/46570672078)，[自包含审计 Broker #46575001443 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/46575001443)；仅为隔离证据。固定根侧账本与自包含审计的联合 CI 仍待结束，实际独立发行者/见证者、可信时间/撤销/高水位、root broker 与具名 Pop!_OS24 L3 均未批准。普通用户安装仍不可用，不执行真实安装命令；生产联网、采集、远控、自动恢复、CA OFF。唯一当前验收范围见[安装器验收矩阵](../testing/linux-desktop-installer-acceptance.md)及[产品规范](../product/linux-desktop-installer-v01.md)。
 
 **Status: development-only.** The repository now contains a runnable default-deny Java Spring Boot process and an idle Rust Agent binary, but **a disconnected public Next.js preview plus separately authorized loopback development login/API, no production-ready Compose stack, no approved signed MSI/DEB installers, and no production Caddy configuration**. This is **not** a supported production monitoring deployment. Legal/privacy notice and real PostgreSQL/TLS/OS acceptance gates remain open.
 

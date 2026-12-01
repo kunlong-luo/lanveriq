@@ -324,6 +324,12 @@ ce21c1cd 的 [Broker #46413607976](https://github.com/kunlong-luo/lanveriq/actio
 
 此项解决不依赖源码目录的产品化前置，不是可部署 broker 或正式执行闭环。固定账本 CI 仍须核实；独立发行/见证/时间/撤销/高水位资料仍未取得，真实 root worker、native 锁内闭包、实际 Polkit 与 GPUI、L3 仍是退出条件。无权限/评分变化，G-05 OPEN，71/100，Gate 0/10。
 
+### G-05.3 现行 GPUI 验收矩阵与一次交接（2026-12-01）
+
+[4b8210c8](https://github.com/kunlong-luo/lanveriq/commit/4b8210c8a3403c0b91576b0d85c0a202aa5c1108) [Broker #46575001443](https://github.com/kunlong-luo/lanveriq/actions/runs/46575001443) SUCCESS（job 142395173940：core 11/11、SQLite 21/21、IPC 24/24；staged_audit_is_self_contained_and_exact PASS；真实系统总线拒绝 PASS），Agent #46575001212、docs #46575001309、Next #46575001248、RD-2 #46575001389、preview #46575001269 SUCCESS。[ac094c01 固定根侧账本产品联合 #46574663413](https://github.com/kunlong-luo/lanveriq/actions/runs/46574663413) 当时 RUNNING；#46575001260 PENDING、签名 APT #46575001430 与 Linux custody #46575001226 RUNNING。不得预记通过。
+
+同步[现行验收矩阵](../testing/linux-desktop-installer-acceptance.md)与[安装入口](../operations/installation.md)：Tauri/WebKitGTK 的历史记录和全部失败/NOT RUN 保留在固定 4b8210c8 Git 文件中；现行矩阵唯一 GPUI，复用真实不同 ELF/同仓/完整保留树/持久账本/自包含审计的确切 PASS 子项，不把 L1/L2 当正式 GUI 或 L3。保留全部未完成的正式签名/真实系统授权/安装/启动/升级/恢复/卸载/重启/独立审核条目。当前不再新增同类 LAB，也不部署未审批的 worker；交接仅沿用本规范一次外部独立审批清单，缺项即拒绝。下一次须核实尚未完成的功能 CI 并处理真实失败，随后基于独立审批的实际责任域与信任来源完成受审 root worker、native 锁边界与 GPUI 端到端；无凭据收集、宿主配置、发行或评分变更。G-05 OPEN，71/100，Gate 0/10。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.
