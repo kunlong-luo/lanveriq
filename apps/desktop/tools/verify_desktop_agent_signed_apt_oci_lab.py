@@ -117,20 +117,22 @@ def verify_historical_agent_checkout(path):
     return path
 
 
-def create_prior_version_archive(audited_current, prior_dest, replacement_elf=None):
+def create_prior_version_archive(audited_current, prior_dest, replacement_elf=None, *, package=PACKAGE):
     """CI-only .deb dev0 repack; optional pinned historic ELF, never signed release.
 
     The preexisting dev0 version remains a same-ELF control-version baseline.
     A separate dev0 build uses a pinned older source's ACTUAL DIFFERENT ELF.
     All installations remain solely inside networkless disposable OCI.
     """
-    check(prior_dest.name == PRIOR_NAME and not prior_dest.exists(),
+    check(package in (PACKAGE, 'lanveriq-agent') and
+          prior_dest.name == f'{package}_{PRIOR_VERSION}_amd64.deb' and not prior_dest.exists(),
           "only one exact historical CI archive may be constructed")
     with tempfile.TemporaryDirectory(prefix="lanveriq-l2b30-repack-") as temp:
         stage = pathlib.Path(temp) / "unpacked"
         run(("dpkg-deb", "--raw-extract", str(audited_current), str(stage)))
         control = stage / "DEBIAN/control"
         original = control.read_text(encoding="utf-8")
+        check(original.count(f'Package: {package}\n') == 1, 'historical package identity mismatch')
         check(original.count(f"Version: {VERSION}\n") == 1 and
               sum(row.startswith("Version: ") for row in original.splitlines()) == 1,
               "audited baseline control version must be unambiguous")
@@ -208,7 +210,11 @@ def rfc822_date(days=0):
 
 
 def prepare_case(directory, deb, case, homes, public_keys, historical=None,
-                 distinct_historical=None, elf_digests=None, anchor_dir=None):
+                 distinct_historical=None, elf_digests=None, anchor_dir=None, *, package=PACKAGE):
+    check(package in (PACKAGE, 'lanveriq-agent'), 'fixed CI package identity required')
+    check(package == PACKAGE or case in SOURCE_DISTINCT_CASES, 'product fixture requires distinct historical ELF')
+    name = f'{package}_{VERSION}_amd64.deb'
+    prior_name = f'{package}_{PRIOR_VERSION}_amd64.deb'
     keys = directory / "keyrings"
     keys.mkdir()
     for role in ("publisher", "attacker"):
@@ -218,15 +224,15 @@ def prepare_case(directory, deb, case, homes, public_keys, historical=None,
               (public_keys / "witness.gpg").read_bytes(),
               "witness signer must differ from APT publisher")
         shutil.copyfile(public_keys / "witness.gpg", keys / "witness.gpg")
-    pool = directory / "repo/pool/main/l/lanveriq-agent-offline-preview"
+    pool = directory / f"repo/pool/main/l/{package}"
     pool.mkdir(parents=True)
-    target = pool / NAME
+    target = pool / name
     shutil.copyfile(deb, target)
     artifact = target.read_bytes()
-    package_name = PACKAGE + "-other" if case == "package-confusion" else PACKAGE
+    package_name = package + "-other" if case == "package-confusion" else package
     index = directory / "repo/dists/lab/main/binary-amd64/Packages"
     index.parent.mkdir(parents=True)
-    rel = "pool/main/l/lanveriq-agent-offline-preview/" + NAME
+    rel = f"pool/main/l/{package}/" + name
     index.write_text(
         f"Package: {package_name}\nVersion: {VERSION}\nArchitecture: amd64\n"
         "Maintainer: Lanveriq disposable test <ci@example.invalid>\n"
@@ -239,10 +245,10 @@ def prepare_case(directory, deb, case, homes, public_keys, historical=None,
     if case in (*VERSION_CASES, *SOURCE_DISTINCT_CASES):
         prior = (distinct_historical if case in SOURCE_DISTINCT_CASES
                  else historical)
-        check(prior is not None and prior.name == PRIOR_NAME and
+        check(prior is not None and prior.name == prior_name and
               prior.is_file() and not prior.is_symlink(),
               "real historic-version .deb required for version downgrade lab")
-        old_target = pool / PRIOR_NAME
+        old_target = pool / prior_name
         shutil.copyfile(prior, old_target)
         old_bytes = old_target.read_bytes()
         if case in SOURCE_DISTINCT_CASES:
@@ -253,10 +259,10 @@ def prepare_case(directory, deb, case, homes, public_keys, historical=None,
                 elf_digests[0] + "\n", encoding="ascii")
             (directory / "historical-elf.sha256").write_text(
                 elf_digests[1] + "\n", encoding="ascii")
-        old_rel = "pool/main/l/lanveriq-agent-offline-preview/" + PRIOR_NAME
+        old_rel = f"pool/main/l/{package}/" + prior_name
         with index.open("a", encoding="utf-8") as stream:
             stream.write(
-                f"Package: {PACKAGE}\nVersion: {PRIOR_VERSION}\n"
+                f"Package: {package}\nVersion: {PRIOR_VERSION}\n"
                 "Architecture: amd64\n"
                 "Maintainer: Lanveriq disposable test <ci@example.invalid>\n"
                 f"Filename: {old_rel}\nSize: {len(old_bytes)}\n"

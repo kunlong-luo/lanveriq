@@ -258,6 +258,12 @@ ce21c1cd 的 [Broker #46413607976](https://github.com/kunlong-luo/lanveriq/actio
 
 同步唯一 [LIVE-GAP](../planning/release-gap-register.md) 的 G-05/G-09 及下一项退出顺序，旧 Tauri 证据保留历史定位，不再作为现行 GUI。后续 product identity 联合验收须复用同一通过 native GPG/索引/归档审计的真实 .deb 与既有 Rust/SQLx/APT 机制，先只在 disposable networkless OCI 内；不得将 preview 包重命名或用同一 ELF 仅修改版本冒充真实升级。若测试历史/目标实际 ELF 不同，必须各自可追溯源码 SHA/锁定依赖/审计/工件摘要；保留原 preview regression；实际安装、无启动、保留目录、异常锁/恢复证据独立记录。当前产品工件 CI 尚未完成，不实施该功能切换。独立批准条件继续沿用本规范已有一次书面交接清单：真正不同的发行及见证责任域、实际公钥/可信时间/撤销/外部高水位、具名设备及范围；仓库提交、CI 临时 key、聊天“继续”均不是批准。未批准则产品授权入口保持 Unapproved。没有修改源码、评分、Gate 状态或宿主，71/100、0/10、NO-GO。
 
+### G-05.3 同一真实产品工件 + 不同历史 ELF 单账本候选（2026-12-01）
+
+[fca28bde / #46558290429](https://github.com/kunlong-luo/lanveriq/actions/runs/46558290429) SUCCESS（job 142338847522：真实产品包 SHA256 1ed50ac2ef45479093e7aca6b40842bbdc0c9050e94d09210d0a5eb471d74dd4，native publisher/witness/index/archive PASS，preview 单账本实际锁冲突 PASS）。Agent #46558290323、Broker #46558290526、APT #46558290470、custody #46558290457、docs #46558290309、Next #46558290679、RD-2 #46558290440、preview #46558290335 SUCCESS。APT 20 项已有固定历史 cd031894 不同 ELF 的 preview 原生证据；此前缺的是产品身份与单账本联合。2df51421 docs #46558580432、Next #46558580486 FAIL（LIVE-GAP 篇幅超限），RD-2 #46558580430、preview #46558580607 SUCCESS；压缩 LIVE-GAP 只保留状态/退出条件，详细证据留此，不放宽治理检查。
+
+复用既有 pinned 历史 checkout 与 locked Cargo、原生 archive 构建/审计、APT fixture、Rust AptPlan、SQLx 单账本及现有 CI-only native Polkit。原四 + 两个 preview OCI 不变；新增 product direct OCI 仅固定 lanveriq-agent，当前 .deb 原样沿用本 job 已通过双签名验证的工件；历史 dev0 用 pinned cd031894 真实不同 ELF、当前 idle unit 和严格归档审计构造（非历史正式发行包）。RO repo/anchor 中旧/新 ELF 分别绑定，要求不同摘要；实际安装/升级/卸载及真实锁、保留文件与重开拒绝仍执行同一个原有测试。新 APT repository 是另一次临时 CI publisher 签名（同一 archive bytes，非同一 InRelease/witness），产品信任未批准；不是实际产品 D-Bus/GUI/真实 systemd 正向或完整 retained tree 验收。无宿主安装或生产许可。新 SHA CI PENDING；71/100、G-05 OPEN。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

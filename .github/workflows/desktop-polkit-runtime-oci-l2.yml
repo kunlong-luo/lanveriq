@@ -56,6 +56,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Checkout pinned historical Agent source (same reviewed APT fixture)
+        uses: actions/checkout@v7
+        with:
+          ref: cd031894048dfcdc479aeaddd72e6254abde7303
+          path: l2b31-historical
+          persist-credentials: false
+          sparse-checkout: |
+            apps/agent
       - name: Verify source policy remains inert and unable to grant install rights
         run: |
           set -Eeuo pipefail
@@ -177,6 +185,7 @@ jobs:
           cargo +1.100.0 test --locked --manifest-path apps/agent/Cargo.toml --test broker_ledger_sqlite --no-run --message-format=json > "$tmp/broker-build.jsonl"
           binary=$(python3 -c 'import json,sys; a=[x["executable"] for l in open(sys.argv[1]) if (x:=json.loads(l)).get("reason")=="compiler-artifact" and x.get("profile",{}).get("test") and x.get("executable")]; assert len(a)==1; print(a[0])' "$tmp/broker-build.jsonl")
           test -x "$binary"
-          LANVERIQ_RUST_BROKER_TEST="$binary" LANVERIQ_CI_PACKAGE_TRANSACTION_L2=1 python3 apps/desktop/tools/verify_polkit_ci_package_oci.py "$tmp/lanveriq-agent-offline-preview_0.1.0~dev1_amd64.deb"
+          cargo +1.100.0 build --release --locked -p lanveriq-agent --manifest-path l2b31-historical/apps/agent/Cargo.toml
+          LANVERIQ_CI_REAL_BROKER_ARCHIVE="$product" LANVERIQ_CI_HISTORICAL_AGENT_ELF="$GITHUB_WORKSPACE/l2b31-historical/apps/agent/target/release/lanveriq-agent" LANVERIQ_RUST_BROKER_TEST="$binary" LANVERIQ_CI_PACKAGE_TRANSACTION_L2=1 python3 apps/desktop/tools/verify_polkit_ci_package_oci.py "$tmp/lanveriq-agent-offline-preview_0.1.0~dev1_amd64.deb"
           python3 apps/desktop/tools/verify_gpui_readonly.py
           python3 apps/desktop/tools/verify_desktop_polkit_review.py

@@ -7,7 +7,22 @@ use std::fs;
 use std::process::Command;
 use transaction::apt_plan::{AptPlan, PackageIdentity};
 
-const PKG: &str = PackageIdentity::IsolatedPreview.name();
+fn identity() -> PackageIdentity {
+    if std::env::var("LANVERIQ_RUST_PRODUCT_APT").as_deref() == Ok("disposable-only") {
+        assert!(direct_scope());
+        PackageIdentity::ProductCandidate
+    } else {
+        PackageIdentity::IsolatedPreview
+    }
+}
+
+fn expected_payload(version: &str) -> Result<Digest, Unverified> {
+    if identity() == PackageIdentity::ProductCandidate && version == OLD {
+        anchor("prior-elf")
+    } else {
+        anchor("elf")
+    }
+}
 const OLD: &str = "0.1.0~dev0";
 const NEW: &str = "0.1.0~dev1";
 const BIN: &str = "/usr/bin/lanveriq-agent";
@@ -53,7 +68,7 @@ fn retained() -> Result<Digest, Unverified> {
 
 fn installed() -> Result<Installed, Unverified> {
     let out = Command::new("/usr/bin/dpkg-query")
-        .args(["-W", "-f=${Status}|${Version}", PKG])
+        .args(["-W", "-f=${Status}|${Version}", identity().name()])
         .env_clear()
         .env("LC_ALL", "C")
         .output()
@@ -70,7 +85,7 @@ fn installed() -> Result<Installed, Unverified> {
         .ok_or(Unverified)?;
     let payload = hash(Path::new(BIN))?;
     if !out.status.success()
-        || payload != anchor("elf")?
+        || payload != expected_payload(version)?
         || hash(Path::new(UNIT))? != anchor("unit")?
     {
         return Err(Unverified);
@@ -187,7 +202,7 @@ fn apply_direct(plan: &Plan) -> Result<(), Unverified> {
         ) if current == NEW => {}
         _ => return Err(Unverified),
     }
-    let operation = AptPlan::from_plan(PackageIdentity::IsolatedPreview, plan)?;
+    let operation = AptPlan::from_plan(identity(), plan)?;
     let arguments = operation.arguments();
     let args: Vec<&str> = arguments.iter().map(String::as_str).collect();
     if plan.action() != Action::Remove {
@@ -253,7 +268,8 @@ impl SystemOperations for AptFixture {
             NEW
         };
         let archive = anchor(if version == OLD { "prior-deb" } else { "deb" })?;
-        let deb = format!("{LAB}/repo/pool/main/l/{PKG}/{PKG}_{version}_amd64.deb");
+        let pkg = identity().name();
+        let deb = format!("{LAB}/repo/pool/main/l/{pkg}/{pkg}_{version}_amd64.deb");
         let signed_index = anchor("release")?;
         if hash(Path::new(&deb))? != archive
             || hash(Path::new(&format!("{LAB}/repo/dists/lab/InRelease")))? != signed_index
@@ -273,7 +289,7 @@ impl SystemOperations for AptFixture {
             release: Release {
                 version: version.into(),
                 archive,
-                payload: anchor("elf")?,
+                payload: expected_payload(version)?,
                 signed_index,
                 publisher_root: hash(Path::new(&format!("{LAB}/keyrings/publisher.gpg")))?,
                 // CI anchor digest is NOT an independent witness signature.
@@ -376,6 +392,9 @@ fn real_signed_apt_lifecycle_through_rust_coordinator_and_sqlite() {
         assert!(!Path::new("/run/lanveriq-ci-package/transactions.sqlite").exists());
     }
     assert_eq!(installed(), Ok(Installed::Absent));
+    if identity() == PackageIdentity::ProductCandidate {
+        assert_ne!(expected_payload(OLD).unwrap(), expected_payload(NEW).unwrap());
+    }
     let (_dir, path) = provision();
     let original = retained().unwrap();
     assert_eq!(run(&path, Action::Install, 1), Outcome::Committed);
@@ -443,6 +462,9 @@ fn real_signed_apt_lifecycle_through_rust_coordinator_and_sqlite() {
             .unwrap()
         });
         assert_eq!(rows, vec![("committed".into(), 3), ("executing".into(), 1)]);
+        if identity() == PackageIdentity::ProductCandidate {
+            println!("PASS: product identity and distinct historical/current ELF through single SQLx journal");
+        }
         println!(
             "PASS: direct Rust APT + single SQLx journal, native CI process Polkit, no Python transaction service"
         );

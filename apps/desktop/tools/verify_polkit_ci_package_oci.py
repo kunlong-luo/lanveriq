@@ -14,6 +14,59 @@ apt = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(apt)
 
 
+def product_lifecycle(base, homes, public, rust_test, product, historical_elf):
+    """Same audited current artifact, distinct pinned prior ELF, direct OCI only."""
+    apt.check(product.name == 'lanveriq-agent_0.1.0~dev1_amd64.deb'
+              and product.is_file() and not product.is_symlink(), 'exact product candidate required')
+    apt.run((sys.executable, str(apt.AUDIT), '--broker-candidate', str(product), apt.VERSION))
+    historical_elf = apt.verify_historical_agent_checkout(historical_elf)
+    prior = apt.create_prior_version_archive(
+        product, base / 'lanveriq-agent_0.1.0~dev0_amd64.deb',
+        historical_elf, package='lanveriq-agent')
+    apt.run((sys.executable, str(apt.AUDIT), '--broker-candidate', str(prior), apt.PRIOR_VERSION))
+    current_payload, prior_payload = base / 'product-current', base / 'product-prior'
+    for artifact, payload in ((product, current_payload), (prior, prior_payload)):
+        apt.run(('dpkg-deb', '--extract', str(artifact), str(payload)))
+    current_elf = current_payload / 'usr/bin/lanveriq-agent'
+    prior_elf = prior_payload / 'usr/bin/lanveriq-agent'
+    digests = apt.require_distinct_elf_bytes(current_elf.read_bytes(), prior_elf.read_bytes())
+    apt.check(prior_elf.read_bytes() == historical_elf.read_bytes(), 'historical ELF mismatch')
+    repo = base / 'product-repo'
+    repo.mkdir()
+    apt.prepare_case(repo, product, apt.SOURCE_DISTINCT_CASES[0], homes, public,
+                     distinct_historical=prior, elf_digests=digests, package='lanveriq-agent')
+    anchor = base / 'product-anchor'
+    anchor.mkdir()
+    for label, file in (
+        ('deb', product), ('prior-deb', prior),
+        ('release', repo / 'repo/dists/lab/InRelease'),
+        ('elf', current_elf), ('prior-elf', prior_elf),
+        ('unit', current_payload / 'usr/lib/systemd/system/lanveriq-agent.service'),
+    ):
+        (anchor / (label + '.sha256')).write_text(
+            hashlib.sha256(file.read_bytes()).hexdigest() + '\n', encoding='ascii')
+    print('CI product lifecycle target archive:', hashlib.sha256(product.read_bytes()).hexdigest(), flush=True)
+    print('CI product lifecycle distinct ELF:', *digests, flush=True)
+    binary = pathlib.Path(rust_test).resolve(strict=True)
+    apt.check(binary.is_file() and os.access(binary, os.X_OK), 'Rust test executable required')
+    cmd = ['docker', 'run', '--rm', '--interactive', '--network', 'none',
+           '--pids-limit', '128', '--memory', '512m', '--cpus', '1',
+           '--mount', f'type=bind,src={ROOT},dst=/mnt/lanveriq-broker-source,readonly',
+           '--mount', f'type=bind,src={repo},dst=/mnt/lanveriq-lab,readonly',
+           '--mount', f'type=bind,src={anchor},dst=/mnt/lanveriq-anchor,readonly',
+           '--mount', f'type=bind,src={binary},dst=/mnt/rust-broker-test,readonly',
+           '--env', 'LANVERIQ_CI_PACKAGE_TRANSACTION_L2=disposable-oci-only',
+           '--env', 'LANVERIQ_CI_PACKAGE_CASE=upgrade',
+           '--env', 'LANVERIQ_LIFECYCLE_AUTH_L2=disposable-oci-only',
+           '--env', 'LANVERIQ_RUST_BROKER_OCI=disposable-only',
+           '--env', 'LANVERIQ_RUST_DIRECT_APT=disposable-only',
+           '--env', 'LANVERIQ_RUST_PRODUCT_APT=disposable-only',
+           '--entrypoint', '/bin/bash', 'lanveriq-polkit-runtime-ci-only:local',
+           '-seuo', 'pipefail']
+    subprocess.run(cmd, input=(ROOT / 'test_polkit_ci_lifecycle_oci.sh').read_bytes(),
+                   timeout=240, check=True)
+
+
 def main():
     apt.check(os.getenv("GITHUB_ACTIONS") == "true"
               and os.getenv("RUNNER_ENVIRONMENT") == "github-hosted"
@@ -91,6 +144,12 @@ def main():
                                ["--env", "LANVERIQ_RUST_DIRECT_APT=disposable-only"] + cmd[pos:],
                                input=(ROOT / "test_polkit_ci_lifecycle_oci.sh").read_bytes(),
                                timeout=240, check=True)
+        product = os.getenv('LANVERIQ_CI_REAL_BROKER_ARCHIVE')
+        if product:
+            historical = os.getenv('LANVERIQ_CI_HISTORICAL_AGENT_ELF')
+            apt.check(rust_test and historical, 'product mode requires existing Rust test and pinned historical ELF')
+            product_lifecycle(base, homes, public, rust_test, pathlib.Path(product),
+                              pathlib.Path(historical))
 
 
 if __name__ == "__main__":
