@@ -35,19 +35,45 @@ public class ReviewedDeviceCertificateRegistrationService {
         if (deviceId == null || signedPublicChainPem == null) {
             throw new IllegalArgumentException("Device and signed public leaf required");
         }
-        var authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !authentication.isAuthenticated()
-                || !(authentication.getPrincipal() instanceof AdminPrincipal principal)
-                || !principal.isEnabled()) {
-            throw new AccessDeniedException("Authenticated security administrator required");
-        }
-        UUID adminId = principal.userId();
+        UUID adminId = authenticatedAdminId();
         var pending = repository.lockPendingForScopedAdmin(adminId, deviceId);
         var verified = validator.validate(signedPublicChainPem, deviceId,
                 pending.csrSpkiSha256());
         repository.registerReviewed(adminId, deviceId, verified);
         return new RegisteredCertificate(deviceId, verified.fingerprint(),
                 verified.expiresAt());
+    }
+
+    /** Internal, audited public CSR handoff to the scoped offline reviewer. */
+    @Transactional
+    public ReviewRequest prepareReview(UUID deviceId) {
+        if (deviceId == null) {
+            throw new IllegalArgumentException("Device required");
+        }
+        var stored = repository.readPendingCsrForScopedAdmin(authenticatedAdminId(), deviceId);
+        var csr = new CertificateSigningRequestValidator().validate(stored.publicPem());
+        if (!csr.csrSha256Digest().equals(stored.csrSha256())
+                || !csr.spkiSha256Digest().equals(stored.spkiSha256())) {
+            throw new AccessDeniedException("Stored CSR integrity verification failed");
+        }
+        return new ReviewRequest(stored.deviceId(), stored.groupId(),
+                csr.publicPem(), csr.csrSha256Digest(), csr.spkiSha256Digest());
+    }
+
+    public record ReviewRequest(UUID deviceId, UUID groupId, String publicPem,
+                                String csrSha256, String spkiSha256) {
+        @Override
+        public String toString() { return "ReviewRequest[REDACTED]"; }
+    }
+
+    private static UUID authenticatedAdminId() {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()
+                || !(authentication.getPrincipal() instanceof AdminPrincipal principal)
+                || !principal.isEnabled()) {
+            throw new AccessDeniedException("Authenticated security administrator required");
+        }
+        return principal.userId();
     }
 
     public record RegisteredCertificate(UUID deviceId, String fingerprint,

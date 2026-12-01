@@ -531,7 +531,22 @@ class PostgreSqlCertificateRegistrationIT {
             assertThrows(AccessDeniedException.class, () ->
                     transaction().executeWithoutResult(ignored ->
                             registrar.register(pending.deviceId(), validLeaf)));
+            assertThrows(AccessDeniedException.class, () ->
+                    transaction().execute(ignored -> registrar.prepareReview(pending.deviceId())));
             authenticateSyntheticAdmin(adminId);
+            var review = transaction().execute(ignored -> registrar.prepareReview(pending.deviceId()));
+            assertNotNull(review);
+            assertEquals(pending.deviceId(), review.deviceId());
+            assertEquals(groupId, review.groupId());
+            assertEquals(csr, review.publicPem());
+            assertEquals(spki, review.spkiSha256());
+            assertEquals(new CertificateSigningRequestValidator().validate(csr).csrSha256Digest(),
+                    review.csrSha256());
+            assertEquals("ReviewRequest[REDACTED]", review.toString());
+            assertEquals(1L, ((Number) manager.createNativeQuery("""
+                    SELECT COUNT(*) FROM admin_access_log WHERE resource_id=:id
+                      AND action='device_enrollment_csr.read' AND outcome='allowed'
+                    """).setParameter("id", pending.deviceId()).getSingleResult()).longValue());
             for (String invalid : List.of(wrongDevice, wrongKey, wrongCa, expiredLeaf, futureLeaf)) {
                 assertThrows(IllegalArgumentException.class, () ->
                         transaction().executeWithoutResult(ignored ->
@@ -549,6 +564,8 @@ class PostgreSqlCertificateRegistrationIT {
             }
             var registered = transaction().execute(ignored ->
                     registrar.register(pending.deviceId(), validLeaf));
+            assertThrows(AccessDeniedException.class, () ->
+                    transaction().execute(ignored -> registrar.prepareReview(pending.deviceId())));
             assertNotNull(registered);
             assertEquals(pending.deviceId(), registered.deviceId());
             assertEquals(validator.validate(validLeaf, pending.deviceId(), spki).fingerprint(),

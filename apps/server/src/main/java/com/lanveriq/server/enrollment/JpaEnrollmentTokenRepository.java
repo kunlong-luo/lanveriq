@@ -57,12 +57,12 @@ class JpaEnrollmentTokenRepository implements EnrollmentTokenRepository {
                 .setParameter("lifetime", lifetimeSeconds)
                 .setParameter("admin_id", authenticatedAdminId);
         java.util.List<?> issuedRows = query.getResultList();
-        if (issuedRows.isEmpty()) {
+        if (issuedRows.size() != 1) {
             throw new AccessDeniedException("Enrollment token creation not authorized");
         }
 
         UUID tokenId = (UUID) issuedRows.getFirst();
-        entityManager.createNativeQuery("""
+        int audited = entityManager.createNativeQuery("""
                 INSERT INTO admin_access_log
                     (principal_id, resource_id, device_group_id, action, outcome)
                 VALUES (:admin_id, :token_id, :group_id, 'enrollment_token.issue', 'allowed')
@@ -71,6 +71,9 @@ class JpaEnrollmentTokenRepository implements EnrollmentTokenRepository {
                 .setParameter("token_id", tokenId)
                 .setParameter("group_id", deviceGroupId)
                 .executeUpdate();
+        if (audited != 1) {
+            throw new AccessDeniedException("Enrollment token audit was not committed");
+        }
         return tokenId;
     }
 }

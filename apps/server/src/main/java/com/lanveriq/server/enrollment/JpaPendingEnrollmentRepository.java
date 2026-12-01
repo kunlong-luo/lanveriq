@@ -55,7 +55,7 @@ class JpaPendingEnrollmentRepository implements PendingEnrollmentRepository {
                 .setParameter("group_id", groupId)
                 .getSingleResult();
 
-        entityManager.createNativeQuery("""
+        int inserted = entityManager.createNativeQuery("""
                 INSERT INTO device_enrollment_csrs
                     (device_id, csr_pem_public, csr_sha256_digest,
                      csr_spki_digest, pending_expires_at)
@@ -69,6 +69,9 @@ class JpaPendingEnrollmentRepository implements PendingEnrollmentRepository {
                 .setParameter("spki_sha", csr.spkiSha256Digest())
                 .executeUpdate();
 
+        if (inserted != 1) {
+            throw new AccessDeniedException("Pending enrollment CSR was not recorded");
+        }
         return new PendingDevice(deviceId, groupId);
     }
 }

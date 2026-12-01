@@ -68,6 +68,44 @@ class JpaDeviceCertificateRegistrationRepository
     }
 
     @Override
+    public PendingCsr readPendingCsrForScopedAdmin(UUID adminId, UUID deviceId) {
+        var pending = lockPendingForScopedAdmin(adminId, deviceId);
+        // Recheck expiry after the device and live administrator grant locks.
+        var rows = manager.createNativeQuery("""
+                SELECT r.csr_pem_public, trim(r.csr_sha256_digest)
+                FROM device_enrollment_csrs AS r
+                WHERE r.device_id=:device_id
+                  AND r.pending_expires_at>clock_timestamp()
+                  AND r.csr_spki_digest=:spki
+                  AND NOT EXISTS (
+                      SELECT 1 FROM device_credentials AS c WHERE c.device_id=r.device_id
+                  )
+                FOR SHARE OF r
+                """)
+                .setParameter("device_id", deviceId)
+                .setParameter("spki", pending.csrSpkiSha256())
+                .getResultList();
+        if (rows.size() != 1) {
+            throw denied();
+        }
+        Object[] row = (Object[]) rows.getFirst();
+        int audited = manager.createNativeQuery("""
+                INSERT INTO admin_access_log
+                    (principal_id,resource_id,device_group_id,action,outcome)
+                VALUES (:admin_id,:device_id,:group_id,'device_enrollment_csr.read','allowed')
+                """)
+                .setParameter("admin_id", adminId)
+                .setParameter("device_id", deviceId)
+                .setParameter("group_id", pending.groupId())
+                .executeUpdate();
+        if (audited != 1) {
+            throw denied();
+        }
+        return new PendingCsr(deviceId, pending.groupId(), (String) row[0],
+                (String) row[1], pending.csrSpkiSha256());
+    }
+
+    @Override
     public void registerReviewed(UUID adminId, UUID deviceId,
                                  ClientCertificateProfileValidator.VerifiedLeaf leaf) {
         Objects.requireNonNull(leaf);
