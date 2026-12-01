@@ -282,6 +282,10 @@ ce21c1cd 的 [Broker #46413607976](https://github.com/kunlong-luo/lanveriq/actio
 
 后续收口重点不是继续制造同类 LAB：根侧产品 worker 与真实 logind/Polkit/独立信任源必须共同接线；PackageApi 仍 Unapproved、GPUI 按钮保持禁用。独立批准资料尚未取得，依本规范既有一次书面交接清单办理；无宿主操作、无正式发行，71/100、G-05 OPEN。
 
+### G-05.3 共享保留树联合验收格式修复（2026-12-01）
+
+[7eebf46d](https://github.com/kunlong-luo/lanveriq/commit/7eebf46d5c3d78b9aecc7f36fdbbb64756a28cea) Broker #46568327570、docs #46568327586、Next #46568327574、RD-2 #46568327605、preview #46568327566 SUCCESS；[Agent #46568327535](https://github.com/kunlong-luo/lanveriq/actions/runs/46568327535) job 142372843472 与 [产品联合 #46568327520](https://github.com/kunlong-luo/lanveriq/actions/runs/46568327520) job 142372844623 FAIL：共同阻塞为 retained.rs:188/217/235 与 broker_apt_oci.rs:470/541 五处 rustfmt。Agent unit/Clippy、完整保留树实际产品 OCI NOT RUN。严格应用原始格式差异，不修改摘要、文件权限、操作范围或授权；新 SHA 完整复验 PENDING。前一 3d47a722 的同仓不同 ELF 单账本 PASS 保留，不代表此次完整保留树验收。完成新 CI 后以实际结果收口，独立发行批准和真实 root broker/GPUI 执行端仍为必要退出条件。无宿主安装/发行；71/100、G-05 OPEN。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

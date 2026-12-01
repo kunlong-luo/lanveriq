@@ -470,11 +470,7 @@ fn real_signed_apt_lifecycle_through_rust_coordinator_and_sqlite() {
             fs::create_dir_all(Path::new(file).parent().unwrap()).unwrap();
             fs::write(file, bytes).unwrap();
         }
-        std::os::unix::fs::symlink(
-            "private/lanveriq-agent",
-            "/var/lib/lanveriq-agent",
-        )
-        .unwrap();
+        std::os::unix::fs::symlink("private/lanveriq-agent", "/var/lib/lanveriq-agent").unwrap();
         let unexpected = "/etc/lanveriq-agent/credentials/unexpected";
         std::os::unix::fs::symlink("fixture.pem", unexpected).unwrap();
         assert!(retained().is_err());
@@ -541,7 +537,9 @@ fn real_signed_apt_lifecycle_through_rust_coordinator_and_sqlite() {
             println!(
                 "PASS: product identity and distinct historical/current ELF through single SQLx journal"
             );
-            println!("PASS: shared fixed retained tree evidence unchanged across product lifecycle");
+            println!(
+                "PASS: shared fixed retained tree evidence unchanged across product lifecycle"
+            );
         }
         println!(
             "PASS: direct Rust APT + single SQLx journal, native CI process Polkit, no Python transaction service"

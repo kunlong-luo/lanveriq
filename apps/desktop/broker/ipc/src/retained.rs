@@ -188,7 +188,10 @@ impl Scan {
             self.record(&format!("bytes|{}|{}\n", before.len(), hex::encode(digest)))?;
         }
         if !same(&before, &file.metadata().map_err(|_| Unverified)?)
-            || !same(&before, &fs::symlink_metadata(path).map_err(|_| Unverified)?)
+            || !same(
+                &before,
+                &fs::symlink_metadata(path).map_err(|_| Unverified)?,
+            )
         {
             return Err(Unverified);
         }
@@ -217,7 +220,9 @@ impl Scan {
     }
 
     fn finish(mut self) -> Result<Digest, Unverified> {
-        self.manifest.seek(SeekFrom::Start(0)).map_err(|_| Unverified)?;
+        self.manifest
+            .seek(SeekFrom::Start(0))
+            .map_err(|_| Unverified)?;
         digest_file(&self.manifest)
     }
 }
@@ -235,7 +240,12 @@ pub(crate) fn observe() -> Result<Digest, Unverified> {
             if target != Path::new(STATE) && target != Path::new("private/lanveriq-agent") {
                 return Err(Unverified);
             }
-            scan.record(&format!("alias|{}|{}|{}\n", m.dev(), m.ino(), target.display()))?;
+            scan.record(&format!(
+                "alias|{}|{}|{}\n",
+                m.dev(),
+                m.ino(),
+                target.display()
+            ))?;
             if !same(&m, &fs::symlink_metadata(&alias).map_err(|_| Unverified)?) {
                 return Err(Unverified);
             }
