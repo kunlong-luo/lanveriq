@@ -197,7 +197,7 @@ ce21c1cd 的 [Broker #46413607976](https://github.com/kunlong-luo/lanveriq/actio
 | 顺序 | 单一交付和退出条件 | 当前阻塞 |
 | --- | --- | --- |
 | 1 | 固定当前功能 SHA，完成直接 APT 单账本 OCI，原始日志确认 3 committed / 1 executing、真实 lock、retained、重开拒绝，Agent fmt/unit/clippy 与 Broker 回归全过；若失败只修原始错误 | **PASS（隔离子项）**：3f9ec586 #46414001396；真实不同 ELF 产品 f079bea6 #46564558122；同仓双签名 3d47a722 #46565339596。非宿主或发行批准。 |
-| 2 | 从已验 direct adapter 提取一个受审产品执行候选，固定包身份及根侧路径；真实 native apt resolver/锁内变更边界、全依赖闭包、已装包/ELF/unit/所有启停与遗留状态、完整保留目录、异常后的核验；不得把 test-only OCI marker、nobody process grant 或 preview 包名作为运行时许可 | **部分 PASS**：固定产品名与同仓不同 ELF 单账本已验；共享保留树接线 c2685ffa #46569358065 SUCCESS。实际生产 worker、真实 systemd 正向、锁内依赖闭包/写入者排他、SQLite root custody/sidecar/防回退仍未完成；不能以 OCI marker 代替 |
+| 2 | 从已验 direct adapter 提取一个受审产品执行候选，固定包身份及根侧路径；真实 native apt resolver/锁内变更边界、全依赖闭包、已装包/ELF/unit/所有启停与遗留状态、完整保留目录、异常后的核验；不得把 test-only OCI marker、nobody process grant 或 preview 包名作为运行时许可 | **部分 PASS**：固定产品名与同仓不同 ELF 单账本已验；共享保留树接线 c2685ffa #46569358065 SUCCESS。实际生产 worker、真实 systemd 正向、锁内依赖闭包/写入者排他、固定根侧 SQLite custody/sidecar 已验隔离，外部防回退仍未完成；不能以 OCI marker 代替 |
 | 3 | 独立审批并配置实际 publisher + witness 身份及专用 Signed-By 根，可信时间、有效撤销与外部不可回退高水位；明确签名轮换、过期/失联拒绝、证据来源与保管责任、签名版本/摘要以及独立签收；不得将本仓库、同一 GitHub 管理域、候选时间或 GUI 输入视为独立信任 | 需外部独立审批；CandidateAnchor 是不受信任候选，不能转换为获批 Release |
 | 4 | 同一受审 root broker：实际 D-Bus peer/session + 已批准 release provider + 每操作独立 Polkit 同意 + 持久 SQLx ledger + 受限原生执行；单一确认入口使用实际 coordinator；崩溃/断连/失配保留 unresolved，独立人工恢复，不自动重试；root-owned 完整路径及 SQLite sidecar/防回退检查 | PackageApi 默认 Unapproved；当前 ConfirmPrepared 只做 review，SQLite 尚未连接该系统 endpoint；无正式可部署 policy/daemon |
 | 5 | 同一候选包/同一运行实例从 GPUI 完成 install→明确已安装且停止→不同实际 ELF 版本 upgrade→remove（保留数据）及取消/拒绝/崩溃/恢复验收；真实窗口、系统认证、服务状态及数据前后对照。先独立批准非生产设备 L3 范围，最终另行正式发行批准 | 现有 GPUI 只读/操作说明；真实活动 logind、认证对话框、宿主和独立 COSMIC L3 均 NOT RUN |
@@ -329,6 +329,17 @@ ce21c1cd 的 [Broker #46413607976](https://github.com/kunlong-luo/lanveriq/actio
 [4b8210c8](https://github.com/kunlong-luo/lanveriq/commit/4b8210c8a3403c0b91576b0d85c0a202aa5c1108) [Broker #46575001443](https://github.com/kunlong-luo/lanveriq/actions/runs/46575001443) SUCCESS（job 142395173940：core 11/11、SQLite 21/21、IPC 24/24；staged_audit_is_self_contained_and_exact PASS；真实系统总线拒绝 PASS），Agent #46575001212、docs #46575001309、Next #46575001248、RD-2 #46575001389、preview #46575001269 SUCCESS。[ac094c01 固定根侧账本产品联合 #46574663413](https://github.com/kunlong-luo/lanveriq/actions/runs/46574663413) 当时 RUNNING；#46575001260 PENDING、签名 APT #46575001430 与 Linux custody #46575001226 RUNNING。不得预记通过。
 
 同步[现行验收矩阵](../testing/linux-desktop-installer-acceptance.md)与[安装入口](../operations/installation.md)：Tauri/WebKitGTK 的历史记录和全部失败/NOT RUN 保留在固定 4b8210c8 Git 文件中；现行矩阵唯一 GPUI，复用真实不同 ELF/同仓/完整保留树/持久账本/自包含审计的确切 PASS 子项，不把 L1/L2 当正式 GUI 或 L3。保留全部未完成的正式签名/真实系统授权/安装/启动/升级/恢复/卸载/重启/独立审核条目。当前不再新增同类 LAB，也不部署未审批的 worker；交接仅沿用本规范一次外部独立审批清单，缺项即拒绝。下一次须核实尚未完成的功能 CI 并处理真实失败，随后基于独立审批的实际责任域与信任来源完成受审 root worker、native 锁边界与 GPUI 端到端；无凭据收集、宿主配置、发行或评分变更。G-05 OPEN，71/100，Gate 0/10。
+
+### G-05.3 收口决策：完整用户流程与正式发行分离（2026-12-01）
+
+[ac094c01 固定根侧账本产品联合 #46574663413](https://github.com/kunlong-luo/lanveriq/actions/runs/46574663413) SUCCESS（job 142394034744 原始日志：fixed root-owned product ledger through lifecycle and reopen、shared fixed retained tree evidence unchanged）。[4b8210c8](https://github.com/kunlong-luo/lanveriq/commit/4b8210c8a3403c0b91576b0d85c0a202aa5c1108) 原生 APT #46575001430、Linux custody #46575001226 SUCCESS；[自包含审计联合 #46575001260](https://github.com/kunlong-luo/lanveriq/actions/runs/46575001260) job 142396185935 当时 RUNNING，不能预记通过。文档 SHA 36fd1622 docs #46575445305、Next #46575445310、RD-2 #46575445368、preview #46575445330 SUCCESS，仅文档证据。
+
+**当前需要维护者一次明确选择；以下为提案而非已批准范围。**
+
+- **方案 A（推荐）：** 单独批准 G-05 开发集成的下一轮范围为无生产网络、可销毁、有快照的独立 Pop!_OS/Ubuntu 图形虚拟机，专用合成身份/临时签名源、隔离数据、非生产策略，且不触及维护者日常宿主。先完成受审固定产品操作执行端、实际图形登录会话/逐次原生管理员授权、同一 SQLite 账本与 GPUI 的安装→已停止且未启用→不同真实 ELF 升级→卸载保留数据；真实取消/拒绝、锁冲突、断连与不确定状态禁止自动重试；记录相同工件与运行实例及销毁/收尾。只在该隔离域使用经本轮另行审查的实验身份和授权；不得让默认 PackageApi、正式发行代码或普通宿主接受 CI/实验信任、不得安装或修改日常宿主策略。先完成源码与隔离验收方案审查，再在明确批准的具名虚拟机内实际执行；无 VM 或无明确授权则 NOT RUN。此为开发联合验收子项，不是独立发行信任、真实物理 COSMIC L3、生产或 G-05 结项；原正式退出条件一项不减。
+- **方案 B：** 不调整开发验收范围；先依既有外部审批清单取得真实独立 publisher/witness 保管域、实际公钥指纹、审核源/工件、可信时间/撤销/外部高水位及具名验收范围，完成真正产品 trust provider 与 root worker 后再联合验收。缺资料时保持 Unapproved，不自签自审。
+
+两方案均需独立正式发行审核，71/100、G-05 OPEN、Gate 0/10 不变。当前普通“继续”不视作对 A 的范围调整或 B 的外部批准。禁止通过环境变量/命令行/GUI 参数引入产品绕过；不新增平行运行时、不自动部署/联网/启动、不改变所有生产安全门禁。此轮仅收口验收与记录，未新增功能；在维护者明确选择前停止增加同类 LAB。正在执行的既有 CI 可正常结束，只修真实失败。实际授权后的下一交付目标是完整用户安装链，不再拆成无穷独立实验。
 
 ## Definition of done and status
 
