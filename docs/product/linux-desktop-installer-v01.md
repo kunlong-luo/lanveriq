@@ -365,6 +365,14 @@ ce21c1cd 的 [Broker #46413607976](https://github.com/kunlong-luo/lanveriq/actio
 
 此锁及同进程拒绝集成仅关闭 A-03 的依赖前置，未提供真实 VM 执行端/逐次授权或完成 A-03。下一目标：复用同一 coordinator、固定账本、审计与 APT，在具名隔离 VM 的受审专用执行端完成实际授权闭环；不增加正式信任旁路。尚无具名可用图形 VM，实际 VM/L3 NOT RUN。71/100、G-05 OPEN、Gate 0/10。
 
+### 方案 A-03：共享真实 native APT 执行端（2026-12-01）
+
+[0cb2d5cd GPUI #46576745097](https://github.com/kunlong-luo/lanveriq/actions/runs/46576745097) SUCCESS（原生构建、窗口、依赖与 release-profile 非发行证据），同 SHA 14 项 CI 全过；[2cb615dd / Broker #46577848299](https://github.com/kunlong-luo/lanveriq/actions/runs/46577848299) SUCCESS（已提交 171 项锁、同进程 IPC+SQLx 回归）；docs #46577848371、Next #46577848327、RD-2 #46577848255、preview #46577848339 SUCCESS。A-02 非执行 GPUI 计划检查现有 CI PASS（真实图形 VM 尚未验）；A-03 固定依赖前置 PASS。[13a39455 产品联合 #46577535640](https://github.com/kunlong-luo/lanveriq/actions/runs/46577535640) 当时 RUNNING，不预记。
+
+从已验真实产品 OCI fixture 原样提取现有固定 native APT 执行到 apps/desktop/broker/apt_executor.rs：同一 AptPlan、固定已签名仓库、native update/simulate/实际 install/upgrade/remove、原有精确 dev0→dev1、BOOT 缺失检查和 45s 命令界限；复用已有 verify_root_worker 四 UID 验证（替代较弱的测试 UID 字符串匹配）。保留 root/无 systemd/四处 RO mount/原有 disposable-only 边界；共享模块仅被两个非发行 test targets 引用，产品/Agent runtime 不编入。已有七个 OCI 场景改用该模块；统一 IPC/SQLx integration 目标也编译同一执行端并验证普通非 root runner 在任何命令前拒绝。无新依赖/新仓库、无新 daemon/命令入口或授权旁路；Agent 与产品 CI 路径过滤同步。新 SHA CI PENDING。
+
+这是完整用户操作所需的 native executor 复用，不是 VM 执行许可。仍须在明确具名 VM 范围及独立于正式信任的专用实验身份下实现实际 scope、真实 systemd 状态/daemon-reload 的受审必要步骤（不启动/不启用 Agent）、native 锁内闭包、逐次同连接 Polkit 与 durable coordinator、GPUI 确认/结果；APT simulation 不能证明锁内依赖不变，不能直接将 OCI scope 改为普通宿主开关。当前无实际 VM 证据；71/100、G-05 OPEN、Gate 0/10。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

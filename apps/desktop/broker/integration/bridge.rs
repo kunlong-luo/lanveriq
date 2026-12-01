@@ -3,6 +3,8 @@
 #![cfg(target_os = "linux")]
 use lanveriq_desktop_broker_ipc::{PackageApi, OBJECT_PATH, INTERFACE};
 pub use lanveriq_desktop_broker_ipc::transaction;
+#[path = "../apt_executor.rs"]
+mod apt_executor;
 #[path = "../ledger.rs"]
 mod ledger;
 use ledger::*;
@@ -112,6 +114,13 @@ fn existing_ipc_and_sqlite_share_one_denied_transaction() {
     let id = [7; 16];
     let plan = prepare(&mut platform, &sender, id, Action::Install).unwrap();
     assert_eq!(platform.readiness(&plan), Ok(Readiness::Available));
+    // The exact same native executor as the actual product OCI must refuse
+    // before launching a process on this ordinary nonroot review runner.
+    assert!(!apt_executor::direct_scope());
+    assert_eq!(
+        apt_executor::execute_oci(&plan, apt_plan::PackageIdentity::ProductCandidate),
+        Err(Unverified)
+    );
     assert_eq!(execute(&mut platform, &sender, plan), Outcome::Denied);
     // A real refusal must not write an executing/committed record.
     let retry = prepare(&mut platform, &sender, id, Action::Install).unwrap();

@@ -1,6 +1,8 @@
 //! Nonprivileged integration harness only. Reuses Agent's exact Cargo.lock;
 //! not included in the Agent runtime and never opens the Agent database.
 #![cfg(target_os = "linux")]
+#[path = "../../desktop/broker/apt_executor.rs"]
+mod apt_executor;
 #[path = "../../desktop/broker/ledger.rs"]
 mod ledger;
 #[path = "../../desktop/broker/ipc/src/retained.rs"]

@@ -5,7 +5,8 @@ use super::*;
 use sha2::{Digest as _, Sha256};
 use std::fs;
 use std::process::Command;
-use transaction::apt_plan::{AptPlan, PackageIdentity};
+use crate::apt_executor::{direct, direct_scope, execute_oci, scope};
+use transaction::apt_plan::PackageIdentity;
 
 fn identity() -> PackageIdentity {
     if std::env::var("LANVERIQ_RUST_PRODUCT_APT").as_deref() == Ok("disposable-only") {
@@ -107,120 +108,6 @@ fn installed() -> Result<Installed, Unverified> {
         }),
         _ => Err(Unverified),
     }
-}
-
-fn scope() -> bool {
-    std::env::var("LANVERIQ_RUST_BROKER_OCI").as_deref() == Ok("disposable-only")
-        && std::env::var("LANVERIQ_CI_PACKAGE_CASE").as_deref() == Ok("upgrade")
-        && Path::new("/.dockerenv").is_file()
-        && !Path::new("/run/systemd/system").exists()
-        && fs::read_to_string("/proc/1/comm").is_ok_and(|s| s.trim() != "systemd")
-        && fs::read_to_string("/proc/self/status").is_ok_and(|s| {
-            s.lines().any(|l| {
-                l.starts_with("Uid:") && l.split_ascii_whitespace().skip(1).all(|n| n == "0")
-            })
-        })
-}
-
-// Direct native APT port compiled only into the disposable OCI test binary.
-// No host installation entry or product authorization provider.
-fn direct() -> bool {
-    std::env::var("LANVERIQ_RUST_DIRECT_APT").as_deref() == Ok("disposable-only")
-}
-
-fn direct_scope() -> bool {
-    scope()
-        && direct()
-        && std::env::var("LANVERIQ_CI_PACKAGE_TRANSACTION_L2").as_deref()
-            == Ok("disposable-oci-only")
-        && std::env::var("LANVERIQ_LIFECYCLE_AUTH_L2").as_deref() == Ok("disposable-oci-only")
-        && fs::read_to_string("/proc/self/mountinfo").is_ok_and(|mounts| {
-            [
-                LAB,
-                ANCHOR,
-                "/mnt/lanveriq-broker-source",
-                "/mnt/rust-broker-test",
-            ]
-            .iter()
-            .all(|path| {
-                mounts.lines().any(|line| {
-                    let fields: Vec<_> = line.split_ascii_whitespace().collect();
-                    fields.get(4) == Some(path)
-                        && fields
-                            .get(5)
-                            .is_some_and(|opts| opts.split(',').any(|o| o == "ro"))
-                })
-            })
-        })
-}
-
-fn native_apt(args: &[&str]) -> Result<String, Unverified> {
-    if !direct_scope() {
-        return Err(Unverified);
-    }
-    let output = Command::new("/usr/bin/timeout")
-        .args(["--kill-after=1s", "45s", "/usr/bin/apt-get"])
-        .args([
-            "-oDir::Etc::sourcelist=/mnt/lanveriq-lab/lab.sources",
-            "-oDir::Etc::sourceparts=-",
-            "-oDir::Etc::trusted=/dev/null",
-            "-oDir::Etc::trustedparts=-",
-            "-oAcquire::Languages=none",
-            "-oAcquire::AllowInsecureRepositories=false",
-            "-oAPT::Get::AllowUnauthenticated=false",
-            "-oAcquire::Check-Valid-Until=true",
-            "-oAcquire::Check-Date=true",
-            "-oAPT::Update::Error-Mode=any",
-            "-oAPT::Sandbox::User=root",
-        ])
-        .args(args)
-        .env_clear()
-        .env("LC_ALL", "C")
-        .env("DEBIAN_FRONTEND", "noninteractive")
-        .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
-        .stdin(std::process::Stdio::null())
-        .output()
-        .map_err(|_| Unverified)?;
-    let stdout = String::from_utf8(output.stdout).map_err(|_| Unverified)?;
-    println!("{stdout}");
-    eprintln!("{}", String::from_utf8_lossy(&output.stderr));
-    if !output.status.success() {
-        return Err(Unverified);
-    }
-    Ok(stdout)
-}
-
-fn apply_direct(plan: &Plan) -> Result<(), Unverified> {
-    if !direct_scope() || !absent(BOOT) {
-        return Err(Unverified);
-    }
-    // The existing disposable fixture remains restricted to exact dev0/dev1.
-    let version = plan.before().release.version.as_str();
-    match (plan.action(), &plan.before().installed, version) {
-        (Action::Install, Installed::Absent, OLD) => {}
-        (Action::Upgrade, Installed::Older { version: prior, .. }, NEW) if prior == OLD => {}
-        (
-            Action::Remove,
-            Installed::Current {
-                version: current, ..
-            },
-            NEW,
-        ) if current == NEW => {}
-        _ => return Err(Unverified),
-    }
-    let operation = AptPlan::from_plan(identity(), plan)?;
-    let arguments = operation.arguments();
-    let args: Vec<&str> = arguments.iter().map(String::as_str).collect();
-    if plan.action() != Action::Remove {
-        native_apt(&["update"])?;
-    }
-    let mut simulation = vec!["--simulate"];
-    simulation.extend_from_slice(&args);
-    if !operation.matches_simulation(&native_apt(&simulation)?) {
-        return Err(Unverified);
-    }
-    native_apt(&args)?;
-    Ok(())
 }
 
 fn authorize_direct(action: Action) -> Result<Authorization, Unverified> {
@@ -363,7 +250,7 @@ impl SystemOperations for AptFixture {
             return Err(Unverified);
         }
         if direct() {
-            return apply_direct(plan);
+            return execute_oci(plan, identity());
         }
         let operation = match self.action {
             Action::Install => "install",
