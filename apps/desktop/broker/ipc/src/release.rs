@@ -416,6 +416,29 @@ mod tests {
         let output = Command::new("/usr/bin/dpkg-deb").arg("--build").arg("--root-owner-group")
             .arg(&root).arg(&deb).output().unwrap();
         assert!(output.status.success());
+        // The existing native signature regression also accepts the exact
+        // product-identity artifact from the real Agent release build, but
+        // ONLY in the explicit GitHub-hosted nonrelease CI step. This
+        // replaces the harmless fixture archive, not its verification.
+        let (bin, unit) = if let Some(candidate) = std::env::var_os("LANVERIQ_CI_REAL_BROKER_ARCHIVE") {
+            assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+            assert_eq!(std::env::var("RUNNER_ENVIRONMENT").as_deref(), Ok("github-hosted"));
+            let candidate = std::path::PathBuf::from(candidate);
+            assert_eq!(candidate.file_name().unwrap(), "lanveriq-agent_0.1.0~dev1_amd64.deb");
+            assert!(fs::symlink_metadata(&candidate).unwrap().is_file());
+            let before = sha256(&candidate).unwrap();
+            fs::copy(&candidate, &deb).unwrap();
+            assert_eq!(sha256(&deb).unwrap(), before);
+            let extracted = dir.path().join("real-agent-extracted");
+            let output = Command::new("/usr/bin/dpkg-deb")
+                .arg("--extract").arg(&deb).arg(&extracted).output().unwrap();
+            assert!(output.status.success());
+            println!("CI real product-identity Agent archive: {}", hex::encode(before));
+            (extracted.join("usr/bin/lanveriq-agent"),
+             extracted.join("usr/lib/systemd/system/lanveriq-agent.service"))
+        } else {
+            (bin, unit)
+        };
         let archive_bytes = fs::read(&deb).unwrap();
         let archive = archive_bytes.as_slice();
         let archive_hash = sha256(&deb).unwrap();
@@ -485,6 +508,9 @@ mod tests {
         assert_eq!(chain.elf_sha256, payload_hash);
         assert_eq!(chain.unit_sha256, sha256(&unit).unwrap());
         assert_eq!(chain.packages_sha256, packages_hash);
+        if std::env::var_os("LANVERIQ_CI_REAL_BROKER_ARCHIVE").is_some() {
+            println!("PASS: exact real Agent product candidate archive verified by native publisher/witness, signed index and strict package audit; NOT RELEASE APPROVED");
+        }
         assert!(verify_chain(b"changed index").is_err());
         assert!(verify_index(&release_text, packages.as_bytes(), packages_hash, &result, archive.len()+1).is_err());
         assert!(verify(&anchor, &good, &good_sig, b"changed").is_err());

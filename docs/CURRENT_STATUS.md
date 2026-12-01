@@ -1,6 +1,6 @@
 # Lanveriq 当前状态 / Current status
 
-**LIVE-FACT · 2026-11-30 · `main` · v0.1 NOT RELEASE READY。** 本页只保留**目前有效的项目事实与下一步决策**；每次 CI 的详细失败、修复、确切命令留在[有日期的验收报告](README.md)和 [GitHub Actions](https://github.com/kunlong-luo/lanveriq/actions)，不在此反复追加整段历史。
+**LIVE-FACT · 2026-12-01 · `main` · v0.1 NOT RELEASE READY。** 本页只保留**目前有效的项目事实与下一步决策**；每次 CI 的详细失败、修复、确切命令留在[有日期的验收报告](README.md)和 [GitHub Actions](https://github.com/kunlong-luo/lanveriq/actions)，不在此反复追加整段历史。
 
 > **未获批准的生产能力全部关闭：** 生产联网、设备/员工采集、自动恢复、远控、官方 FIDO 来源提升信任和 CA 证书签发均为 **OFF**。目前无正式签名的一键 Agent 安装包、有效的用户端 root 安装 broker、获许可 Pop!_OS 24.04 COSMIC 实机 L3、管理员 WebAuthn MFA、生产 CA、独立外部 WORM/可信时间与法务/SRE 签收。**G-01–G-10 OPEN。**
 
@@ -47,7 +47,7 @@
 
 **MVP-01～16 与 WEB-UI-01 限定结项**，完整功能 SHA、CI、所有人观察、历史失败及 NOT RUN 见[任务账本](planning/local-mvp-tasks.md)。实际宿主安装、新注册、连续流程及独立 L3 未验。G-01～10 OPEN；71/100，NO-GO。
 
-**G-05 独立专项进行中**：优先一键安装；[规范及精确证据](product/linux-desktop-installer-v01.md)。分层签名/SQLite/系统 D-Bus/Polkit、GPUI 构建、Rust+APT 联合与单账本真实 OCI（3f9ec586 #46414001396）、Agent/Broker 回归 PASS；共享规划及工程回归 PASS；根侧及保留目录 L1/缺包 L2 PASS；历史版本 PASS；统一候选 L1 PASS；OCI 下载失败待复验；认证后复核待 CI，发行未批准。71/100、Gate 0/10 不变。
+**G-05 独立专项进行中**：优先一键安装；[规范及精确证据](product/linux-desktop-installer-v01.md)。分层签名/SQLite/系统 D-Bus/Polkit、GPUI 构建、Rust+APT 联合与单账本真实 OCI（3f9ec586 #46414001396）、Agent/Broker 回归 PASS；共享规划及工程回归 PASS；根侧及保留目录 L1/缺包 L2 PASS；历史版本 PASS；统一候选及认证后复核 PASS；真实产品身份工件/签名链待 CI，发行未批准。71/100、Gate 0/10 不变。
 
 ## 证据、历史及维护
 

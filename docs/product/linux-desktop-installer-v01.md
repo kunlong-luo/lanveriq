@@ -246,6 +246,12 @@ ce21c1cd 的 [Broker #46413607976](https://github.com/kunlong-luo/lanveriq/actio
 
 确认消费令牌后，原生 Polkit review 返回明确结果仍须重读完整 snapshot（包括 peer/release/installed/retained）；状态变化拒绝，观察异常保留进程级确认互斥并返回 REVIEW_UNRESOLVED。私有总线 synthetic 负测覆盖变更和未知。真实 SQLite 复用既有 coordinator，新增 DENIED/CANCELLED/授权中状态变化后的同 ID 重开并提交测试，证明拒绝前不得留下持久预约。SQLite 同步 worker 自有 Tokio runtime，禁止嵌套于异步 D-Bus runtime；未引入 raw YES→Granted、可用产品授权 provider 或新的 OS 执行入口。下一步必须独立审批信任来源，再以同一受审 worker 完成真正 async native auth 与持久执行接线；当前只是已有组件的接缝负测，不是完整产品事务。新 CI PENDING；G-05 OPEN，71/100，Gate 0/10。
 
+### G-05.3 真实 Agent 产品身份候选与签名链接合（2026-12-01）
+
+[c1ccd310 / Broker #46556961972](https://github.com/kunlong-luo/lanveriq/actions/runs/46556961972)、[Agent #46556961765](https://github.com/kunlong-luo/lanveriq/actions/runs/46556961765)、[APT OCI #46556961735](https://github.com/kunlong-luo/lanveriq/actions/runs/46556961735)、docs #46556961783、Next #46556961802、RD-2 #46556961778、preview #46556961664 SUCCESS；原 f0562612 / #46424011748 attempt 2 SUCCESS（首次网络故障保留）。GPUI #46556961722 当时 RUNNING。
+
+修复工件身份断层：复用已有严格 build-offline-agent-deb.sh，显式 --broker-candidate 仅构建固定 lanveriq-agent_0.1.0~dev1_amd64.deb；默认 preview 名/流程不变；必须使用仓库真实 locked Cargo release Agent ELF、相同 exact idle unit、无维护脚本/依赖/配置/启动。复用已有 broker archive audit 与 release.rs native 双签名回归，在原真实 APT CI 同一临时目录生成产品身份候选，核对 ELF 摘要等于真实 release build，再把原样 .deb（核对归档 SHA）送入现有 native GPG publisher/witness、signed index、archive/ELF/unit 与篡改负测。普通 CI 仍保留 harmless ELF regression；不发布、不上传工件、不安装产品包或修改宿主。原 preview 真 APT 单账本仍执行。新功能 SHA CI PENDING；本次签名仍为短期 CI fixture keys，不是独立发行授权；产品身份尚需正式审批，真实不同 ELF 版本升级、真实 systemd/Polkit L3、外部信任托管、正式 broker/GUI 执行仍未完成。G-05 OPEN，71/100。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

@@ -4,8 +4,15 @@
 set -Eeuo pipefail
 umask 077
 
+# Explicit source-only product identity, never a release or an installer.
+# Default preview identity and its existing consumers remain unchanged.
+package=lanveriq-agent-offline-preview
+if [[ "${1:-}" == --broker-candidate ]]; then
+  package=lanveriq-agent
+  shift
+fi
 if (( $# != 2 )); then
-  echo 'FAIL: usage: build-offline-agent-deb.sh COMPILED_ELF EXISTING_OUTPUT_DIR' >&2
+  echo 'FAIL: usage: build-offline-agent-deb.sh [--broker-candidate] COMPILED_ELF EXISTING_OUTPUT_DIR' >&2
   exit 2
 fi
 root=$(cd -- "$(dirname -- "$0")/../../../.." && pwd -P)
@@ -39,7 +46,7 @@ if [[ -L "$unit" || ! -f "$unit" ]]; then
 fi
 python3 "$root/apps/agent/tools/linux/verify-systemd-popos24.py" "$unit"
 out=$(cd -- "$out" && pwd -P)
-dest="$out/lanveriq-agent-offline-preview_0.1.0~dev1_$arch.deb"
+dest="$out/${package}_0.1.0~dev1_$arch.deb"
 if [[ -e "$dest" || -L "$dest" ]]; then
   echo 'FAIL: archive exists; never overwrite a prior package artifact' >&2
   exit 2
@@ -52,7 +59,7 @@ chmod 0755 "$temp/pkg" "$temp/pkg/DEBIAN" "$temp/pkg/usr" "$temp/pkg/usr/bin" "$
 install -m 0755 -- "$bin" "$temp/pkg/usr/bin/lanveriq-agent"
 install -m 0644 -- "$unit" "$temp/pkg/usr/lib/systemd/system/lanveriq-agent.service"
 cat > "$temp/pkg/DEBIAN/control" <<EOF
-Package: lanveriq-agent-offline-preview
+Package: $package
 Version: 0.1.0~dev1
 Section: admin
 Priority: optional
@@ -64,4 +71,7 @@ Description: Idle-only Linux Agent package candidate (NOT RELEASE APPROVED)
 EOF
 chmod 0644 "$temp/pkg/DEBIAN/control"
 dpkg-deb --build --root-owner-group "$temp/pkg" "$dest" >/dev/null
+if [[ "$package" == lanveriq-agent ]]; then
+  python3 "$root/apps/agent/tools/linux/verify-offline-agent-deb.py" --broker-candidate "$dest" 0.1.0~dev1
+fi
 echo "PASS: offline candidate staged; no install, postinst, service enable or start: $dest"
