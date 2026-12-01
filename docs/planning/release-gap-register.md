@@ -1,6 +1,6 @@
 # Lanveriq v0.1 发布门禁（唯一 LIVE-GAP）
 
-**LIVE-GAP · 2026-11-26 · main · v0.1 NOT RELEASE READY。** 所有责任方是**尚待指定并独立签字的角色**，不是已经取得的发布批准。Gate 不能通过开发评分、CI 合成测试或界面勾选自动关闭。
+**LIVE-GAP · 2026-12-01 · main · v0.1 NOT RELEASE READY。** 所有责任方是**尚待指定并独立签字的角色**，不是已经取得的发布批准。Gate 不能通过开发评分、CI 合成测试或界面勾选自动关闭。
 
 [当前真实能力](../CURRENT_STATUS.md) · [工程路线](linux-v01-reuse-first-delivery-path-2026-11-24.md) · [验收等级](../testing/strategy.md) · [历史完整报告](release-readiness-2026-11-13.md)
 
@@ -12,11 +12,11 @@
 | **G-02 独立 WORM** | PG18/离线对象锁证据 | 脱离业务及存储 root 的真实不可删、KMS/高水位、删除权攻击实测 | 安全/SRE/法务 | **OPEN** |
 | **G-03 管理员 WebAuthn 双审** | 未可信凭据候选与反例 | 不同真人管理员的合法 RP/Origin/硬件 MFA、撤销/审计与拒绝自审 | 身份安全 | **OPEN** |
 | **G-04 生产设备 CA** | 隔离 CSR/PKIX/TLS1.3 mTLS | 正式 CA/HSM/KMS、根托管、身份、签发/撤销/轮换和恢复 | PKI/安全 | **OPEN** |
-| **G-05 签名 Agent 与 GUI 安装** | [真实 Agent + 临时 signed-APT OCI 安装/拒绝 + 旧签名 Release 日期回放 10/10](https://github.com/kunlong-luo/lanveriq/actions/runs/45395513243)；[root D-Bus ReviewLab 拒绝](https://github.com/kunlong-luo/lanveriq/actions/runs/45382618806)；[原生恶意 Polkit YES 仍拒绝](https://github.com/kunlong-luo/lanveriq/actions/runs/45385719766) | **独立批准的发行身份/固定 Signed-By 根、独立可信时间及防回退高水位与包**（[L2B-28 源级证据负测 #45400903033 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45400903033) 仅固定拒绝越权声明、[专项报告](../development/desktop-tauri-l2b28-apt-replay-evidence-boundary-2026-11-24.md)；没有可信高水位），真实管理员每次 Polkit 授权、可审最小权限 root 事务 broker、升级/取消/恢复/卸载，Agent 默认 idle；**Pop!_OS COSMIC 实机验收** | 发行/安全/产品 | **OPEN** |
+| **G-05 签名 Agent 与 GUI 安装** | [专项现行规范及精确证据](../product/linux-desktop-installer-v01.md)；[真实 preview Agent 单账本 APT #46556961735](https://github.com/kunlong-luo/lanveriq/actions/runs/46556961735)；[统一签名候选、历史版本、保留数据、认证后复核与 SQLite #46556961972](https://github.com/kunlong-luo/lanveriq/actions/runs/46556961972)；[原生 GPUI #46556961722](https://github.com/kunlong-luo/lanveriq/actions/runs/46556961722) 均 SUCCESS；fca28bde 真实产品包签名联合 CI 待验 | 独立批准发行者/见证者与固定 Signed-By 根、可信时间、撤销、防回退高水位；真实产品工件/不同 ELF 版本及最小权限 root broker、逐次 Polkit 授权、取消/异常恢复/保留数据、GPUI 完整安装链、独立 Pop!_OS L3。CI 临时签名、源级候选与 preview 生命周期均不等于产品批准 | 发行/安全/产品 | **OPEN** |
 | **G-06 正式业务端到端** | [首次同源 Linux runner 只读库存全链 #45365942781](https://github.com/kunlong-luo/lanveriq/actions/runs/45365942781)；[2026-11-25 断网保留→恢复精确 ACK→PG18 revision 2→授权 Next.js 手动刷新 #45554279736 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45554279736)（[L2 报告](../development/linux-inventory-reconnect-exact-ack-nextjs-l2-2026-11-25.md)） | 合法真实设备、生产 CA/MFA、真实用户登录/RBAC 与隐私/网络/业务全链授权 | 全栈/安全 | **OPEN** |
 | **G-07 法务/隐私/许可证** | 隐私设计和第三方素材审查 | 终端与员工明确告知/授权、数据保留删除、RustDesk AGPL/Pro、产品权属及发行依赖书面批准 | 法务/隐私 | **OPEN** |
 | **G-08 生产 SRE/灾备** | 隔离 PG18/Caddy/备份验证 | 独立密钥、运维、真实升级回滚、监控、灾备恢复、应急签收 | SRE/安全 | **OPEN** |
-| **G-09 真实 UX/Pop!_OS L3** | Tauri 只读 GUI、元数据 COSMIC 预检和 CI Chromium | 获设备所有人许可的 Pop!_OS 24.04 COSMIC/Wayland 实机 GUI、键盘/无障碍、权限提示、取消/卸载、后台无托盘仍可发现 | UX/设备所有人 | **OPEN** |
+| **G-09 真实 UX/Pop!_OS L3** | ADR-0014 唯一 GPUI 桌面；本机限定 MVP-08/12 KDE/X11 所有人验收见[任务账本](local-mvp-tasks.md)；[原生 GPUI 完整 CI #46556961722](https://github.com/kunlong-luo/lanveriq/actions/runs/46556961722) SUCCESS | 获具名设备所有人独立许可的 Pop!_OS 24.04 COSMIC/Wayland 真实安装、权限对话框、键盘/无障碍、取消/升级/卸载及后台可发现性；旧 Tauri 证据为历史，不得替代 GPUI L3 | UX/设备所有人 | **OPEN** |
 | **G-10 Windows/RustDesk 范围** | Windows CI、RustDesk 合成协议 RD-2 默认拒绝 | 独立许可证/用户许可/L3，或书面批准 v0.1 OUT OF SCOPE | 产品/法务 | **OPEN / OUT OF SCOPE 待决定** |
 
 **G-06：** [恢复后重送/乱序仍保持 PG18 当前行](../development/linux-inventory-post-reconnect-idempotency-l2-2026-11-25.md) `9ba85399` / [#45571463449 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45571463449)；生产身份/授权 **OPEN**。
@@ -37,7 +37,7 @@
 
 ## 下一项退出顺序（[71/100 工程评分、0/10 发布门禁](project-scorecard.md) · NO-GO）
 
-1. **G-05/G-09**：[真实 AgentConfig v1 的 GUI 配置草稿](../development/desktop-tauri-agent-idle-config-ui-2026-11-26.md) [Tauri 两 job #45748162585 PASS](https://github.com/kunlong-luo/lanveriq/actions/runs/45748162585)；[之前 Tauri/GUI .deb PASS #45746181071](https://github.com/kunlong-luo/lanveriq/actions/runs/45746181071)。签名 Agent、独立高水位、真实 Polkit broker、COSMIC L3 **NOT RUN/OPEN**。
+1. **G-05/G-09**：依[当前安装器规范](../product/linux-desktop-installer-v01.md)先核实 fca28bde 真实产品身份归档/签名链 CI；复用单账本 APT 与 GPUI，完成同一实际产品工件/不同 ELF 版本、独立发行信任和真实最小权限执行端。不得用旧 Tauri 或重复隔离回归代替正式产品链路。
 2. **G-05/G-09 L3**：具名设备/操作者书面许可，真实 Pop!_OS 24.04 COSMIC / Polkit 对话框/升级回滚/卸载和合法独立无托盘 Agent 生命周期。
 3. **G-01～04/G-07～08/G-06**：官方可信源、独立 WORM、CA/MFA、法务/SRE 与真实业务全链签收；G-10 另定首发范围。只有真实责任人、对应**功能 SHA+CI+L3 证据**、拒绝负测和回滚均齐全才可改变状态。
 
