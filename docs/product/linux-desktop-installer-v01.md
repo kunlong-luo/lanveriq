@@ -373,6 +373,12 @@ ce21c1cd 的 [Broker #46413607976](https://github.com/kunlong-luo/lanveriq/actio
 
 这是完整用户操作所需的 native executor 复用，不是 VM 执行许可。仍须在明确具名 VM 范围及独立于正式信任的专用实验身份下实现实际 scope、真实 systemd 状态/daemon-reload 的受审必要步骤（不启动/不启用 Agent）、native 锁内闭包、逐次同连接 Polkit 与 durable coordinator、GPUI 确认/结果；APT simulation 不能证明锁内依赖不变，不能直接将 OCI scope 改为普通宿主开关。当前无实际 VM 证据；71/100、G-05 OPEN、Gate 0/10。
 
+### 方案 A-03：共享执行端 CI 复核与格式修复（2026-12-01）
+
+功能 [34a4fb7e](https://github.com/kunlong-luo/lanveriq/commit/34a4fb7e265850e99e1d2bbcad14cc8c9811107f) 共七项 workflow，五项 SUCCESS：[Broker #46578739453](https://github.com/kunlong-luo/lanveriq/actions/runs/46578739453) 两 jobs（integration-graph / broker-core）均 SUCCESS，docs #46578739345、Next #46578739269、RD-2 #46578739316、preview #46578739257 SUCCESS。[Agent #46578739317](https://github.com/kunlong-luo/lanveriq/actions/runs/46578739317) job 142407667675 与 [Native Polkit OCI #46578739255](https://github.com/kunlong-luo/lanveriq/actions/runs/46578739255) job 142407668054 FAIL，原始日志均为 rustfmt（共享执行端末尾多余空行、OCI support import 顺序）；该 SHA 的 Agent unit/Clippy 及原生 APT 实际事务未执行，不预记通过。本次仅按日志修复两处格式，保留失败历史和既有门槛，修复 SHA CI PENDING。
+
+源码复核：policy.rs 的原生授权结果仍为 OsYesNotApproved，ConfirmPrepared 只完成非执行 review；默认 Unapproved 不生成计划，统一 integration bridge 仍仅测试真实拒绝与无预约。不得直接将 OS YES 映射为产品 grant 或放宽 apt_executor OCI scope。下一实际集成仍需经审查的具名隔离 VM 专用执行端，同一 D-Bus sender/活跃 logind 与逐次 Polkit、独立实验发行身份、SQLite durable reservation、原生包管理锁内复核及执行/真实 post-state；APT simulation 和独立账本锁均不能证明完整系统锁。VM/真实图形管理员授权/联合事务 NOT RUN，A-03 未结项；无可访问具名 VM，不要求维护者日常宿主操作。71/100、G-05 OPEN、Gate 0/10，生产及正式发行门禁不变。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

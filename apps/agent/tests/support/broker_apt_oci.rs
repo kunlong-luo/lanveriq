@@ -2,10 +2,10 @@
 //! Test-only bridge. Product authorization is NOT implemented here: the
 //! fixture independently verifies its own D-Bus caller and CI Polkit grant.
 use super::*;
+use crate::apt_executor::{direct, direct_scope, execute_oci, scope};
 use sha2::{Digest as _, Sha256};
 use std::fs;
 use std::process::Command;
-use crate::apt_executor::{direct, direct_scope, execute_oci, scope};
 use transaction::apt_plan::PackageIdentity;
 
 fn identity() -> PackageIdentity {

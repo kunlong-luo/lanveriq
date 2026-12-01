@@ -132,4 +132,3 @@ pub(crate) fn execute_oci(plan: &Plan, identity: PackageIdentity) -> Result<(), 
     native_apt(&args)?;
     Ok(())
 }
-
