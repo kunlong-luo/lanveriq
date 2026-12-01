@@ -75,18 +75,17 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Resolve combined IPC and SQLx candidate from existing reviewed lock seeds
+      - name: Verify committed combined IPC and SQLx lock before compilation
         shell: bash
         run: |
           set -Eeuo pipefail
           rustup toolchain install 1.100.0 --profile minimal
           integration=apps/desktop/broker/integration
-          # This is source-only lock discovery. Do not update the committed
-          # Agent or IPC locks. No build scripts before registry identity review.
-          test ! -e "$integration/Cargo.lock"
-          cp apps/agent/Cargo.lock "$integration/Cargo.lock"
-          cargo +1.100.0 metadata --manifest-path "$integration/Cargo.toml" --format-version 1 > "$RUNNER_TEMP/broker-integration-metadata.json"
+          # Use the exact Cargo-resolved lock from the successful review.
+          # No regeneration, dependency updates or unreviewed build scripts.
+          git ls-files --error-unmatch "$integration/Cargo.lock"
           python3 apps/desktop/broker/ipc/verify-lock.py apps/desktop/Cargo.lock "$integration/Cargo.lock" apps/agent/Cargo.lock
+          cargo +1.100.0 metadata --locked --manifest-path "$integration/Cargo.toml" --format-version 1 > "$RUNNER_TEMP/broker-integration-metadata.json"
       - name: Test same-type IPC and actual ledger refusal in one nonrelease process
         shell: bash
         run: |

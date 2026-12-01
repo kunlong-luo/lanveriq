@@ -359,6 +359,12 @@ ce21c1cd 的 [Broker #46413607976](https://github.com/kunlong-luo/lanveriq/actio
 
 这不是另一个独立签名/安装 LAB，而是将现有系统总线/Polkit 与持久 coordinator 放入同一个可编译边界的前置。尚无实际 GUI 授权、受限执行端、正向真实 systemd 或具名 VM；下一交付以同一图形 VM 专用受审 worker（无正式信任绕过）为目标。保持生产/发行门禁关闭，71/100、G-05 OPEN、Gate 0/10。
 
+### 方案 A-03：统一依赖锁实证与固定（2026-12-01）
+
+[13a39455](https://github.com/kunlong-luo/lanveriq/commit/13a394550cf3c4ab21dbac1dc11108ef51400b16) [Broker #46577535634](https://github.com/kunlong-luo/lanveriq/actions/runs/46577535634) integration-graph job 142403672361 SUCCESS：Cargo 真实生成 171 个锁条目，已审 Desktop/Agent registry identity/checksum 并集检查 PASS，existing_ipc_and_sqlite_share_one_denied_transaction 1/1 PASS；真实私有总线拒绝，无预约，重开仍 Available。原始完整锁从该成功 job 的 Candidate lock 日志逐行提取，另复核 registry identities/checksums 均来自既有两锁（2 个本地包），不是手工拼接；提交原样 lock。CI 改为先核对已提交锁及并集，再 metadata/test --locked，不再每轮重新求解。该功能 SHA 的 broker-core 及实际产品 OCI #46577535640 当时 RUNNING；docs #46577535676、Next #46577535667、RD-2 #46577535738、preview #46577535616 SUCCESS。GPUI #46576745097 当时已进入 release build，整个 run 尚未完成。新 SHA CI PENDING。
+
+此锁及同进程拒绝集成仅关闭 A-03 的依赖前置，未提供真实 VM 执行端/逐次授权或完成 A-03。下一目标：复用同一 coordinator、固定账本、审计与 APT，在具名隔离 VM 的受审专用执行端完成实际授权闭环；不增加正式信任旁路。尚无具名可用图形 VM，实际 VM/L3 NOT RUN。71/100、G-05 OPEN、Gate 0/10。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.
