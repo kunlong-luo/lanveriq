@@ -20,28 +20,11 @@
 
 **MVP-01～16 DONE（16/16，限定本机）。** GPUI 唯一桌面；MVP-08 KDE/X11 12/12；MVP-09 GUI mTLS/隔离断开/超时/收尾 PASS，共享后端停机/GUI 负例 NOT RUN；MVP-10 方案 A 合成 CSR、PG18 负测及原生/本机分层 PASS，真实注册 NOT RUN；G-08 两次恢复 FAIL 保留。MVP-11 方案 A 隔离签名 APT/授权/systemd PASS，实机安装及正式 broker NOT RUN。完整 SHA、CI 与限制见[任务账本](planning/local-mvp-tasks.md)。
 
-## 最近确实通过的关键验收
+## 关键验收与独立门禁
 
-| 子链路 | 精确功能 SHA / 实际 CI | 证明与限制 |
-| --- | --- | --- |
-| **dev.1 源码预览 L1（未发布）** | [`a1473c9e` / #45557337790 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45557337790) | 仅源码合约与安全拒绝测试；无 tag/Release、正式签名或可安装包；全部 Gate OPEN。[候选说明](operations/source-preview-v0.1.0-dev.1.md) |
-| **Linux 清单断网→恢复→精确 ACK→PG18→Next.js（隔离 L2）** | [`db570181` / Linux #45554279736 两 jobs SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45554279736) · [Agent unit #45554279741 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45554279741) | 真实 Caddy 断网保留 Rust SQLite revision 2、恢复 mTLS 后同一原始请求取得精确 ACK 并提交 PG18 latest=2；revision 3 在过期/吊销凭据下仍待发；真实 Chromium 经授权手动刷新，仅证明 Ubuntu runner 合成链。[报告](development/linux-inventory-reconnect-exact-ack-nextjs-l2-2026-11-25.md) |
-| **APT 冷缓存双回放 L2B-33** | [c177f281 / #45569177575 20/20](https://github.com/kunlong-luo/lanveriq/actions/runs/45569177575) | 旧有效双签名被分离 RO CI 锚点拒绝；**非外部高水位**。[报告](development/desktop-tauri-l2b33-cold-cache-double-replay-anchored-oci-2026-11-25.md) |
-| **原生 Polkit + root-side D-Bus 身份** | [`91c4669d` / #45382618806 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45382618806) | 真实 D-Bus 发送者 UID/PID/内核启动时间，8 次 Polkit 拒绝与 nonce 负测；只有 **ReviewLab**，永远不执行安装。[详情](development/desktop-tauri-l2b25-real-dbus-peer-review-oci-2026-11-24.md) |
-
-**发行预览边界：** `v0.1.0-dev.1` 仅完成了[源码预览候选 L1](operations/source-preview-v0.1.0-dev.1.md)，**NOT PUBLISHED**，无正式安装包；不能将源码预览的自动负测计为 G-05 已通过。
-
-## G-06 断网/ACK/WAL 业务链（隔离 L2）
-
-[恢复后迟到/重复/同版冲突 #45571463449 两 jobs PASS](development/linux-inventory-post-reconnect-idempotency-l2-2026-11-25.md)（功能 `9ba85399`）；[PG18 已提交但 Rust 未收 ACK→原始请求重送 #45581861955 PASS](development/linux-inventory-ack-withheld-replay-l2-2026-11-25.md)（`f83aeab6`，非真实 TCP 断线）；[真实 PG18 SIGKILL/WAL 恢复后 Rust 重送 #45583968475 两 jobs PASS](development/linux-inventory-pg18-crash-wal-replay-l2-2026-11-25.md)（`3e5b7009`，首轮 #45583252985 端口问题 FAIL 保留原报告）。**真实生产身份与业务授权未完成，G-06 OPEN。**
-
-## G-08 最新备份 L2
-
-**G-08：** [单 runner PG18 恢复并启动 Spring/JPA #45618414247 L2 PASS](https://github.com/kunlong-luo/lanveriq/actions/runs/45618414247)（[首轮 FAIL 留证](development/linux-pg18-restored-spring-jpa-context-l2-2026-11-25.md)）；[新增跨 GitHub runner 原生备份恢复](development/linux-pg18-cross-runner-artifact-restore-l2-2026-11-26.md) 功能 `b31f45ef` / [#45742025955 PASS](https://github.com/kunlong-luo/lanveriq/actions/runs/45742025955)。**同 GitHub 管理域非独立保管；真实跨物理机、KMS/WORM、SRE 签收 NOT RUN；G-02/G-08 OPEN。**
-
-## G-02/G-08 当前外部实体机恢复准备（不等于 L3）
-
-[非 root、手动获批、非生产 PG18 隔离恢复工具](../apps/server/scripts/pg18-physical-dr-lab.sh) · [G-08 L1 #45743205846 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45743205846)（只有未授权/CI/同名源机拒绝）；[SRE 实体机器执行卡](operations/g08-physical-dr-operator-card-2026-11-26.md) 已备。**真实不同物理机恢复、外部 WORM/KMS、RPO/RTO、独立签收均 NOT RUN。** [工程评分 71/100、Gate 0/10 关闭](planning/project-scorecard.md)，**不能上线**。
+- [源码预览候选](operations/source-preview-v0.1.0-dev.1.md) NOT PUBLISHED；[合成业务 L2 与 G-05/G-08 历史证据](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 保留实际成功与失败。真实设备身份、生产业务和正式签名安装仍未批准。
+- [Linux 断网、ACK 与 WAL 业务证据](planning/release-gap-register.md)：G-06 OPEN；[跨 runner PG18 恢复](development/linux-pg18-cross-runner-artifact-restore-l2-2026-11-26.md) 仍为同 GitHub 管理域，独立 WORM/KMS、真实跨物理机恢复、SRE 签收 NOT RUN。[G-08 执行卡](operations/g08-physical-dr-operator-card-2026-11-26.md) 保留，G-02/G-08 OPEN。
+- [上一版完整关键验收记录](https://github.com/kunlong-luo/lanveriq/blob/ee6422db14545d78369fb3240863789de2d3a22b/docs/CURRENT_STATUS.md) 为固定历史，不另行重复 CI 日志。
 
 ## 下一项退出目标（不等于批准上线）
 
@@ -49,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-PF-01 [4e7f9f62](https://github.com/kunlong-luo/lanveriq/commit/4e7f9f62c13311af8e33441b15d5100a428951e7) 新增内部 scoped CSR 审核准备与事务完整性检查；L1 unit/compile/RD-2 SUCCESS，PG18 L2 SUCCESS，Linux 尚未确认 PASS；Web/GPUI 注册入口与同身份联合验收 NOT RUN，详见 ACTIVE PLAN。不得开启现有默认拒绝或把源码提交视作完整产品实现。
+PF-01 [4e7f9f62](https://github.com/kunlong-luo/lanveriq/commit/4e7f9f62c13311af8e33441b15d5100a428951e7) 新增内部 scoped CSR 审核准备与事务完整性检查；L1 unit/compile/RD-2 SUCCESS，PG18 L2 SUCCESS，Linux 既有联合 L2 SUCCESS；Web/GPUI 注册入口与同身份联合验收 NOT RUN，详见 ACTIVE PLAN。不得开启现有默认拒绝或把源码提交视作完整产品实现。
 
 ## 证据、历史及维护
 
