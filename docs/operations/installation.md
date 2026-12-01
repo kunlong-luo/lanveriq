@@ -4,7 +4,7 @@
 
 **正式用户的预期体验**是受签名认证、逐次管理员授权的 GPUI 原生 GUI（[ADR-0014](../architecture/adrs/0014-gpui-desktop-candidate.md) 已取代旧 GUI 选型），独立 Rust Agent 将来在**另行批准**后通过 systemd 后台运行、无持久托盘图标但可从应用菜单管理；不需要用户安装 Rust/Node 或手动输入命令。[ADR-0013](../architecture/adrs/0013-tauri-desktop-installer-idle-agent.md) · [用户流程](../product/linux-desktop-installer-v01.md) · [真实 L3 验收](../testing/linux-desktop-installer-acceptance.md)。
 
-**当前工程边界：** [真实产品不同 ELF、同仓双签名、单账本及保留树 OCI #46570672078 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/46570672078)，[自包含审计 Broker #46575001443 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/46575001443)；仅为隔离证据。固定根侧账本联合 CI 已通过，自包含审计联合 CI 尚未结束，实际独立发行者/见证者、可信时间/撤销/高水位、root broker 与具名 Pop!_OS24 L3 均未批准。普通用户安装仍不可用，不执行真实安装命令；生产联网、采集、远控、自动恢复、CA OFF。唯一当前验收范围见[安装器验收矩阵](../testing/linux-desktop-installer-acceptance.md)及[产品规范](../product/linux-desktop-installer-v01.md)。
+**当前工程边界：** [真实产品不同 ELF、同仓双签名、单账本及保留树 OCI #46570672078 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/46570672078)，[自包含审计 Broker #46575001443 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/46575001443)；仅为隔离证据。固定根侧账本与自包含审计联合 CI 已通过，实际独立发行者/见证者、可信时间/撤销/高水位、root broker 与具名 Pop!_OS24 L3 均未批准。普通用户安装仍不可用，不执行真实安装命令；生产联网、采集、远控、自动恢复、CA OFF。唯一当前验收范围见[安装器验收矩阵](../testing/linux-desktop-installer-acceptance.md)及[产品规范](../product/linux-desktop-installer-v01.md)。
 
 **Status: development-only.** The repository now contains a runnable default-deny Java Spring Boot process and an idle Rust Agent binary, but **a disconnected public Next.js preview plus separately authorized loopback development login/API, no production-ready Compose stack, no approved signed MSI/DEB installers, and no production Caddy configuration**. This is **not** a supported production monitoring deployment. Legal/privacy notice and real PostgreSQL/TLS/OS acceptance gates remain open.
 
@@ -24,7 +24,7 @@
 
 未来正式用户路径：获取独立批准的签名包 → 阅读告知/逐次授权 → 安装（默认 idle、不启动或自启）→ 配置及明确连接检测 → 独立审核注册/激活 → 单独授权启动并在 Web 查看 → 停止/禁用/卸载及默认保留数据。正式用户不需要 Rust/Node/Gradle，不需要编辑 TOML/SQL/Caddy；**此完整宿主流程尚未实现或验收**。原生 APT/Polkit/systemd 的隔离证据不能授权宿主安装。详见[产品流程](../product/linux-desktop-installer-v01.md)及[发布门禁](../planning/release-gap-register.md)。
 
-以下为首次搭建或隔离开发参考；本机已有环境不得重复初始化。所有真实权限变更须另行批准。G-05 下一步范围提案（隔离图形 VM 联合验收或独立正式信任先行）见[产品规范](../product/linux-desktop-installer-v01.md)，尚待维护者明确选择，当前没有新的宿主操作。
+以下为首次搭建或隔离开发参考；本机已有环境不得重复初始化。所有真实权限变更须另行批准。G-05 方案 A 已明确批准，见[产品规范](../product/linux-desktop-installer-v01.md)。下一阶段在具名、快照、网络隔离的独立图形 VM 联合验收；尚无 VM 实际执行许可和证据。当前没有新的宿主操作。
 
 For copyable development and synthetic-only commands, begin with the [Chinese README](../../README.zh.md) or [English README](../../README.md). They cover:
 

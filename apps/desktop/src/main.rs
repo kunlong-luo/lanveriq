@@ -19,7 +19,7 @@ use lanveriq_desktop_gpui_candidate::runtime_metadata::inspect_runtime;
 use lanveriq_desktop_gpui_candidate::probe_channel::{ProbeState, SessionMode, session_mode, request_once, request_rehearsal_once};
 use lanveriq_desktop_gpui_candidate::enrollment_rehearsal::Rehearsal;
 mod broker_client;
-use broker_client::{CapabilityStatus, inspect_bounded};
+use broker_client::{CapabilityStatus, ReviewAction, ReviewStatus, inspect_bounded, review_bounded};
 
 mod candidate_assets;
 mod system_summary;
@@ -33,6 +33,9 @@ struct Desktop {
     broker_generation: u64,
     broker_checking: bool,
     broker_status: Option<CapabilityStatus>,
+    plan_checking: bool,
+    plan_status: Option<ReviewStatus>,
+    plan_unresolved: bool,
     local_probe: ProbeState,
     enrollment_rehearsal: Rehearsal,
     system_summary: SystemSummary,
@@ -66,6 +69,9 @@ impl Desktop {
             broker_generation: 0,
             broker_checking: false,
             broker_status: None,
+            plan_checking: false,
+            plan_status: None,
+            plan_unresolved: false,
             local_probe: ProbeState::new(session == SessionMode::Probe),
             enrollment_rehearsal: Rehearsal::new(session == SessionMode::Rehearsal),
             system_summary: SystemSummary::default(),
@@ -89,6 +95,35 @@ impl Desktop {
                     this.broker_checking = false;
                     cx.notify();
                 }
+            }).ok();
+        }).detach();
+    }
+
+    fn review_package_plan(&mut self, cx: &mut Context<Self>) {
+        if self.workspace.page() != Page::Setup || self.broker_checking
+            || self.plan_checking || self.plan_unresolved || !self.workspace.notices().all_read()
+        {
+            return;
+        }
+        let action = match self.workspace.package_review() {
+            PackageReview::Install => ReviewAction::Install,
+            PackageReview::Upgrade => ReviewAction::Upgrade,
+            PackageReview::Remove => ReviewAction::Remove,
+        };
+        let generation = self.broker_generation;
+        self.plan_checking = true;
+        self.plan_status = None;
+        cx.spawn(async move |this, cx| {
+            let status = cx.background_spawn(async move { review_bounded(action) }).await;
+            this.update(cx, |this, cx| {
+                this.plan_checking = false;
+                if status == ReviewStatus::Unresolved {
+                    this.plan_unresolved = true;
+                }
+                if this.workspace.page() == Page::Setup && this.broker_generation == generation {
+                    this.plan_status = Some(status);
+                }
+                cx.notify();
             }).ok();
         }).detach();
     }
@@ -212,6 +247,7 @@ impl Render for Desktop {
                     this.broker_generation = this.broker_generation.wrapping_add(1);
                     this.broker_checking = false;
                     this.broker_status = None;
+                    this.plan_status = None;
                     this.local_probe.invalidate();
                     this.enrollment_rehearsal.cancel();
                     // Drop the entire editing entity on leaving About.
@@ -474,8 +510,10 @@ impl Render for Desktop {
                 div().flex().flex_wrap().gap_2(),
                 |group, action| group.child(Button::new(action.id())
                     .label(action.label()).selected(selected == action).toggled(selected == action)
+                    .disabled(self.plan_checking)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.workspace.select_package_review(action);
+                        this.plan_status = None;
                         cx.notify();
                     }))),
             );
@@ -493,6 +531,7 @@ impl Render for Desktop {
                     .checked(review.checked(notice))
                     .on_change(cx.listener(move |this, checked: &bool, _, cx| {
                         this.workspace.set_notice(notice, *checked);
+                        this.plan_status = None;
                         cx.notify();
                     })))
             });
@@ -509,7 +548,16 @@ impl Render for Desktop {
                     .child(operation_review)
                     .child(Label::new(selected.impact()))
                     .child(hint(selected.requirement(), cx))
-                    .child(hint("仅查看操作说明，未创建安装计划、未申请权限、未执行。", cx)))
+                    .child(hint("可检查真实安装服务是否允许准备；非执行计划立即取消，不请求管理员权限。", cx))
+                    .child(Button::new("review-package-plan").label("检查安装计划")
+                        .disabled(!review.all_read() || self.broker_checking || self.plan_checking || self.plan_unresolved)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.review_package_plan(cx);
+                            cx.notify();
+                        })))
+                    .child(Label::new(if self.plan_unresolved { "上次计划结果不确定；本次客户端不再重复请求。" }
+                        else if self.plan_checking { "正在检查安装计划…" }
+                        else { self.plan_status.map_or("尚未检查安装计划", ReviewStatus::label) })))
                  .child(panel(cx).child(section_title("安装前置条件 · 独立安全审核")).child(gates))
                 .child(panel(cx).child(section_title("权限与安装限制（非授权）"))
                 .child(notices)

@@ -32,8 +32,8 @@ def validate(root=DESKTOP):
         data = path.read_text()
         path = path.relative_to(root)
         if path == pathlib.Path("src/broker_client.rs"):
-            # Narrow exception for the exact reviewed shared read-only adapter.
-            assert hashlib.sha256((root / path).read_bytes()).hexdigest() == "9fe0d3f6771aa4dd9a4960616e7ecc064df1517a28f7d1de32b3a60715835a35", path
+            # Narrow exception for the exact nonexecuting prepare/cancel adapter.
+            assert hashlib.sha256((root / path).read_bytes()).hexdigest() == "e1074a5f8151ff60236ec0b95d488900bff83e6cf086b8d6c02b9b737b354a2b", path
         for token in ("std::net", "unsafe {", "reqwest::", "zbus::", "tokio::", "include_bytes!", "include_str!", "OpenOptions", "File::create", "std::io::Write"):
             if token == "zbus::" and path == pathlib.Path("src/broker_client.rs"):
                 continue
