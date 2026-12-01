@@ -379,6 +379,12 @@ ce21c1cd 的 [Broker #46413607976](https://github.com/kunlong-luo/lanveriq/actio
 
 源码复核：policy.rs 的原生授权结果仍为 OsYesNotApproved，ConfirmPrepared 只完成非执行 review；默认 Unapproved 不生成计划，统一 integration bridge 仍仅测试真实拒绝与无预约。不得直接将 OS YES 映射为产品 grant 或放宽 apt_executor OCI scope。下一实际集成仍需经审查的具名隔离 VM 专用执行端，同一 D-Bus sender/活跃 logind 与逐次 Polkit、独立实验发行身份、SQLite durable reservation、原生包管理锁内复核及执行/真实 post-state；APT simulation 和独立账本锁均不能证明完整系统锁。VM/真实图形管理员授权/联合事务 NOT RUN，A-03 未结项；无可访问具名 VM，不要求维护者日常宿主操作。71/100、G-05 OPEN、Gate 0/10，生产及正式发行门禁不变。
 
+### 方案 A-03：逐次原生授权前置约束（2026-12-01）
+
+[49187786](https://github.com/kunlong-luo/lanveriq/commit/49187786ed374e8a0fd1a3250d415f7ab858a984) 的 [Agent #46583048515](https://github.com/kunlong-luo/lanveriq/actions/runs/46583048515) 与 [Broker #46583048597](https://github.com/kunlong-luo/lanveriq/actions/runs/46583048597) SUCCESS；RD-2 #46583048672、preview #46583048963 SUCCESS。[Native Polkit OCI #46583048540](https://github.com/kunlong-luo/lanveriq/actions/runs/46583048540) 复核时 RUNNING。[docs #46583048528](https://github.com/kunlong-luo/lanveriq/actions/runs/46583048528) job 142422106816 和 [Next #46583048471](https://github.com/kunlong-luo/lanveriq/actions/runs/46583048471) job 142422107149 原始日志均为 LIVE 文档超预算，精简 CURRENT_STATUS 并保留本规范证据，不放宽守卫。
+
+复用现有 policy.rs：同一固定 system bus 上解析 Polkit authority unique owner，前置无交互检查必须是 Challenge 才请求交互，明确 Denied 不弹窗，已授权/取消/缓存或矛盾结果拒绝；前后重新核对 native sender/logind 与同一 authority owner，查询及超时取消固定到该 owner，变化视为不确定。新增前置分类负测；原 OsYesNotApproved、Unapproved、默认 capability 和 OCI scope 不变，无授权授予、无系统事务调用。此为原生逐次授权接线的前置加固而非真正执行端；无具名图形 VM，实际 prompt、正向执行、完整 APT 锁与 GPUI 安装闭环 NOT RUN。新功能 CI PENDING；A-03 未结项，71/100，G-05 OPEN，Gate 0/10。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

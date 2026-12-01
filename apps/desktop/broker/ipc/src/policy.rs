@@ -54,15 +54,50 @@ fn interpret(
     })
 }
 
+// Pin both queries and cancellation to the same PolicyKit bus owner.
+// A restart or name takeover is an uncertain observation, never consent.
+async fn authority_owner(connection: &Connection) -> Result<String, Unverified> {
+    let bus = Proxy::new(
+        connection,
+        "org.freedesktop.DBus",
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus",
+    )
+    .await
+    .map_err(|_| Unverified)?;
+    let owner: String = bus
+        .call("GetNameOwner", &(AUTHORITY,))
+        .await
+        .map_err(|_| Unverified)?;
+    if !owner.starts_with(':') || owner.len() > 255 {
+        return Err(Unverified);
+    }
+    Ok(owner)
+}
+
+// An already-authorized subject has not demonstrated fresh interaction.
+// A challenge is the only observation that permits asking for a prompt.
+fn requires_prompt(observation: &Observation) -> Result<bool, Unverified> {
+    match observation {
+        Observation::Challenge => Ok(true),
+        Observation::Denied => Ok(false),
+        _ => Err(Unverified),
+    }
+}
+
 async fn check(
     connection: &Connection,
+    owner: &str,
     sender: &str,
     action: Action,
     allow_interaction: bool,
     cancellation_id: &str,
 ) -> Result<Observation, Unverified> {
+    if authority_owner(connection).await? != owner {
+        return Err(Unverified);
+    }
     let before = native::transport(connection, sender).await?;
-    let authority = Proxy::new(connection, AUTHORITY, AUTHORITY_PATH, AUTHORITY_INTERFACE)
+    let authority = Proxy::new(connection, owner, AUTHORITY_PATH, AUTHORITY_INTERFACE)
         .await
         .map_err(|_| Unverified)?;
     let mut subject = HashMap::new();
@@ -92,7 +127,9 @@ async fn check(
             return Err(Unverified);
         }
     };
-    if native::transport(connection, sender).await? != before {
+    if native::transport(connection, sender).await? != before
+        || authority_owner(connection).await? != owner
+    {
         return Err(Unverified);
     }
     interpret(result.0, result.1, &result.2)
@@ -107,7 +144,19 @@ pub(crate) async fn review_plan(
     if native::system_peer(connection, &peer.unique_bus_name).await? != *peer {
         return Err(Unverified);
     }
-    let result = check(connection, &peer.unique_bus_name, plan.action(), true, cancellation_id).await?;
+    let owner = authority_owner(connection).await?;
+    let preliminary = check(
+        connection, &owner, &peer.unique_bus_name, plan.action(), false, "",
+    ).await?;
+    if native::system_peer(connection, &peer.unique_bus_name).await? != *peer {
+        return Err(Unverified);
+    }
+    if !requires_prompt(&preliminary)? {
+        return Ok(Observation::Denied);
+    }
+    let result = check(
+        connection, &owner, &peer.unique_bus_name, plan.action(), true, cancellation_id,
+    ).await?;
     if native::system_peer(connection, &peer.unique_bus_name).await? != *peer {
         return Err(Unverified);
     }
@@ -121,12 +170,21 @@ pub(crate) async fn test_native_denial(
 ) -> Result<Observation, Unverified> {
     // Only the disposable OCI test calls this without a graphical session.
     // The installed inert policy must produce a native explicit denial.
-    check(connection, sender, Action::Install, false, "").await
+    let owner = authority_owner(connection).await?;
+    check(connection, &owner, sender, Action::Install, false, "").await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_a_fresh_challenge_can_request_interaction() {
+        assert_eq!(requires_prompt(&Observation::Challenge), Ok(true));
+        assert_eq!(requires_prompt(&Observation::Denied), Ok(false));
+        assert_eq!(requires_prompt(&Observation::OsYesNotApproved), Err(Unverified));
+        assert_eq!(requires_prompt(&Observation::Dismissed), Err(Unverified));
+    }
+
     #[test]
     fn os_yes_is_not_a_grant_and_cached_or_conflicting_results_are_rejected() {
         let mut details = HashMap::new();
