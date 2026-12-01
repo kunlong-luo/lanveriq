@@ -55,7 +55,7 @@
 
 - 本轮仅规划：基线 9cfc139c；最后 G-05 功能 99d67a6a 的八个 Actions workflow SUCCESS，保留 OCI scope；图形 VM、实际逐次管理员认证、完整系统锁、联合 GPUI 安装/升级/卸载及独立 L3 NOT RUN。
 - PF-01 是唯一下一项，开始前核对当前 main、现有离线注册与 Web/GPUI 接口及精确 CI；先实现合成隔离注册闭环，不修改原身份或生产配置。
-- 工程 71/100，Gate 0/10，MVP 16/16（限定本机）；PF 0/8（新任务尚未验收，不代表既有功能为零）。本轮不新增功能 SHA；文档 CI 提交后另核实。
+- 工程 71/100，Gate 0/10，MVP 16/16（限定本机）；PF 0/8（新任务尚未验收，不代表既有功能为零）。本轮不新增功能 SHA；规划提交 [6fb64cea](https://github.com/kunlong-luo/lanveriq/commit/6fb64ceaed5a16ee526d2ca619e09cd44623c0d8) 四项 CI SUCCESS：docs #46602122564、Next #46602122541、RD-2 #46602122571、preview #46602122599。后续文档澄清发行退出顺序不等于 PF 开发顺序，无新功能验收。
 
 ### 正式发行工作（暂缓，不豁免）
 
