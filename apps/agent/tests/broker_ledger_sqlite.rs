@@ -19,6 +19,12 @@ fn provision() -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let path = dir.path().join("broker.sqlite");
+    provision_at(&path);
+    (dir, path)
+}
+
+// Test-only initializer, never part of the product ledger runtime.
+fn provision_at(path: &Path) {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -26,7 +32,7 @@ fn provision() -> (tempfile::TempDir, PathBuf) {
     rt.block_on(async {
         let mut c = SqliteConnection::connect_with(
             &SqliteConnectOptions::new()
-                .filename(&path)
+                .filename(path)
                 .create_if_missing(true)
                 .journal_mode(SqliteJournalMode::Wal)
                 .synchronous(SqliteSynchronous::Full),
@@ -45,8 +51,7 @@ fn provision() -> (tempfile::TempDir, PathBuf) {
         sqlx::query(INDEX).execute(&mut c).await.unwrap();
         c.close().await.unwrap();
     });
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
-    (dir, path)
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).unwrap();
 }
 
 struct FakeSystem {
@@ -249,6 +254,12 @@ fn missing_wrong_schema_and_insecure_paths_never_initialize() {
         c.close().await.unwrap();
     });
     assert!(SqliteLedger::open_existing(&path).is_err());
+}
+
+#[test]
+fn fixed_product_path_cannot_use_generic_ledger_open() {
+    // No access or mutation of any actual product path.
+    assert!(SqliteLedger::open_existing(Path::new(PRODUCT_LEDGER)).is_err());
 }
 
 #[test]

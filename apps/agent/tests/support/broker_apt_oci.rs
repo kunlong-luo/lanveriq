@@ -421,7 +421,12 @@ impl SystemOperations for AptFixture {
 fn run(path: &Path, action: Action, nonce: u8) -> Outcome {
     let mut platform = Journaled::new(
         AptFixture { action, nonce },
-        SqliteLedger::open_existing(path).unwrap(),
+        if identity() == PackageIdentity::ProductCandidate {
+            assert_eq!(path, Path::new(PRODUCT_LEDGER));
+            SqliteLedger::open_product_existing().unwrap()
+        } else {
+            SqliteLedger::open_existing(path).unwrap()
+        },
     );
     let plan = prepare(&mut platform, ":1.42", [nonce; 16], action).unwrap();
     execute(&mut platform, ":1.42", plan)
@@ -442,7 +447,26 @@ fn real_signed_apt_lifecycle_through_rust_coordinator_and_sqlite() {
             expected_payload(NEW).unwrap()
         );
     }
-    let (_dir, path) = provision();
+    let (_dir, path) = if identity() == PackageIdentity::ProductCandidate {
+        // Fixed root path is provisioned ONLY in the already scoped,
+        // disposable product fixture. Never initialize on a real host.
+        assert!(direct_scope());
+        let path = PathBuf::from(PRODUCT_LEDGER);
+        let parent = path.parent().unwrap();
+        assert!(absent(parent.to_str().unwrap()));
+        assert!(SqliteLedger::open_product_existing().is_err());
+        fs::create_dir(parent).unwrap();
+        fs::set_permissions(parent, fs::Permissions::from_mode(0o700)).unwrap();
+        provision_at(&path);
+        assert!(SqliteLedger::open_existing(&path).is_err());
+        fs::set_permissions(parent, fs::Permissions::from_mode(0o770)).unwrap();
+        assert!(SqliteLedger::open_product_existing().is_err());
+        fs::set_permissions(parent, fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(SqliteLedger::open_product_existing().is_ok());
+        (tempfile::tempdir().unwrap(), path)
+    } else {
+        provision()
+    };
     let original = retained().unwrap();
     assert_eq!(run(&path, Action::Install, 1), Outcome::Committed);
     assert!(matches!(installed(), Ok(Installed::Older { .. })));
@@ -540,6 +564,7 @@ fn real_signed_apt_lifecycle_through_rust_coordinator_and_sqlite() {
             println!(
                 "PASS: shared fixed retained tree evidence unchanged across product lifecycle"
             );
+            println!("PASS: fixed root-owned product ledger through lifecycle and reopen");
         }
         println!(
             "PASS: direct Rust APT + single SQLx journal, native CI process Polkit, no Python transaction service"

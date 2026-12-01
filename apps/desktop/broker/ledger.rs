@@ -13,6 +13,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::runtime::{Builder, Handle, Runtime};
 
+// Fixed source-only product candidate, separate from all Agent data.
+// No directory/DB creation or installation is implemented here.
+pub const PRODUCT_LEDGER: &str = "/var/lib/lanveriq-broker/transactions.sqlite";
+
 pub const APPLICATION_ID: i64 = 0x4c565142;
 pub const SCHEMA_VERSION: i64 = 1;
 pub const TABLE: &str = "CREATE TABLE broker_transactions(id BLOB NOT NULL PRIMARY KEY CHECK(length(id)=16), plan TEXT NOT NULL CHECK(length(plan) BETWEEN 1 AND 16384), status TEXT NOT NULL CHECK(status IN ('executing','committed'))) STRICT";
@@ -79,10 +83,11 @@ struct Custody {
     dir: (u64, u64),
     file: (u64, u64),
     owner: (u32, u32),
+    root_required: bool,
 }
 
 impl Custody {
-    fn capture(path: &Path) -> Result<Self, Unverified> {
+    fn capture(path: &Path, root_required: bool) -> Result<Self, Unverified> {
         let parent = path.parent().ok_or(Unverified)?;
         let dir = std::fs::symlink_metadata(parent).map_err(|_| Unverified)?;
         let file = std::fs::symlink_metadata(path).map_err(|_| Unverified)?;
@@ -91,6 +96,7 @@ impl Custody {
             dir: (dir.dev(), dir.ino()),
             file: (file.dev(), file.ino()),
             owner: (dir.uid(), dir.gid()),
+            root_required,
         };
         custody.check()?;
         Ok(custody)
@@ -106,6 +112,18 @@ impl Custody {
 
     fn check(&self) -> Result<(), Unverified> {
         let parent = self.path.parent().ok_or(Unverified)?;
+        if self.root_required {
+            crate::transaction::os_peer::verify_root_worker()?;
+            if self.path != Path::new(PRODUCT_LEDGER) || self.owner != (0, 0) {
+                return Err(Unverified);
+            }
+            for ancestor in parent.ancestors() {
+                let m = std::fs::symlink_metadata(ancestor).map_err(|_| Unverified)?;
+                if !m.is_dir() || m.uid() != 0 || m.gid() != 0 || m.mode() & 0o022 != 0 {
+                    return Err(Unverified);
+                }
+            }
+        }
         // Refuse aliased ancestor paths, including a symlinked parent.
         if std::fs::canonicalize(parent).map_err(|_| Unverified)? != parent {
             return Err(Unverified);
@@ -141,11 +159,27 @@ pub struct SqliteLedger {
 }
 
 impl SqliteLedger {
+    // Existing non-product/test paths. The fixed product path cannot use
+    // the weaker generic custody mode.
     pub fn open_existing(path: &Path) -> Result<Self, Unverified> {
+        if path == Path::new(PRODUCT_LEDGER) {
+            return Err(Unverified);
+        }
+        Self::open(path, false)
+    }
+
+    /// Root-side product candidate only; no caller-provided path, no
+    /// bootstrap, no recovery or grant. Existing schema and custody required.
+    pub fn open_product_existing() -> Result<Self, Unverified> {
+        crate::transaction::os_peer::verify_root_worker()?;
+        Self::open(Path::new(PRODUCT_LEDGER), true)
+    }
+
+    fn open(path: &Path, root_required: bool) -> Result<Self, Unverified> {
         if Handle::try_current().is_ok() || !path.is_absolute() {
             return Err(Unverified);
         }
-        let custody = Custody::capture(path)?;
+        let custody = Custody::capture(path, root_required)?;
         let runtime = Builder::new_current_thread()
             .enable_all()
             .build()

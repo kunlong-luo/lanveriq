@@ -308,6 +308,14 @@ ce21c1cd 的 [Broker #46413607976](https://github.com/kunlong-luo/lanveriq/actio
 
 此项仅解决已明确的事务交互缺口，不改变独立发行信任审批、真实 root worker 与 native Polkit/GPUI 接线的阻塞；不得继续用独立小实验代替这些退出条件。G-05 OPEN，71/100、Gate 0/10。
 
+### G-05.3 两轮完整回归 PASS 与固定根侧产品账本（2026-12-01）
+
+[5419720c](https://github.com/kunlong-luo/lanveriq/commit/5419720cdc563cb0e331512d6f7c6b1970b9327d) Agent #46570311329、Broker #46570311302、产品联合 #46570311218、docs #46570311221、Next #46570311343、RD-2 #46570311157、preview #46570311255 SUCCESS；[fa024bab](https://github.com/kunlong-luo/lanveriq/commit/fa024bab02ea1d903f4d6a9ecec761166d39be98) Agent #46570672099、Broker #46570672299、[产品联合 #46570672078](https://github.com/kunlong-luo/lanveriq/actions/runs/46570672078) SUCCESS（job 142382233466 原始日志确认同仓双签名、不同 ELF、固定保留树及单账本生命周期），docs #46570672131、Next #46570672200、RD-2 #46570672075、preview #46570672067 SUCCESS。账本 custody 与授权前 readiness 回归通过，仍是隔离证据。
+
+补齐产品 worker 固定账本接缝：候选路径 /var/lib/lanveriq-broker/transactions.sqlite，独立于 Agent DB/保留树；open_product_existing 无外部路径参数、要求共享 native 四 UID root 检查、root:root 全祖先目录且拒绝 group/other write、原有 0700/0600、WAL/SHM 与 dev/ino 约束持续复核。普通 open_existing 不接受该固定路径。复用同一 product OCI 生命周期，在隔离容器内 test-only provision 固定路径并验证缺目录/不安全模式拒绝，后续实际单账本安装/升级/卸载/重开都使用此入口；preview 原行为不变。root 身份核验与 host_state 共用，nonroot peer 验证不变，无新依赖或第二套账本。新 CI PENDING；无正式宿主 DB 初始化、daemon、policy 或执行授权；仍非原子 VFS、外部防回退或真实 root 服务授权。G-05 OPEN。
+
+**下一次推进应以独立信任与真实 worker 接线为主**：在实际独立发行/见证责任域及设备验收范围未明确批准前，不部署该固定路径、不接受 CI 签名或 raw Polkit YES 为产品授权。剩余真实 systemd 正向、native 锁内闭包、产品 D-Bus/GUI 安装及 L3 不得由更多同类 OCI 重复通过代替。71/100、Gate 0/10 不变。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

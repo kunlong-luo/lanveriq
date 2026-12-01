@@ -65,6 +65,22 @@ pub fn verify_kernel(pid: u32, uid: u32) -> Result<u64, Unverified> {
     )
 }
 
+// The privileged worker is not a transport peer. Require all four
+// native UIDs to be root; never relax verify_kernel's nonroot constraint.
+fn root_ids(status: &str) -> bool {
+    let mut rows = status.lines().filter_map(|line| line.strip_prefix("Uid:"));
+    let Some(row) = rows.next() else {
+        return false;
+    };
+    rows.next().is_none() && row.split_ascii_whitespace().eq(["0", "0", "0", "0"])
+}
+
+pub fn verify_root_worker() -> Result<(), Unverified> {
+    root_ids(&proc_file(std::process::id(), "status")?)
+        .then_some(())
+        .ok_or(Unverified)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -79,6 +95,16 @@ mod tests {
         assert!(kernel_start(123, 0, status, &stat).is_err());
         assert!(kernel_start(123, 1000, "Uid: 1000 0 1000 1000", &stat).is_err());
         assert!(kernel_start(123, 1000, "Uid: 1000 1000 1000 1000\nUid: 0 0 0 0", &stat).is_err());
+    }
+
+    #[test]
+    fn root_worker_identity_is_separate_from_nonroot_peer() {
+        assert!(root_ids("Uid: 0 0 0 0"));
+        assert!(!root_ids("Uid: 1000 0 0 0"));
+        assert!(!root_ids("Uid: 0 0 0"));
+        assert!(!root_ids("Uid: 0 0 0 0\nUid: 0 0 0 0"));
+        let status = proc_file(std::process::id(), "status").unwrap();
+        assert_eq!(verify_root_worker().is_ok(), root_ids(&status));
     }
 
     #[test]

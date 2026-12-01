@@ -5,7 +5,6 @@
 use crate::release::{ArchiveEvidence, sha256};
 use crate::transaction::{Unverified, apt_plan::PackageIdentity};
 use std::fs;
-use std::io::Read;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
@@ -257,22 +256,8 @@ fn observe_package(candidate: &ArchiveEvidence, prior: Option<&ArchiveEvidence>)
     }
 }
 
-// The transport peer validator intentionally refuses uid 0. The worker
-// itself has the opposite role: require all four native UIDs to be root.
-fn root_ids(status: &str) -> bool {
-    let mut rows = status.lines().filter_map(|line| line.strip_prefix("Uid:"));
-    let Some(row) = rows.next() else { return false; };
-    rows.next().is_none() && row.split_ascii_whitespace().eq(["0", "0", "0", "0"])
-}
-
 pub(crate) fn root_worker() -> Result<(), Unverified> {
-    let mut status = String::new();
-    fs::File::open("/proc/self/status").map_err(|_| Unverified)?
-        .take(16385).read_to_string(&mut status).map_err(|_| Unverified)?;
-    if status.len() > 16384 || !root_ids(&status) {
-        return Err(Unverified);
-    }
-    Ok(())
+    crate::transaction::os_peer::verify_root_worker()
 }
 
 /// Intended for an independently authorized root-side worker only.
@@ -316,10 +301,6 @@ pub(crate) mod tests {
 
     #[test]
     fn package_and_service_observations_reject_ambiguous_state() {
-        assert!(root_ids("Uid:\t0\t0\t0\t0\n"));
-        assert!(!root_ids("Uid: 1000 0 0 0\n"));
-        assert!(!root_ids("Uid: 0 0 0 0\nUid: 0 0 0 0\n"));
-        assert!(!root_ids("Uid: 0 0 0\n"));
         let absent = format!("dpkg-query: no packages found matching {NAME}\n");
         assert_eq!(package_version(Some(1), "", &absent, NAME), Ok(None));
         assert!(package_version(Some(1), "", "", NAME).is_err());
