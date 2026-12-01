@@ -6,13 +6,38 @@
 //! No conversion into transaction::Release, no package mutation.
 use crate::transaction::{Digest, Unverified};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 const MAX_META: usize = 1024 * 1024;
 const MAX_ARCHIVE: usize = 128 * 1024 * 1024;
 const PACKAGE: &str = crate::transaction::apt_plan::PackageIdentity::ProductCandidate.name();
 const SCHEMA: &str = "LANVERIQ-AGENT-RELEASE-WITNESS-V1";
+
+// Reuse the exact existing audit implementation, not a second parser.
+// Only these build-time source bytes may be executed by the candidate.
+// No runtime lookup of the build workspace or mutable checkout.
+const AUDIT: &[u8] = include_bytes!("../../../../agent/tools/linux/verify-offline-agent-deb.py");
+const UNIT_CHECK: &[u8] = include_bytes!("../../../../agent/tools/linux/verify-systemd-popos24.py");
+const UNIT_TEMPLATE: &[u8] = include_bytes!("../../../../agent/deploy/systemd/lanveriq-agent.service");
+
+fn stage_audit(dir: &Path) -> Result<PathBuf, Unverified> {
+    // The parent is our existing private tempfile::TempDir, never a GUI path.
+    // Preserve the audit's fixed relative source layout without accessing
+    // anything outside the private tree.
+    let tools = dir.join("apps/agent/tools/linux");
+    let deploy = dir.join("apps/agent/deploy/systemd");
+    fs::create_dir_all(&tools).map_err(|_| Unverified)?;
+    fs::create_dir_all(&deploy).map_err(|_| Unverified)?;
+    for (path, bytes) in [
+        (tools.join("verify-offline-agent-deb.py"), AUDIT),
+        (tools.join("verify-systemd-popos24.py"), UNIT_CHECK),
+        (deploy.join("lanveriq-agent.service"), UNIT_TEMPLATE),
+    ] {
+        fs::write(path, bytes).map_err(|_| Unverified)?;
+    }
+    Ok(tools.join("verify-offline-agent-deb.py"))
+}
 
 /// Candidate inputs must eventually come from independently reviewed custody
 /// and trusted time, not from a GUI, the repository or the machine clock.
@@ -79,6 +104,8 @@ fn native(program: &str, args: &[&Path]) -> Result<Output, Unverified> {
         .args(args)
         .env_clear()
         .env("LC_ALL", "C")
+        .env("PATH", "/usr/bin:/bin")
+        .current_dir("/")
         .stdin(Stdio::null())
         .output()
         .map_err(|_| Unverified)?;
@@ -284,12 +311,13 @@ fn verify_bundle(
     let signed = fs::read_to_string(&plaintext).map_err(|_| Unverified)?;
     if signed.len() > MAX_META { return Err(Unverified); }
     verify_index(&signed, index, index_hash, &evidence, bundle.archive.len())?;
-    // Reuse the existing strict native dpkg archive and unit audit. Source
-    // tree only, never a runtime-discovered executable or GUI-supplied path.
-    let audit = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../agent/tools/linux/verify-offline-agent-deb.py");
+    // Same native dpkg archive/unit audit, staged from compiled-in bytes.
+    // Isolated Python ignores user site and PYTHON* environment options;
+    // the nested unit verifier is also run in isolated mode.
+    let audit = stage_audit(dir.path())?;
     let output = native("/usr/bin/python3", &[
-        &audit, Path::new("--broker-candidate"), &archive, Path::new(&evidence.version)
+        Path::new("-I"), Path::new("-B"), &audit,
+        Path::new("--broker-candidate"), &archive, Path::new(&evidence.version)
     ])?;
     let receipt = std::str::from_utf8(&output.stdout).map_err(|_| Unverified)?;
     let rows: Vec<_> = receipt.strip_suffix('\n').ok_or(Unverified)?.split('\n').collect();
@@ -361,6 +389,24 @@ fn verify_index(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn staged_audit_is_self_contained_and_exact() {
+        let dir = tempfile::tempdir().unwrap();
+        let audit = stage_audit(dir.path()).unwrap();
+        assert_eq!(fs::read(&audit).unwrap(), AUDIT);
+        assert_eq!(
+            fs::read(audit.with_file_name("verify-systemd-popos24.py")).unwrap(),
+            UNIT_CHECK
+        );
+        let unit = dir.path().join("apps/agent/deploy/systemd/lanveriq-agent.service");
+        assert_eq!(fs::read(&unit).unwrap(), UNIT_TEMPLATE);
+        let output = native("/usr/bin/python3", &[
+            Path::new("-I"), Path::new("-B"),
+            &audit.with_file_name("verify-systemd-popos24.py"), &unit,
+        ]).unwrap();
+        assert!(output.stdout.starts_with(b"PASS: static idle-only"));
+    }
 
     fn gpg(home: &Path, args: &[&str]) -> Vec<u8> {
         let output = Command::new("/usr/bin/gpg")

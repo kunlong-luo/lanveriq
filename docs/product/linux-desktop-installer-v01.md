@@ -316,6 +316,14 @@ ce21c1cd 的 [Broker #46413607976](https://github.com/kunlong-luo/lanveriq/actio
 
 **下一次推进应以独立信任与真实 worker 接线为主**：在实际独立发行/见证责任域及设备验收范围未明确批准前，不部署该固定路径、不接受 CI 签名或 raw Polkit YES 为产品授权。剩余真实 systemd 正向、native 锁内闭包、产品 D-Bus/GUI 安装及 L3 不得由更多同类 OCI 重复通过代替。71/100、Gate 0/10 不变。
 
+### G-05.3 产品包审计自包含接线（2026-12-01）
+
+[ac094c01](https://github.com/kunlong-luo/lanveriq/commit/ac094c019b2f704f9a137ed8c5ff1c724865ba93) Agent #46574663421、docs #46574663463、Next #46574663384、RD-2 #46574663371、preview #46574663400 SUCCESS；[Broker #46574663380](https://github.com/kunlong-luo/lanveriq/actions/runs/46574663380) 与 [固定根侧产品账本 OCI #46574663413](https://github.com/kunlong-luo/lanveriq/actions/runs/46574663413) 当时 RUNNING；不预记通过。
+
+发现实际部署接缝：release.rs 原使用 CARGO_MANIFEST_DIR 定位运行时源码目录里的 Python audit；产品 root worker 不应执行可变开发检出目录或依赖其存在。本轮复用现有 verify-offline-agent-deb.py、verify-systemd-popos24.py 和 exact idle unit，通过 include_bytes! 在构建时嵌入；已存在的私有 tempfile 目录重建固定相对审计布局，原生 Python -I -B（包括嵌套 unit check），清除环境、固定 PATH 和 cwd；保留 native dpkg-deb、签名/索引/归档严格审计，无第二套解析器。新增 staged exact bytes 与实际 native unit checker 测试，复用真实 product archive/同仓双签名回归；路径过滤包含嵌入源依赖。新 SHA CI PENDING。不涉及正式签名、真实独立 trust provider、系统 Python/原生工具供应链独立审核、宿主安装或授权；私有临时目录不是对恶意 root 的保护。
+
+此项解决不依赖源码目录的产品化前置，不是可部署 broker 或正式执行闭环。固定账本 CI 仍须核实；独立发行/见证/时间/撤销/高水位资料仍未取得，真实 root worker、native 锁内闭包、实际 Polkit 与 GPUI、L3 仍是退出条件。无权限/评分变化，G-05 OPEN，71/100，Gate 0/10。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

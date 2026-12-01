@@ -128,7 +128,7 @@ def validate(package, *, broker_version=None):
                 fail("extracted binary is not ELF")
         if unit.read_bytes() != SOURCE_UNIT.read_bytes():
             fail("candidate service differs from approved source template")
-        run(sys.executable, str(CHECK), str(unit))
+        run(sys.executable, "-I", "-B", str(CHECK), str(unit))
         if broker_version is not None:
             return ("BROKER_ARCHIVE_V1\nelf_sha256=" + hashlib.sha256(binary.read_bytes()).hexdigest()
                     + "\nunit_sha256=" + hashlib.sha256(unit.read_bytes()).hexdigest())
