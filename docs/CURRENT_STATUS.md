@@ -47,7 +47,9 @@
 
 **MVP-01～16 与 WEB-UI-01 限定结项**，完整功能 SHA、CI、所有人观察、历史失败及 NOT RUN 见[任务账本](planning/local-mvp-tasks.md)。实际宿主安装、新注册、连续流程及独立 L3 未验。G-01～10 OPEN；71/100，NO-GO。
 
-**2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**下一项 PF-01 安全设备注册开发闭环**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
+**2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
+
+PF-01 [4e7f9f62](https://github.com/kunlong-luo/lanveriq/commit/4e7f9f62c13311af8e33441b15d5100a428951e7) 新增内部 scoped CSR 审核准备与事务完整性检查；L1 unit/compile/RD-2 SUCCESS，PG18/Linux L2 PENDING；Web/GPUI 注册入口与同身份联合验收 NOT RUN，详见 ACTIVE PLAN。不得开启现有默认拒绝或把源码提交视作完整产品实现。
 
 ## 证据、历史及维护
 

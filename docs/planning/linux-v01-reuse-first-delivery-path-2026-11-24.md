@@ -35,7 +35,7 @@
 
 | ID | 完整用户功能 / 复用优先 | 依赖 | 开发退出标准（合成或获批本机，非 L3） | 状态 |
 | --- | --- | --- | --- | --- |
-| PF-01 | 安全设备注册工作流：Web 管理员发起、GPUI 配对/CSR、服务端审核/激活状态 | MVP-10/13/16 | 复用 PendingEnrollmentService、ReviewedDeviceCertificateRegistrationService、DeviceActivationService、原生 CSR；隔离一次性 token→CSR→测试签名→pending→activation；过期、重放、跨组、错证书/设备拒绝；无生产 CA、真实注册或宿主安装 | TODO（下一项） |
+| PF-01 | 安全设备注册工作流：Web 管理员发起、GPUI 配对/CSR、服务端审核/激活状态 | MVP-10/13/16 | 复用 PendingEnrollmentService、ReviewedDeviceCertificateRegistrationService、DeviceActivationService、原生 CSR；隔离一次性 token→CSR→测试签名→pending→activation；过期、重放、跨组、错证书/设备拒绝；无生产 CA、真实注册或宿主安装 | BLOCKED（部分源码已提交，联合验收未完成；仍为唯一下一项） |
 | PF-02 | Agent 可控运行与健康心跳：配置、状态、显式开始/停止 | PF-01、MVP-15 | 复用 runtime、heartbeat_runtime/schedule、SQLite 与 epoch；隔离受控连续运行、重启、取消、过期/吊销 fail-closed；GUI 状态真实；安装与启动/自启/联网授权仍分离 | TODO |
 | PF-03 | 完整资产清单：OS/CPU/RAM/磁盘/网卡、时间与来源覆盖 | PF-02、MVP-14 | 逐字段比对 PRD 与实际支持，复用 inventory_platform/store/transport 与 JPA；合成字段采集/上传/详情、未知/不支持/拒绝态、修订去重；敏感标识默认关闭，不新开真实采集 | TODO |
 | PF-04 | 队列、断网、恢复及明确数据缺口 | PF-02/03 | 复用 durable outbox、严格 ACK、已有 WAL/断网 L2；隔离有界队列、重复/迟到/冲突、背压与明确 gap 展示；禁止开启产品默认自动恢复 | TODO |
@@ -53,9 +53,10 @@
 
 ### 当前交接（覆盖更新，不累积日志）
 
-- 本轮仅规划：基线 9cfc139c；最后 G-05 功能 99d67a6a 的八个 Actions workflow SUCCESS，保留 OCI scope；图形 VM、实际逐次管理员认证、完整系统锁、联合 GPUI 安装/升级/卸载及独立 L3 NOT RUN。
-- PF-01 是唯一下一项，开始前核对当前 main、现有离线注册与 Web/GPUI 接口及精确 CI；先实现合成隔离注册闭环，不修改原身份或生产配置。
-- 工程 71/100，Gate 0/10，MVP 16/16（限定本机）；PF 0/8（新任务尚未验收，不代表既有功能为零）。本轮不新增功能 SHA；规划提交 [6fb64cea](https://github.com/kunlong-luo/lanveriq/commit/6fb64ceaed5a16ee526d2ca619e09cd44623c0d8) 四项 CI SUCCESS：docs #46602122564、Next #46602122541、RD-2 #46602122571、preview #46602122599。后续文档澄清发行退出顺序不等于 PF 开发顺序，无新功能验收。
+- 2026-12-01 PF-01 首批开发：基线 [7f3dcbea](https://github.com/kunlong-luo/lanveriq/commit/7f3dcbea160e95ec08bcfbfa753f92a69b29c024)，复核规划 docs/RD-2/preview 三项 SUCCESS。功能 [4e7f9f62](https://github.com/kunlong-luo/lanveriq/commit/4e7f9f62c13311af8e33441b15d5100a428951e7)：Server unit [#46658200059](https://github.com/kunlong-luo/lanveriq/actions/runs/46658200059)、integration compile [#46658199935](https://github.com/kunlong-luo/lanveriq/actions/runs/46658199935)、RD-2 [#46658199990](https://github.com/kunlong-luo/lanveriq/actions/runs/46658199990) SUCCESS；PG18 [#46658200333](https://github.com/kunlong-luo/lanveriq/actions/runs/46658200333)、Linux [#46658200375](https://github.com/kunlong-luo/lanveriq/actions/runs/46658200375) 最近查询 IN PROGRESS（PENDING，不是 PASS）。
+- 新增内部 `ReviewedDeviceCertificateRegistrationService.prepareReview`：复用当前管理员身份、设备与实时组授权锁，提取待审核公有 CSR，重验签名、DER/SPKI 摘要并写一次允许审计；令牌发行审计和 CSR 插入必须恰好一行，否则事务拒绝。扩展既有 PG18 生命周期测试，覆盖待审 CSR 正向、无授权与凭据已登记后的拒绝；未执行的 L2 不计通过。无新 HTTP 映射、依赖、迁移、CA、宿主写入或生产开关。
+- **PF-01 BLOCKED（部分实施，未达到退出标准）**：Web 发起注册、独立 enrollment TLS 入口及限流/notice、GPUI 配对和证书领取、真实 scoped 双组浏览器及同身份激活联合 L2 尚未接通/验收（NOT RUN）；本轮未在本机执行。当前工具未具备完整应用本地构建/交互环境，后续先复核上述 CI，再继续同一任务的接口、UI 与联合链，不进入 PF-02。不重复已验的离线 CSR/PKIX/激活基础组件。
+- 工程 71/100，Gate 0/10，MVP 16/16（限定本机）；PF 0/8。G-05 FROZEN/A-03 BLOCKED、G-01～10 OPEN，生产与正式发行 OFF；无新增独立发布证据，不加分。本次文档 CI 未核实。
 
 ### 正式发行工作（暂缓，不豁免）
 
