@@ -300,6 +300,14 @@ ce21c1cd 的 [Broker #46413607976](https://github.com/kunlong-luo/lanveriq/actio
 
 本轮针对现有产品账本执行端真实差距，复用 ledger.rs / SQLx：记录目录与 DB 的 dev/ino、UID/GID；拒绝路径别名、错误模式、硬链接、不同设备、已存在的不安全 WAL/SHM 与异常 rollback journal；SQLite open/schema 检查后、reserve/commit 前后、Journaled.apply/verify_post 前及后置检查再次验证 custody。真实 SQLite 回归覆盖打开前恶意 sidecar、运行中替换同内容 DB、预约/执行/提交拒绝；不创建第二套账本、无新依赖/自动修复或部署。此为普通文件观察加固，未解决原子 VFS 路径竞态、完整 root ancestor custody、外部防回退、宿主系统锁或独立授权；若提交后复核异常仍返回不确定，不保证已提交行回退。新 SHA CI PENDING。实际产品 PackageApi 仍 Unapproved，独立信任、真实 worker/Polkit/GUI 及 L3 未完成。71/100，G-05 OPEN。
 
+### G-05.3 持久拒绝前移至管理员授权前（2026-12-01）
+
+[5419720c](https://github.com/kunlong-luo/lanveriq/commit/5419720cdc563cb0e331512d6f7c6b1970b9327d) [Broker #46570311302](https://github.com/kunlong-luo/lanveriq/actions/runs/46570311302) SUCCESS；docs #46570311221、Next #46570311343、RD-2 #46570311157、preview #46570311255 SUCCESS；[Agent #46570311329](https://github.com/kunlong-luo/lanveriq/actions/runs/46570311329)、[产品联合 #46570311218](https://github.com/kunlong-luo/lanveriq/actions/runs/46570311218) 当时 RUNNING。保留精确 SHA 验收，不预记完整通过。
+
+复用已有事务协调器和实际 SQLx 账本，新增 Ledger::readiness 只读查询（单 SQLite 读快照，文件 custody 前后核验）：已存在 ID 优先 Replay、其他 unresolved 返回 RecoveryRequired、读失败拒绝；必须在 OS 授权前检查，避免不必要的管理员确认。Available 绝不是许可，授权后完整 snapshot 复核、原子 reserve 及后置核验保持不变。新增实际 SQLite 双连接/重开及 core 调用顺序负测（并发先读 Available 后仍必须由原子预约拒绝）；既有产品 OCI 继续调用同一 coordinator。无新依赖、无新服务、无 raw Polkit YES 转换、无实际 GUI 安装。新 SHA CI PENDING。
+
+此项仅解决已明确的事务交互缺口，不改变独立发行信任审批、真实 root worker 与 native Polkit/GPUI 接线的阻塞；不得继续用独立小实验代替这些退出条件。G-05 OPEN，71/100、Gate 0/10。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

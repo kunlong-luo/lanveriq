@@ -3,7 +3,7 @@
 //! provision the exact schema and independently validate directory custody.
 //! SQLx/SQLite and serde_json are reused from the existing locked Agent graph.
 use crate::transaction::{
-    Action, Authorization, Installed, Ledger, Plan, PostState, Reservation, Snapshot,
+    Action, Authorization, Installed, Ledger, Plan, PostState, Readiness, Reservation, Snapshot,
     SystemOperations, Unverified,
 };
 use sqlx::sqlite::{SqliteConnectOptions, SqliteSynchronous};
@@ -205,6 +205,33 @@ impl SqliteLedger {
 }
 
 impl Ledger for SqliteLedger {
+    fn readiness(&mut self, plan: &Plan) -> Result<Readiness, Unverified> {
+        if Handle::try_current().is_ok() {
+            return Err(Unverified);
+        }
+        self.custody.check()?;
+        let id = plan.id();
+        // One SQLite read snapshot; replay has priority over another
+        // unresolved transaction. Do not change or repair the journal.
+        let (replay, busy): (i64, i64) = self
+            .runtime
+            .block_on(
+                sqlx::query_as(
+                    "SELECT EXISTS(SELECT 1 FROM broker_transactions WHERE id=?), EXISTS(SELECT 1 FROM broker_transactions WHERE status='executing')",
+                )
+                .bind(id.as_slice())
+                .fetch_one(&mut self.connection),
+            )
+            .map_err(|_| Unverified)?;
+        self.custody.check()?;
+        match (replay, busy) {
+            (1, 0 | 1) => Ok(Readiness::Replay),
+            (0, 1) => Ok(Readiness::BusyOrUnresolved),
+            (0, 0) => Ok(Readiness::Available),
+            _ => Err(Unverified),
+        }
+    }
+
     fn reserve(&mut self, plan: &Plan) -> Result<Reservation, Unverified> {
         if Handle::try_current().is_ok() {
             return Err(Unverified);
@@ -276,6 +303,10 @@ impl<S: SystemOperations> SystemOperations for Journaled<S> {
     }
 }
 impl<S: SystemOperations> Ledger for Journaled<S> {
+    fn readiness(&mut self, plan: &Plan) -> Result<Readiness, Unverified> {
+        self.ledger.readiness(plan)
+    }
+
     fn reserve(&mut self, plan: &Plan) -> Result<Reservation, Unverified> {
         self.ledger.reserve(plan)
     }

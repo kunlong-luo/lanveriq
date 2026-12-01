@@ -126,7 +126,16 @@ pub trait SystemOperations {
     fn apply(&mut self, plan: &Plan) -> Result<(), Unverified>;
     fn verify_post(&mut self, plan: &Plan) -> Result<PostState, Unverified>;
 }
+/// Read-only advisory state. Never authorizes or reserves an operation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Readiness {
+    Available,
+    Replay,
+    BusyOrUnresolved,
+}
+
 pub trait Ledger {
+    fn readiness(&mut self, plan: &Plan) -> Result<Readiness, Unverified>;
     fn reserve(&mut self, plan: &Plan) -> Result<Reservation, Unverified>;
     fn commit(&mut self, plan: &Plan) -> Result<(), Unverified>;
 }
@@ -212,6 +221,14 @@ pub fn execute<P: Platform>(platform: &mut P, sender: &str, plan: Plan) -> Outco
     if sender != plan.before.peer.unique_bus_name || !unchanged(platform, &plan) {
         return Outcome::Changed;
     }
+    // Avoid asking for OS consent when a durable refusal already exists.
+    // This read is advisory: reserve still performs the mandatory atomic
+    // write after authorization and fresh observation.
+    match platform.readiness(&plan) {
+        Ok(Readiness::Available) => {}
+        Ok(Readiness::Replay) => return Outcome::Replay,
+        _ => return Outcome::RecoveryRequired,
+    }
     match platform.authorize(&plan) {
         Ok(Authorization::Granted) => {}
         Ok(Authorization::Cancelled) => return Outcome::Cancelled,
@@ -247,6 +264,7 @@ mod tests {
         post: PostState,
         auth: Authorization,
         reservation: Reservation,
+        readiness: Result<Readiness, Unverified>,
         change_after_auth: bool,
         change_after_reserve: bool,
         apply_fails: bool,
@@ -287,6 +305,7 @@ mod tests {
                 },
                 auth: Authorization::Granted,
                 reservation: Reservation::Reserved,
+                readiness: Ok(Readiness::Available),
                 change_after_auth: false,
                 change_after_reserve: false,
                 apply_fails: false,
@@ -327,6 +346,10 @@ mod tests {
         }
     }
     impl Ledger for Fake {
+        fn readiness(&mut self, _: &Plan) -> Result<Readiness, Unverified> {
+            self.calls.push("readiness");
+            self.readiness
+        }
         fn reserve(&mut self, _: &Plan) -> Result<Reservation, Unverified> {
             self.calls.push("reserve");
             if self.change_after_reserve {
@@ -353,6 +376,7 @@ mod tests {
             [
                 "observe",
                 "observe",
+                "readiness",
                 "authorize",
                 "observe",
                 "reserve",
@@ -415,6 +439,20 @@ mod tests {
         assert_eq!(execute(&mut f, ":1.43", p), Outcome::Changed);
         assert!(!f.calls.contains(&"authorize"));
     }
+    #[test]
+    fn known_replay_or_unresolved_state_never_requests_authorization() {
+        for (ready, expected) in [
+            (Ok(Readiness::Replay), Outcome::Replay),
+            (Ok(Readiness::BusyOrUnresolved), Outcome::RecoveryRequired),
+            (Err(Unverified), Outcome::RecoveryRequired),
+        ] {
+            let mut f = Fake::new();
+            f.readiness = ready;
+            assert_eq!(f.run(Action::Install), expected);
+            assert_eq!(f.calls, ["observe", "observe", "readiness"]);
+        }
+    }
+
     #[test]
     fn durable_reservation_is_mandatory() {
         for (r, expected) in [

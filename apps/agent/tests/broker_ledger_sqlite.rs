@@ -168,6 +168,42 @@ fn actual_ledger_is_untouched_until_authorization_and_fresh_observation() {
 }
 
 #[test]
+fn durable_readiness_refuses_before_authorization_and_preserves_atomic_reserve() {
+    let (_dir, path) = provision();
+    let mut a = adapter(&path, false, 1);
+    let first = plan(&mut a, 7);
+    let mut b = adapter(&path, false, 1);
+    let second = plan(&mut b, 8);
+    assert_eq!(a.readiness(&first), Ok(Readiness::Available));
+    assert_eq!(b.readiness(&second), Ok(Readiness::Available));
+    assert_eq!(a.reserve(&first), Ok(Reservation::Reserved));
+    assert_eq!(b.readiness(&first), Ok(Readiness::Replay));
+    assert_eq!(b.readiness(&second), Ok(Readiness::BusyOrUnresolved));
+    // A prior Available read cannot replace the atomic reserve.
+    assert_eq!(b.reserve(&second), Ok(Reservation::BusyOrUnresolved));
+    drop(a);
+    drop(b);
+    let mut denied = Journaled::new(
+        FakeSystem {
+            fail: true,
+            target: 1,
+            authorization: Authorization::Denied,
+            change_on_authorize: false,
+        },
+        SqliteLedger::open_existing(&path).unwrap(),
+    );
+    // Denied auth would return Denied if invoked. The existing durable
+    // refusal instead takes precedence, even after connection restart.
+    let replay = plan(&mut denied, 7);
+    assert_eq!(execute(&mut denied, ":1.42", replay), Outcome::Replay);
+    let fresh = plan(&mut denied, 8);
+    assert_eq!(
+        execute(&mut denied, ":1.42", fresh),
+        Outcome::RecoveryRequired
+    );
+}
+
+#[test]
 fn exact_plan_commit_and_single_unresolved_across_two_connections() {
     let (_dir, path) = provision();
     let mut a = adapter(&path, false, 1);
