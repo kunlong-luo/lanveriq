@@ -50,6 +50,8 @@ fn provision() -> (tempfile::TempDir, PathBuf) {
 struct FakeSystem {
     fail: bool,
     target: u8,
+    authorization: Authorization,
+    change_on_authorize: bool,
 }
 impl SystemOperations for FakeSystem {
     fn observe(&mut self, _: &str) -> Result<Snapshot, Unverified> {
@@ -76,7 +78,10 @@ impl SystemOperations for FakeSystem {
         })
     }
     fn authorize(&mut self, _: &Plan) -> Result<Authorization, Unverified> {
-        Ok(Authorization::Granted)
+        if self.change_on_authorize {
+            self.target = 9;
+        }
+        Ok(self.authorization)
     }
     fn apply(&mut self, _: &Plan) -> Result<(), Unverified> {
         if self.fail { Err(Unverified) } else { Ok(()) }
@@ -94,7 +99,12 @@ impl SystemOperations for FakeSystem {
 }
 fn adapter(path: &Path, fail: bool, target: u8) -> Journaled<FakeSystem> {
     Journaled::new(
-        FakeSystem { fail, target },
+        FakeSystem {
+            fail,
+            target,
+            authorization: Authorization::Granted,
+            change_on_authorize: false,
+        },
         SqliteLedger::open_existing(path).unwrap(),
     )
 }
@@ -127,6 +137,34 @@ fn actual_coordinator_uncertain_mutation_blocks_all_fresh_ids() {
     let p = plan(&mut b, 8);
     assert_eq!(execute(&mut b, ":1.42", p), Outcome::RecoveryRequired);
 }
+#[test]
+fn actual_ledger_is_untouched_until_authorization_and_fresh_observation() {
+    for (authorization, change_on_authorize, expected) in [
+        (Authorization::Denied, false, Outcome::Denied),
+        (Authorization::Cancelled, false, Outcome::Cancelled),
+        (Authorization::Granted, true, Outcome::Changed),
+    ] {
+        let (_dir, path) = provision();
+        let mut a = Journaled::new(
+            FakeSystem {
+                fail: true,
+                target: 1,
+                authorization,
+                change_on_authorize,
+            },
+            SqliteLedger::open_existing(&path).unwrap(),
+        );
+        let p = plan(&mut a, 7);
+        assert_eq!(execute(&mut a, ":1.42", p), expected);
+        drop(a);
+        // Reopening the actual DB and committing the SAME ID proves no
+        // reservation or unresolved transaction was written before refusal.
+        let mut b = adapter(&path, false, 1);
+        let p = plan(&mut b, 7);
+        assert_eq!(execute(&mut b, ":1.42", p), Outcome::Committed);
+    }
+}
+
 #[test]
 fn exact_plan_commit_and_single_unresolved_across_two_connections() {
     let (_dir, path) = provision();

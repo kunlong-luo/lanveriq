@@ -5,6 +5,7 @@ on:
     paths:
       - 'apps/desktop/broker/**'
       - 'apps/desktop/src/broker_client.rs'
+      - 'apps/desktop/tools/polkit-runtime-oci.Dockerfile'
       - 'apps/desktop/Cargo.lock'
       - 'apps/agent/tools/linux/verify-offline-agent-deb.py'
       - 'apps/agent/tools/linux/verify-systemd-popos24.py'

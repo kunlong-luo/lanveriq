@@ -240,6 +240,12 @@ ce21c1cd 的 [Broker #46413607976](https://github.com/kunlong-luo/lanveriq/actio
 
 新增 [review.rs](../../apps/desktop/broker/ipc/src/review.rs)：单一 root-side 只读候选入口，先验证当前和可选历史原生签名、索引、归档，再用既有历史版本比较和 host_state / retained 检查；返回不可直接构造的 ReviewEvidence，仅只读访问。ArchiveEvidence 字段限制 crate 内，外部不能直接构造或修改归档回执。历史候选同 publisher/witness keyring、fingerprint、候选时钟且独立不同 witness 与低 sequence；保守拒绝轮换或历史过期（尚无批准策略），不等于正式信任批准。复用已有原生 GPG/dpkg 夹具测试组合签名链、篡改索引、重复历史；增加兼容性负测。新 CI PENDING。真实 root/systemd 正向组合、独立批准来源及历史策略、持久 ledger + 原生执行接线仍未完成；PackageApi 默认 Unapproved，无授权转换、无宿主执行或生产门禁变化。71/100，G-05 OPEN。
 
+### G-05.3 认证后复核与持久预约边界（2026-12-01）
+
+[f0562612 / Broker #46424011748](https://github.com/kunlong-luo/lanveriq/actions/runs/46424011748) attempt 1 FAIL（job 141866210890）：core 9/9、SQLite 13/13、IPC 20/20 与统一真实签名链 PASS；最后 Docker build 因 archive.ubuntu.com/security.ubuntu.com HTTP 80 timeout，apt 缺包 exit100，实际系统总线 NOT RUN。docs #46424011803、Next #46424011870、RD-2 #46424011747、preview #46424011840 SUCCESS。已通过 GitHub 触发原 SHA failed-job attempt 2；当时 RUNNING，不能预记 PASS。OCI build 仅增加原生 APT Acquire::Retries=3、HTTP(S) timeout=15、update Error-Mode=any；保持 base digest、包名、签名检查、networkless runtime 与验收断言，不引入镜像/信任替换或降级。Broker workflow 新增 Dockerfile 路径触发。
+
+确认消费令牌后，原生 Polkit review 返回明确结果仍须重读完整 snapshot（包括 peer/release/installed/retained）；状态变化拒绝，观察异常保留进程级确认互斥并返回 REVIEW_UNRESOLVED。私有总线 synthetic 负测覆盖变更和未知。真实 SQLite 复用既有 coordinator，新增 DENIED/CANCELLED/授权中状态变化后的同 ID 重开并提交测试，证明拒绝前不得留下持久预约。SQLite 同步 worker 自有 Tokio runtime，禁止嵌套于异步 D-Bus runtime；未引入 raw YES→Granted、可用产品授权 provider 或新的 OS 执行入口。下一步必须独立审批信任来源，再以同一受审 worker 完成真正 async native auth 与持久执行接线；当前只是已有组件的接缝负测，不是完整产品事务。新 CI PENDING；G-05 OPEN，71/100，Gate 0/10。
+
 ## Definition of done and status
 
 **Planned implementation, not current capability.** The v0.1 desktop milestone requires: source app + reviewed native package; reproducible signed release proof; synthetic negative tests for privilege/input/installer failures; disposable Ubuntu24 package lifecycle; authorized Pop!_OS24 actual GUI/polkit/dpkg/systemd reinstall/upgrade/reboot/rollback/uninstall/COSMIC tests; privacy/accessibility sign-off; G-05/G-07/G-08/G-09 approvals. Detailed matrix: [L3 acceptance](../testing/linux-desktop-installer-acceptance.md). No completed milestone is implied by this design document.

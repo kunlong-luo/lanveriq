@@ -148,8 +148,20 @@ impl State {
         Ok(plan)
     }
 
-    fn finish_confirmation(&mut self) {
+    // A definite OS response does not prove the prepared snapshot is
+    // still current. Re-observe before releasing the confirmation slot.
+    // This remains a review-only endpoint: no result grants execution.
+    fn finish_confirmation(&mut self, plan: &Plan) -> Result<(), &'static str> {
+        if !self.confirming {
+            return Err(NO_PLAN);
+        }
+        let current = self.backend.observe(&plan.before().peer.unique_bus_name)
+            .map_err(|_| REVIEW_UNRESOLVED)?;
         self.confirming = false;
+        if current != *plan.before() {
+            return Err(BLOCKED);
+        }
+        Ok(())
     }
 
     fn cancel(&mut self, sender: &str, token: &str) -> String {
@@ -303,8 +315,10 @@ impl PackageApi {
         let Ok(mut state) = self.state.lock() else {
             return REVIEW_UNRESOLVED.into();
         };
-        state.finish_confirmation();
-        status.into()
+        match state.finish_confirmation(&plan) {
+            Ok(()) => status.into(),
+            Err(status) => status.into(),
+        }
     }
 
     // Only the owner of an unexecuted preparation may discard it.
@@ -604,10 +618,33 @@ mod tests {
         assert_eq!(state.cancel(":1.42", &token), NO_PLAN);
         assert!(matches!(state.begin_confirmation(":1.42", &token), Err(NO_PLAN)));
         assert_eq!(state.prepare(":1.43", Action::Install, None, None), response(BUSY));
-        state.finish_confirmation();
+        assert_eq!(state.finish_confirmation(&plan), Ok(()));
         let (status, fresh) = state.prepare(":1.43", Action::Install, None, None);
         assert_eq!(status, PREPARED);
         assert_ne!(fresh, token);
+    }
+
+    #[test]
+    fn confirmation_rechecks_after_review_and_refuses_unverified_state() {
+        let mut state = synthetic_state();
+        let (status, token) = state.prepare(":1.42", Action::Install, None, None);
+        assert_eq!(status, PREPARED);
+        let plan = state.begin_confirmation(":1.42", &token).unwrap();
+        let peer = &plan.before().peer;
+        state.backend = Box::new(Synthetic {
+            uid: peer.uid,
+            pid: peer.pid,
+            start: peer.start_ticks + 1,
+        });
+        assert_eq!(state.finish_confirmation(&plan), Err(BLOCKED));
+        assert!(!state.confirming);
+        let (status, token) = state.prepare(":1.42", Action::Install, None, None);
+        assert_eq!(status, PREPARED);
+        let plan = state.begin_confirmation(":1.42", &token).unwrap();
+        state.backend = Box::new(Unapproved);
+        assert_eq!(state.finish_confirmation(&plan), Err(REVIEW_UNRESOLVED));
+        assert!(state.confirming);
+        assert_eq!(state.prepare(":1.42", Action::Install, None, None), response(BUSY));
     }
 
     #[test]
