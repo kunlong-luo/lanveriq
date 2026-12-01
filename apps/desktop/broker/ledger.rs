@@ -9,7 +9,7 @@ use crate::transaction::{
 use sqlx::sqlite::{SqliteConnectOptions, SqliteSynchronous};
 use sqlx::{Connection, SqliteConnection};
 use std::os::unix::fs::MetadataExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::runtime::{Builder, Handle, Runtime};
 
@@ -70,9 +70,74 @@ fn record(plan: &Plan) -> Result<String, Unverified> {
 // Sync coordinator runs on a dedicated non-async broker worker. No nested
 // runtime, no create/migrate/reset/delete fallback. The owner/mode check is
 // defense-in-depth, not an independent root custody or anti-rollback proof.
+// Pin the observed directory and database identities across the existing
+// connection. Sidecars may be created by SQLite itself, so inspect each
+// present WAL/SHM separately. This is not an atomic VFS custody guarantee
+// and does not protect against privileged rollback or concurrent root writes.
+struct Custody {
+    path: PathBuf,
+    dir: (u64, u64),
+    file: (u64, u64),
+    owner: (u32, u32),
+}
+
+impl Custody {
+    fn capture(path: &Path) -> Result<Self, Unverified> {
+        let parent = path.parent().ok_or(Unverified)?;
+        let dir = std::fs::symlink_metadata(parent).map_err(|_| Unverified)?;
+        let file = std::fs::symlink_metadata(path).map_err(|_| Unverified)?;
+        let custody = Self {
+            path: path.to_path_buf(),
+            dir: (dir.dev(), dir.ino()),
+            file: (file.dev(), file.ino()),
+            owner: (dir.uid(), dir.gid()),
+        };
+        custody.check()?;
+        Ok(custody)
+    }
+
+    fn regular(&self, file: &std::fs::Metadata) -> bool {
+        file.is_file()
+            && file.mode() & 0o7777 == 0o600
+            && file.nlink() == 1
+            && (file.uid(), file.gid()) == self.owner
+            && file.dev() == self.dir.0
+    }
+
+    fn check(&self) -> Result<(), Unverified> {
+        let parent = self.path.parent().ok_or(Unverified)?;
+        // Refuse aliased ancestor paths, including a symlinked parent.
+        if std::fs::canonicalize(parent).map_err(|_| Unverified)? != parent {
+            return Err(Unverified);
+        }
+        let dir = std::fs::symlink_metadata(parent).map_err(|_| Unverified)?;
+        let file = std::fs::symlink_metadata(&self.path).map_err(|_| Unverified)?;
+        if !dir.is_dir()
+            || dir.mode() & 0o7777 != 0o700
+            || (dir.uid(), dir.gid()) != self.owner
+            || (dir.dev(), dir.ino()) != self.dir
+            || !self.regular(&file)
+            || (file.dev(), file.ino()) != self.file
+        {
+            return Err(Unverified);
+        }
+        for suffix in ["-wal", "-shm", "-journal"] {
+            let mut name = self.path.as_os_str().to_os_string();
+            name.push(suffix);
+            match std::fs::symlink_metadata(PathBuf::from(name)) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Ok(m) if suffix != "-journal" && self.regular(&m) => {}
+                _ => return Err(Unverified),
+            }
+        }
+        Ok(())
+    }
+}
+
 pub struct SqliteLedger {
     runtime: Runtime,
     connection: SqliteConnection,
+    custody: Custody,
 }
 
 impl SqliteLedger {
@@ -80,18 +145,7 @@ impl SqliteLedger {
         if Handle::try_current().is_ok() || !path.is_absolute() {
             return Err(Unverified);
         }
-        let parent = path.parent().ok_or(Unverified)?;
-        let dir = std::fs::symlink_metadata(parent).map_err(|_| Unverified)?;
-        let file = std::fs::symlink_metadata(path).map_err(|_| Unverified)?;
-        if !dir.is_dir()
-            || !file.is_file()
-            || dir.mode() & 0o7777 != 0o700
-            || file.mode() & 0o7777 != 0o600
-            || file.nlink() != 1
-            || file.uid() != dir.uid()
-        {
-            return Err(Unverified);
-        }
+        let custody = Custody::capture(path)?;
         let runtime = Builder::new_current_thread()
             .enable_all()
             .build()
@@ -141,9 +195,11 @@ impl SqliteLedger {
             .map_err(|_| Unverified)?
             .then_some(())
             .ok_or(Unverified)?;
+        custody.check()?;
         Ok(Self {
             runtime,
             connection,
+            custody,
         })
     }
 }
@@ -155,7 +211,8 @@ impl Ledger for SqliteLedger {
         }
         let record = record(plan)?;
         let id = plan.id();
-        self.runtime.block_on(async {
+        self.custody.check()?;
+        let result = self.runtime.block_on(async {
             // One native atomic write. Unique partial index is a second
             // invariant; no read-then-write race between separate brokers.
             let result = sqlx::query("INSERT INTO broker_transactions(id,plan,status) SELECT ?,?,'executing' WHERE NOT EXISTS (SELECT 1 FROM broker_transactions WHERE status='executing') ON CONFLICT(id) DO NOTHING")
@@ -164,7 +221,9 @@ impl Ledger for SqliteLedger {
             let exists: i64 = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM broker_transactions WHERE id=?)")
                 .bind(id.as_slice()).fetch_one(&mut self.connection).await?;
             Ok(if exists == 1 { Reservation::Replay } else { Reservation::BusyOrUnresolved })
-        }).map_err(|_:sqlx::Error| Unverified)
+        }).map_err(|_:sqlx::Error| Unverified)?;
+        self.custody.check()?;
+        Ok(result)
     }
 
     fn commit(&mut self, plan: &Plan) -> Result<(), Unverified> {
@@ -173,10 +232,12 @@ impl Ledger for SqliteLedger {
         }
         let record = record(plan)?;
         let id = plan.id();
+        self.custody.check()?;
         let result = self.runtime.block_on(sqlx::query(
             "UPDATE broker_transactions SET status='committed' WHERE id=? AND plan=? AND status='executing'")
             .bind(id.as_slice()).bind(&record).execute(&mut self.connection))
             .map_err(|_| Unverified)?;
+        self.custody.check()?;
         if result.rows_affected() == 1 {
             Ok(())
         } else {
@@ -204,10 +265,14 @@ impl<S: SystemOperations> SystemOperations for Journaled<S> {
         self.system.authorize(plan)
     }
     fn apply(&mut self, plan: &Plan) -> Result<(), Unverified> {
+        self.ledger.custody.check()?;
         self.system.apply(plan)
     }
     fn verify_post(&mut self, plan: &Plan) -> Result<PostState, Unverified> {
-        self.system.verify_post(plan)
+        self.ledger.custody.check()?;
+        let state = self.system.verify_post(plan)?;
+        self.ledger.custody.check()?;
+        Ok(state)
     }
 }
 impl<S: SystemOperations> Ledger for Journaled<S> {

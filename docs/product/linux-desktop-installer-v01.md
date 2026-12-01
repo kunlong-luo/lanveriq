@@ -197,7 +197,7 @@ ce21c1cd 的 [Broker #46413607976](https://github.com/kunlong-luo/lanveriq/actio
 | 顺序 | 单一交付和退出条件 | 当前阻塞 |
 | --- | --- | --- |
 | 1 | 固定当前功能 SHA，完成直接 APT 单账本 OCI，原始日志确认 3 committed / 1 executing、真实 lock、retained、重开拒绝，Agent fmt/unit/clippy 与 Broker 回归全过；若失败只修原始错误 | **PASS（隔离子项）**：3f9ec586 #46414001396；真实不同 ELF 产品 f079bea6 #46564558122；同仓双签名 3d47a722 #46565339596。非宿主或发行批准。 |
-| 2 | 从已验 direct adapter 提取一个受审产品执行候选，固定包身份及根侧路径；真实 native apt resolver/锁内变更边界、全依赖闭包、已装包/ELF/unit/所有启停与遗留状态、完整保留目录、异常后的核验；不得把 test-only OCI marker、nobody process grant 或 preview 包名作为运行时许可 | **部分 PASS**：固定产品名与同仓不同 ELF 单账本已验；共享保留树接线 c2685ffa #46569358065 仍 RUNNING。实际生产 worker、真实 systemd 正向、锁内依赖闭包/写入者排他、SQLite root custody/sidecar/防回退仍未完成；不能以 OCI marker 代替 |
+| 2 | 从已验 direct adapter 提取一个受审产品执行候选，固定包身份及根侧路径；真实 native apt resolver/锁内变更边界、全依赖闭包、已装包/ELF/unit/所有启停与遗留状态、完整保留目录、异常后的核验；不得把 test-only OCI marker、nobody process grant 或 preview 包名作为运行时许可 | **部分 PASS**：固定产品名与同仓不同 ELF 单账本已验；共享保留树接线 c2685ffa #46569358065 SUCCESS。实际生产 worker、真实 systemd 正向、锁内依赖闭包/写入者排他、SQLite root custody/sidecar/防回退仍未完成；不能以 OCI marker 代替 |
 | 3 | 独立审批并配置实际 publisher + witness 身份及专用 Signed-By 根，可信时间、有效撤销与外部不可回退高水位；明确签名轮换、过期/失联拒绝、证据来源与保管责任、签名版本/摘要以及独立签收；不得将本仓库、同一 GitHub 管理域、候选时间或 GUI 输入视为独立信任 | 需外部独立审批；CandidateAnchor 是不受信任候选，不能转换为获批 Release |
 | 4 | 同一受审 root broker：实际 D-Bus peer/session + 已批准 release provider + 每操作独立 Polkit 同意 + 持久 SQLx ledger + 受限原生执行；单一确认入口使用实际 coordinator；崩溃/断连/失配保留 unresolved，独立人工恢复，不自动重试；root-owned 完整路径及 SQLite sidecar/防回退检查 | PackageApi 默认 Unapproved；当前 ConfirmPrepared 只做 review，SQLite 尚未连接该系统 endpoint；无正式可部署 policy/daemon |
 | 5 | 同一候选包/同一运行实例从 GPUI 完成 install→明确已安装且停止→不同实际 ELF 版本 upgrade→remove（保留数据）及取消/拒绝/崩溃/恢复验收；真实窗口、系统认证、服务状态及数据前后对照。先独立批准非生产设备 L3 范围，最终另行正式发行批准 | 现有 GPUI 只读/操作说明；真实活动 logind、认证对话框、宿主和独立 COSMIC L3 均 NOT RUN |
@@ -293,6 +293,12 @@ ce21c1cd 的 [Broker #46413607976](https://github.com/kunlong-luo/lanveriq/actio
 **当前真正未交付**：不是缺少另一套签名/SQLite/预览 APT LAB，而是缺少独立批准的真实 trust provider、可部署并受审的 root-side worker（固定 native executor、锁内变更边界、根侧/账本 custody、真实 systemd 与会话状态）、同一 broker 的异步 Polkit 与持久事务接线，以及 GPUI 的实际确认和反馈。开发可审代码与独立授予运行权限必须分离；现有拒绝式接口不应被包装成可用安装器。完整保留树 CI 结束后只处理真实失败，不因重复通过已有 L2 增加评分。
 
 **一次交接的审批边界**：继续沿用上方外部审批清单。需由维护者明确安排独立发行者、见证/安全审核者、实际密钥保管域、独立可信时间/撤销/高水位及验收设备的范围与责任；候选技术选型可复用 GPGv、Signed-By、Polkit、systemd、SQLx，但不得自签自审、以 CI 临时 key 代替实际信任、自动部署、自动启动或以普通“继续”当授权。先确定非生产实机验收的书面边界，按同一执行端从 GUI 到系统事务联合验收，另行正式发行审核。当前不要求维护者执行命令、提交私钥或开启宿主服务。此为收口文档，不是批准；G-05 OPEN、71/100、Gate 0/10、v0.1 NOT RELEASE READY。
+
+### G-05.3 完整保留树 PASS 与 SQLite 文件保护（2026-12-01）
+
+[c2685ffa](https://github.com/kunlong-luo/lanveriq/commit/c2685ffa2fee9852594e4133662467e701ed302c) [真实产品联合 #46569358065](https://github.com/kunlong-luo/lanveriq/actions/runs/46569358065) SUCCESS（job 142376313867 原始日志：同仓双签名、archive SHA256 08a6ae7abf5475d1d71a02f37700dac35cb64ff9e8bf0c8c8b3fe593aa697b55、不同真实 ELF、3 committed / 1 executing、实际 lock、重开拒绝、shared fixed retained tree evidence unchanged across product lifecycle）。Agent #46569358064、Broker #46569357967 SUCCESS；文档提交 92226906 docs #46569760138、Next #46569760134、RD-2 #46569760160、preview #46569760097 SUCCESS。完整固定保留树在同仓真实产品 OCI 联合子项 PASS；不等同真实宿主排他、systemd 或独立批准。
+
+本轮针对现有产品账本执行端真实差距，复用 ledger.rs / SQLx：记录目录与 DB 的 dev/ino、UID/GID；拒绝路径别名、错误模式、硬链接、不同设备、已存在的不安全 WAL/SHM 与异常 rollback journal；SQLite open/schema 检查后、reserve/commit 前后、Journaled.apply/verify_post 前及后置检查再次验证 custody。真实 SQLite 回归覆盖打开前恶意 sidecar、运行中替换同内容 DB、预约/执行/提交拒绝；不创建第二套账本、无新依赖/自动修复或部署。此为普通文件观察加固，未解决原子 VFS 路径竞态、完整 root ancestor custody、外部防回退、宿主系统锁或独立授权；若提交后复核异常仍返回不确定，不保证已提交行回退。新 SHA CI PENDING。实际产品 PackageApi 仍 Unapproved，独立信任、真实 worker/Polkit/GUI 及 L3 未完成。71/100，G-05 OPEN。
 
 ## Definition of done and status
 

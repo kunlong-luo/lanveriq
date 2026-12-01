@@ -215,5 +215,46 @@ fn missing_wrong_schema_and_insecure_paths_never_initialize() {
     assert!(SqliteLedger::open_existing(&path).is_err());
 }
 
+#[test]
+fn ledger_rejects_unsafe_sidecars_before_open() {
+    let (dir, path) = provision();
+    let target = dir.path().join("untouched");
+    std::fs::write(&target, b"fixture").unwrap();
+    for suffix in ["-wal", "-shm", "-journal"] {
+        let sidecar = dir.path().join(format!("broker.sqlite{suffix}"));
+        std::os::unix::fs::symlink(&target, &sidecar).unwrap();
+        assert!(SqliteLedger::open_existing(&path).is_err());
+        assert_eq!(std::fs::read(&target).unwrap(), b"fixture");
+        std::fs::remove_file(&sidecar).unwrap();
+    }
+    let journal = dir.path().join("broker.sqlite-journal");
+    std::fs::write(&journal, b"unexpected").unwrap();
+    std::fs::set_permissions(&journal, std::fs::Permissions::from_mode(0o600)).unwrap();
+    assert!(SqliteLedger::open_existing(&path).is_err());
+    std::fs::remove_file(&journal).unwrap();
+    assert!(SqliteLedger::open_existing(&path).is_ok());
+}
+
+#[test]
+fn live_ledger_refuses_database_substitution_before_reserve_and_commit() {
+    let (dir, path) = provision();
+    let mut a = adapter(&path, false, 1);
+    let p = plan(&mut a, 7);
+    let original = dir.path().join("original.sqlite");
+    std::fs::rename(&path, &original).unwrap();
+    std::fs::copy(&original, &path).unwrap();
+    assert!(a.reserve(&p).is_err());
+    std::fs::remove_file(&path).unwrap();
+    std::fs::rename(&original, &path).unwrap();
+    assert_eq!(a.reserve(&p), Ok(Reservation::Reserved));
+    std::fs::rename(&path, &original).unwrap();
+    std::fs::copy(&original, &path).unwrap();
+    assert!(a.apply(&p).is_err());
+    assert!(a.commit(&p).is_err());
+    std::fs::remove_file(&path).unwrap();
+    std::fs::rename(&original, &path).unwrap();
+    assert_eq!(a.commit(&p), Ok(()));
+}
+
 #[path = "support/broker_apt_oci.rs"]
 mod broker_apt_oci;
