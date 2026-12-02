@@ -9,10 +9,11 @@ use crate::{
         create_offline_p256_csr, import_reviewed_leaf, inspect_activation_observation,
         inspect_reviewed_leaf, reopen_pending_receipt, save_pending_receipt,
     },
+    enrollment_input::{EnrollmentInputError, PairingToken, ReviewInput, ReviewOperation},
     enrollment_status::{EnrollmentStatus, ReviewedTrust, inspect_enrollment_status},
     transport::{PairingError, SyntheticPairingTransport, valid_pairing_token},
 };
-use std::path::Path;
+use std::{ffi::OsStr, fs, io::Read, path::Path};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -25,6 +26,12 @@ pub enum EnrollmentExecutionError {
     Preparation(#[from] CsrProvisionError),
     #[error(transparent)]
     Custody(#[from] PendingCustodyError),
+    #[error(transparent)]
+    Input(#[from] EnrollmentInputError),
+    #[error("invalid enrollment operation")]
+    InvalidOperation,
+    #[error("enrollment server trust unavailable")]
+    TrustUnavailable,
 }
 
 /// One owner-managed bundle, fixed by the caller rather than a UI request.
@@ -117,6 +124,162 @@ impl<'a> EnrollmentExecution<'a> {
     }
 }
 
+/// Exact operations selected by the trusted adapter, never from credential
+/// input. Network operations remain synthetic and cannot start the Agent.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EnrollmentOperation {
+    Pair,
+    InspectPending,
+    ImportLeaf,
+    InspectLeaf,
+    Activate,
+    InspectAcceptance,
+    Recover,
+}
+
+impl EnrollmentOperation {
+    pub fn from_mode(mode: Option<&OsStr>) -> Result<Self, EnrollmentExecutionError> {
+        match mode {
+            None => Ok(Self::Pair),
+            Some(value) => match value.to_str() {
+                Some("--inspect") => Ok(Self::InspectPending),
+                Some("--import-leaf") => Ok(Self::ImportLeaf),
+                Some("--inspect-leaf") => Ok(Self::InspectLeaf),
+                Some("--activate") => Ok(Self::Activate),
+                Some("--inspect-activation") => Ok(Self::InspectAcceptance),
+                Some("--status") => Ok(Self::Recover),
+                _ => Err(EnrollmentExecutionError::InvalidOperation),
+            },
+        }
+    }
+}
+
+/// Non-sensitive result, not a current remote or online assertion.
+pub enum EnrollmentOutcome {
+    Pending,
+    PendingInspected,
+    LeafVerified,
+    Accepted,
+    AcceptanceInspected,
+    Recovered(EnrollmentStatus),
+}
+
+/// One operation against caller-provisioned local trust. No external authority
+/// is established by construction: the caller must authenticate the parent,
+/// obtain explicit consent and enforce the process deadline. Not Clone/Copy.
+pub struct EnrollmentSession<'a> {
+    execution: EnrollmentExecution<'a>,
+    operation: EnrollmentOperation,
+    issuer: &'a Path,
+    server_ca: &'a Path,
+}
+
+impl<'a> EnrollmentSession<'a> {
+    pub const fn new(
+        bundle: &'a Path,
+        operation: EnrollmentOperation,
+        issuer: &'a Path,
+        server_ca: &'a Path,
+    ) -> Self {
+        Self {
+            execution: EnrollmentExecution::new(bundle),
+            operation,
+            issuer,
+            server_ca,
+        }
+    }
+
+    // Consumes this session even if input is rejected or execution fails.
+    // No retry, fallback operation, or second invocation on this session.
+    pub async fn run(
+        self,
+        approved: bool,
+        notice: i64,
+        reader: impl Read,
+    ) -> Result<EnrollmentOutcome, EnrollmentExecutionError> {
+        EnrollmentExecution::require_approval(approved)?;
+        match self.operation {
+            EnrollmentOperation::Pair => {
+                let token = PairingToken::read(reader)?;
+                let ca = self.read_server_ca()?;
+                self.execution
+                    .pair_synthetic_once(approved, token.as_str(), notice, &ca)
+                    .await?;
+                Ok(EnrollmentOutcome::Pending)
+            }
+            EnrollmentOperation::InspectPending => {
+                self.execution.inspect_pending()?;
+                Ok(EnrollmentOutcome::PendingInspected)
+            }
+            EnrollmentOperation::Recover => {
+                let ReviewInput::Recovery(input) = ReviewOperation::Recovery.read(reader)? else {
+                    return Err(EnrollmentExecutionError::InvalidOperation);
+                };
+                let trust = input
+                    .fingerprint
+                    .as_deref()
+                    .map(|fingerprint| ReviewedTrust {
+                        issuer: self.issuer,
+                        fingerprint,
+                    });
+                Ok(EnrollmentOutcome::Recovered(self.execution.status(trust)))
+            }
+            EnrollmentOperation::ImportLeaf => {
+                let ReviewInput::Import(input) = ReviewOperation::Import.read(reader)? else {
+                    return Err(EnrollmentExecutionError::InvalidOperation);
+                };
+                let trust = ReviewedTrust {
+                    issuer: self.issuer,
+                    fingerprint: &input.fingerprint,
+                };
+                self.execution
+                    .import_leaf(approved, input.pem.as_bytes(), trust)?;
+                Ok(EnrollmentOutcome::LeafVerified)
+            }
+            EnrollmentOperation::InspectLeaf
+            | EnrollmentOperation::Activate
+            | EnrollmentOperation::InspectAcceptance => {
+                let ReviewInput::Inspect(input) = ReviewOperation::Inspect.read(reader)? else {
+                    return Err(EnrollmentExecutionError::InvalidOperation);
+                };
+                let trust = ReviewedTrust {
+                    issuer: self.issuer,
+                    fingerprint: &input.fingerprint,
+                };
+                match self.operation {
+                    EnrollmentOperation::Activate => {
+                        let ca = self.read_server_ca()?;
+                        self.execution
+                            .activate_synthetic_once(approved, trust, &ca)
+                            .await?;
+                        Ok(EnrollmentOutcome::Accepted)
+                    }
+                    EnrollmentOperation::InspectAcceptance => {
+                        self.execution.inspect_acceptance(trust)?;
+                        Ok(EnrollmentOutcome::AcceptanceInspected)
+                    }
+                    EnrollmentOperation::InspectLeaf => {
+                        self.execution.inspect_leaf(trust)?;
+                        Ok(EnrollmentOutcome::LeafVerified)
+                    }
+                    _ => Err(EnrollmentExecutionError::InvalidOperation),
+                }
+            }
+        }
+    }
+
+    fn read_server_ca(&self) -> Result<Vec<u8>, EnrollmentExecutionError> {
+        let mut bytes = Vec::new();
+        fs::File::open(self.server_ca)
+            .and_then(|file| file.take(16385).read_to_end(&mut bytes))
+            .map_err(|_| EnrollmentExecutionError::TrustUnavailable)?;
+        if bytes.is_empty() || bytes.len() > 16384 {
+            return Err(EnrollmentExecutionError::TrustUnavailable);
+        }
+        Ok(bytes)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -183,4 +346,38 @@ mod tests {
             EnrollmentStatus::ReconciliationRequired
         );
     }
+    #[tokio::test]
+    async fn denied_session_does_not_read_input_or_access_trust() {
+        struct Unreadable;
+        impl Read for Unreadable {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                panic!("denied session must not read input")
+            }
+        }
+        let parent = tempfile::tempdir().unwrap();
+        let bundle = parent.path().join("agent");
+        let ca = parent.path().join("missing");
+        let session = EnrollmentSession::new(&bundle, EnrollmentOperation::Pair, &ca, &ca);
+        assert!(matches!(
+            session.run(false, 1, Unreadable).await,
+            Err(EnrollmentExecutionError::ApprovalRequired)
+        ));
+        assert!(!bundle.exists());
+    }
+
+    #[test]
+    fn operation_selector_rejects_unknown_or_combined_modes() {
+        assert_eq!(
+            EnrollmentOperation::from_mode(None).unwrap(),
+            EnrollmentOperation::Pair
+        );
+        assert_eq!(
+            EnrollmentOperation::from_mode(Some(OsStr::new("--status"))).unwrap(),
+            EnrollmentOperation::Recover
+        );
+        for invalid in ["", "--activate --status", "--activate=true", "--install"] {
+            assert!(EnrollmentOperation::from_mode(Some(OsStr::new(invalid))).is_err());
+        }
+    }
+
 }

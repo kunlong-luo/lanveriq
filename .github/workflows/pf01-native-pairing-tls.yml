@@ -29,7 +29,8 @@ permissions:
   contents: read
 concurrency:
   group: lanveriq-pf01-native-${{ github.ref }}
-  cancel-in-progress: true
+  # Preserve running same-SHA joint evidence; GitHub still limits pending runs.
+  cancel-in-progress: false
 jobs:
   joint-pairing:
     runs-on: ubuntu-24.04

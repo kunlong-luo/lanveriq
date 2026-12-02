@@ -2,16 +2,10 @@
 #[cfg(target_os = "linux")]
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    use lanveriq_agent::{
-        enrollment_execution::EnrollmentExecution,
-        enrollment_input::{PairingToken, ReviewInput, ReviewOperation},
-        enrollment_status::ReviewedTrust,
+    use lanveriq_agent::enrollment_execution::{
+        EnrollmentOperation, EnrollmentOutcome, EnrollmentSession,
     };
-    use std::{
-        fs,
-        os::unix::fs::MetadataExt,
-        path::PathBuf,
-    };
+    use std::{fs, os::unix::fs::MetadataExt, path::PathBuf};
 
     if std::env::var("GITHUB_ACTIONS").as_deref() != Ok("true")
         || std::env::var("RUNNER_ENVIRONMENT").as_deref() != Ok("github-hosted")
@@ -23,90 +17,43 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let parent = PathBuf::from(args.next().ok_or("private parent required")?);
     let ca = PathBuf::from(args.next().ok_or("public trust root required")?);
     let mode = args.next();
+    let operation = EnrollmentOperation::from_mode(mode.as_deref())?;
+    let owner = fs::metadata("/proc/self")?.uid();
     if args.next().is_some()
-        || mode.as_deref().is_some_and(|v| {
-            v != "--inspect"
-                && v != "--import-leaf"
-                && v != "--inspect-leaf"
-                && v != "--activate"
-                && v != "--inspect-activation"
-                && v != "--status"
-        })
+        || owner == 0
         || !parent.is_absolute()
         || fs::canonicalize(&parent)? != parent
+        || !fs::metadata(&parent)?.is_dir()
+        || fs::metadata(&parent)?.uid() != owner
         || fs::metadata(&parent)?.mode() & 0o777 != 0o700
         || parent.file_name().and_then(|s| s.to_str()) != Some("lanveriq-pf01-pairing")
     {
         return Err("invalid private pairing parent".into());
     }
     let bundle = parent.join("agent");
-    let execution = EnrollmentExecution::new(&bundle);
-    if let Some(mode) = mode {
-        if mode == "--inspect" {
-            execution.inspect_pending()?;
+    let issuer = parent
+        .parent()
+        .ok_or("fixture root required")?
+        .join("pki/approved-client-ca.crt");
+    let session = EnrollmentSession::new(&bundle, operation, &issuer, &ca);
+    match session.run(true, 1, std::io::stdin().lock()).await? {
+        EnrollmentOutcome::Pending => {
+            println!("PASS: pending receipt saved with owner-private CSR bundle");
+        }
+        EnrollmentOutcome::PendingInspected => {
             println!("PASS: original pending identity reopened without networking");
-            return Ok(());
         }
-        // CI-only: use the independently provisioned public fixture issuer,
-        // not the external TLS root or a CA selected by the input JSON.
-        let issuer = parent
-            .parent()
-            .ok_or("fixture root required")?
-            .join("pki/approved-client-ca.crt");
-        let operation = if mode == "--status" {
-            ReviewOperation::Recovery
-        } else if mode == "--import-leaf" {
-            ReviewOperation::Import
-        } else {
-            ReviewOperation::Inspect
-        };
-        match operation.read(std::io::stdin().lock())? {
-            ReviewInput::Recovery(input) => {
-                let trust = input
-                    .fingerprint
-                    .as_deref()
-                    .map(|fingerprint| ReviewedTrust {
-                        issuer: &issuer,
-                        fingerprint,
-                    });
-                println!("{}", execution.status(trust).code());
-                return Ok(());
-            }
-            ReviewInput::Import(input) => {
-                let trust = ReviewedTrust {
-                    issuer: &issuer,
-                    fingerprint: &input.fingerprint,
-                };
-                execution.import_leaf(true, input.pem.as_bytes(), trust)?;
-            }
-            ReviewInput::Inspect(input) => {
-                let trust = ReviewedTrust {
-                    issuer: &issuer,
-                    fingerprint: &input.fingerprint,
-                };
-                if mode == "--activate" {
-                    execution
-                        .activate_synthetic_once(true, trust, &fs::read(ca)?)
-                        .await?;
-                    println!("PASS: Rust exact activation accepted and durably recorded");
-                    return Ok(());
-                }
-                if mode == "--inspect-activation" {
-                    execution.inspect_acceptance(trust)?;
-                    println!("PASS: historical activation observation reopened without networking");
-                    return Ok(());
-                }
-                execution.inspect_leaf(trust)?;
-            }
+        EnrollmentOutcome::LeafVerified => {
+            println!("PASS: reviewed public leaf verified without networking");
         }
-        println!("PASS: reviewed public leaf verified without networking");
-        return Ok(());
+        EnrollmentOutcome::Accepted => {
+            println!("PASS: Rust exact activation accepted and durably recorded");
+        }
+        EnrollmentOutcome::AcceptanceInspected => {
+            println!("PASS: historical activation observation reopened without networking");
+        }
+        EnrollmentOutcome::Recovered(status) => println!("{}", status.code()),
     }
-    let token = PairingToken::read(std::io::stdin().lock())?;
-    execution
-        .pair_synthetic_once(true, token.as_str(), 1, &fs::read(ca)?)
-        .await?;
-    println!("PASS: pending receipt saved with owner-private CSR bundle");
     Ok(())
 }
 
