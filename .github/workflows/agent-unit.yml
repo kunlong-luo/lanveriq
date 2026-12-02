@@ -87,6 +87,7 @@ jobs:
           # No package manager, service startup, device keys or product approval.
           docker run --rm -i --network none --cap-drop ALL \
             --cap-add CHOWN --cap-add SETUID --cap-add SETGID \
+            --cap-add DAC_OVERRIDE --cap-add FOWNER \
             --security-opt no-new-privileges \
             --mount "type=bind,src=$fixture/agent,dst=/mnt/agent,readonly" \
             --mount "type=bind,src=$fixture/pin,dst=/mnt/pin,readonly" \
