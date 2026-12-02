@@ -311,10 +311,115 @@ elif native_mode == "1":
     if result.returncode or b"PASS: actual native consent triggered exactly one real Rust pairing" not in result.stdout:
         raise SystemExit("FAIL: native consent/real Rust pairing receipt")
 else:
-    result = subprocess.run([rust, str(parent), ca], input=(token + "\n").encode(),
-                            capture_output=True, check=False, timeout=30)
-    if result.returncode:
-        raise SystemExit("FAIL: real Rust pairing submission/receipt")
+    actual_mode = os.environ.get("LANVERIQ_SYNTHETIC_PF01_ACTUAL_AGENT", "0")
+    if actual_mode not in ("0", "1"):
+        raise SystemExit("FAIL: invalid actual Agent fixture mode")
+    if actual_mode == "1":
+        # Only the dedicated hosted core job builds this temporary image.
+        # Host networking is required to reach its existing loopback Caddy
+        # (the Agent itself hard-resolves 127.0.0.1). No host /etc, Docker
+        # socket, live configuration, private issuer or credentials mounted.
+        assert browser_mode == "0" and native_mode == "0" and os.getuid() != 0
+        assert os.environ.get("RUNNER_OS") == "Linux"
+        run_id = os.environ.get("GITHUB_RUN_ID", "")
+        attempt = os.environ.get("GITHUB_RUN_ATTEMPT", "")
+        assert run_id.isdecimal() and attempt.isdecimal()
+        image = f"lanveriq-pf01-pair-ci:{run_id}-{attempt}"
+        executable = Path(rust).resolve().parents[1] / "lanveriq-agent"
+        assert executable.is_file() and executable.stat().st_uid == os.getuid()
+        assert not (parent / "agent").exists()
+        config = {
+            "schema_version": 1,
+            "uid": os.getuid(),
+            "bundle_path_sha256": hashlib.sha256(b"/mnt/data/lanveriq/enrollment/agent").hexdigest(),
+            "token_sha256": hashlib.sha256(token.encode("ascii")).hexdigest(),
+            "server_ca_sha256": hashlib.sha256(Path(ca).read_bytes()).hexdigest(),
+            "policy_notice_version": 1,
+            "expires_unix": int(time.time()) + 120,
+        }
+        # Only the public CA and the independently constructed synthetic
+        # approval are passed as fixture files. Token stays in anonymous pipes.
+        approval = root / "pair-loopback-approval.json"
+        approval.write_text(json.dumps(config))
+        approval.chmod(0o600)
+        driver = """
+import json, os, pathlib, subprocess, sys
+assert os.getuid() == 0
+root = pathlib.Path('/etc/lanveriq-agent')
+policy = root / 'enrollment-pair-loopback.json'
+ca = root / 'enrollment-pair-server-ca.pem'
+assert not policy.exists() and not ca.exists()
+ca.write_bytes(pathlib.Path('/mnt/ca').read_bytes())
+ca.chmod(0o644)
+approved = json.loads(pathlib.Path('/mnt/approval').read_bytes())
+uid = approved['uid']
+gid = int(sys.argv[1])
+assert uid > 0 and gid > 0
+parent = pathlib.Path('/mnt/data/lanveriq/enrollment')
+assert parent.stat().st_uid == uid and parent.stat().st_mode & 0o777 == 0o700
+target = parent / 'agent'
+frame = sys.stdin.buffer.read(45)
+assert len(frame) == 44
+command = ['/usr/bin/setpriv', '--reuid='+str(uid), '--regid='+str(gid),
+           '--clear-groups', '--no-new-privs', '/usr/bin/env', '-i',
+           'XDG_DATA_HOME=/mnt/data', '/mnt/agent', 'enrollment-pair-loopback']
+def call(body, confirm=True):
+    return subprocess.run(command+(['--confirm'] if confirm else []),
+                          input=body, capture_output=True, timeout=25)
+def deny(body=frame, confirm=True):
+    out = call(body, confirm)
+    assert out.returncode != 0 and not out.stdout
+    assert not target.exists()
+def provision(value):
+    policy.write_text(json.dumps(value))
+    policy.chmod(0o644)
+deny()
+provision(approved)
+deny(confirm=False)
+for key, value in [('uid',uid+1), ('bundle_path_sha256','0'*64),
+                   ('token_sha256','0'*64), ('server_ca_sha256','0'*64),
+                   ('expires_unix',1), ('policy_notice_version',0)]:
+    provision(dict(approved, **{key:value}))
+    deny()
+provision(approved)
+policy.chmod(0o666)
+deny()
+policy.chmod(0o644)
+deny(b'A'*42+b'B\\n')
+out = call(frame)
+assert out.returncode == 0 and out.stdout == b'AWAITING_REVIEW\\n' and not out.stderr
+assert target.is_dir()
+original = {p.name:p.read_bytes() for p in target.iterdir()}
+again = call(frame)
+assert again.returncode != 0 and not again.stdout
+assert {p.name:p.read_bytes() for p in target.iterdir()} == original
+print('PASS: actual non-root Agent independent loopback pairing and replay refusal', flush=True)
+"""
+        name = f"lanveriq-pf01-pair-{run_id}-{attempt}"
+        try:
+            result = subprocess.run([
+                "docker", "run", "--rm", "-i", "--name", name, "--network", "host",
+                "--cap-drop", "ALL", "--cap-add", "SETUID", "--cap-add", "SETGID",
+                "--cap-add", "DAC_OVERRIDE", "--cap-add", "FOWNER",
+                "--security-opt", "no-new-privileges", "--pids-limit", "128", "--memory", "512m",
+                "--mount", f"type=bind,src={executable},dst=/mnt/agent,readonly",
+                "--mount", f"type=bind,src={Path(ca).resolve()},dst=/mnt/ca,readonly",
+                "--mount", f"type=bind,src={approval},dst=/mnt/approval,readonly",
+                "--mount", f"type=bind,src={parent},dst=/mnt/data/lanveriq/enrollment",
+                image, "/usr/bin/python3", "-c", driver, str(os.getgid()),
+            ], input=(token + "\n").encode(), capture_output=True, check=False, timeout=75)
+            if result.returncode or result.stdout != b"PASS: actual non-root Agent independent loopback pairing and replay refusal\n":
+                raise SystemExit("FAIL: actual independently approved Agent pairing fixture")
+            print("PASS: actual non-root Agent independent loopback pairing and replay refusal")
+        finally:
+            subprocess.run(["docker", "rm", "-f", name], stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, check=False, timeout=15)
+            approval.unlink(missing_ok=True)
+    else:
+        result = subprocess.run([rust, str(parent), ca], input=(token + "\n").encode(),
+                                capture_output=True, check=False, timeout=30)
+        if result.returncode:
+            raise SystemExit("FAIL: real Rust pairing submission/receipt")
 if native_mode == "1":
     print("PASS: actual native consent triggered exactly one real Rust pairing", flush=True)
 bundle = parent / "agent"

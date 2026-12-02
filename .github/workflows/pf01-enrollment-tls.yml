@@ -14,6 +14,10 @@ on:
       - 'apps/agent/src/enrollment_execution.rs'
       - 'apps/agent/src/enrollment_input.rs'
       - 'apps/agent/src/enrollment_status.rs'
+      - 'apps/agent/src/enrollment_local_pair.rs'
+      - 'apps/agent/src/enrollment_local_review.rs'
+      - 'apps/agent/src/main.rs'
+      - 'apps/agent/src/lib.rs'
       - 'apps/agent/src/transport.rs'
   workflow_dispatch:
 permissions:
@@ -38,10 +42,22 @@ jobs:
         working-directory: apps/agent
         run: |
           rustup toolchain install 1.100.0 --profile minimal
-          cargo +1.100.0 build --locked --example linux_pairing_synthetic
+          cargo +1.100.0 build --locked --example linux_pairing_synthetic --bin lanveriq-agent
+      - name: Prepare disposable actual Agent pairing fixture image
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(id -u)" -ne 0
+          docker build -q -t "lanveriq-pf01-pair-ci:$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" - <<'DOCKER'
+          FROM ubuntu@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
+          RUN apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=15 -o APT::Update::Error-Mode=any update && apt-get -o Acquire::Retries=3 install -y --no-install-recommends openssl python3 && rm -rf /var/lib/apt/lists/*
+          RUN mkdir -m 0755 -p /mnt/data/lanveriq/enrollment /etc/lanveriq-agent
+          DOCKER
       - name: Run actual console issue, Rust CSR, dedicated enroll TLS and mTLS activation
         env:
           LANVERIQ_SYNTHETIC_PF01_PAIRING: '1'
+          LANVERIQ_SYNTHETIC_PF01_ACTUAL_AGENT: '1'
           LANVERIQ_SYNTHETIC_CADDY_BRIDGE: '1'
           LANVERIQ_SYNTHETIC_CONSOLE_SESSION: '1'
         run: |
@@ -49,3 +65,6 @@ jobs:
           bash -n apps/server/scripts/verify-agent-upstream-tls.sh
           python3 -m py_compile apps/server/scripts/verify-pf01-pairing.py
           bash apps/server/scripts/verify-agent-upstream-tls.sh
+      - name: Remove disposable pairing fixture image
+        if: always()
+        run: docker image rm "lanveriq-pf01-pair-ci:$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" || true

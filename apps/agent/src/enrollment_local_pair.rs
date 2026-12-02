@@ -221,9 +221,16 @@ mod tests {
         let wrong = format!("{}\n", "B".repeat(42) + "A");
         assert!(!pair_local_loopback(false, None, None, Unreadable).await);
         assert!(
-            pair_approved(&bundle, &approval, b"wrong CA", Unreadable, || Some(100), || true)
-                .await
-                .is_none()
+            pair_approved(
+                &bundle,
+                &approval,
+                b"wrong CA",
+                Unreadable,
+                || Some(100),
+                || true
+            )
+            .await
+            .is_none()
         );
         assert!(
             pair_approved(&bundle, &approval, ca, Unreadable, || Some(200), || true)
@@ -237,9 +244,16 @@ mod tests {
             (&frame[..], true),
         ] {
             assert!(
-                pair_approved(&bundle, &approval, ca, body.as_bytes(), || Some(100), || current)
-                    .await
-                    .is_none()
+                pair_approved(
+                    &bundle,
+                    &approval,
+                    ca,
+                    body.as_bytes(),
+                    || Some(100),
+                    || current
+                )
+                .await
+                .is_none()
             );
             assert!(!bundle.exists());
         }
