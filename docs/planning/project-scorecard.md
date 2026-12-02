@@ -22,7 +22,7 @@
 
 **2026-12-01：** G-05 专项 FROZEN（Gate OPEN），99d67a6a 八项 CI SUCCESS 仅限既有 OCI/源码范围；图形 VM/完整系统锁/真实授权及 L3 NOT RUN。转向 [PF-01～08 产品功能](linux-v01-reuse-first-delivery-path-2026-11-24.md)，新任务 0/8，不是独立评分维度；本轮仅规划，无新增功能验收，不加分，71/100 不变。
 
-**PF-01（2026-12-02）：** 三原生动作 #46800228380、PG18 #46801242383、Linux #46801242262 PASS；[f5638713](https://github.com/kunlong-luo/lanveriq/commit/f563871310dd04a91b28ad954f0d343f7df3201b) 离线恢复状态 rustfmt FAIL、单窗口 #46801874839 回传 FAIL；9f0c2c69 修复待验。普通产品/本机 NOT RUN；PF 0/8、71/100 不变。[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。
+**PF-01（2026-12-02）：** 单窗口 #46802881070、Agent/core/browser、PG18/Linux PASS；[8ea37f6a](https://github.com/kunlong-luo/lanveriq/commit/8ea37f6a13f0f72c32eed5ac205db517c1100151) 重启只读核验候选待验。普通产品/本机 NOT RUN；PF 0/8、71/100 不变。[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。
 
 ## 生产发布能力：NO-GO（0/10 已关闭）
 
