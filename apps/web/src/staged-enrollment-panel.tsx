@@ -3,7 +3,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {Card,CardHeader,CardTitle,CardDescription,CardContent} from './components/ui/card';
 import {ConsoleSelect} from './components/ui/console-select';
-import {createStagedEnrollment,type EnrollmentSelection,type EnrollmentReview,type EnrollmentReceipt} from './lib/staged-enrollment';
+import {createStagedEnrollment,type EnrollmentSelection,type EnrollmentReview,type EnrollmentReceipt,publicLeafHandoff,type PublicLeafHandoff} from './lib/staged-enrollment';
 
 const ORIGIN='https://console.lanveriq.internal';
 
@@ -16,16 +16,23 @@ export function StagedEnrollmentPanel({principal}:{principal:string}) {
   const [device,setDevice]=useState('');
   const [review,setReview]=useState<EnrollmentReview|null>(null);
   const [receipt,setReceipt]=useState<EnrollmentReceipt|null>(null);
+  const [handoff,setHandoff]=useState<PublicLeafHandoff|null>(null);
   const [message,setMessage]=useState('尚未加载授权注册数据。');
   const [busy,setBusy]=useState(false);
   const controller=useRef<AbortController|null>(null);
   const epoch=useRef(0);
   const expiry=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const handoffExpiry=useRef<ReturnType<typeof setTimeout>|null>(null);
   const pem=useRef<HTMLTextAreaElement>(null);
   function clearToken(){
     if(expiry.current!==null)clearTimeout(expiry.current);
     expiry.current=null;
     setReceipt(null);
+  }
+  function clearHandoff(){
+    if(handoffExpiry.current!==null)clearTimeout(handoffExpiry.current);
+    handoffExpiry.current=null;
+    setHandoff(null);
   }
   function clearReview(){
     setReview(null);
@@ -35,7 +42,7 @@ export function StagedEnrollmentPanel({principal}:{principal:string}) {
     epoch.current++;
     controller.current?.abort();
     controller.current=null;
-    clearToken();clearReview();setSelection(null);setGroup('');setDevice('');setBusy(false);
+    clearToken();clearHandoff();clearReview();setSelection(null);setGroup('');setDevice('');setBusy(false);
   }
   useEffect(()=>{
     const lock=()=>{reset();setMessage('会话或连接已变化，已清除注册数据。请重新确认。');};
@@ -47,6 +54,7 @@ export function StagedEnrollmentPanel({principal}:{principal:string}) {
       window.removeEventListener('pagehide',lock);window.removeEventListener('offline',lock);
       epoch.current++;controller.current?.abort();
       if(expiry.current!==null)clearTimeout(expiry.current);
+      if(handoffExpiry.current!==null)clearTimeout(handoffExpiry.current);
     };
   // Parent unmounts this panel whenever its authorized session changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -55,7 +63,7 @@ export function StagedEnrollmentPanel({principal}:{principal:string}) {
       accept:(value:T,started:number)=>void){
     if(controller.current)return;
     const c=new AbortController();controller.current=c;const e=++epoch.current;
-    setBusy(true);setMessage('正在确认服务器响应…');clearToken();
+    setBusy(true);setMessage('正在确认服务器响应…');clearToken();clearHandoff();
     const started=Date.now();
     try{
       const client=createStagedEnrollment(ORIGIN,window.location.origin,principal,
@@ -94,9 +102,18 @@ export function StagedEnrollmentPanel({principal}:{principal:string}) {
   function register(){
     if(!review||!pem.current)return;
     const reviewed=review;const publicLeaf=pem.current.value.trim();clearReview();
-    void run(c=>c.register(reviewed,publicLeaf),value=>{
+    void run(async c=>{
+      const receipt=await c.register(reviewed,publicLeaf);
+      const material=await publicLeafHandoff(publicLeaf,receipt.fingerprint);
+      return {receipt,material};
+    },({receipt:value,material})=>{
       setSelection(null);setDevice('');setGroup('');
       setMessage('证书已登记，等待设备 mTLS 激活。指纹：'+value.fingerprint);
+      const remaining=Math.min(300000,Date.parse(value.expiresAt)-Date.now());
+      if(material&&remaining>0){
+        setHandoff(material);
+        handoffExpiry.current=setTimeout(clearHandoff,remaining);
+      }
     });
   }
   return <Card><CardHeader><CardTitle>设备注册 · 隔离候选</CardTitle>
@@ -125,6 +142,14 @@ export function StagedEnrollmentPanel({principal}:{principal:string}) {
           <label htmlFor="pf01-public-leaf">独立审核后签名的公有证书链（不含私钥）</label>
           <textarea id="pf01-public-leaf" ref={pem} rows={5} maxLength={32768} autoComplete="off"/>
           <button type="button" className="primary-action" disabled={busy} onClick={register}>登记已审核证书</button></>}
+      </section>}
+      {handoff&&<section className="login-fields" aria-label="公有证书交付">
+        <p>服务器登记指纹已与单张公有证书字节核对。仅供独立审核方交付；不能用本页同时提供的指纹替代独立可信核验。尚未激活设备。</p>
+        <label htmlFor="pf01-public-handoff">公有证书交付材料（JSON，无私钥）</label>
+        <textarea id="pf01-public-handoff" readOnly rows={6}
+          value={JSON.stringify(handoff)} autoComplete="off"/>
+        <p>最多保留五分钟，离页、断网、取消或下一次操作即清除。</p>
+        <button type="button" className="secondary-action" onClick={clearHandoff}>清除交付材料</button>
       </section>}
       <button type="button" className="secondary-action" onClick={()=>{reset();setMessage('已清除本页数据；未撤销服务器已提交的操作。');}}>清除并取消</button>
     </CardContent></Card>;

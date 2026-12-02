@@ -11,6 +11,30 @@ export type EnrollmentReview = { deviceId: string; groupId: string; publicPem: s
 export type EnrollmentReceipt = { token: string; policy_notice_version: number;
   expires_in_seconds: number; token_id: string };
 type CertificateReceipt = { deviceId: string; fingerprint: string; expiresAt: string };
+export type PublicLeafHandoff = { fingerprint: string; pem: string };
+
+// A digest check only binds public bytes to the already-confirmed server
+// receipt. It does NOT authenticate the independently approved issuer or
+// authorize the Agent to import anything. No private key or trust root.
+export async function publicLeafHandoff(pem: string, fingerprint: string): Promise<PublicLeafHandoff|null> {
+  if (!digest(fingerprint) || pem.length > 32768 || pem.includes('PRIVATE KEY')) return null;
+  // Agent's current importer supports one leaf, not a chain. Never silently
+  // discard intermediates and pretend that the remaining leaf is usable.
+  const normalized = pem.replace(/\r\n/g,'\n').trimEnd()+'\n';
+  if (normalized.length > 16384) return null;
+  const match = /^-----BEGIN CERTIFICATE-----\n([A-Za-z0-9+/=\n]+)\n-----END CERTIFICATE-----\n$/.exec(normalized);
+  if (!match) return null;
+  try {
+    const encoded = match[1].replace(/\n/g,'');
+    const decoded = atob(encoded);
+    if (!decoded.length || btoa(decoded) !== encoded) return null;
+    const bytes = Uint8Array.from(decoded, c=>c.charCodeAt(0));
+    const actual = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
+      b=>b.toString(16).padStart(2,'0')).join('');
+    if (actual !== fingerprint) return null;
+    return {fingerprint,pem:normalized};
+  } catch { return null; }
+}
 
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid enrollment response');
@@ -81,7 +105,7 @@ export function createStagedEnrollment(expectedOrigin: string, browserOrigin: st
     async issue(groupId: string): Promise<EnrollmentReceipt> {
       if (!id(groupId)) throw new Error('Invalid group');
       const r = object(await request('/api/v1/enrollments',201,{group_id:groupId}));
-      if (!id(r.token_id) || typeof r.token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(r.token) ||
+      if (!id(r.token_id) || typeof r.token !== 'string' || !/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(r.token) ||
           typeof r.policy_notice_version !== 'number' || !Number.isSafeInteger(r.policy_notice_version) ||
           r.policy_notice_version < 1 || r.expires_in_seconds !== 300) throw new Error('Invalid token receipt');
       return {token:r.token,token_id:r.token_id,policy_notice_version:r.policy_notice_version,expires_in_seconds:300};

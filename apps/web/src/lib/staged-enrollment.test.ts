@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {createStagedEnrollment} from './staged-enrollment';
+import {createStagedEnrollment,publicLeafHandoff} from './staged-enrollment';
 import type {BrowserFetch} from './staged-console-read';
 const origin='https://console.lanveriq.internal';
 const id='00000000-0000-7000-8000-000000000001';
@@ -30,6 +30,22 @@ describe('PF-01 staged console enrollment transport',()=>{
       credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'X-CSRF-TOKEN':'synthetic-csrf'},
       body:JSON.stringify({group_id:id})}});
     expect(a.calls).toHaveLength(4);
+  });
+  it('rejects a noncanonical token receipt before displaying a secret',async()=>{
+    const receipt={token_id:id,token:'A'.repeat(42)+'B',policy_notice_version:1,expires_in_seconds:300};
+    const a=stub([session(),json({csrfToken:'synthetic-csrf'}),json(receipt,201),session()]);
+    await expect(createStagedEnrollment(origin,origin,'synthetic',a.fetcher).issue(id)).rejects.toThrow();
+    expect(a.calls).toHaveLength(4);
+  });
+  it('binds one public PEM to the exact server digest without claiming PKIX trust',async()=>{
+    // Deliberately dummy DER bytes: only SHA-256/transport shape is under test.
+    const pem='-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n';
+    const fingerprint='039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81';
+    await expect(publicLeafHandoff(pem,fingerprint)).resolves.toEqual({pem,fingerprint});
+    await expect(publicLeafHandoff(pem.replace(/\n/g,'\r\n'),fingerprint)).resolves.toEqual({pem,fingerprint});
+    for(const invalid of [pem+pem,pem.replace('AQID','AQIE'),pem.replace('AQID','AQID='),pem+'PRIVATE KEY','x'.repeat(16385)])
+      await expect(publicLeafHandoff(invalid,fingerprint)).resolves.toBeNull();
+    await expect(publicLeafHandoff(pem,'0'.repeat(64))).resolves.toBeNull();
   });
   it('rejects a changed principal after issuance without returning a token',async()=>{
     const a=stub([session(),json({csrfToken:'synthetic-csrf'}),json({token:'secret'},201),json({login:'other'})]);

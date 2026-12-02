@@ -1,5 +1,6 @@
 """Real browser-only positive admin actions for the existing disposable PF-01 probe."""
 import atexit
+import json
 import os
 import re
 import sys
@@ -113,6 +114,14 @@ class BrowserEnrollment:
         expect(self.page.get_by_text("证书已登记，等待设备 mTLS 激活。指纹：" + result["fingerprint"],
                                     exact=True)).to_be_visible()
         expect(self.page.locator("#pf01-public-leaf")).to_have_count(0)
+        handoff = self.page.locator("#pf01-public-handoff")
+        expect(handoff).to_be_visible()
+        assert json.loads(handoff.input_value()) == {
+            "fingerprint": result["fingerprint"], "pem": pem.strip() + "\n"
+        }
+        self.page.get_by_role("button", name="清除交付材料").click()
+        expect(handoff).to_have_count(0)
+        print("PASS: browser displayed exact registered public leaf handoff and cleared it", flush=True)
         return result
 
     def finish(self, device):
