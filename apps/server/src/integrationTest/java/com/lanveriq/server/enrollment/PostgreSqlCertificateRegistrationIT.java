@@ -88,6 +88,9 @@ class PostgreSqlCertificateRegistrationIT {
     private EnrollmentTokenIssuer tokenIssuer;
 
     @Autowired
+    private AuthenticatedEnrollmentTokenIssuer scopedTokens;
+
+    @Autowired
     private EnrollmentSelectionService selection;
 
     @Autowired
@@ -656,6 +659,130 @@ class PostgreSqlCertificateRegistrationIT {
                 """).setParameter("id", pending.deviceId()).getSingleResult()).longValue();
         assertEquals(1L, tokenAudit);
         assertEquals(1L, reviewAudit);
+    }
+
+    @Test
+    void distinctScopedOwnersCannotCrossEnrollOrUseExpiredOrRevokedReview() throws Exception {
+        // A second enabled security administrator with a genuine, different
+        // device-group grant is more representative than an unknown actor UUID.
+        var outside = transaction().execute(ignored -> {
+            UUID group = (UUID) manager.createNativeQuery("""
+                    INSERT INTO device_groups(name) VALUES(:name) RETURNING id
+                    """).setParameter("name", "other-registration-" + UUID.randomUUID()).getSingleResult();
+            UUID actor = (UUID) manager.createNativeQuery("""
+                    INSERT INTO users(normalized_login,password_hash)
+                    VALUES(:login,'synthetic-not-an-authentication-secret') RETURNING id
+                    """).setParameter("login", "other.registration." + UUID.randomUUID()).getSingleResult();
+            assertEquals(1, manager.createNativeQuery("""
+                    INSERT INTO user_role_scopes(user_id,role_id,device_group_id)
+                    SELECT :actor,id,:group FROM roles WHERE code='owner_security_admin'
+                    """).setParameter("actor", actor).setParameter("group", group).executeUpdate());
+            return List.of(group, actor);
+        });
+        assertNotNull(outside);
+        UUID otherGroup = outside.get(0);
+        UUID otherAdmin = outside.get(1);
+        var issuer = syntheticIssuer();
+        var validator = new ClientCertificateProfileValidator(issuer.root(), Clock.systemUTC());
+        var registrar = new ReviewedDeviceCertificateRegistrationService(registration, validator);
+        Duration ttl = Duration.ofMinutes(5);
+        try {
+            authenticateSyntheticAdmin(adminId);
+            assertThrows(AccessDeniedException.class, () -> scopedTokens.issue(otherGroup, 9, ttl));
+            var first = scopedTokens.issue(groupId, 9, ttl);
+            KeyPair firstKeys = syntheticP256Keys();
+            var pending = pendingEnrollment.register(first.plaintext(), 9, syntheticP256Csr(firstKeys));
+            assertEquals(groupId, pending.deviceGroupId());
+
+            authenticateSyntheticAdmin(otherAdmin);
+            assertThrows(AccessDeniedException.class, () -> scopedTokens.issue(groupId, 9, ttl));
+            var second = scopedTokens.issue(otherGroup, 9, ttl);
+            KeyPair secondKeys = syntheticP256Keys();
+            var otherPending = pendingEnrollment.register(second.plaintext(), 9, syntheticP256Csr(secondKeys));
+            assertEquals(otherGroup, otherPending.deviceGroupId());
+            var outsideSelection = selection.current();
+            assertEquals(List.of(otherGroup), outsideSelection.groups().stream()
+                    .map(EnrollmentSelectionService.Group::id).toList());
+            assertEquals(List.of(otherPending.deviceId()), outsideSelection.pending().stream()
+                    .map(EnrollmentSelectionService.Pending::deviceId).toList());
+
+            String firstLeaf = syntheticSignedLeaf(issuer, pending.deviceId(), firstKeys);
+            String secondLeaf = syntheticSignedLeaf(issuer, otherPending.deviceId(), secondKeys);
+            assertThrows(AccessDeniedException.class, () ->
+                    transaction().execute(ignored -> registrar.prepareReview(pending.deviceId())));
+            authenticateSyntheticAdmin(adminId);
+            var ownerSelection = selection.current();
+            assertEquals(List.of(groupId), ownerSelection.groups().stream()
+                    .map(EnrollmentSelectionService.Group::id).toList());
+            assertTrue(ownerSelection.pending().stream().anyMatch(p -> p.deviceId().equals(pending.deviceId())));
+            assertTrue(ownerSelection.pending().stream().noneMatch(p -> p.deviceId().equals(otherPending.deviceId())));
+            assertThrows(AccessDeniedException.class, () ->
+                    transaction().execute(ignored -> registrar.prepareReview(otherPending.deviceId())));
+            var firstReview = transaction().execute(ignored -> registrar.prepareReview(pending.deviceId()));
+            assertNotNull(firstReview);
+
+            authenticateSyntheticAdmin(otherAdmin);
+            // Even possession of the exact CSR digest and a correctly signed
+            // leaf must not allow an owner of a different group to register.
+            assertThrows(AccessDeniedException.class, () ->
+                    transaction().execute(ignored -> registrar.registerForReviewedCsr(
+                            pending.deviceId(), firstReview.csrSha256(), firstLeaf)));
+            var secondReview = transaction().execute(ignored -> registrar.prepareReview(otherPending.deviceId()));
+            assertNotNull(secondReview);
+            authenticateSyntheticAdmin(adminId);
+            assertThrows(AccessDeniedException.class, () ->
+                    transaction().execute(ignored -> registrar.registerForReviewedCsr(
+                            otherPending.deviceId(), secondReview.csrSha256(), secondLeaf)));
+
+            // Expire the first pending CSR after a legitimate read; its
+            // previously reviewed digest may not serve as a lasting grant.
+            transaction().executeWithoutResult(ignored -> manager.createNativeQuery("""
+                    UPDATE device_enrollment_csrs
+                    SET requested_at=clock_timestamp()-interval '2 hours',
+                        pending_expires_at=clock_timestamp()-interval '1 second'
+                    WHERE device_id=:id
+                    """).setParameter("id", pending.deviceId()).executeUpdate());
+            assertThrows(AccessDeniedException.class, () ->
+                    transaction().execute(ignored -> registrar.registerForReviewedCsr(
+                            pending.deviceId(), firstReview.csrSha256(), firstLeaf)));
+            assertTrue(selection.current().pending().stream().noneMatch(p -> p.deviceId().equals(pending.deviceId())));
+
+            // Revoke the second owner's real group grant after CSR review.
+            authenticateSyntheticAdmin(otherAdmin);
+            transaction().executeWithoutResult(ignored -> manager.createNativeQuery("""
+                    DELETE FROM user_role_scopes WHERE user_id=:actor AND device_group_id=:group
+                    """).setParameter("actor", otherAdmin).setParameter("group", otherGroup).executeUpdate());
+            assertTrue(selection.current().groups().isEmpty());
+            assertThrows(AccessDeniedException.class, () ->
+                    scopedTokens.issue(otherGroup, 9, ttl));
+            assertThrows(AccessDeniedException.class, () ->
+                    transaction().execute(ignored -> registrar.registerForReviewedCsr(
+                            otherPending.deviceId(), secondReview.csrSha256(), secondLeaf)));
+
+            // Neither denied path may mutate the pending identity, credential
+            // epoch or successful registration audit. Legitimate reads remain.
+            for (UUID id : List.of(pending.deviceId(), otherPending.deviceId())) {
+                assertEquals("pending_certificate", manager.createNativeQuery("""
+                        SELECT enrollment_state FROM devices WHERE id=:id
+                        """).setParameter("id", id).getSingleResult());
+                assertNull(manager.createNativeQuery("""
+                        SELECT reviewed_by FROM device_enrollment_csrs WHERE device_id=:id
+                        """).setParameter("id", id).getSingleResult());
+                assertEquals(0L, ((Number) manager.createNativeQuery("""
+                        SELECT COUNT(*) FROM device_credentials WHERE device_id=:id
+                        """).setParameter("id", id).getSingleResult()).longValue());
+                assertEquals(0L, ((Number) manager.createNativeQuery("""
+                        SELECT COUNT(*) FROM admin_access_log
+                        WHERE resource_id=:id AND action='device_certificate.register'
+                        """).setParameter("id", id).getSingleResult()).longValue());
+                assertEquals(1L, ((Number) manager.createNativeQuery("""
+                        SELECT COUNT(*) FROM admin_access_log
+                        WHERE resource_id=:id AND action='device_enrollment_csr.read' AND outcome='allowed'
+                        """).setParameter("id", id).getSingleResult()).longValue());
+            }
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @Test
