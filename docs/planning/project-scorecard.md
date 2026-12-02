@@ -22,7 +22,7 @@
 
 **2026-12-01：** G-05 专项 FROZEN（Gate OPEN），99d67a6a 八项 CI SUCCESS 仅限既有 OCI/源码范围；图形 VM/完整系统锁/真实授权及 L3 NOT RUN。转向 [PF-01～08 产品功能](linux-v01-reuse-first-delivery-path-2026-11-24.md)，新任务 0/8，不是独立评分维度；本轮仅规划，无新增功能验收，不加分，71/100 不变。
 
-**PF-01（2026-12-02）：** 核心实际 HTTP/TLS #46787376681 SUCCESS；[32bfa5ae](https://github.com/kunlong-luo/lanveriq/commit/32bfa5aeed8c38fbe347f6cd9d8703284f788cc0) native/Rust 联合接线、[afb74780](https://github.com/kunlong-luo/lanveriq/commit/afb74780d5745d7ef48f69c30fc14172b5546f24) 公有叶核验/交付 fixture 待 CI；真实 Web/GPUI 产品闭环 NOT RUN；G-08 恢复 FAIL 保留。PF 0/8、71/100 不变。[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。
+**PF-01（2026-12-02）：** 新版核心/公有叶 TLS #46789181996 SUCCESS；[19aa1aec](https://github.com/kunlong-luo/lanveriq/commit/19aa1aec8a4b163295930fb4ea5fb415c0e1d3a6) 真 Chromium 注册候选 Next L1 PASS、browser/native 联合待验；普通产品/本机 NOT RUN，G-08 恢复 FAIL 保留。PF 0/8、71/100 不变。[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。
 
 ## 生产发布能力：NO-GO（0/10 已关闭）
 

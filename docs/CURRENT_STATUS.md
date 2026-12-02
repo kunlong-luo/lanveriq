@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-PF-01 核心实际 HTTP/TLS #46787376681 SUCCESS；[32bfa5ae](https://github.com/kunlong-luo/lanveriq/commit/32bfa5aeed8c38fbe347f6cd9d8703284f788cc0) 真实 GPUI 单次 consent→Rust 配对 CI 接线、[afb74780](https://github.com/kunlong-luo/lanveriq/commit/afb74780d5745d7ef48f69c30fc14172b5546f24) 公有叶交付/本地验证 fixture 已提交，最新 native/core workflow PENDING。普通 Web/GPUI 完整产品闭环及本机 NOT RUN；G-08 cross-runner FAIL 保留。详见 ACTIVE PLAN。
+PF-01 新版实际核心/证书交付 TLS #46789181996 SUCCESS；[19aa1aec](https://github.com/kunlong-luo/lanveriq/commit/19aa1aec8a4b163295930fb4ea5fb415c0e1d3a6) 新增真实 Chromium 注册/审核/登记→Rust 同身份激活联合验收，Next L1/RD-2 PASS，browser/native/core 联合 CI 待验。普通 GPUI 身份仓库及集中本机 NOT RUN；G-08 恢复 FAIL 保留。详见 ACTIVE PLAN。
 
 ## 证据、历史及维护
 
