@@ -113,6 +113,33 @@ impl Desktop {
         }
     }
 
+    // Start the bounded masked editor only when its session is eligible.
+    // Ordinary pairing calls this after explicit consent; the isolated
+    // input lifecycle retains its original page-entry test behavior.
+    fn start_pairing_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.pairing_input = Some(cx.new(|cx| InputState::new(window, cx)
+            .placeholder("输入一次性配对凭据（43 字符）")
+            .masked(true).context_menu(false).clean_on_escape()
+            .validate(|value, _| value.len() <= 43 && value.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_'))));
+        self.pairing_input_invalid = false;
+        let duration = std::time::Duration::from_secs(120);
+        let deadline = std::time::Instant::now() + duration;
+        self.pairing_input_deadline = Some(deadline);
+        let timer = cx.background_executor().timer(duration);
+        cx.spawn(async move |this, cx| {
+            timer.await;
+            this.update(cx, |this, cx| {
+                if this.pairing_input_deadline == Some(deadline) {
+                    this.pairing_input = None;
+                    this.pairing_input_deadline = None;
+                    this.pairing_input_invalid = false;
+                    this.pairing = PairingState::Consumed;
+                    cx.notify();
+                }
+            }).ok();
+        }).detach();
+    }
+
     fn refresh_broker(&mut self, cx: &mut Context<Self>) {
         if self.workspace.page() != Page::Setup || self.broker_checking { return; }
         self.broker_generation = self.broker_generation.wrapping_add(1);
@@ -304,32 +331,13 @@ impl Render for Desktop {
                         input.update(cx, |state, cx| state.set_value("", window, cx));
                     }
                     this.pairing_input_deadline = None;
-                    // The ordinary loopback candidate and isolated lifecycle share the masked editor.
-                    this.pairing_input = if (this.input_lifecycle || this.ordinary_recovery) && destination == Page::Enrollment
-                        && this.credential_action == CredentialAction::Pair && this.pairing == PairingState::Ready {
-                        Some(cx.new(|cx| InputState::new(window, cx)
-                            .placeholder("输入一次性配对凭据（43 字符）")
-                            .masked(true).context_menu(false).clean_on_escape()
-                            .validate(|value, _| value.len() <= 43 && value.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_'))))
-                    } else { None };
+                    // Only the explicitly isolated input lifecycle starts its
+                    // test timer on entry. Ordinary pairing waits for consent
+                    // and an observed NotPrepared identity.
                     this.pairing_input_invalid = false;
-                    if this.pairing_input.is_some() {
-                        let duration = std::time::Duration::from_secs(120);
-                        let deadline = std::time::Instant::now() + duration;
-                        this.pairing_input_deadline = Some(deadline);
-                        let timer = cx.background_executor().timer(duration);
-                        cx.spawn(async move |this, cx| {
-                            timer.await;
-                            this.update(cx, |this, cx| {
-                                if this.pairing_input_deadline == Some(deadline) {
-                                    this.pairing_input = None;
-                                    this.pairing_input_deadline = None;
-                                    this.pairing_input_invalid = false;
-                                    this.pairing = PairingState::Consumed;
-                                    cx.notify();
-                                }
-                            }).ok();
-                        }).detach();
+                    if this.input_lifecycle && destination == Page::Enrollment
+                        && this.credential_action == CredentialAction::Pair && this.pairing == PairingState::Ready {
+                        this.start_pairing_input(window, cx);
                     }
                     // Drop the entire editing entity on leaving About.
                     this.ime_probe = if destination == Page::About {
@@ -395,7 +403,7 @@ impl Render for Desktop {
             content = content.child(panel(cx)
                 .child(section_title(if self.ordinary_recovery { "本地身份核验" } else { "重启身份核验 · 隔离候选" }))
                 .child(hint(if self.ordinary_recovery {
-                    "先只读核验原身份；需要核对时，仅凭另行批准的恢复程序摘要与有效审核材料读取历史状态。不生成密钥、不联网、不注册。"
+                    "先只读核验原身份；需要核对时，须有独立程序摘要及有效审核或历史核验材料。历史材料仅核验已接受回执，不授予导入或激活。不生成密钥、不联网、不注册。"
                 } else { "仅读取原有本地身份与历史回执，不联网、不生成密钥、不重新注册或激活。" }, cx))
                 .child(Checkbox::new("recovery-consent")
                     .label("同意一次本地只读身份核验")
@@ -441,7 +449,7 @@ impl Render for Desktop {
                 .child(section_title(if ordinary { "设备配对 · 回环开发" } else { action.title() }))
                 .when(self.credential_lifecycle, |panel| panel.child(Label::new(action.lifecycle_step())))
                 .child(hint(if ordinary {
-                    "仅限独立批准的回环 TLS 开发配对。先核验尚未准备身份，输入一次性凭据并明确同意；只提交公有 CSR，不上传私钥或资产，不启动 Agent。"
+                    "仅限独立批准的回环 TLS 开发配对。先核验尚未准备身份，取得管理员独立批准和一次性凭据，再明确同意；同意后 120 秒内输入并提交，撤回即清除。只提交公有 CSR，不上传私钥或资产，不启动 Agent。"
                 } else if self.input_lifecycle && action == CredentialAction::Pair {
                     "仅限显式隔离测试。120 秒内输入并提交一次性凭据；仅提交公有 CSR，不上传私钥或资产，不启动 Agent。"
                 } else { action.notice() }, cx))
@@ -452,9 +460,16 @@ impl Render for Desktop {
                     .on_change(cx.listener(|this, checked: &bool, window, cx| {
                         if this.ordinary_recovery && this.recovery != RecoveryView::Observed(RecoveryStatus::NotPrepared) { return; }
                         this.pairing.consent(*checked);
-                        if !*checked {
+                        if this.ordinary_recovery && *checked && this.pairing == PairingState::Consented
+                            && this.pairing_input.is_none() {
+                            this.start_pairing_input(window, cx);
+                        } else if !*checked {
                             if let Some(input) = &this.pairing_input {
                                 input.update(cx, |state, cx| state.set_value("", window, cx));
+                            }
+                            if this.ordinary_recovery {
+                                this.pairing_input = None;
+                                this.pairing_input_deadline = None;
                             }
                             this.pairing_input_invalid = false;
                         }

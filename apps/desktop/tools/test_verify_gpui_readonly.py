@@ -90,6 +90,19 @@ class GPUIReadonlyTests(unittest.TestCase):
                 guard.validate(self.root)
             path.write_text(original)
 
+    def test_ordinary_pairing_timer_requires_consent_and_withdrawal_clears(self):
+        for old, new in (
+            ('if this.input_lifecycle && destination == Page::Enrollment', 'if (this.input_lifecycle || this.ordinary_recovery) && destination == Page::Enrollment'),
+            ('if this.ordinary_recovery && *checked && this.pairing == PairingState::Consented', 'if this.ordinary_recovery && *checked'),
+            ('this.pairing_input = None;\n                                this.pairing_input_deadline = None;', 'this.pairing_input = None;\n                                // deadline retained'),
+        ):
+            path = self.root / "src/main.rs"
+            original = path.read_text()
+            self.mutate("src/main.rs", old, new)
+            with self.assertRaises(AssertionError):
+                guard.validate(self.root)
+            path.write_text(original)
+
     def test_history_requires_distinct_pin_and_no_action_output(self):
         for old, new in (
             ('Path::new("/etc/lanveriq-agent/enrollment-history.sha256")', 'Path::new("/etc/lanveriq-agent/enrollment-import.sha256")'),

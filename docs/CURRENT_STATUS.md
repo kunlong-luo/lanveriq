@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-**2026-12-03 维护者批准 PF-01 产品优先/分层结项。** 停止逐轮像素调试；保留安全负测、已有准确 SHA 的分层证据及失败，native visual joint 改 milestone 主动触发，普通交互集中验收，非 L3。4316010b 9/9 SUCCESS（普通重启、分页/登出）；31fdc3c8 8/10 SUCCESS，joint FAIL；12428abf 6/10 SUCCESS、4 RUNNING。7a6dbbb5 新 Agent 独立 observation-only 历史记录/30天开发候选期限、GPUI 独立 pin 固定只读桥接；boundary #46996200747 job 143876166126 SUCCESS（18 mutation/9 fixture/51 Rust/2 timeout），Agent #46996200837 FAIL（Rustfmt，按原日志五处格式修复）；core 待验；不延长动作批准、不授予 ReviewedLeaf/激活/服务。本轮补实际合成 history record/pin 独立交付及撤回/错绑负测候选，CI 待验；普通完整操作待验，PF-01 BLOCKED、71/100、Gate 0/10；失败历史及退出条件见 ACTIVE PLAN。
+**2026-12-03 维护者批准 PF-01 产品优先/分层结项。** 停止逐轮像素调试；保留安全负测、已有准确 SHA 的分层证据及失败，native visual joint 改 milestone 主动触发，普通交互集中验收，非 L3。4316010b 9/9 SUCCESS（普通重启、分页/登出）；31fdc3c8 8/10 SUCCESS，joint FAIL；12428abf joint #46995135522 FAIL（同意后输入等待超时），旧失败保留。7a6dbbb5 新 Agent 独立 observation-only 历史记录/30天开发候选期限、GPUI 独立 pin 固定只读桥接；boundary #46996200747 job 143876166126 SUCCESS（18 mutation/9 fixture/51 Rust/2 timeout），Agent #46996200837 FAIL（Rustfmt，按原日志五处格式修复）；core 待验；不延长动作批准、不授予 ReviewedLeaf/激活/服务。本轮补实际合成 history record/pin 独立交付及撤回/错绑负测候选，CI 待验；普通配对输入改明确同意后计时、撤回清除，源码/负测待 CI；普通完整操作待验，PF-01 BLOCKED、71/100、Gate 0/10；失败历史及退出条件见 ACTIVE PLAN。
 
 ## 证据、历史及维护
 

@@ -18,6 +18,10 @@
 - **文档**：每次功能改动同步 SPEC、CURRENT_STATUS、相关发布 Gate 和接口/测试规范；架构取舍写 ADR（有 Alternatives/Status/Supersedes），详见 [文档生命周期](document-lifecycle.md)。
 - **交接**：具体修改与文件、验证到哪里、缺少什么外部信任/实机证据、下一任务的退出标准。不虚构上线时间。
 
+## PF-01 产品优先分层结项（2026-12-03 维护者批准）
+
+集中完成普通操作入口、独立材料交付及错误收敛；停止把逐轮像素/键盘焦点自动化当成开发关键路径。保留自动安全 L1/L2，昂贵原生联合按里程碑触发；现有证据按准确 SHA 与未改变范围复用，失败如实保留。一次必要的获批开发环境普通用户操作观察补充交互证据，不能替代独立安全/生产 L3。详见 [测试策略](../testing/strategy.md) 与 [ACTIVE PLAN](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF-01 未完成不进入 PF-02，生产和发行门禁不变。
+
 ## 工程效率与可维护性（2026-12-02 维护者批准）
 
 - **P0：提交前质量检查。** 优先复用 `tools/check.py` 的统一范围定义及现有原生命令，提交前运行受影响组件格式化/检查（Rust fmt、Clippy、test；Java Gradle test/现有检查；Web lint/typecheck/test）。无可用本机构建环境时记录限制，先用精确 SHA 的快速 CI 核实，不假装本地执行。格式修复与功能结果分开。

@@ -140,6 +140,13 @@ def validate(root=DESKTOP):
     assert 'if ordinary { inspect_local_enrollment_recovery() } else { request_recovery_once() }' in main
     assert 'let ready = self.recovery == RecoveryView::Observed(RecoveryStatus::ReviewedLeaf);' in main
     assert '|| !this.ordinary_activation.begin()' in main
+    assert 'if this.input_lifecycle && destination == Page::Enrollment' in main
+    assert 'if this.ordinary_recovery && *checked && this.pairing == PairingState::Consented' in main
+    assert 'if this.ordinary_recovery && this.recovery != RecoveryView::Observed(RecoveryStatus::NotPrepared) { return; }' in main
+    assert main.count('this.start_pairing_input(window, cx);') == 2
+    assert 'this.pairing_input = None;\n                                this.pairing_input_deadline = None;' in main
+    assert 'if this.pairing_input_deadline == Some(deadline)' in main
+    assert 'if !this.pairing_input_deadline.is_some_and(|deadline| std::time::Instant::now() < deadline)' in main
     assert '.disabled(true).tooltip("未获独立授权，当前不可操作")' in main
     return "PASS: GPUI read-only queries and fixed offline import, loopback pairing and activation source boundary (nonrelease)"
 
