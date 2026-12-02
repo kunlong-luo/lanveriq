@@ -665,6 +665,27 @@ elif os.environ.get("LANVERIQ_SYNTHETIC_PF01_ACTUAL_AGENT", "0") == "1":
     with review_pin_delivery.open("x") as output:
         output.write(hashlib.sha256(executable.read_bytes()).hexdigest() + "\n")
     review_pin_delivery.chmod(0o600)
+    # Separately delivered observation-only record, based on actual server
+    # registration, not local receipt bytes or the activation approval.
+    history_delivery = root / "historical-observation-approval.json"
+    history_pin_delivery = root / "historical-observation-executable.sha256"
+    issued = int(time.time())
+    with history_delivery.open("x") as output:
+        json.dump({
+            "schema_version": 1,
+            "purpose": "historical-observation",
+            "uid": os.getuid(),
+            "device_id": registered["deviceId"],
+            "bundle_path_sha256": hashlib.sha256(b"/mnt/data/lanveriq/enrollment/agent").hexdigest(),
+            "leaf_sha256": registered["fingerprint"],
+            "issuer_pem_sha256": hashlib.sha256((pki / "approved-client-ca.crt").read_bytes()).hexdigest(),
+            "issued_unix": issued,
+            "expires_unix": issued + 172800,
+        }, output)
+    history_delivery.chmod(0o600)
+    with history_pin_delivery.open("x") as output:
+        output.write(hashlib.sha256(executable.read_bytes()).hexdigest() + "\n")
+    history_pin_delivery.chmod(0o600)
     activation_bridge = executable.with_name("pf01-activate-bridge")
     assert activation_bridge.is_file() and activation_bridge.stat().st_uid == os.getuid()
     driver = """
@@ -767,6 +788,22 @@ def recovery(expected, snapshot, ordinary=False):
 def review_provision(value):
     review.write_text(json.dumps(value))
     review.chmod(0o644)
+history = root / 'enrollment-history.json'
+history_pin = root / 'enrollment-history.sha256'
+assert not history.exists() and not history_pin.exists()
+history_bytes = pathlib.Path('/mnt/history-approval').read_bytes()
+history_record = json.loads(history_bytes)
+history_pin_bytes = pathlib.Path('/mnt/history-pin').read_bytes()
+assert history_pin_bytes == (digest+'\\n').encode('ascii')
+def history_query(expected, snapshot):
+    out = subprocess.run(command[:-1]+['enrollment-historical-status'],
+                         stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
+    assert out.returncode == 0 and not out.stderr and out.stdout == expected+b'\\n'
+    assert {p.name:p.read_bytes() for p in target.iterdir()} == snapshot
+def history_provision(value):
+    history.write_text(json.dumps(value))
+    history.chmod(0o644)
+history_query(b'RECONCILIATION_REQUIRED', before)
 recovery(b'RECONCILIATION_REQUIRED', before)
 desktop_recovery(b'ReconciliationRequired', before)
 review_provision(approved)
@@ -793,6 +830,21 @@ review_provision(reviewed)
 review.chmod(0o666)
 recovery(b'RECONCILIATION_REQUIRED', before)
 review.chmod(0o644)
+# Observation approval is not a substitute for an activation or import
+# approval and cannot promote a merely reviewed leaf.
+provision(history_record)
+deny()
+provision(approved)
+review_provision(history_record)
+history_provision(history_record)
+history_pin.write_bytes(history_pin_bytes)
+history_pin.chmod(0o644)
+recovery(b'RECONCILIATION_REQUIRED', before)
+history_query(b'RECONCILIATION_REQUIRED', before)
+desktop_recovery(b'ReconciliationRequired', before)
+history.unlink()
+history_pin.unlink()
+review_provision(reviewed)
 assert desktop() == b'Confirmed\\n'
 assert intent.is_file() and accepted.is_file()
 assert all((target/name).read_bytes() == value for name,value in before.items())
@@ -804,11 +856,48 @@ recovery(b'RECONCILIATION_REQUIRED', after, ordinary=True)
 review.unlink()
 recovery(b'RECONCILIATION_REQUIRED', after)
 desktop_recovery(b'ReconciliationRequired', after)
+# Remove short-lived action approvals. The independent history record may
+# verify the original receipt but may not grant any new operation.
+policy.unlink()
+history_query(b'RECONCILIATION_REQUIRED', after)
+with history.open('xb') as output:
+    output.write(history_bytes)
+history.chmod(0o644)
+history_query(b'HISTORICAL_ACCEPTANCE', after)
+desktop_recovery(b'ReconciliationRequired', after)
+history_pin.write_text('0'*64+'\\n')
+history_pin.chmod(0o644)
+desktop_recovery(b'ReconciliationRequired', after)
+history_pin.write_bytes(history_pin_bytes)
+desktop_recovery(b'HistoricalAcceptance', after)
+review_pin.unlink()
+desktop_recovery(b'HistoricalAcceptance', after)
+for key, value in [('purpose','import'), ('uid',uid+1),
+                   ('device_id','00000000-0000-7000-8000-000000000001'),
+                   ('bundle_path_sha256','0'*64), ('leaf_sha256','0'*64),
+                   ('issuer_pem_sha256','0'*64), ('expires_unix',1),
+                   ('issued_unix',history_record['expires_unix']), ('extra',True)]:
+    history_provision(dict(history_record, **{key:value}))
+    history_query(b'RECONCILIATION_REQUIRED', after)
+    desktop_recovery(b'ReconciliationRequired', after)
+history_provision(history_record)
+history.chmod(0o666)
+history_query(b'RECONCILIATION_REQUIRED', after)
+desktop_recovery(b'ReconciliationRequired', after)
+history.chmod(0o644)
+history_query(b'HISTORICAL_ACCEPTANCE', after)
+desktop_recovery(b'HistoricalAcceptance', after)
+# A local withdrawal of the history record is not remote revocation.
+history.unlink()
+history_query(b'RECONCILIATION_REQUIRED', after)
+desktop_recovery(b'ReconciliationRequired', after)
+history_pin.unlink()
 again = call()
 assert again.returncode != 0 and not again.stdout
 assert desktop() == b'Unconfirmed\\n'
 assert {p.name:p.read_bytes() for p in target.iterdir()} == after
 print('PASS: actual non-root Agent independent activation and repeat denial', flush=True)
+print('PASS: independently delivered historical observation after action approval withdrawal; denied promotion and mismatches', flush=True)
 """
     name = f"lanveriq-pf01-activate-{run_id}-{attempt}"
     try:
@@ -821,15 +910,19 @@ print('PASS: actual non-root Agent independent activation and repeat denial', fl
             "--mount", f"type=bind,src={activation_bridge},dst=/mnt/activate-bridge,readonly",
             "--mount", f"type=bind,src={review_delivery},dst=/mnt/review-approval,readonly",
             "--mount", f"type=bind,src={review_pin_delivery},dst=/mnt/review-pin,readonly",
+            "--mount", f"type=bind,src={history_delivery},dst=/mnt/history-approval,readonly",
+            "--mount", f"type=bind,src={history_pin_delivery},dst=/mnt/history-pin,readonly",
             "--mount", f"type=bind,src={Path(ca).resolve()},dst=/mnt/ca,readonly",
             "--mount", f"type=bind,src={approval},dst=/mnt/approval,readonly",
             "--mount", f"type=bind,src={parent},dst=/mnt/data/lanveriq/enrollment",
             image, "/usr/bin/python3", "-c", driver, str(os.getgid()),
-        ], input=b"", capture_output=True, check=False, timeout=90)
+        ], input=b"", capture_output=True, check=False, timeout=150)
         marker = b"PASS: actual non-root Agent independent activation and repeat denial\n"
-        if result.returncode or result.stdout != marker:
-            raise SystemExit("FAIL: actual independently approved Agent activation fixture")
+        historical_marker = b"PASS: independently delivered historical observation after action approval withdrawal; denied promotion and mismatches\n"
+        if result.returncode or result.stdout != marker + historical_marker:
+            raise SystemExit("FAIL: actual independently approved Agent activation/history fixture")
         print(marker.decode("ascii").strip())
+        print(historical_marker.decode("ascii").strip())
         print("PASS: same-source desktop activation bridge required separate executable pin and independent approval")
         print("PASS: separate synthetic reviewer delivery and desktop historical recovery on the same TLS identity")
     finally:
@@ -839,6 +932,8 @@ print('PASS: actual non-root Agent independent activation and repeat denial', fl
         issuer_copy.unlink(missing_ok=True)
         review_delivery.unlink(missing_ok=True)
         review_pin_delivery.unlink(missing_ok=True)
+        history_delivery.unlink(missing_ok=True)
+        history_pin_delivery.unlink(missing_ok=True)
 else:
     rust_activation("--activate", fingerprint,
                     b"PASS: Rust exact activation accepted and durably recorded")
