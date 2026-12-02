@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-PF-01 [03175b32](https://github.com/kunlong-luo/lanveriq/commit/03175b32e70f575bd731df0c751c282103611c61) 已新增默认关闭的管理员令牌/CSR/证书登记 HTTP 源码；首轮 MVC CI FAIL 后，装载修复 [bb3cf0d3](https://github.com/kunlong-luo/lanveriq/commit/bb3cf0d3a51531519f6f767851365f71e037abf0) Server SUCCESS，PG18 真实事务 SUCCESS；Linux 尚待复核。首批 4e7f9f62 五项 CI SUCCESS；Web/GPUI 完整注册与同身份联合验收 NOT RUN。详见 ACTIVE PLAN。
+PF-01 [0b11dd6d](https://github.com/kunlong-luo/lanveriq/commit/0b11dd6d6991e8ec3715fb2126ff71b84adc5695) 新增授权组/待审设备选择，Server L1 SUCCESS、PG18 首轮 FAIL，[91836ad4](https://github.com/kunlong-luo/lanveriq/commit/91836ad4e05ddbf92317aaec23769b7fb91ec277) 修复待验；[41ebe76f](https://github.com/kunlong-luo/lanveriq/commit/41ebe76fd4b025098395d3652a5097666ef03293) 隔离 Web 注册候选 Next L1 SUCCESS（普通页面未挂载）。上一批 Linux SUCCESS；GPUI/完整注册联合验收 NOT RUN。详见 ACTIVE PLAN。
 
 ## 证据、历史及维护
 
