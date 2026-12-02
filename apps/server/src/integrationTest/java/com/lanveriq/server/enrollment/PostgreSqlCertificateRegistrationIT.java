@@ -176,7 +176,9 @@ class PostgreSqlCertificateRegistrationIT {
             assertEquals(List.of(deviceId), result.pending().stream()
                     .map(EnrollmentSelectionService.Pending::deviceId).toList());
             transaction().executeWithoutResult(ignored -> manager.createNativeQuery("""
-                    UPDATE device_enrollment_csrs SET pending_expires_at=clock_timestamp()-interval '1 second'
+                    UPDATE device_enrollment_csrs
+                    SET requested_at=clock_timestamp()-interval '2 hours',
+                        pending_expires_at=clock_timestamp()-interval '1 second'
                     WHERE device_id=:device
                     """).setParameter("device", deviceId).executeUpdate());
             assertTrue(selection.current().pending().isEmpty());

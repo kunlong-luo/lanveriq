@@ -50,6 +50,7 @@ public class EnrollmentSelectionService {
                 JOIN device_groups g ON g.id=d.group_id
                 JOIN device_enrollment_csrs csr ON csr.device_id=d.id
                 WHERE d.enrollment_state='pending_certificate'
+                  AND d.revoked_at IS NULL
                   AND csr.pending_expires_at > clock_timestamp()
                   AND NOT EXISTS (SELECT 1 FROM device_credentials c WHERE c.device_id=d.id)
                   AND EXISTS (
