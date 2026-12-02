@@ -2,15 +2,7 @@
 #[cfg(target_os = "linux")]
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    use lanveriq_agent::{
-        enrollment_linux::{
-            activate_reviewed_identity_once, create_offline_p256_csr, import_reviewed_leaf,
-            inspect_activation_observation, inspect_reviewed_leaf, reopen_pending_receipt,
-            save_pending_receipt,
-        },
-        enrollment_status::{ReviewedTrust, inspect_enrollment_status},
-        transport::SyntheticPairingTransport,
-    };
+    use lanveriq_agent::{enrollment_execution::EnrollmentExecution, enrollment_status::ReviewedTrust};
     use std::{
         fs,
         io::{BufRead, Read},
@@ -45,9 +37,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("invalid private pairing parent".into());
     }
     let bundle = parent.join("agent");
+    let execution = EnrollmentExecution::new(&bundle);
     if let Some(mode) = mode {
         if mode == "--inspect" {
-            reopen_pending_receipt(&bundle)?;
+            execution.inspect_pending()?;
             println!("PASS: original pending identity reopened without networking");
             return Ok(());
         }
@@ -85,54 +78,47 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     issuer: &issuer,
                     fingerprint,
                 });
-            println!("{}", inspect_enrollment_status(&bundle, trust).code());
+            println!("{}", execution.status(trust).code());
             return Ok(());
         }
         let input: LeafInput = serde_json::from_slice(&input)?;
+        let trust = ReviewedTrust {
+            issuer: &issuer,
+            fingerprint: &input.fingerprint,
+        };
         if mode == "--import-leaf" {
-            import_reviewed_leaf(
-                &bundle,
+            execution.import_leaf(
+                true,
                 input.pem.ok_or("public leaf required")?.as_bytes(),
-                &issuer,
-                &input.fingerprint,
+                trust,
             )?;
         } else {
             if input.pem.is_some() {
                 return Err("unexpected inspection material".into());
             }
             if mode == "--activate" {
-                activate_reviewed_identity_once(
-                    true,
-                    &bundle,
-                    &issuer,
-                    &fs::read(ca)?,
-                    &input.fingerprint,
-                )
-                .await?;
+                execution
+                    .activate_synthetic_once(true, trust, &fs::read(ca)?)
+                    .await?;
                 println!("PASS: Rust exact activation accepted and durably recorded");
                 return Ok(());
             }
             if mode == "--inspect-activation" {
-                inspect_activation_observation(&bundle, &issuer, &input.fingerprint)?;
+                execution.inspect_acceptance(trust)?;
                 println!("PASS: historical activation observation reopened without networking");
                 return Ok(());
             }
-            inspect_reviewed_leaf(&bundle, &issuer, &input.fingerprint)?;
+            execution.inspect_leaf(trust)?;
         }
         println!("PASS: reviewed public leaf verified without networking");
         return Ok(());
     }
     let mut token = String::new();
-    std::io::stdin().lock().read_line(&mut token)?;
-    let token = token.trim_end();
-    if token.len() != 43 {
-        return Err("invalid disposable token".into());
-    }
-    let csr = create_offline_p256_csr(&bundle)?;
-    let client =
-        SyntheticPairingTransport::new("https://enroll.lanveriq.internal", &fs::read(ca)?)?;
-    let receipt = client.submit(true, token, 1, &csr.public_csr_pem).await?;
-    save_pending_receipt(&bundle, &receipt)?;
+    std::io::stdin().lock().take(46).read_line(&mut token)?;
+    let token = token.trim_end_matches(['\r', '\n']);
+    execution
+        .pair_synthetic_once(true, token, 1, &fs::read(ca)?)
+        .await?;
     println!("PASS: pending receipt saved with owner-private CSR bundle");
     Ok(())
 }

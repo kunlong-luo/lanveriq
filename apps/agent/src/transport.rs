@@ -903,6 +903,13 @@ pub fn classify_error_status(status: u16, retry_after: Option<&str>) -> Delivery
 /// The private key remains in the existing owner-private offline CSR bundle.
 const ENROLL_ORIGIN: &str = "https://enroll.lanveriq.internal";
 
+pub(crate) fn valid_pairing_token(token: &str) -> bool {
+    token.len() == 43
+        && token
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
+}
+
 #[derive(Debug, Error)]
 pub enum PairingError {
     #[error("explicit isolated pairing approval, notice and public CSR required")]
@@ -995,10 +1002,7 @@ impl SyntheticPairingTransport {
     ) -> Result<PendingPairingReceipt, PairingError> {
         if !approved
             || notice < 1
-            || token.len() != 43
-            || !token
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
+            || !valid_pairing_token(token)
             || public_csr.len() > 16384
             || !public_csr.starts_with("-----BEGIN CERTIFICATE REQUEST-----")
             || !public_csr
