@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 import re
-import select
 import signal
 import time
 import stat
@@ -146,6 +145,7 @@ if lifecycle_mode not in ("0", "1") or (
         lifecycle_mode == "1" and (native_mode != "1" or browser_mode != "1")):
     raise SystemExit("FAIL: continuous native fixture requires both GUI modes")
 continuous = None
+status_dir = root / "pf01-native-status"
 
 
 def stop_continuous():
@@ -160,7 +160,7 @@ def stop_continuous():
             except ProcessLookupError:
                 pass
         continuous.stdin.close()
-        continuous.stdout.close()
+
 
 
 def continuous_step(body, expected):
@@ -171,29 +171,39 @@ def continuous_step(body, expected):
     assert len(raw) <= 32768
     continuous.stdin.write(raw)
     continuous.stdin.flush()
-    received = bytearray()
+    # Shell/X11/DBus output is not a machine response. Only a separately
+    # published fixed marker in the private fixture root is accepted.
+    stage = {b"PENDING\n": "pair", b"IMPORTED\n": "import", b"ACCEPTED\n": "activate"}[expected]
+    path = status_dir / stage
     deadline = time.monotonic() + 150
-    while len(received) < 32:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0 or not select.select([continuous.stdout.fileno()], [], [], remaining)[0]:
-            raise SystemExit("FAIL: continuous native action timed out")
-        part = os.read(continuous.stdout.fileno(), 1)
-        if not part:
-            raise SystemExit("FAIL: continuous native action unconfirmed")
-        received.extend(part)
-        if part == b"\n":
-            break
-    if bytes(received) != expected:
-        raise SystemExit("FAIL: continuous native action returned unexpected status")
+    while time.monotonic() < deadline:
+        try:
+            meta = path.lstat()
+        except FileNotFoundError:
+            if continuous.poll() is not None:
+                raise SystemExit("FAIL: continuous native action exited before marker: " + stage)
+            time.sleep(0.1)
+            continue
+        if (not stat.S_ISREG(meta.st_mode) or stat.S_IMODE(meta.st_mode) != 0o600
+                or meta.st_uid != os.getuid() or meta.st_nlink != 1
+                or meta.st_size != len(expected)):
+            raise SystemExit("FAIL: unsafe continuous native marker: " + stage)
+        with path.open("rb") as marker:
+            received = marker.read(32)
+        if received != expected:
+            raise SystemExit("FAIL: unexpected continuous native marker: " + stage)
+        return
+    raise SystemExit("FAIL: continuous native action timed out: " + stage)
 
 
 if lifecycle_mode == "1":
+    status_dir.mkdir(mode=0o700)
     repo = Path(__file__).resolve().parents[3]
     helper = repo / "apps/desktop/tools/lifecycle_live_smoke.py"
     cmd = ["/usr/bin/xvfb-run", "-a", "-s", "-screen 0 1280x800x24 -nolisten tcp",
            "/usr/bin/dbus-run-session", "--", "/usr/bin/python3", str(helper),
            str(parent), ca]
-    continuous = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    continuous = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                                   stderr=subprocess.DEVNULL, start_new_session=True)
     atexit.register(stop_continuous)
     continuous_step({"token": token}, b"PENDING\n")
@@ -308,6 +318,7 @@ def native_credential_action(action, body, marker):
         if action == "activate":
             continuous.stdin.close()
             assert continuous.wait(timeout=30) == 0
+            assert {path.name for path in status_dir.iterdir()} == {"pair", "import", "activate"}
             print("PASS: one continuous native window, all three explicit actions and clean exit", flush=True)
         print(marker.decode("ascii"), flush=True)
         return

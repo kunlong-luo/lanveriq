@@ -4,7 +4,6 @@ The authenticated Web registration fixture supplies token and reviewed public
 material through this trusted parent's bounded stdin. GPUI sees only fixed
 anonymous request/status messages and never receives secrets or paths.
 """
-import contextlib
 import json
 import os
 import re
@@ -37,8 +36,37 @@ def main():
             or RUST.is_symlink() or not RUST.is_file()
             or RUST.stat().st_uid != os.getuid() or not os.access(RUST, os.X_OK)):
         raise SystemExit("FAIL: unsafe lifecycle fixture")
-    output = sys.stdout.buffer
+    status_dir = parent.parent / "pf01-native-status"
+    if (status_dir.resolve(strict=True) != status_dir
+            or not status_dir.is_dir() or status_dir.stat().st_uid != os.getuid()
+            or stat.S_IMODE(status_dir.stat().st_mode) != 0o700
+            or list(status_dir.iterdir())):
+        raise SystemExit("FAIL: unsafe private status channel")
     completed = []
+
+    def publish_status(action, reply):
+        # The only contents are these three exact public status strings.
+        # Keep stdout/stderr independent of machine-readable evidence.
+        expected = {"pair": b"PENDING\n", "import": b"IMPORTED\n", "activate": b"ACCEPTED\n"}
+        if expected.get(action) != reply:
+            raise RuntimeError("invalid stage status")
+        stage = status_dir / (action + ".staging")
+        target = status_dir / action
+        fd = os.open(stage, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "wb") as out:
+            out.write(reply)
+            out.flush()
+            os.fsync(out.fileno())
+        # Rename within a private single-writer fixture, with target absence
+        # checked first. No marker may be reused across stages or runs.
+        if target.exists() or target.is_symlink():
+            raise RuntimeError("duplicate stage status")
+        os.rename(stage, target)
+        directory = os.open(status_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
 
     def read_input(action):
         raw = sys.stdin.buffer.readline(32769)
@@ -87,16 +115,13 @@ def main():
             if not called:
                 raise RuntimeError("missing explicit action")
             completed.append(action)
-            output.write(reply)
-            output.flush()
+            publish_status(action, reply)
         # Closing the parent input to GPUI after the final confirmed action is
         # safe; the view can only show historical acceptance, never send again.
         app = values[0]
         app.stdin.close()
 
-    # stdout is exclusively three exact machine statuses, never UI logs.
-    with contextlib.redirect_stdout(sys.stderr):
-        smoke(evidence=False, credential_fixture="lifecycle", interaction=interaction)
+    smoke(evidence=False, credential_fixture="lifecycle", interaction=interaction)
     if completed != ["pair", "import", "activate"]:
         raise SystemExit("FAIL: incomplete native lifecycle")
 

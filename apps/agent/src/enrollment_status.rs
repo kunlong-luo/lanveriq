@@ -7,11 +7,7 @@
 use crate::enrollment_linux::{
     inspect_activation_observation, inspect_reviewed_leaf, reopen_pending_receipt,
 };
-use std::{
-    fs, io,
-    os::unix::fs::MetadataExt,
-    path::Path,
-};
+use std::{fs, io, os::unix::fs::MetadataExt, path::Path};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum EnrollmentStatus {
@@ -191,7 +187,10 @@ mod tests {
             inspect_enrollment_status(&bundle, None),
             EnrollmentStatus::ReconciliationRequired
         );
-        assert_eq!(fs::read(bundle.join("pending-device.json")).unwrap(), before);
+        assert_eq!(
+            fs::read(bundle.join("pending-device.json")).unwrap(),
+            before
+        );
         assert!(bundle.join(".activation-intent.staging").is_file());
     }
 
