@@ -254,9 +254,35 @@ assert sql(f"SELECT enrollment_state FROM devices WHERE id='{device}'") == "pend
 assert sql(f"SELECT status FROM device_credentials WHERE device_id='{device}'") == "pending"
 http(agent, activation_path, 403, activation,
      cert=(pki / "agent.crt", pki / "agent.key"))
-activated = http(agent, activation_path, 200, activation, cert=(leaf, key))
-assert activated["device_id"] == device and activated["request_id"] == activation["request_id"]
-assert activated["enrollment_state"] == "active"
+def rust_activation(mode, expected, marker=None):
+    result = subprocess.run([rust, str(parent), ca, mode],
+                            input=json.dumps({"fingerprint": expected}).encode(),
+                            capture_output=True, check=False, timeout=25)
+    if marker is None:
+        assert result.returncode != 0
+    else:
+        assert result.returncode == 0 and marker in result.stdout
+
+rust_activation("--inspect-activation", fingerprint)
+rust_activation("--activate", wrong_fp)
+assert not (bundle / "activation-intent.json").exists()
+rust_activation("--activate", fingerprint,
+                b"PASS: Rust exact activation accepted and durably recorded")
+intent_path = bundle / "activation-intent.json"
+accepted_path = bundle / "activation-accepted.json"
+assert all(stat.S_IMODE(p.stat().st_mode) == 0o600 for p in (intent_path, accepted_path))
+intent = intent_path.read_bytes()
+accepted = accepted_path.read_bytes()
+assert json.loads(intent) == json.loads(accepted)
+assert json.loads(accepted)["device_id"] == device
+assert json.loads(accepted)["leaf_sha256"] == fingerprint
+rust_activation("--activate", fingerprint)
+rust_activation("--inspect-activation", wrong_fp)
+rust_activation("--inspect-activation", fingerprint,
+                b"PASS: historical activation observation reopened without networking")
+assert intent_path.read_bytes() == intent and accepted_path.read_bytes() == accepted
+assert hashlib.sha256(key.read_bytes()).digest() == before_key
+print("PASS: Rust durable activation intent, exact ACK observation and offline reopen; duplicate refused")
 assert sql(f"SELECT enrollment_state FROM devices WHERE id='{device}'") == "active"
 assert sql(f"SELECT status FROM device_credentials WHERE device_id='{device}'") == "active"
 assert sql("SELECT count(*) FROM devices") == "1"

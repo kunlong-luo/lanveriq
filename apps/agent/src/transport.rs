@@ -1112,6 +1112,24 @@ pub struct AgentTlsTransport {
 }
 
 impl AgentTlsTransport {
+    /// Fixed-loopback activation only for the explicit enrollment caller.
+    /// Verify the fingerprint of the actual TLS identity before any send.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn local_activation(
+        ca_pem: &[u8],
+        identity_pem: &[u8],
+        expected_fingerprint: &str,
+    ) -> Result<Self, TransportError> {
+        if ca_pem.len() > 16384 || identity_pem.len() > 32769 {
+            return Err(TransportError::InvalidTlsMaterial);
+        }
+        let transport = Self::build(AGENT_ORIGIN, ca_pem, identity_pem, true)?;
+        if transport.client_leaf_sha256 != expected_fingerprint {
+            return Err(TransportError::InvalidTlsMaterial);
+        }
+        Ok(transport)
+    }
+
     pub fn new(
         origin: &str,
         ca_pem: &[u8],

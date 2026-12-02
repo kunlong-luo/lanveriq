@@ -4,8 +4,9 @@
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     use lanveriq_agent::{
         enrollment_linux::{
-            create_offline_p256_csr, import_reviewed_leaf, inspect_reviewed_leaf,
-            reopen_pending_receipt, save_pending_receipt,
+            activate_reviewed_identity_once, create_offline_p256_csr, import_reviewed_leaf,
+            inspect_activation_observation, inspect_reviewed_leaf, reopen_pending_receipt,
+            save_pending_receipt,
         },
         transport::SyntheticPairingTransport,
     };
@@ -29,7 +30,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if args.next().is_some()
         || mode
             .as_deref()
-            .is_some_and(|v| v != "--inspect" && v != "--import-leaf" && v != "--inspect-leaf")
+            .is_some_and(|v| {
+                v != "--inspect" && v != "--import-leaf" && v != "--inspect-leaf"
+                    && v != "--activate" && v != "--inspect-activation"
+            })
         || !parent.is_absolute()
         || fs::canonicalize(&parent)? != parent
         || fs::metadata(&parent)?.mode() & 0o777 != 0o700
@@ -75,6 +79,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         } else {
             if input.pem.is_some() {
                 return Err("unexpected inspection material".into());
+            }
+            if mode == "--activate" {
+                activate_reviewed_identity_once(
+                    true, &bundle, &issuer, &fs::read(ca)?, &input.fingerprint,
+                ).await?;
+                println!("PASS: Rust exact activation accepted and durably recorded");
+                return Ok(());
+            }
+            if mode == "--inspect-activation" {
+                inspect_activation_observation(&bundle, &issuer, &input.fingerprint)?;
+                println!("PASS: historical activation observation reopened without networking");
+                return Ok(());
             }
             inspect_reviewed_leaf(&bundle, &issuer, &input.fingerprint)?;
         }

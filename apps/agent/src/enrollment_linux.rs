@@ -5,7 +5,10 @@
 //! this function; no endpoint, token, network or employee data is accessed.
 //! A dedicated service-owned parent directory and OpenSSL 3 are prerequisites.
 //! This is mode-0600 file custody, NOT a hardware-backed/non-exportable key.
-use crate::transport::{PendingPairingReceipt, parse_pairing_receipt};
+use crate::transport::{
+    ActivationRequest, AgentTlsTransport, DeliveryDisposition, PendingPairingReceipt,
+    parse_pairing_receipt,
+};
 use rustls_pki_types::{CertificateDer, pem::PemObject};
 use serde::{Deserialize, Serialize};
 use sha2::Digest;
@@ -396,6 +399,27 @@ fn leaf_digest(pem: &[u8]) -> Result<String, PendingCustodyError> {
         return Err(PendingCustodyError::UnsafeBundle);
     }
     let der = CertificateDer::from_pem_slice(pem).map_err(|_| PendingCustodyError::UnsafeBundle)?;
+    // PEM decoding alone does not validate the enclosed X.509 object.
+    // Require the existing system parser to read the exact same DER bytes.
+    let mut child = Command::new(OPENSSL)
+        .args(["x509", "-inform", "PEM", "-outform", "DER"])
+        .env_clear()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| PendingCustodyError::UnsafeBundle)?;
+    let written = child
+        .stdin
+        .take()
+        .ok_or(PendingCustodyError::UnsafeBundle)?
+        .write_all(pem);
+    let output = child
+        .wait_with_output()
+        .map_err(|_| PendingCustodyError::UnsafeBundle)?;
+    if written.is_err() || !output.status.success() || output.stdout != der.as_ref() {
+        return Err(PendingCustodyError::UnsafeBundle);
+    }
     Ok(format!("{:x}", sha2::Sha256::digest(der.as_ref())))
 }
 
@@ -536,6 +560,126 @@ pub fn inspect_reviewed_leaf(
     )
 }
 
+const ACTIVATION_INTENT: &str = "activation-intent.json";
+const ACTIVATION_ACCEPTED: &str = "activation-accepted.json";
+const INTENT_STAGE: &str = ".activation-intent.staging";
+const ACCEPTED_STAGE: &str = ".activation-accepted.staging";
+
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+struct ActivationObservation {
+    schema_version: u32,
+    device_id: uuid::Uuid,
+    request_id: uuid::Uuid,
+    leaf_sha256: String,
+}
+
+fn require_absent(path: &Path) -> Result<(), PendingCustodyError> {
+    match fs::symlink_metadata(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        _ => Err(PendingCustodyError::AlreadyExists),
+    }
+}
+
+fn publish_activation_record(
+    bundle: &Path,
+    name: &str,
+    stage_name: &str,
+    record: &ActivationObservation,
+) -> Result<(), PendingCustodyError> {
+    let target = bundle.join(name);
+    let stage = bundle.join(stage_name);
+    require_absent(&target)?;
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&stage)
+        .map_err(|_| PendingCustodyError::AlreadyExists)?;
+    serde_json::to_writer(&mut file, record).map_err(|_| PendingCustodyError::Io)?;
+    file.write_all(b"\n")
+        .and_then(|_| file.sync_all())
+        .map_err(|_| PendingCustodyError::Io)?;
+    fs::hard_link(&stage, &target).map_err(|_| PendingCustodyError::AlreadyExists)?;
+    fs::remove_file(&stage).map_err(|_| PendingCustodyError::Io)?;
+    File::open(bundle)
+        .and_then(|f| f.sync_all())
+        .map_err(|_| PendingCustodyError::Io)?;
+    Ok(())
+}
+
+/// An explicit isolated one-shot activation of the already reviewed leaf.
+/// Trust roots and the authenticated fingerprint are independently provided
+/// by the authorized caller. A durable intent is reserved BEFORE sending.
+/// Any failed or uncertain send requires reconciliation; never resend here.
+pub async fn activate_reviewed_identity_once(
+    approved: bool,
+    bundle: &Path,
+    issuer_ca: &Path,
+    server_ca: &[u8],
+    expected_fingerprint: &str,
+) -> Result<(), PendingCustodyError> {
+    if !approved {
+        return Err(PendingCustodyError::Unconfirmed);
+    }
+    let owner = private_bundle_owner(bundle)?;
+    inspect_reviewed_leaf(bundle, issuer_ca, expected_fingerprint)?;
+    for name in [ACTIVATION_INTENT, ACTIVATION_ACCEPTED, INTENT_STAGE, ACCEPTED_STAGE] {
+        require_absent(&bundle.join(name))?;
+    }
+    let pending = reopen_pending_receipt(bundle)?;
+    let request = ActivationRequest::synthetic(pending.device_id);
+    let mut identity = private_material(&bundle.join(LEAF_NAME), owner, 16384)?;
+    identity.push(b'\n');
+    identity.extend(private_material(&bundle.join(KEY_NAME), owner, MAX_KEY_BYTES)?);
+    let transport = AgentTlsTransport::local_activation(server_ca, &identity, expected_fingerprint)
+        .map_err(|_| PendingCustodyError::UnsafeBundle)?;
+    drop(identity);
+    let record = ActivationObservation {
+        schema_version: 1,
+        device_id: request.device_id,
+        request_id: request.request_id,
+        leaf_sha256: expected_fingerprint.to_owned(),
+    };
+    publish_activation_record(bundle, ACTIVATION_INTENT, INTENT_STAGE, &record)?;
+    if !matches!(
+        transport.send_activation(&request).await,
+        Ok(DeliveryDisposition::Accepted)
+    ) {
+        return Err(PendingCustodyError::Unconfirmed);
+    }
+    publish_activation_record(bundle, ACTIVATION_ACCEPTED, ACCEPTED_STAGE, &record)
+}
+
+/// Historical accepted observation only. No network, resend, new identity,
+/// current-credential assertion, heartbeat permission or service launch.
+pub fn inspect_activation_observation(
+    bundle: &Path,
+    issuer_ca: &Path,
+    expected_fingerprint: &str,
+) -> Result<(), PendingCustodyError> {
+    let owner = private_bundle_owner(bundle)?;
+    inspect_reviewed_leaf(bundle, issuer_ca, expected_fingerprint)?;
+    require_absent(&bundle.join(INTENT_STAGE))?;
+    require_absent(&bundle.join(ACCEPTED_STAGE))?;
+    let pending = reopen_pending_receipt(bundle)?;
+    let read_record = |name| -> Result<ActivationObservation, PendingCustodyError> {
+        let bytes = private_material(&bundle.join(name), owner, 4096)?;
+        serde_json::from_slice(&bytes).map_err(|_| PendingCustodyError::Unconfirmed)
+    };
+    let intent = read_record(ACTIVATION_INTENT)?;
+    let accepted = read_record(ACTIVATION_ACCEPTED)?;
+    if intent != accepted
+        || intent.schema_version != 1
+        || intent.device_id != pending.device_id
+        || intent.request_id.get_version_num() != 7
+        || intent.leaf_sha256 != expected_fingerprint
+    {
+        return Err(PendingCustodyError::Unconfirmed);
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -548,6 +692,21 @@ mod tests {
             .permissions(fs::Permissions::from_mode(0o700))
             .tempdir()
             .unwrap()
+    }
+
+    #[test]
+    fn activation_intent_is_exclusive_and_cannot_replace_existing_record() {
+        let root = private_tempdir();
+        let record = ActivationObservation {
+            schema_version: 1,
+            device_id: uuid::Uuid::now_v7(),
+            request_id: uuid::Uuid::now_v7(),
+            leaf_sha256: "a".repeat(64),
+        };
+        publish_activation_record(root.path(), ACTIVATION_INTENT, INTENT_STAGE, &record).unwrap();
+        assert!(publish_activation_record(root.path(), ACTIVATION_INTENT, INTENT_STAGE, &record).is_err());
+        assert!(require_absent(&root.path().join(ACTIVATION_INTENT)).is_err());
+        assert!(require_absent(&root.path().join(ACTIVATION_ACCEPTED)).is_ok());
     }
 
     #[test]
