@@ -30,6 +30,15 @@ LINUX_SAMPLE_MODE="${LANVERIQ_SYNTHETIC_LINUX_READONLY_SAMPLE:-0}"
 INVENTORY_ENABLED=false
 if [[ "$INVENTORY_CHAIN_MODE" == 1 ]]; then INVENTORY_ENABLED=true; fi
 CONSOLE_MODE="${LANVERIQ_SYNTHETIC_CONSOLE_SESSION:-0}"
+PAIRING_MODE="${LANVERIQ_SYNTHETIC_PF01_PAIRING:-0}"
+[[ "$PAIRING_MODE" == 0 || ( "$PAIRING_MODE" == 1 &&
+    "$BRIDGE_MODE" == 1 && "$LINUX_CSR_MODE" == 0 &&
+    "$BUSINESS_MODE" == 0 && "$CONSOLE_MODE" == 1 &&
+    "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux &&
+    "${RUNNER_ENVIRONMENT:-}" == github-hosted ) ]] || {
+    echo "PF-01 requires a dedicated disposable GitHub-hosted Linux fixture" >&2
+    exit 1
+}
 BROWSER_MODE="${LANVERIQ_SYNTHETIC_BROWSER_PROBE:-0}"
 NEXTJS_MODE="${LANVERIQ_SYNTHETIC_NEXTJS_PROBE:-0}"
 AUTH_UI_MODE="${LANVERIQ_SYNTHETIC_AUTH_UI_PROBE:-0}"
@@ -274,6 +283,9 @@ make_ca proxy-ca "Synthetic Caddy Upstream Client CA"
 make_ca untrusted-ca "Synthetic Wrong Client CA"
 make_leaf backend backend-ca serverAuth "DNS:spring-backend.lanveriq.internal"
 make_leaf proxy proxy-ca clientAuth "DNS:caddy-proxy.lanveriq.internal"
+if [[ "$PAIRING_MODE" == 1 ]]; then
+    make_leaf enroll-proxy proxy-ca clientAuth "DNS:caddy-enrollment-proxy.lanveriq.internal"
+fi
 make_leaf untrusted untrusted-ca clientAuth "DNS:wrong-proxy.lanveriq.internal"
 if [[ "$BRIDGE_MODE" == 1 ]]; then
     DEVICE_ID="00000000-0000-7000-8000-000000000001"
@@ -1027,6 +1039,95 @@ PY
         exit 1
     }
     echo "MANUAL SYNTHETIC BRIDGE PASS: Caddy->real Tomcat health 200/UP, business default-deny 403, PostgreSQL 18.7 Flyway."
+    if [[ "$PAIRING_MODE" == 1 ]]; then
+        # A separate opt-in run, after the original default-deny/TLS negatives.
+        # Only the temporary Caddyfile is edited; the deployed reference remains inert.
+        python3 - "$CADDY_REFERENCE" <<'PY'
+from pathlib import Path
+import sys
+path = Path(sys.argv[1])
+text = path.read_text()
+old = '''enroll.lanveriq.internal {
+    bind 127.0.0.1
+    tls internal
+    respond "Pairing not enabled in this reference configuration" 503
+}'''
+new = '''enroll.lanveriq.internal {
+    bind 127.0.0.1
+    tls internal {
+        protocols tls1.3
+    }
+    @pair {
+        method POST
+        path /api/v1/devices/enroll
+    }
+    handle @pair {
+        reverse_proxy https://127.0.0.1:8443 {
+            transport http {
+                tls
+                tls_client_auth /etc/lanveriq/pki/enroll-proxy.crt /etc/lanveriq/pki/enroll-proxy.key
+                tls_trust_pool file /etc/lanveriq/pki/backend-server-ca.pem
+                tls_server_name spring-backend.lanveriq.internal
+                versions 1.1
+            }
+            header_up Host enroll.lanveriq.internal
+            header_up -X-Forwarded-*
+            header_up -Forwarded
+        }
+    }
+    handle {
+        respond "Unavailable" 404
+    }
+}'''
+if text.count(old) != 1:
+    raise SystemExit("FAIL: unexpected disabled enrollment host template")
+path.write_text(text.replace(old, new))
+PY
+        run_caddy_command "$CADDY_REFERENCE" adapt --config /etc/caddy/Caddyfile --pretty > "$TMP/pairing-adapted.json"
+        jq -e '[.apps.http.servers[] | .listen[]] |
+            (length > 0) and (all(.[]; . == "127.0.0.1:443"))' "$TMP/pairing-adapted.json" >/dev/null
+        run_caddy_command "$CADDY_REFERENCE" validate --config /etc/caddy/Caddyfile >/dev/null
+        kill "$APP_PID"
+        wait "$APP_PID" >/dev/null 2>&1 || true
+        APP_PID=""
+        ENROLL_PROXY_PIN="$(openssl x509 -in "$TMP/pki/enroll-proxy.crt" -outform DER | sha256sum | cut -d ' ' -f1)"
+        [[ "$ENROLL_PROXY_PIN" != "$LANVERIQ_CADDY_UPSTREAM_CLIENT_DER_SHA256" ]] || exit 1
+        java -jar "$ROOT/apps/server/build/libs/lanveriq-server-0.1.0-SNAPSHOT.jar" \
+            --spring.profiles.active=agent-upstream-mtls-acceptance \
+            --lanveriq.console.auth.enabled=true \
+            --lanveriq.console.auth.origin=https://console.lanveriq.internal \
+            --lanveriq.enrollment.console-http-enabled=true \
+            --lanveriq.enrollment.pairing-http-enabled=true \
+            --lanveriq.enrollment.notice-version=1 \
+            --lanveriq.enrollment.expected-host=enroll.lanveriq.internal \
+            --lanveriq.enrollment.trusted-proxy-cert-sha256="$ENROLL_PROXY_PIN" \
+            --lanveriq.client-cert-registration.enabled=true \
+            --lanveriq.client-cert-registration.trusted-ca-file="$TMP/pki/approved-client-ca.crt" \
+            --lanveriq.agent.activation.http-enabled=true \
+            >"$TMP/spring-pairing.log" 2>&1 &
+        APP_PID=$!
+        PAIRING_READY=0
+        for _ in $(seq 1 90); do
+            if curl --silent --fail --noproxy '*' --max-time 3 \
+                --cacert "$TMP/pki/backend-ca.crt" --resolve "$HOST_RESOLVE" \
+                --cert "$TMP/pki/proxy.crt" --key "$TMP/pki/proxy.key" \
+                "$URL/actuator/health" | grep -q '"status":"UP"'; then
+                PAIRING_READY=1
+                break
+            fi
+            kill -0 "$APP_PID" >/dev/null 2>&1 || break
+            sleep 2
+        done
+        [[ "$PAIRING_READY" == 1 ]] || { echo "FAIL: pairing Spring context not ready"; exit 1; }
+        start_caddy "$CADDY_REFERENCE"
+        assert_bridge_up
+        python3 "$ROOT/apps/server/scripts/verify-pf01-pairing.py" \
+            "$TMP" "$DB_CID" "$ROOT_CA" "$ROOT/apps/agent/target/debug/examples/linux_pairing_synthetic" \
+            3<<< "$SYNTHETIC_PASSWORD"
+        unset SYNTHETIC_PASSWORD
+        echo "PASS: disposable PF-01 HTTP pairing and activation probe; no production/GPUI/browser approval."
+        exit 0
+    fi
     if [[ "$BUSINESS_MODE" == 1 ]]; then
         # Only after DEFAULT-OFF 403, TLS1.2, no-cert, wrong-CA, SNI and
         # wrong-Caddy-upstream checks pass may this throwaway Boot process

@@ -1,0 +1,48 @@
+name: PF-01 actual isolated enrollment TLS
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/pf01-enrollment-tls.yml'
+      - 'apps/server/scripts/verify-pf01-pairing.py'
+      - 'apps/server/scripts/verify-agent-upstream-tls.sh'
+      - 'apps/server/src/main/java/com/lanveriq/server/enrollment/**'
+      - 'apps/server/src/main/java/com/lanveriq/server/security/ConsoleEnrollment*'
+      - 'apps/server/src/main/resources/application.yml'
+      - 'apps/agent/examples/linux_pairing_synthetic.rs'
+      - 'apps/agent/src/enrollment_linux.rs'
+      - 'apps/agent/src/transport.rs'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: lanveriq-pf01-enrollment-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  synthetic-pairing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build isolated real Rust pairing example
+        working-directory: apps/agent
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          cargo +1.100.0 build --locked --example linux_pairing_synthetic
+      - name: Run actual console issue, Rust CSR, dedicated enroll TLS and mTLS activation
+        env:
+          LANVERIQ_SYNTHETIC_PF01_PAIRING: '1'
+          LANVERIQ_SYNTHETIC_CADDY_BRIDGE: '1'
+          LANVERIQ_SYNTHETIC_CONSOLE_SESSION: '1'
+        run: |
+          set -euo pipefail
+          bash -n apps/server/scripts/verify-agent-upstream-tls.sh
+          python3 -m py_compile apps/server/scripts/verify-pf01-pairing.py
+          bash apps/server/scripts/verify-agent-upstream-tls.sh
