@@ -23,11 +23,14 @@ public final class ConsoleEnrollmentRestController {
     private final AuthenticatedEnrollmentTokenIssuer tokens;
     private final ReviewedDeviceCertificateRegistrationService registration;
     private final long noticeVersion;
+    private final EnrollmentSelectionService selection;
 
     ConsoleEnrollmentRestController(AuthenticatedEnrollmentTokenIssuer tokens,
-            ReviewedDeviceCertificateRegistrationService registration, Environment environment) {
+            ReviewedDeviceCertificateRegistrationService registration, EnrollmentSelectionService selection,
+            Environment environment) {
         this.tokens = tokens;
         this.registration = registration;
+        this.selection = selection;
         this.noticeVersion = environment.getRequiredProperty("lanveriq.enrollment.notice-version", Long.class);
         if (noticeVersion < 1) throw new IllegalArgumentException("Approved notice version required");
     }
@@ -43,6 +46,11 @@ public final class ConsoleEnrollmentRestController {
     public record CertificateRequest(@JsonProperty("csr_sha256") String csrSha256,
                                      @JsonProperty("certificate_chain_pem") String certificateChainPem) {
         @Override public String toString() { return "CertificateRequest[REDACTED]"; }
+    }
+
+    @GetMapping(path = "/api/v1/enrollments/selection", produces = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<EnrollmentSelectionService.Selection> selection() {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(selection.current());
     }
 
     @PostMapping(path = "/api/v1/enrollments", consumes = MediaType.APPLICATION_JSON_VALUE,

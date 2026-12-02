@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.lanveriq.server.enrollment.AuthenticatedEnrollmentTokenIssuer;
 import com.lanveriq.server.enrollment.ConsoleEnrollmentRestController;
 import com.lanveriq.server.enrollment.EnrollmentTokenIssuer;
+import com.lanveriq.server.enrollment.EnrollmentSelectionService;
 import com.lanveriq.server.enrollment.ReviewedDeviceCertificateRegistrationService;
 import java.time.Duration;
 import java.util.List;
@@ -44,6 +45,7 @@ class ConsoleEnrollmentSecurityWebMvcTest {
     @Autowired ConsoleEnrollmentRestController controller;
     @MockitoBean AdminAccountRepository accounts;
     @MockitoBean AuthenticatedEnrollmentTokenIssuer tokens;
+    @MockitoBean EnrollmentSelectionService selection;
     @MockitoBean ReviewedDeviceCertificateRegistrationService registration;
 
     private UsernamePasswordAuthenticationToken admin() {
@@ -62,6 +64,23 @@ class ConsoleEnrollmentSecurityWebMvcTest {
                 .header("Host", "console.lanveriq.internal")
                 .header("Origin", "https://console.lanveriq.internal")
                 .contentType("application/json").content("{\"group_id\":\"" + group + "\"}");
+    }
+
+    @Test void selectionRequiresSessionAndReturnsOnlyServerProjection() throws Exception {
+        UUID group = UUID.randomUUID();
+        var request = get("/api/v1/enrollments/selection").secure(true)
+                .header("Host", "console.lanveriq.internal");
+        mvc.perform(request).andExpect(status().isUnauthorized());
+        verifyNoInteractions(selection);
+        when(selection.current()).thenReturn(new EnrollmentSelectionService.Selection(
+                List.of(new EnrollmentSelectionService.Group(group, "synthetic-empty")),
+                List.of(), false, false));
+        mvc.perform(get("/api/v1/enrollments/selection").secure(true)
+                .header("Host", "console.lanveriq.internal").with(authentication(admin())))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.groups[0].id").value(group.toString()))
+                .andExpect(jsonPath("$.pending").isEmpty());
+        verify(selection).current();
     }
 
     @Test void noSessionOrMissingCsrfCannotIssue() throws Exception {

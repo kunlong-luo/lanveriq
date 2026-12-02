@@ -1,0 +1,76 @@
+package com.lanveriq.server.enrollment;
+
+import com.lanveriq.server.security.AdminPrincipal;
+import jakarta.persistence.EntityManager;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Bounded, live owner-group projection for enrollment selection, including empty groups.
+ * No bearer tokens, CSR bodies, credentials or device inventory are returned.
+ */
+@Service
+public class EnrollmentSelectionService {
+    private static final int LIMIT = 100;
+    private final EntityManager manager;
+
+    EnrollmentSelectionService(EntityManager manager) {
+        this.manager = manager;
+    }
+
+    public record Group(UUID id, String name) {}
+    public record Pending(UUID deviceId, UUID groupId, String groupName) {}
+    public record Selection(List<Group> groups, List<Pending> pending,
+                            boolean groupsTruncated, boolean pendingTruncated) {}
+
+    @Transactional(readOnly = true)
+    public Selection current() {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated()
+                || !(auth.getPrincipal() instanceof AdminPrincipal admin) || !admin.isEnabled()) {
+            throw new AccessDeniedException("Authenticated administrator required");
+        }
+        // The same role predicate as token issuance and certificate review.
+        // Each SELECT independently checks the current database authorization.
+        var groups = manager.createNativeQuery("""
+                SELECT g.id, g.name FROM device_groups g
+                WHERE EXISTS (
+                    SELECT 1 FROM user_role_scopes s JOIN roles r ON r.id=s.role_id
+                    JOIN users u ON u.id=s.user_id
+                    WHERE s.device_group_id=g.id AND u.id=:actor
+                      AND u.disabled_at IS NULL AND r.code='owner_security_admin'
+                )
+                ORDER BY g.id
+                """).setParameter("actor", admin.userId()).setMaxResults(LIMIT + 1).getResultList();
+        var pending = manager.createNativeQuery("""
+                SELECT d.id, g.id, g.name FROM devices d
+                JOIN device_groups g ON g.id=d.group_id
+                JOIN device_enrollment_csrs csr ON csr.device_id=d.id
+                WHERE d.enrollment_state='pending_certificate'
+                  AND csr.pending_expires_at > clock_timestamp()
+                  AND NOT EXISTS (SELECT 1 FROM device_credentials c WHERE c.device_id=d.id)
+                  AND EXISTS (
+                    SELECT 1 FROM user_role_scopes s JOIN roles r ON r.id=s.role_id
+                    JOIN users u ON u.id=s.user_id
+                    WHERE s.device_group_id=g.id AND u.id=:actor
+                      AND u.disabled_at IS NULL AND r.code='owner_security_admin'
+                  )
+                ORDER BY d.id
+                """).setParameter("actor", admin.userId()).setMaxResults(LIMIT + 1).getResultList();
+        List<Group> groupItems = ((List<?>) groups).stream().limit(LIMIT).map(value -> {
+            Object[] row = (Object[]) value;
+            return new Group((UUID) row[0], (String) row[1]);
+        }).toList();
+        // Intersect the two snapshots so a group missing from the bounded
+        // group projection cannot appear as an unexpected selectable device.
+        var allowed = groupItems.stream().map(Group::id).collect(java.util.stream.Collectors.toSet());
+        List<Pending> pendingItems = ((List<?>) pending).stream().limit(LIMIT).map(value -> {
+            Object[] row = (Object[]) value;
+            return new Pending((UUID) row[0], (UUID) row[1], (String) row[2]);
+        }).filter(item -> allowed.contains(item.groupId())).toList();
+        return new Selection(groupItems, pendingItems, groups.size() > LIMIT, pending.size() > LIMIT);
+    }
+}

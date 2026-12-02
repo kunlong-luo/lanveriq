@@ -88,6 +88,9 @@ class PostgreSqlCertificateRegistrationIT {
     private EnrollmentTokenIssuer tokenIssuer;
 
     @Autowired
+    private EnrollmentSelectionService selection;
+
+    @Autowired
     private PendingEnrollmentService pendingEnrollment;
 
     @Autowired
@@ -144,6 +147,46 @@ class PostgreSqlCertificateRegistrationIT {
                     .setParameter("sha", "a".repeat(64))
                     .setParameter("spki", csrSpkiSha256).executeUpdate();
         });
+    }
+
+    @Test
+    void enrollmentSelectionIncludesEmptyOwnedGroupAndExcludesOtherGroupsAndExpiredRequests() {
+        UUID empty = transaction().execute(ignored -> {
+            UUID id = (UUID) manager.createNativeQuery("""
+                    INSERT INTO device_groups(name) VALUES(:name) RETURNING id
+                    """).setParameter("name", "empty-" + UUID.randomUUID()).getSingleResult();
+            manager.createNativeQuery("""
+                    INSERT INTO user_role_scopes(user_id,role_id,device_group_id)
+                    SELECT :actor,id,:group FROM roles WHERE code='owner_security_admin'
+                    """).setParameter("actor", adminId).setParameter("group", id).executeUpdate();
+            manager.createNativeQuery("INSERT INTO device_groups(name) VALUES(:name)")
+                    .setParameter("name", "outside-" + UUID.randomUUID()).executeUpdate();
+            return id;
+        });
+        AdminPrincipal principal = Mockito.mock(AdminPrincipal.class);
+        Mockito.when(principal.isEnabled()).thenReturn(true);
+        Mockito.when(principal.userId()).thenReturn(adminId);
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of()));
+        try {
+            var result = selection.current();
+            assertEquals(java.util.Set.of(groupId, empty),
+                    result.groups().stream().map(EnrollmentSelectionService.Group::id)
+                            .collect(java.util.stream.Collectors.toSet()));
+            assertEquals(List.of(deviceId), result.pending().stream()
+                    .map(EnrollmentSelectionService.Pending::deviceId).toList());
+            transaction().executeWithoutResult(ignored -> manager.createNativeQuery("""
+                    UPDATE device_enrollment_csrs SET pending_expires_at=clock_timestamp()-interval '1 second'
+                    WHERE device_id=:device
+                    """).setParameter("device", deviceId).executeUpdate());
+            assertTrue(selection.current().pending().isEmpty());
+            transaction().executeWithoutResult(ignored -> manager.createNativeQuery("""
+                    DELETE FROM user_role_scopes WHERE user_id=:actor
+                    """).setParameter("actor", adminId).executeUpdate());
+            assertTrue(selection.current().groups().isEmpty());
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     private ClientCertificateProfileValidator.VerifiedLeaf fakeValidatedLeaf() {

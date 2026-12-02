@@ -32,7 +32,7 @@ public class ConsoleEnrollmentHttpSecurityConfiguration {
                                                  AdminAccountRepository accounts) throws Exception {
         var origin = new ConsoleOriginPolicy(environment.getProperty("lanveriq.console.auth.origin"));
         return http
-                .securityMatcher("/api/v1/enrollments", "/api/v1/devices/*/enrollment-csr",
+                .securityMatcher("/api/v1/enrollments", "/api/v1/enrollments/selection", "/api/v1/devices/*/enrollment-csr",
                         "/api/v1/devices/*/client-certificates")
                 .addFilterBefore(new ConsoleRequestGuardFilter(origin), CsrfFilter.class)
                 .addFilterAfter(new ConsoleSessionRevalidationFilter(accounts), SecurityContextHolderFilter.class)
@@ -40,7 +40,8 @@ public class ConsoleEnrollmentHttpSecurityConfiguration {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/v1/enrollments",
                                 "/api/v1/devices/*/client-certificates").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/devices/*/enrollment-csr").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/enrollments/selection",
+                                "/api/v1/devices/*/enrollment-csr").authenticated()
                         .anyRequest().denyAll())
                 .csrf(csrf -> csrf.csrfTokenRepository(new HttpSessionCsrfTokenRepository()))
                 .requestCache(cache -> cache.requestCache(new NullRequestCache()))
