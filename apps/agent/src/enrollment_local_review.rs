@@ -447,22 +447,22 @@ mod tests {
             observe_approved(&bundle, &approval, owner, || Some(100), || true),
             Some(EnrollmentStatus::ReviewedLeaf)
         );
-        assert!(
-            observe_approved(&bundle, &approval, owner, || Some(200), || true).is_none()
-        );
-        assert!(
-            observe_approved(&bundle, &approval, owner, || Some(100), || false).is_none()
-        );
+        assert!(observe_approved(&bundle, &approval, owner, || Some(200), || true).is_none());
+        assert!(observe_approved(&bundle, &approval, owner, || Some(100), || false).is_none());
         let clock = std::cell::Cell::new(100);
         assert!(
-            observe_approved(&bundle, &approval, owner, || Some(clock.replace(200)), || true)
-                .is_none()
+            observe_approved(
+                &bundle,
+                &approval,
+                owner,
+                || Some(clock.replace(200)),
+                || true
+            )
+            .is_none()
         );
         let approved_device = approval.device_id;
         approval.device_id = uuid::Uuid::now_v7();
-        assert!(
-            observe_approved(&bundle, &approval, owner, || Some(100), || true).is_none()
-        );
+        assert!(observe_approved(&bundle, &approval, owner, || Some(100), || true).is_none());
         approval.device_id = approved_device;
         assert_eq!(
             inspect_enrollment_status(&bundle, None),

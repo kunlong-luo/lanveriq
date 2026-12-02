@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-PF-01 75dd74c0 15/15 workflows SUCCESS（同源实际 activation bridge #46861847964、隔离原生 joint #46861847970；普通窗口未验）。d7d68c4 Orval milestone #46866360034 job 143408684331 SUCCESS：真实 Springdoc、Orval 8.44.0、cursor header、canonical Next 类型检查及生成产物上传；同 SHA 六 workflows SUCCESS。此前 pnpm、文档超限、header marker、Agent/DR 失败与 joint CANCELLED 均保留于 ACTIVE PLAN。本轮新增独立审核材料下的 Agent 只读 reviewed-status 入口及实际 nonroot CLI 测试候选，普通 status 不变；新功能 CI 待验。普通窗口实际联合、独立授权材料交付、可信重启 GUI 衔接、真实浏览器多页、本机仍未完成，不认定 PF-01 DONE。
+PF-01 75dd74c0 15/15 workflows SUCCESS（同源实际 activation bridge #46861847964、隔离原生 joint #46861847970；普通窗口未验）。d7d68c4 Orval milestone #46866360034 job 143408684331 SUCCESS：真实 Springdoc、Orval 8.44.0、cursor header、canonical Next 类型检查及生成产物上传；同 SHA 六 workflows SUCCESS。此前 pnpm、文档超限、header marker、Agent/DR 失败与 joint CANCELLED 均保留于 ACTIVE PLAN。aa1fb196 Agent 独立审核只读 reviewed-status 及 nonroot CLI 候选：Agent #46867713673 / Windows #46867713535 / Polkit #46867711517 Rustfmt FAIL（同文件两处），docs/Next/Server/RD-2/preview SUCCESS；core #46867712197、joint #46867711885 查询时 RUNNING。按原日志仅修测试格式，修复 SHA CI 待验，普通 status 不变。普通窗口实际联合、独立授权材料交付、可信重启 GUI 衔接、真实浏览器多页、本机仍未完成，不认定 PF-01 DONE。
 
 ## 证据、历史及维护
 
