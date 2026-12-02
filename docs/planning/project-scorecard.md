@@ -22,7 +22,7 @@
 
 **2026-12-01：** G-05 专项 FROZEN（Gate OPEN），99d67a6a 八项 CI SUCCESS 仅限既有 OCI/源码范围；图形 VM/完整系统锁/真实授权及 L3 NOT RUN。转向 [PF-01～08 产品功能](linux-v01-reuse-first-delivery-path-2026-11-24.md)，新任务 0/8，不是独立评分维度；本轮仅规划，无新增功能验收，不加分，71/100 不变。
 
-**PF-01（2026-12-02）：** cf6db54a Agent/core #46794280773 SUCCESS（待审重开）；[02c26a6c](https://github.com/kunlong-luo/lanveriq/commit/02c26a6ced7a0ad49522f89dcb9804882640d171) Rust 公有叶导入/核验待验，同次 GUI 待验；普通产品/本机 NOT RUN；PF 0/8、71/100 不变。[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。
+**PF-01（2026-12-02）：** 869eabd6 同次真实 GUI #46794942041/Rust leaf PASS，Agent PEM 单测 FAIL；[4adc09e3](https://github.com/kunlong-luo/lanveriq/commit/4adc09e3012681ef040c407d26be1a7cd69ebfc6) X509 修复及历史 activation custody 待 CI；普通产品/本机 NOT RUN。PF 0/8、71/100 不变。[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。
 
 ## 生产发布能力：NO-GO（0/10 已关闭）
 

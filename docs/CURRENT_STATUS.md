@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-PF-01 cf6db54a Agent/真实 core #46794280773 SUCCESS（Rust 待审身份独立进程重开）；[02c26a6c](https://github.com/kunlong-luo/lanveriq/commit/02c26a6ced7a0ad49522f89dcb9804882640d171) Rust 公有叶导入/重开、[869eabd6](https://github.com/kunlong-luo/lanveriq/commit/869eabd6fa11cc8f02e70aa7bd907c6fb0bea107) 格式修复，最新 core/browser/combined 待验。普通 GPUI/激活身份仓库、本机 NOT RUN，G-08 OPEN。详见 ACTIVE PLAN。
+PF-01 869eabd6 同次真实 Web+GPUI #46794942041、Rust 叶导入/core PASS；Agent malformed PEM 单测 FAIL。[4adc09e3](https://github.com/kunlong-luo/lanveriq/commit/4adc09e3012681ef040c407d26be1a7cd69ebfc6) X509 校验及 Rust 激活 intent/历史 ACK 持久化，[9922c4f6](https://github.com/kunlong-luo/lanveriq/commit/9922c4f61d666dcabda86c96b22427210e896926) 格式修复，最新 CI 待验。普通 GPUI/本机 NOT RUN，G-08 OPEN。详见 ACTIVE PLAN。
 
 ## 证据、历史及维护
 
