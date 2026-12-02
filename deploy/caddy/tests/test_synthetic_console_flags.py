@@ -62,6 +62,12 @@ class SyntheticConsoleBooleanFlagsTest(unittest.TestCase):
         branch = script.split('    # A separate opt-in run,', 1)[1].split(
             'echo "PASS: disposable PF-01 HTTP pairing', 1)[0]
         self.assertEqual(branch.count('--lanveriq.console.auth.enabled="$CONSOLE_ENABLED"'), 1)
+        self.assertIn('PAIRING_BROWSER_MODE="${LANVERIQ_SYNTHETIC_PF01_BROWSER:-0}"', script)
+        self.assertIn('PAIRING_READ_ENABLED=false', script)
+        self.assertIn('if [[ "$PAIRING_BROWSER_MODE" == 1 ]]; then PAIRING_READ_ENABLED=true; fi', script)
+        for name in FLAGS[1:]:
+            self.assertEqual(branch.count(f'--{name}="$PAIRING_READ_ENABLED"'), 1)
+            self.assertEqual(script.count(f'--{name}="$PAIRING_READ_ENABLED"'), 1)
         self.assertIn('--lanveriq.enrollment.pairing-http-enabled=true', branch)
         self.assertIn('--lanveriq.enrollment.console-http-enabled=true', branch)
         self.assertEqual(script.count('--lanveriq.enrollment.pairing-http-enabled=true'), 1)

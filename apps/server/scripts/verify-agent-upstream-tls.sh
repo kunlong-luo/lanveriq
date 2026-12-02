@@ -46,6 +46,15 @@ PAIRING_NATIVE_MODE="${LANVERIQ_SYNTHETIC_PF01_NATIVE:-0}"
 }
 BROWSER_MODE="${LANVERIQ_SYNTHETIC_BROWSER_PROBE:-0}"
 NEXTJS_MODE="${LANVERIQ_SYNTHETIC_NEXTJS_PROBE:-0}"
+PAIRING_BROWSER_MODE="${LANVERIQ_SYNTHETIC_PF01_BROWSER:-0}"
+PAIRING_READ_ENABLED=false
+[[ "$PAIRING_BROWSER_MODE" == 0 || ( "$PAIRING_BROWSER_MODE" == 1 &&
+    "$PAIRING_MODE" == 1 && "$BROWSER_MODE" == 1 && "$NEXTJS_MODE" == 1 &&
+    -x "${LANVERIQ_BROWSER_PYTHON:-}" ) ]] || {
+    echo "PF-01 browser requires the dedicated hosted pairing/Next.js fixture" >&2
+    exit 1
+}
+if [[ "$PAIRING_BROWSER_MODE" == 1 ]]; then PAIRING_READ_ENABLED=true; fi
 AUTH_UI_MODE="${LANVERIQ_SYNTHETIC_AUTH_UI_PROBE:-0}"
 MULTI_ADMIN_MODE="${LANVERIQ_SYNTHETIC_MULTI_ADMIN_PROBE:-0}"
 OWNER_WEB_MODE="${LANVERIQ_SYNTHETIC_LOCAL_OWNER_WEB:-0}"
@@ -1101,6 +1110,9 @@ PY
             --spring.profiles.active=agent-upstream-mtls-acceptance \
             --lanveriq.console.auth.enabled="$CONSOLE_ENABLED" \
             --lanveriq.console.auth.origin=https://console.lanveriq.internal \
+            --lanveriq.device-directory.enabled="$PAIRING_READ_ENABLED" \
+            --lanveriq.device-directory.http-enabled="$PAIRING_READ_ENABLED" \
+            --lanveriq.monitoring.overview-http-enabled="$PAIRING_READ_ENABLED" \
             --lanveriq.enrollment.console-http-enabled=true \
             --lanveriq.enrollment.pairing-http-enabled=true \
             --lanveriq.enrollment.notice-version=1 \
@@ -1126,7 +1138,19 @@ PY
         [[ "$PAIRING_READY" == 1 ]] || { echo "FAIL: pairing Spring context not ready"; exit 1; }
         start_caddy "$CADDY_REFERENCE"
         assert_bridge_up
-        python3 "$ROOT/apps/server/scripts/verify-pf01-pairing.py" \
+        PAIRING_PYTHON=python3
+        if [[ "$PAIRING_BROWSER_MODE" == 1 ]]; then
+            BROWSER_HOME="$TMP/pf01-browser-home"
+            mkdir -p "$BROWSER_HOME/.pki/nssdb"
+            chmod 700 "$BROWSER_HOME" "$BROWSER_HOME/.pki" "$BROWSER_HOME/.pki/nssdb"
+            certutil -d "sql:$BROWSER_HOME/.pki/nssdb" -N --empty-password
+            certutil -d "sql:$BROWSER_HOME/.pki/nssdb" -A \
+                -n "PF01 disposable Caddy root" -t "C,," -i "$ROOT_CA"
+            PAIRING_PYTHON="$LANVERIQ_BROWSER_PYTHON"
+        else
+            BROWSER_HOME="$HOME"
+        fi
+        HOME="$BROWSER_HOME" "$PAIRING_PYTHON" "$ROOT/apps/server/scripts/verify-pf01-pairing.py" \
             "$TMP" "$DB_CID" "$ROOT_CA" "$ROOT/apps/agent/target/debug/examples/linux_pairing_synthetic" \
             3<<< "$SYNTHETIC_PASSWORD"
         unset SYNTHETIC_PASSWORD

@@ -136,19 +136,29 @@ def expect_delivery_rejected(*args):
 
 
 http(console, "/api/v1/enrollments/selection", 401)
-csrf()
-http(console, "/api/v1/auth/login", 204, "username=synthetic-owner&password=" + password,
-     csrf=True, login=True)
+browser_mode = os.environ.get("LANVERIQ_SYNTHETIC_PF01_BROWSER", "0")
+if browser_mode not in ("0", "1"):
+    raise SystemExit("FAIL: invalid browser pairing mode")
+browser = None
+if browser_mode == "1":
+    from pf01_browser_fixture import BrowserEnrollment
+    browser = BrowserEnrollment(password)
+    selection = browser.selection()
+else:
+    csrf()
+    http(console, "/api/v1/auth/login", 204, "username=synthetic-owner&password=" + password,
+         csrf=True, login=True)
+    csrf()
+    assert http(console, "/api/v1/auth/session", 200)["login"] == "synthetic-owner"
+    selection = http(console, "/api/v1/enrollments/selection", 200)
 del password
-csrf()
-assert http(console, "/api/v1/auth/session", 200)["login"] == "synthetic-owner"
-selection = http(console, "/api/v1/enrollments/selection", 200)
 assert not selection["pending"]
 groups = [g for g in selection["groups"] if g["name"] == "SyntheticQA"]
 assert len(groups) == 1
 group = str(uuid.UUID(groups[0]["id"]))
 assert sql("SELECT count(*) FROM devices") == "0"
-receipt = http(console, "/api/v1/enrollments", 201, {"group_id": group}, csrf=True)
+receipt = (browser.issue(group) if browser else
+           http(console, "/api/v1/enrollments", 201, {"group_id": group}, csrf=True))
 assert receipt["policy_notice_version"] == 1 and receipt["expires_in_seconds"] == 300
 token = receipt["token"]
 assert re.fullmatch(r"[A-Za-z0-9_-]{43}", token)
@@ -193,9 +203,10 @@ http(enroll, "/api/v1/devices/enroll", 400, dict(payload, policy_notice_version=
 http(console, "/api/v1/devices/enroll", 403, payload)
 assert sql("SELECT count(*) FROM devices") == "1"
 del payload, token, receipt
-selection = http(console, "/api/v1/enrollments/selection", 200)
+selection = browser.selection() if browser else http(console, "/api/v1/enrollments/selection", 200)
 assert any(p["deviceId"] == device and p["groupId"] == group for p in selection["pending"])
-review = http(console, f"/api/v1/devices/{device}/enrollment-csr", 200)
+review = (browser.review(device) if browser else
+          http(console, f"/api/v1/devices/{device}/enrollment-csr", 200))
 assert review["deviceId"] == device and review["groupId"] == group
 assert review["publicPem"] == csr.read_text()
 assert re.fullmatch(r"[0-9a-f]{64}", review["csrSha256"])
@@ -221,11 +232,15 @@ activation_path = f"/api/v1/devices/{device}/activate"
 http(agent, activation_path, 403, activation, cert=(signer_leaf, key))
 cert_path = f"/api/v1/devices/{device}/client-certificates"
 wrong = "0" * 64 if review["csrSha256"] != "0" * 64 else "1" * 64
-http(console, cert_path, 404, {"csr_sha256": wrong, "certificate_chain_pem": signer_leaf.read_text()},
-     csrf=True)
+if browser:
+    browser.reject_wrong_digest(device, wrong, signer_leaf.read_text())
+else:
+    http(console, cert_path, 404, {"csr_sha256": wrong, "certificate_chain_pem": signer_leaf.read_text()},
+         csrf=True)
 assert sql("SELECT count(*) FROM device_credentials") == "0"
-registered = http(console, cert_path, 201, {"csr_sha256": review["csrSha256"],
-                                           "certificate_chain_pem": signer_leaf.read_text()}, csrf=True)
+registered = (browser.register(device, signer_leaf.read_text()) if browser else
+              http(console, cert_path, 201, {"csr_sha256": review["csrSha256"],
+                                            "certificate_chain_pem": signer_leaf.read_text()}, csrf=True))
 assert registered["deviceId"] == device
 fingerprint = registered["fingerprint"]
 issuer = pki / "approved-client-ca.crt"
@@ -253,7 +268,12 @@ assert sql(f"SELECT enrollment_state FROM devices WHERE id='{device}'") == "acti
 assert sql(f"SELECT status FROM device_credentials WHERE device_id='{device}'") == "active"
 assert sql("SELECT count(*) FROM devices") == "1"
 assert sql("SELECT count(*) FROM enrollment_tokens WHERE consumed_at IS NOT NULL") == "1"
-http(console, "/api/v1/auth/logout", 204, csrf=True, extra=("-X", "POST"))
-http(console, "/api/v1/enrollments/selection", 401)
+if browser:
+    browser.finish(device)
+else:
+    http(console, "/api/v1/auth/logout", 204, csrf=True, extra=("-X", "POST"))
+    http(console, "/api/v1/enrollments/selection", 401)
 print("PASS: independently signed leaf, scoped registration, exact mTLS activation, logout")
-print("NOT PROVEN: actual GPUI/browser interaction, production deployment or independent L3")
+print("NOT PROVEN: ordinary product enrollment, production deployment or independent L3")
+if browser:
+    print("PASS: real browser issue/review/registration, same Rust identity activation and logout")

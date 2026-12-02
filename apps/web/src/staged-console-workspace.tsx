@@ -225,7 +225,7 @@ export function StagedConsoleWorkspace({enrollment = false}: {enrollment?: boole
     <div className="title-row">
       <div>
         <p className="eyebrow">CONSOLE / NXT-06-A · DISPOSABLE ACCEPTANCE</p>
-        <h1>只读管理控制台候选</h1>
+        <h1>{enrollment ? "设备注册管理候选" : "只读管理控制台候选"}</h1>
         <p>仅隔离合成数据验收。普通 Next.js 登录与生产设备接口未开放。</p>
       </div>
       <span className="backend-state"><LockKeyhole size={15} aria-hidden="true" />
