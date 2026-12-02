@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-PF-01 [3aff72a8 原生输入联合 #46837824824](https://github.com/kunlong-luo/lanveriq/actions/runs/46837824824) SUCCESS（原始 job 143310553782：实际三次操作/重启/原身份），Polkit #46837824774 SUCCESS；26c0ff78 intent-only core #46838493318 SUCCESS，旧 rustfmt FAIL 保留；0ace43e3 Agent #46838860448 SUCCESS，期限/短值联合仍 RUNNING。本轮修正实际回传数据交付、父进程有界读取及收尾，为源码候选；普通可信 IPC、完整超时联测与本机 NOT RUN。详见 ACTIVE PLAN。
+PF-01 [3aff72a8 原生输入联合 #46837824824](https://github.com/kunlong-luo/lanveriq/actions/runs/46837824824) SUCCESS（原始 job 143310553782：实际三次操作/重启/原身份），Polkit #46837824774 SUCCESS；26c0ff78 intent-only core #46838493318 SUCCESS，旧 rustfmt FAIL 保留；0ace43e3 Agent #46838860448 SUCCESS，期限/短值联合仍 RUNNING，原生编译已过；abd0566f docs/Next/RD-2/preview SUCCESS，actual returned credential joint #46839339224 PENDING。本轮在独立 native workflow 增加实际 120s/45s 与取消负测，待验；普通可信 IPC、进程清理及本机 NOT RUN。详见 ACTIVE PLAN。
 
 ## 证据、历史及维护
 

@@ -158,6 +158,13 @@ jobs:
             timeout --kill-after=5s 100s xvfb-run -a -s "-screen 0 1280x800x24 -nolisten tcp" \
               dbus-run-session -- /usr/bin/python3 tools/pairing_interaction_smoke.py "$scenario" | tee "candidate-pairing-$scenario.txt"
           done
+      - name: Exercise native masked input cancellation and real UI deadlines (dummy token only)
+        run: |
+          set -euo pipefail
+          for scenario in input-cancel input-expiry response-timeout; do
+            timeout --kill-after=5s 180s xvfb-run -a -s "-screen 0 1280x800x24 -nolisten tcp" \
+              dbus-run-session -- /usr/bin/python3 tools/pairing_interaction_smoke.py "$scenario" | tee "candidate-pairing-$scenario.txt"
+          done
       - name: Archive bounded interaction results (no pixels or binaries)
         if: always()
         uses: actions/upload-artifact@v4
