@@ -34,9 +34,17 @@ for (const expected of required) {
     throw new Error(`Orval generated client missing expected contract marker: ${expected}`);
   }
 }
+// HTTP header names are case-insensitive; both pagination cursors must
+// survive generation. The source OpenAPI verifier separately rejects query
+// parameters and requires these headers to remain optional.
+for (const header of ['X-Enrollment-Groups-After', 'X-Enrollment-Pending-After']) {
+  if (!code.toLowerCase().includes(header.toLowerCase())) {
+    throw new Error(`Orval generated client missing enrollment cursor header: ${header}`);
+  }
+}
 for (const unsafe of ['mac_address', 'client_cert_sha256_fingerprint', 'employee_id']) {
   if (code.includes(unsafe)) {
     throw new Error('Sensitive field surfaced in generated health client');
   }
 }
-console.log('Orval 8 Fetch/TanStack Query client generated from Springdoc, including CSRF/login/logout mutations, and typechecked.');
+console.log('Orval 8 Fetch/TanStack Query client generated from Springdoc, including auth mutations and PF-01 enrollment cursor headers, and typechecked.');

@@ -11,6 +11,8 @@ import type {
   ConsoleSessionInfo,
   ConsoleCsrfToken,
   EnrollmentSelection,
+  EnrollmentGroup,
+  EnrollmentPending,
   EnrollmentIssueRequest,
   EnrollmentIssueReceipt,
   EnrollmentCsrReview,
@@ -45,6 +47,8 @@ export const generatedItemIdentity: (row: DeviceHealthSummary) => string =
 // PF-01 generated models must preserve every required wire member.
 export const enrollmentSelectionRequired: AllRequired<EnrollmentSelection,
   'groups' | 'pending' | 'groupsTruncated' | 'pendingTruncated'> = true;
+export const enrollmentGroupRequired: AllRequired<EnrollmentGroup,'id' | 'name'> = true;
+export const enrollmentPendingRequired: AllRequired<EnrollmentPending,'deviceId' | 'groupId' | 'groupName'> = true;
 export const enrollmentIssueRequired: AllRequired<EnrollmentIssueRequest,'group_id'> = true;
 export const enrollmentReceiptRequired: AllRequired<EnrollmentIssueReceipt,
   'token_id' | 'token' | 'policy_notice_version' | 'expires_in_seconds'> = true;

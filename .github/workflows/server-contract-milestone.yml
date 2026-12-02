@@ -1,9 +1,17 @@
 name: Server OpenAPI and cross-app contract acceptance (milestone, synthetic-only)
 
-# Heavy type-generation/packaging checks are grouped at coherent
-# milestones, not run for every Java or visual-component commit.
+# Heavy type-generation/packaging checks run at explicit milestones and
+# when the contract acceptance harness changes on main, not on every Java/UI commit.
 on:
   push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/server-contract-milestone.yml'
+      - 'apps/server/contract-client-check/**'
+      - 'apps/server/scripts/verify-generated-openapi.py'
+      - 'apps/web/contract-check/**'
+      - 'apps/web/tsconfig.contract.json'
     tags:
       - 'acceptance/v0.1-*'
   workflow_dispatch:
