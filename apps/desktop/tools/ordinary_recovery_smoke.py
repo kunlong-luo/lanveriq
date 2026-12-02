@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 from ui_interaction_smoke import stable_pixels, distance
-from window_smoke import main as smoke, command, wait_for
+from window_smoke import main as smoke, command, wait_for, stop
 
 REPO = Path(__file__).resolve().parents[3]
 POLICY = "/etc/lanveriq-agent/enrollment-review.json"
@@ -28,7 +28,7 @@ def stage(name):
 def relay_stages(raw):
     # Do not relay arbitrary child output, traces, paths or exception text.
     for line in raw.splitlines():
-        if re.fullmatch(rb"PF01_RESTART_STAGE=(?:oci_setup|oci_account|oci_denied|oci_approved|cli_preflight|window_start|navigation|consent|agent_exec|window_done)", line):
+        if re.fullmatch(rb"PF01_RESTART_STAGE=(?:oci_setup|oci_account|oci_denied|oci_approved|cli_preflight|window_start|navigation|consent|agent_exec|window_done|import_consent|import_input_verified|import_submit|import_exec|import_leaf|import_verified)", line):
             print(line.decode("ascii"), flush=True)
         elif re.fullmatch(rb"PF01_RESTART_FAILURE=(?:ordinary_recovery_smoke|window_smoke|ui_interaction_smoke):[0-9]{1,5}", line):
             print(line.decode("ascii"), flush=True)
@@ -171,6 +171,48 @@ fi
         approval.unlink(missing_ok=True)
 
 
+def clipboard_read(env):
+    return subprocess.check_output(
+        ["/usr/bin/xclip", "-selection", "clipboard", "-out", "-target", "UTF8_STRING"],
+        env=env, stderr=subprocess.DEVNULL, timeout=3)
+
+
+def clipboard_owner(env, payload):
+    # Foreground selection owner, scoped to the private Xvfb display only.
+    # The input is public JSON or a fixed sentinel, never a key or token.
+    owner = subprocess.Popen(
+        ["/usr/bin/xclip", "-selection", "clipboard", "-in", "-target", "UTF8_STRING", "-quiet"],
+        env=env, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        owner.stdin.write(payload)
+        owner.stdin.close()
+        wait_for(lambda: clipboard_read(env) == payload, seconds=5)
+        return owner
+    except BaseException:
+        stop(owner)
+        raise
+
+
+def paste_verified_public_handoff(env, key, view, payload):
+    # Paste via the existing native input control, then copy it back. Replace
+    # the selection with a different sentinel before copy: a no-op copy
+    # cannot accidentally pass by reading the original paste source.
+    assert 0 < len(payload) <= 32768 and b"PRIVATE KEY" not in payload
+    source = clipboard_owner(env, payload)
+    sentinel = None
+    try:
+        key("ctrl+v")
+        view()
+        sentinel = clipboard_owner(env, b"PF01_PUBLIC_CLIPBOARD_SENTINEL")
+        key("ctrl+a", "ctrl+c")
+        wait_for(lambda: clipboard_read(env) == payload, seconds=8)
+        key("End")
+        view()
+    finally:
+        stop(sentinel)
+        stop(source)
+
+
 def exercise(app, wid, env, geometry, approved, importing=False):
     trace = Path(env["HOME"]) / "ordinary-exec.trace"
 
@@ -222,24 +264,34 @@ def exercise(app, wid, env, geometry, approved, importing=False):
         key("Tab", "Tab", "Tab", "space")
         consented_import = view()
         assert distance(after, consented_import) > 0.1 and commands() == expected
-        # Withdraw and explicitly restore consent. Public data goes only to
-        # the existing native editor through stdin, never argv or logs.
-        key("space", "space", "Tab")
+        # Separate the rerenders: withdrawal removes the editor, restoration
+        # creates a fresh one. Do not send focus traversal into the old view.
+        key("space")
+        withdrawn_import = view()
+        assert distance(consented_import, withdrawn_import) > 0.1 and commands() == expected
+        key("space")
+        restored_import = view()
+        assert distance(withdrawn_import, restored_import) > 0.1 and commands() == expected
+        stage("import_consent")
+        key("Tab")
+        view()
         public_leaf = Path("/mnt/public-leaf").read_text()
         der = subprocess.check_output(["/usr/bin/openssl", "x509", "-in", "/mnt/public-leaf",
                                        "-outform", "DER"], timeout=10)
         handoff = json.dumps({"fingerprint": hashlib.sha256(der).hexdigest(),
                               "pem": public_leaf}, separators=(",", ":")).encode("ascii")
         assert len(handoff) <= 32768
-        subprocess.run(["/usr/bin/xdotool", "type", "--clearmodifiers", "--delay", "1", "--file", "-"],
-                       env=env, input=handoff, stdout=subprocess.DEVNULL,
-                       stderr=subprocess.DEVNULL, check=True, timeout=30)
+        paste_verified_public_handoff(env, key, view, handoff)
         assert commands() == expected
+        stage("import_input_verified")
         key("Tab", "Return")
+        stage("import_submit")
         if approved:
             expected.append(import_command)
             wait_for(lambda: commands() == expected, seconds=15)
+            stage("import_exec")
             wait_for(lambda: (bundle / "client-leaf.pem").is_file(), seconds=15)
+            stage("import_leaf")
         else:
             time.sleep(5)
         imported = view()
@@ -258,6 +310,7 @@ def exercise(app, wid, env, geometry, approved, importing=False):
         key("Return")
         time.sleep(0.5)
         assert commands() == expected
+        stage("import_verified")
         print(IMPORT_MARKER, flush=True)
     else:
         # No semantic/accessibility attestation is inferred from pixel deltas.
