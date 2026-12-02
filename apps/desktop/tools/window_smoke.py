@@ -42,7 +42,8 @@ def stop(process):
             process.wait(timeout=5)
 
 def main(binary=BINARY, evidence=True, measure=None, interaction=None, probe_fixture=False,
-         rehearsal_fixture=False, pairing_fixture=False, credential_fixture=None):
+         rehearsal_fixture=False, pairing_fixture=False, credential_fixture=None,
+         ordinary_recovery_fixture=False):
     assert os.getuid() != 0 and os.geteuid() != 0
     assert binary.is_file() and not binary.is_symlink()
     with tempfile.TemporaryDirectory(prefix="lanveriq-window-smoke-") as temp:
@@ -58,6 +59,13 @@ def main(binary=BINARY, evidence=True, measure=None, interaction=None, probe_fix
             "DBUS_SESSION_BUS_ADDRESS": os.environ["DBUS_SESSION_BUS_ADDRESS"],
             "LIBGL_ALWAYS_SOFTWARE": "1", "RUST_BACKTRACE": "1",
         }
+        if ordinary_recovery_fixture:
+            assert not evidence and measure is None and interaction is not None
+            assert not any((probe_fixture, rehearsal_fixture, pairing_fixture, credential_fixture))
+            assert os.environ.get("LANVERIQ_SYNTHETIC_PF01_ORDINARY_OCI") == "1"
+            assert pathlib.Path("/.dockerenv").is_file()
+            assert pathlib.Path("/mnt/data/lanveriq/enrollment/agent").is_dir()
+            env["XDG_DATA_HOME"] = "/mnt/data"
         app = wm = None
         with (home / "candidate.log").open("w+b") as log:
             try:
@@ -86,7 +94,13 @@ def main(binary=BINARY, evidence=True, measure=None, interaction=None, probe_fix
                                            cwd=home, env=env, stdin=subprocess.PIPE,
                                            stdout=subprocess.PIPE, stderr=log)
                 else:
-                    app = subprocess.Popen([str(binary)], cwd=home, env=env,
+                    argv = [str(binary)]
+                    if ordinary_recovery_fixture:
+                        # Trace fixed executable invocations only; no data/pipe
+                        # reads, secret arguments or synthetic GPUI session flag.
+                        argv = ["/usr/bin/strace", "-f", "-qq", "-e", "trace=execve",
+                                "-o", str(home / "ordinary-exec.trace"), "--", *argv]
+                    app = subprocess.Popen(argv, cwd=home, env=env, stdin=subprocess.DEVNULL,
                                            stdout=log, stderr=subprocess.STDOUT)
                 def mapped():
                     if app.poll() is not None:

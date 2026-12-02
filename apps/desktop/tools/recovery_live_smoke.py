@@ -1,15 +1,18 @@
 """Fresh native window observing original identity; isolated hosted CI only."""
+import hashlib
 import json
 import os
 import re
 import stat
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from credential_live_smoke import RUST
 from enrollment_interaction_smoke import exercise
 from window_smoke import main as smoke
+from ordinary_recovery_smoke import run_container
 
 
 def main():
@@ -57,6 +60,9 @@ def main():
     if not called:
         raise SystemExit("FAIL: no explicit native recovery request")
     print("PASS: restarted native window observed original historical identity without networking")
+    # Reuse the genuine original identity from the same TLS fixture. The
+    # separate ordinary-window lab has no synthetic GPUI parent or network.
+    run_container(parent, data["fingerprint"])
 
 
 if __name__ == "__main__":

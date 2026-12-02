@@ -9,6 +9,7 @@ on:
       - 'apps/desktop/tools/credential_live_smoke.py'
       - 'apps/desktop/tools/lifecycle_live_smoke.py'
       - 'apps/desktop/tools/recovery_live_smoke.py'
+      - 'apps/desktop/tools/ordinary_recovery_smoke.py'
       - 'apps/agent/src/enrollment_status.rs'
       - 'apps/desktop/tools/window_smoke.py'
       - 'apps/desktop/tools/enrollment_interaction_smoke.py'
@@ -92,12 +93,22 @@ jobs:
         run: |
           set -euo pipefail
           rustup toolchain install 1.100.0 --profile minimal
-          (cd apps/agent && cargo +1.100.0 build --locked --example linux_pairing_synthetic)
+          (cd apps/agent && cargo +1.100.0 build --locked --example linux_pairing_synthetic --bin lanveriq-agent)
           python3 -m venv "$RUNNER_TEMP/lanveriq-playwright"
           "$RUNNER_TEMP/lanveriq-playwright/bin/python" -m pip install --disable-pip-version-check 'playwright==1.64.1'
           "$RUNNER_TEMP/lanveriq-playwright/bin/python" -m playwright install --with-deps chromium
           sudo apt-get update -qq
           sudo apt-get install -y -qq libnss3-tools
+      - name: Prepare networkless ordinary restart fixture image
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(id -u)" -ne 0
+          docker build -q -t "lanveriq-pf01-ordinary-ci:$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" - <<'DOCKER'
+          FROM ubuntu@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
+          RUN apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=15 -o APT::Update::Error-Mode=any update && apt-get -o Acquire::Retries=3 install -y --no-install-recommends python3 openssl strace xvfb xauth openbox xdotool x11-utils mesa-vulkan-drivers libgl1-mesa-dri libvulkan1 libgl1 libegl1 libxcb1 libxkbcommon0 libxkbcommon-x11-0 libx11-xcb1 libfontconfig1 dbus-x11 fonts-noto-cjk imagemagick && rm -rf /var/lib/apt/lists/*
+          DOCKER
       - name: Real Chromium issue, actual GPUI consent, Rust pairing and same-device activation
         env:
           LANVERIQ_BROWSER_PYTHON: ${{ runner.temp }}/lanveriq-playwright/bin/python
@@ -119,3 +130,6 @@ jobs:
           test "$ready" = 1
           python3 -m py_compile apps/server/scripts/pf01_browser_fixture.py apps/server/scripts/verify-pf01-pairing.py
           bash apps/server/scripts/verify-agent-upstream-tls.sh
+      - name: Remove disposable ordinary restart fixture image
+        if: always()
+        run: docker image rm "lanveriq-pf01-ordinary-ci:$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" || true
