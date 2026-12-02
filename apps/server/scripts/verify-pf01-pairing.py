@@ -161,9 +161,13 @@ try:
     assert invalid_trust.returncode != 0 and not invalid_trust.stdout
 finally:
     alternate_ca.unlink()
+noncanonical = subprocess.run([rust, str(parent), ca], input=b"A" * 42 + b"B\n",
+                              capture_output=True, check=False, timeout=10)
+assert noncanonical.returncode != 0 and not noncanonical.stdout
 assert not (parent / "agent").exists()
 assert sql("SELECT count(*) FROM devices") == "0"
-print("PASS: Rust rejects file input, non-pipe output and alternate trust before identity preparation")
+assert sql("SELECT count(*) FROM enrollment_tokens WHERE consumed_at IS NOT NULL") == "0"
+print("PASS: Rust rejects file input, non-pipe output, alternate trust and noncanonical token before identity preparation")
 
 
 def rust_status(fingerprint, expected):
@@ -295,6 +299,14 @@ payload = {"schema_version": 1, "token": token, "agent_version": "0.1.0",
            "csr_pem": csr.read_text(), "policy_notice_version": 1}
 http(enroll, "/api/v1/devices/enroll", 403, payload)
 http(enroll, "/api/v1/devices/enroll", 400, dict(payload, policy_notice_version=2))
+# Flip an unused base64url pad bit without changing the decoded secret.
+# The server must reject the alternate representation, not normalize it.
+alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+last = alphabet.index(token[-1])
+assert last % 4 == 0
+http(enroll, "/api/v1/devices/enroll", 400,
+     dict(payload, token=token[:-1] + alphabet[last + 1]))
+assert sql("SELECT count(*) FROM enrollment_tokens WHERE consumed_at IS NOT NULL") == "1"
 http(console, "/api/v1/devices/enroll", 403, payload)
 assert sql("SELECT count(*) FROM devices") == "1"
 del payload, token, receipt

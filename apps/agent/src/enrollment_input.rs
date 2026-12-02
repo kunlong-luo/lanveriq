@@ -80,6 +80,11 @@ pub enum ReviewOperation {
 impl ReviewOperation {
     pub fn read(self, reader: impl Read) -> Result<ReviewInput, EnrollmentInputError> {
         let bytes = read_bounded(reader, MAX_REVIEW_BYTES)?;
+        // Serde structs may also accept positional sequences. This protocol
+        // only permits named JSON objects, not array-shaped requests.
+        if bytes.iter().copied().find(|b| !b.is_ascii_whitespace()) != Some(b'{') {
+            return Err(EnrollmentInputError::Invalid);
+        }
         match self {
             Self::Import => serde_json::from_slice(&bytes).map(ReviewInput::Import),
             Self::Inspect => serde_json::from_slice(&bytes).map(ReviewInput::Inspect),
@@ -118,11 +123,21 @@ mod tests {
             format!("{token}\nextra"),
             format!("{token}\r\n"),
             format!("{}!\n", "A".repeat(42)),
+            format!("{}B\n", "A".repeat(42)),
             format!("{}\n", "A".repeat(42)),
         ] {
             assert!(PairingToken::read(invalid.as_bytes()).is_err());
         }
         assert!(PairingToken::read(&b"\xff\n"[..]).is_err());
+    }
+
+    #[test]
+    fn canonical_pairing_final_symbol_matches_server_encoding() {
+        let alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        for (index, symbol) in alphabet.iter().enumerate() {
+            let frame = format!("{}{}\n", "A".repeat(42), char::from(*symbol));
+            assert_eq!(PairingToken::read(frame.as_bytes()).is_ok(), index % 4 == 0);
+        }
     }
 
     #[test]
@@ -143,6 +158,10 @@ mod tests {
         ));
         assert!(ReviewOperation::Inspect.read(&import[..]).is_err());
         assert!(ReviewOperation::Import.read(&inspect[..]).is_err());
+        assert!(ReviewOperation::Import.read(&br#"["review","public"]"#[..]).is_err());
+        assert!(ReviewOperation::Inspect.read(&br#"["review"]"#[..]).is_err());
+        assert!(ReviewOperation::Recovery.read(&b"[]"[..]).is_err());
+        assert!(ReviewOperation::Recovery.read(&b"[null]"[..]).is_err());
         for invalid in [
             &br#"{"fingerprint":"review","path":"/tmp/key"}"#[..],
             &br#"{"fingerprint":"a","fingerprint":"b"}"#[..],

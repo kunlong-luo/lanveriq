@@ -904,10 +904,13 @@ pub fn classify_error_status(status: u16, retry_after: Option<&str>) -> Delivery
 const ENROLL_ORIGIN: &str = "https://enroll.lanveriq.internal";
 
 pub(crate) fn valid_pairing_token(token: &str) -> bool {
+    // A canonical unpadded base64url encoding of 32 bytes has 43 symbols.
+    // The final symbol has two zero pad bits, matching EnrollmentTokenCodec.
     token.len() == 43
         && token
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
+        && b"AEIMQUYcgkosw048".contains(&token.as_bytes()[42])
 }
 
 #[derive(Debug, Error)]

@@ -151,7 +151,10 @@ fn stdio_exchange(request: &'static [u8]) -> Vec<u8> {
 }
 
 pub fn valid_pairing_input(token: &str) -> bool {
+    // Match the server's canonical 32-byte base64url encoding; the two
+    // unused low bits of the final symbol must be zero.
     token.len() == 43 && token.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
+        && b"AEIMQUYcgkosw048".contains(&token.as_bytes()[42])
 }
 
 /// Only the explicit disposable input lifecycle may send this secret frame.
@@ -262,6 +265,10 @@ mod tests {
     fn pairing_input_is_exact_ascii_without_trimming() {
         let valid = format!("{}A", "A_-".repeat(14));
         assert!(valid_pairing_input(&valid));
+        for (index, symbol) in b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_".iter().enumerate() {
+            let token = format!("{}{}", "A".repeat(42), char::from(*symbol));
+            assert_eq!(valid_pairing_input(&token), index % 4 == 0);
+        }
         for invalid in ["", "short", &format!("{valid} "), &format!("{valid}\n"), &"é".repeat(43)] {
             assert!(!valid_pairing_input(invalid));
         }
