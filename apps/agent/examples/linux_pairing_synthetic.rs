@@ -9,7 +9,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
         transport::SyntheticPairingTransport,
     };
-    use std::{fs, io::{BufRead, Read}, os::unix::fs::MetadataExt, path::PathBuf};
+    use std::{
+        fs,
+        io::{BufRead, Read},
+        os::unix::fs::MetadataExt,
+        path::PathBuf,
+    };
 
     if std::env::var("GITHUB_ACTIONS").as_deref() != Ok("true")
         || std::env::var("RUNNER_ENVIRONMENT").as_deref() != Ok("github-hosted")
@@ -22,9 +27,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ca = PathBuf::from(args.next().ok_or("public trust root required")?);
     let mode = args.next();
     if args.next().is_some()
-        || mode.as_deref().is_some_and(|v| {
-            v != "--inspect" && v != "--import-leaf" && v != "--inspect-leaf"
-        })
+        || mode
+            .as_deref()
+            .is_some_and(|v| v != "--inspect" && v != "--import-leaf" && v != "--inspect-leaf")
         || !parent.is_absolute()
         || fs::canonicalize(&parent)? != parent
         || fs::metadata(&parent)?.mode() & 0o777 != 0o700
@@ -41,7 +46,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         // CI-only: use the independently provisioned public fixture issuer,
         // not the external TLS root or a CA selected by the input JSON.
-        let issuer = parent.parent().ok_or("fixture root required")?
+        let issuer = parent
+            .parent()
+            .ok_or("fixture root required")?
             .join("pki/approved-client-ca.crt");
         #[derive(serde::Deserialize)]
         #[serde(deny_unknown_fields)]
@@ -50,14 +57,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             pem: Option<String>,
         }
         let mut input = Vec::new();
-        std::io::stdin().lock().take(32769).read_to_end(&mut input)?;
+        std::io::stdin()
+            .lock()
+            .take(32769)
+            .read_to_end(&mut input)?;
         if input.len() > 32768 {
             return Err("oversized public leaf input".into());
         }
         let input: LeafInput = serde_json::from_slice(&input)?;
         if mode == "--import-leaf" {
-            import_reviewed_leaf(&bundle, input.pem.ok_or("public leaf required")?.as_bytes(),
-                &issuer, &input.fingerprint)?;
+            import_reviewed_leaf(
+                &bundle,
+                input.pem.ok_or("public leaf required")?.as_bytes(),
+                &issuer,
+                &input.fingerprint,
+            )?;
         } else {
             if input.pem.is_some() {
                 return Err("unexpected inspection material".into());

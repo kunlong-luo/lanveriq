@@ -435,7 +435,9 @@ fn check_reviewed_leaf(
     {
         return Err(PendingCustodyError::UnsafeBundle);
     }
-    let ca_path = trusted_ca.to_str().ok_or(PendingCustodyError::UnsafeBundle)?;
+    let ca_path = trusted_ca
+        .to_str()
+        .ok_or(PendingCustodyError::UnsafeBundle)?;
     let leaf_path = leaf.to_str().ok_or(PendingCustodyError::UnsafeBundle)?;
     run(&[
         "verify",
