@@ -39,6 +39,8 @@ struct Args {
 enum AgentCommand {
     /// Inspect the standard user-owned enrollment store, offline and read-only.
     EnrollmentStatus,
+    /// Inspect reviewed enrollment with current independent approval; offline only.
+    EnrollmentReviewedStatus,
     /// Development-only, independently approved one-shot TLS loopback pairing.
     EnrollmentPairLoopback {
         /// Explicit consent; never substitutes for independent approval.
@@ -104,6 +106,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let data_home = std::env::var_os("XDG_DATA_HOME");
                 let home = std::env::var_os("HOME");
                 let status = lanveriq_agent::enrollment_status::inspect_local_enrollment_status(
+                    data_home.as_deref(),
+                    home.as_deref(),
+                );
+                println!("{}", status.code());
+                Ok(())
+            }
+            AgentCommand::EnrollmentReviewedStatus => {
+                let data_home = std::env::var_os("XDG_DATA_HOME");
+                let home = std::env::var_os("HOME");
+                let status = lanveriq_agent::enrollment_local_review::inspect_local_reviewed_status(
                     data_home.as_deref(),
                     home.as_deref(),
                 );

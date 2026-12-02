@@ -711,11 +711,42 @@ bridge_deny(False)
 provision(dict(approved, uid=uid+1))
 bridge_deny()
 provision(approved)
+# A distinct read-only CLI reuses the independent review approval, not
+# the activation approval or a fingerprint supplied by the local bundle.
+review = root / 'enrollment-review.json'
+assert not review.exists()
+reviewed = {k:approved[k] for k in ('schema_version','uid','device_id',
+                                  'leaf_sha256','issuer_pem_sha256','expires_unix')}
+def recovery(expected, snapshot, ordinary=False):
+    operation = 'enrollment-status' if ordinary else 'enrollment-reviewed-status'
+    out = subprocess.run(command[:-1]+[operation], stdin=subprocess.DEVNULL,
+                         capture_output=True, timeout=10)
+    assert out.returncode == 0 and not out.stderr and out.stdout == expected+b'\\n'
+    assert {p.name:p.read_bytes() for p in target.iterdir()} == snapshot
+def review_provision(value):
+    review.write_text(json.dumps(value))
+    review.chmod(0o644)
+recovery(b'RECONCILIATION_REQUIRED', before)
+review_provision(reviewed)
+recovery(b'REVIEWED_LEAF', before)
+recovery(b'RECONCILIATION_REQUIRED', before, ordinary=True)
+for key, value in [('uid',uid+1), ('device_id','00000000-0000-7000-8000-000000000001'),
+                   ('leaf_sha256','0'*64), ('issuer_pem_sha256','0'*64), ('expires_unix',1)]:
+    review_provision(dict(reviewed, **{key:value}))
+    recovery(b'RECONCILIATION_REQUIRED', before)
+review_provision(reviewed)
+review.chmod(0o666)
+recovery(b'RECONCILIATION_REQUIRED', before)
+review.chmod(0o644)
 assert desktop() == b'Confirmed\\n'
 assert intent.is_file() and accepted.is_file()
 assert all((target/name).read_bytes() == value for name,value in before.items())
 assert set(p.name for p in target.iterdir()) == set(before) | {intent.name,accepted.name}
 after = {p.name:p.read_bytes() for p in target.iterdir()}
+recovery(b'HISTORICAL_ACCEPTANCE', after)
+recovery(b'RECONCILIATION_REQUIRED', after, ordinary=True)
+review.unlink()
+recovery(b'RECONCILIATION_REQUIRED', after)
 again = call()
 assert again.returncode != 0 and not again.stdout
 assert desktop() == b'Unconfirmed\\n'

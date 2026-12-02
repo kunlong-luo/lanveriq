@@ -159,6 +159,65 @@ fn import_approved(
     Some(())
 }
 
+// Recovery uses the existing independent, time-limited review approval.
+// It does not renew it or treat the local receipt as a trust root.
+fn observe_approved(
+    bundle: &Path,
+    approval: &Approval,
+    owner: u32,
+    now: impl Fn() -> Option<u64>,
+    approval_current: impl FnOnce() -> bool,
+) -> Option<EnrollmentStatus> {
+    let issuer = bundle.parent()?.join(ISSUER_NAME);
+    let matches_identity = || {
+        reopen_pending_receipt(bundle).is_ok_and(|pending| pending.device_id == approval.device_id)
+            && private_material(&issuer, owner, 16384)
+                .is_ok_and(|ca| format!("{:x}", Sha256::digest(&ca)) == approval.issuer_pem_sha256)
+    };
+    if approval.uid != owner || approval.expires_unix <= now()? || !matches_identity() {
+        return None;
+    }
+    let status = inspect_enrollment_status(
+        bundle,
+        Some(ReviewedTrust {
+            issuer: &issuer,
+            fingerprint: &approval.leaf_sha256,
+        }),
+    );
+    if !matches!(
+        status,
+        EnrollmentStatus::ReviewedLeaf
+            | EnrollmentStatus::ActivationUnconfirmed
+            | EnrollmentStatus::HistoricalAcceptance
+    ) || !approval_current()
+        || !matches_identity()
+        || approval.expires_unix <= now()?
+    {
+        return None;
+    }
+    Some(status)
+}
+
+/// Fixed, non-root offline recovery. The existing conservative status
+/// command is unchanged. A current independently managed review approval
+/// is required even for historical observations; expiry or missing trust
+/// requires reconciliation, not a new identity or a network request.
+pub fn inspect_local_reviewed_status(
+    data_home: Option<&OsStr>,
+    home: Option<&OsStr>,
+) -> EnrollmentStatus {
+    let result = (|| {
+        let owner = fs::metadata("/proc/self").ok()?.uid();
+        let bundle = local_bundle_path(data_home, home)?;
+        let bytes = read_protected_approval(Path::new(APPROVAL_PATH))?;
+        let approval = parse_approval(&bytes, owner, current_seconds()?)?;
+        observe_approved(&bundle, &approval, owner, current_seconds, || {
+            read_protected_approval(Path::new(APPROVAL_PATH)).is_some_and(|value| value == bytes)
+        })
+    })();
+    result.unwrap_or(EnrollmentStatus::ReconciliationRequired)
+}
+
 /// Fixed-path Linux adapter, explicit non-root operation. No argument or
 /// environment override for approval, issuer, device, fingerprint or endpoint.
 /// The parent owns stdin EOF/deadline and exclusive same-user custody.
@@ -384,6 +443,31 @@ mod tests {
             import_approved(&bundle, &approval, owner, &wire[..], || Some(100), || true).is_some()
         );
         assert_eq!(fs::read_to_string(&target).unwrap(), pem);
+        assert_eq!(
+            observe_approved(&bundle, &approval, owner, || Some(100), || true),
+            Some(EnrollmentStatus::ReviewedLeaf)
+        );
+        assert!(
+            observe_approved(&bundle, &approval, owner, || Some(200), || true).is_none()
+        );
+        assert!(
+            observe_approved(&bundle, &approval, owner, || Some(100), || false).is_none()
+        );
+        let clock = std::cell::Cell::new(100);
+        assert!(
+            observe_approved(&bundle, &approval, owner, || Some(clock.replace(200)), || true)
+                .is_none()
+        );
+        let approved_device = approval.device_id;
+        approval.device_id = uuid::Uuid::now_v7();
+        assert!(
+            observe_approved(&bundle, &approval, owner, || Some(100), || true).is_none()
+        );
+        approval.device_id = approved_device;
+        assert_eq!(
+            inspect_enrollment_status(&bundle, None),
+            EnrollmentStatus::ReconciliationRequired
+        );
         assert!(
             import_approved(&bundle, &approval, owner, Unreadable, || Some(100), || true).is_none()
         );
