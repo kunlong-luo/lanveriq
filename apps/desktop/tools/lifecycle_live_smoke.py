@@ -8,14 +8,57 @@ pipe; reviewed trust and certificate paths remain outside GPUI.
 import json
 import os
 import re
+import select
 import stat
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from credential_live_smoke import ACTIONS, RUST
 from enrollment_interaction_smoke import exercise
 from window_smoke import main as smoke
+
+
+MAX_PARENT_FRAME = 32768
+PARENT_INPUT_SECONDS = 120
+EXECUTION_SECONDS = 30
+PAIR_HEADER = b"LANVERIQ_SYNTHETIC_INPUT_PAIRING_V1\n"
+
+
+def read_parent_frame(fd):
+    """One bounded line with a monotonic deadline; reject surplus bytes."""
+    deadline = time.monotonic() + PARENT_INPUT_SECONDS
+    frame = bytearray()
+    try:
+        while len(frame) <= MAX_PARENT_FRAME:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not select.select([fd], [], [], remaining)[0]:
+                raise RuntimeError("lifecycle parent input timed out")
+            chunk = os.read(fd, min(4096, MAX_PARENT_FRAME + 1 - len(frame)))
+            if not chunk:
+                raise RuntimeError("lifecycle parent input closed")
+            frame.extend(chunk)
+            if len(frame) > MAX_PARENT_FRAME:
+                break
+            if b"\n" in frame:
+                if frame.count(b"\n") != 1 or not frame.endswith(b"\n"):
+                    raise RuntimeError("unexpected lifecycle frame boundary")
+                return json.loads(frame, object_pairs_hook=unique_object)
+        raise RuntimeError("oversized lifecycle parent input")
+    except (ValueError, UnicodeError, OSError):
+        raise RuntimeError("invalid lifecycle parent frame") from None
+    finally:
+        frame[:] = b"\0" * len(frame)
+
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate lifecycle field")
+        result[key] = value
+    return result
 
 
 def main():
@@ -70,15 +113,16 @@ def main():
             os.close(directory)
 
     def read_input(action):
-        raw = sys.stdin.buffer.readline(32769)
-        if not 0 < len(raw) <= 32768 or not raw.endswith(b"\n"):
-            raise RuntimeError("missing bounded lifecycle input")
-        data = json.loads(raw)
+        data = read_parent_frame(sys.stdin.fileno())
+        if not isinstance(data, dict):
+            raise RuntimeError("invalid lifecycle input object")
         if action == "pair":
-            if set(data) != {"token"} or not re.fullmatch(r"[A-Za-z0-9_-]{43}", data["token"]):
+            if (set(data) != {"token"} or not isinstance(data["token"], str)
+                    or not re.fullmatch(r"[A-Za-z0-9_-]{43}", data["token"])):
                 raise RuntimeError("invalid synthetic pairing material")
             return (data["token"] + "\n").encode()
         if (set(data) != ({"fingerprint", "pem"} if action == "import" else {"fingerprint"})
+                or not isinstance(data["fingerprint"], str)
                 or not re.fullmatch(r"[0-9a-f]{64}", data["fingerprint"])):
             raise RuntimeError("invalid reviewed material")
         if action == "import" and (not isinstance(data["pem"], str)
@@ -90,23 +134,41 @@ def main():
         for action in ("pair", "import", "activate"):
             body = read_input(action)
             if action == "pair":
-                mode, request, reply = None, b"LANVERIQ_SYNTHETIC_INPUT_PAIRING_V1\n" + body, b"PENDING\n"
+                mode, request, reply = None, PAIR_HEADER + body, b"PENDING\n"
                 marker = b"PASS: pending receipt saved with owner-private CSR bundle"
             else:
                 mode, request, reply, marker, _ = ACTIONS[action]
             called = False
 
-            def live_reply():
+            def live_reply(received_frame=None):
                 nonlocal called, body
                 if called:
                     raise RuntimeError("duplicate continuous native action")
                 called = True
+                if action == "pair":
+                    # The fixture knows the issued token only to validate the
+                    # native round trip. Execute using bytes received from GPUI.
+                    if received_frame != request or not received_frame.startswith(PAIR_HEADER):
+                        raise RuntimeError("unexpected native credential frame")
+                    payload = received_frame[len(PAIR_HEADER):]
+                    if not re.fullmatch(rb"[A-Za-z0-9_-]{43}\n", payload):
+                        raise RuntimeError("invalid native credential frame")
+                else:
+                    if received_frame is not None:
+                        raise RuntimeError("unexpected reviewed operation frame")
+                    payload = body
+                body = b""
                 cmd = [str(RUST), str(parent), str(ca)] + ([mode] if mode else [])
                 try:
-                    result = subprocess.run(cmd, input=body, capture_output=True,
-                                            check=False, timeout=30)
+                    # subprocess.run kills and reaps its direct child on
+                    # TimeoutExpired. The outer fixture owns the session group.
+                    result = subprocess.run(cmd, input=payload, capture_output=True,
+                                            check=False, timeout=EXECUTION_SECONDS)
+                except (subprocess.TimeoutExpired, OSError):
+                    # Do not propagate exception payload, stdout or stderr.
+                    raise RuntimeError("actual Rust operation unconfirmed") from None
                 finally:
-                    body = b""
+                    payload = b""
                 if result.returncode or result.stdout != marker + b"\n":
                     raise RuntimeError("actual Rust operation unconfirmed")
                 return reply
@@ -116,6 +178,9 @@ def main():
                      pairing_token=body[:-1] if action == "pair" else None)
             if not called:
                 raise RuntimeError("missing explicit action")
+            if action == "pair":
+                print("PASS: Rust pairing uses the exact native returned credential frame", flush=True)
+            request = b""
             completed.append(action)
             publish_status(action, reply)
         # Closing the parent input to GPUI after the final confirmed action is

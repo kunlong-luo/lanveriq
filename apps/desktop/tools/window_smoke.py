@@ -130,9 +130,13 @@ def main(binary=BINARY, evidence=True, measure=None, interaction=None, probe_fix
                     print("PASS: bounded synthetic child library snapshot recorded", flush=True)
             except BaseException:
                 stop(app)
-                log.seek(0, os.SEEK_END)
-                log.seek(max(0, log.tell() - 8192))
-                print("Synthetic candidate log tail:", log.read().decode("utf-8", "replace"), flush=True)
+                if credential_fixture == "input-lifecycle":
+                    # Secret-bearing fixture must not dump raw application logs.
+                    print("Synthetic credential candidate failed; raw log suppressed", flush=True)
+                else:
+                    log.seek(0, os.SEEK_END)
+                    log.seek(max(0, log.tell() - 8192))
+                    print("Synthetic candidate log tail:", log.read().decode("utf-8", "replace"), flush=True)
                 raise
             finally:
                 stop(app)

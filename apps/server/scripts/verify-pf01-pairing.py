@@ -187,22 +187,29 @@ status_dir = root / "pf01-native-status"
 
 def stop_continuous():
     if continuous is not None:
-        if continuous.poll() is None:
-            try:
-                os.killpg(continuous.pid, signal.SIGTERM)
-                continuous.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                os.killpg(continuous.pid, signal.SIGKILL)
-                continuous.wait(timeout=5)
-            except ProcessLookupError:
-                pass
+        # The leader may already have exited while children still remain.
+        # Signal only the dedicated session group created below, not the host.
+        try:
+            os.killpg(continuous.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        try:
+            continuous.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
+        try:
+            os.killpg(continuous.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        continuous.wait(timeout=5)
         continuous.stdin.close()
 
 
 
 def continuous_step(body, expected):
     # Fixed-order control messages travel only between disposable fixture
-    # parents. Never give the GPUI process the token/PEM/private path.
+    # parents. The synthetic token is typed into GPUI by the X11 fixture;
+    # reviewed PEM, fingerprints and trust paths stay parent-owned.
     assert continuous is not None and continuous.poll() is None
     raw = json.dumps(body, separators=(",", ":")).encode() + b"\n"
     assert len(raw) <= 32768

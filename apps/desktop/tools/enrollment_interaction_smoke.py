@@ -149,7 +149,8 @@ def exercise(app, wid, env, geometry, scenario="positive", request=REQUEST, repl
     # Existing standalone smoke uses a fake parent. Only the separately
     # gated live fixture supplies a callback, invoked after exact consent/request.
     if real_reply is not None:
-        reply = real_reply()
+        reply = real_reply(received) if pairing_token is not None else real_reply()
+        received = b""
         if reply != expected_live:
             raise RuntimeError("actual pairing result not confirmed")
         no_request()
