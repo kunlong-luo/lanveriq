@@ -1,4 +1,5 @@
 """Disposable PF-01 real HTTP/TLS probe. No SQL fixture identities or CA secrets in output."""
+import hashlib
 import json
 import os
 import re
@@ -11,6 +12,8 @@ from pathlib import Path
 if (os.environ.get("GITHUB_ACTIONS"), os.environ.get("RUNNER_ENVIRONMENT"),
         os.environ.get("LANVERIQ_SYNTHETIC_PF01_PAIRING")) != ("true", "github-hosted", "1"):
     raise SystemExit("FAIL: isolated pairing gate required")
+if not __debug__:
+    raise SystemExit("FAIL: pairing assertions must remain enabled")
 os.umask(0o077)
 tmp, db, ca, rust = sys.argv[1:]
 root = Path(tmp).resolve()
@@ -74,6 +77,62 @@ def sql(query):
     if result.returncode:
         raise SystemExit("FAIL: read-only PostgreSQL assertion")
     return result.stdout.decode().strip()
+
+
+def public_openssl(*args):
+    result = subprocess.run(["/usr/bin/openssl", *map(str, args)],
+                            capture_output=True, check=False, timeout=10)
+    if result.returncode or len(result.stdout) > 32768:
+        raise ValueError("public certificate validation failed")
+    return result.stdout
+
+
+def leaf_fingerprint(source):
+    return hashlib.sha256(public_openssl("x509", "-in", source, "-outform", "DER")).hexdigest()
+
+
+def deliver_reviewed_leaf(source, destination, trusted_ca, private_key, device, expected):
+    # Independent public issuer trust and the exact authenticated review receipt
+    # are both required. The signer output is outside the client key bundle.
+    # This is an isolated fixture transfer, not a production import API.
+    material = source.read_bytes()
+    if (not 0 < len(material) <= 16384
+            or material.count(b"-----BEGIN CERTIFICATE-----") != 1
+            or not material.startswith(b"-----BEGIN CERTIFICATE-----")
+            or not material.rstrip().endswith(b"-----END CERTIFICATE-----")
+            or b"PRIVATE KEY" in material
+            or not re.fullmatch(r"[0-9a-f]{64}", expected)
+            or leaf_fingerprint(source) != expected):
+        raise ValueError("reviewed fingerprint not confirmed")
+    public_openssl("verify", "-purpose", "sslclient", "-CAfile", trusted_ca,
+                   "-no-CApath", "-no-CAstore", source)
+    san = public_openssl("x509", "-in", source, "-noout", "-ext", "subjectAltName")
+    if [line.strip() for line in san.decode("ascii").splitlines()] != [
+            "X509v3 Subject Alternative Name:", "URI:urn:uuid:" + device]:
+        raise ValueError("wrong leaf device binding")
+    if public_openssl("x509", "-in", source, "-pubkey", "-noout") != public_openssl(
+            "pkey", "-in", private_key, "-pubout"):
+        raise ValueError("wrong leaf key binding")
+    # Exclusive creation: never overwrite any existing public leaf or key.
+    # The private CI directory is already owner-only.
+    fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "wb") as out:
+        out.write(material)
+        out.flush()
+        os.fsync(out.fileno())
+    directory = os.open(destination.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
+def expect_delivery_rejected(*args):
+    try:
+        deliver_reviewed_leaf(*args)
+    except (ValueError, FileExistsError):
+        return
+    raise AssertionError("unverified or duplicate public leaf was accepted")
 
 
 http(console, "/api/v1/enrollments/selection", 401)
@@ -146,27 +205,43 @@ print("PASS: real admin issue -> Rust TLS CSR -> one pending PG18 identity; repl
 extensions = bundle / "client.ext"
 extensions.write_text("basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\n"
                       "extendedKeyUsage=clientAuth\nsubjectAltName=URI:urn:uuid:" + device + "\n")
-leaf = bundle / "leaf.crt"
+signer_leaf = root / "offline-reviewed-leaf.crt"
+leaf = bundle / "client-leaf.pem"
 pki = root / "pki"
 signed = subprocess.run(["openssl", "x509", "-req", "-in", str(csr),
                          "-CA", str(pki / "approved-client-ca.crt"),
                          "-CAkey", str(pki / "approved-client-ca.key"),
-                         "-set_serial", "0x" + os.urandom(16).hex(), "-out", str(leaf),
+                         "-set_serial", "0x" + os.urandom(16).hex(), "-out", str(signer_leaf),
                          "-days", "1", "-sha256", "-extfile", str(extensions)],
                         capture_output=True, check=False)
 assert signed.returncode == 0
 activation = {"schema_version": 1, "device_id": device, "agent_version": "0.1.0",
               "request_id": str(uuid.uuid4())}
 activation_path = f"/api/v1/devices/{device}/activate"
-http(agent, activation_path, 403, activation, cert=(leaf, key))
+http(agent, activation_path, 403, activation, cert=(signer_leaf, key))
 cert_path = f"/api/v1/devices/{device}/client-certificates"
 wrong = "0" * 64 if review["csrSha256"] != "0" * 64 else "1" * 64
-http(console, cert_path, 404, {"csr_sha256": wrong, "certificate_chain_pem": leaf.read_text()},
+http(console, cert_path, 404, {"csr_sha256": wrong, "certificate_chain_pem": signer_leaf.read_text()},
      csrf=True)
 assert sql("SELECT count(*) FROM device_credentials") == "0"
 registered = http(console, cert_path, 201, {"csr_sha256": review["csrSha256"],
-                                           "certificate_chain_pem": leaf.read_text()}, csrf=True)
+                                           "certificate_chain_pem": signer_leaf.read_text()}, csrf=True)
 assert registered["deviceId"] == device
+fingerprint = registered["fingerprint"]
+issuer = pki / "approved-client-ca.crt"
+wrong_fp = "0" * 64 if fingerprint != "0" * 64 else "1" * 64
+expect_delivery_rejected(signer_leaf, leaf, issuer, key, device, wrong_fp)
+assert not leaf.exists()
+# A different valid leaf under the same CA must not be imported, even when
+# its own fingerprint is provided: the pending device/key binding fails.
+other = pki / "agent.crt"
+expect_delivery_rejected(other, leaf, issuer, key, device, leaf_fingerprint(other))
+assert not leaf.exists()
+deliver_reviewed_leaf(signer_leaf, leaf, issuer, key, device, fingerprint)
+assert stat.S_IMODE(leaf.stat().st_mode) == 0o600
+expect_delivery_rejected(signer_leaf, leaf, issuer, key, device, fingerprint)
+assert leaf_fingerprint(leaf) == fingerprint
+print("PASS: verified public leaf delivery, wrong fingerprint/device and overwrite denied")
 assert sql(f"SELECT enrollment_state FROM devices WHERE id='{device}'") == "pending_certificate"
 assert sql(f"SELECT status FROM device_credentials WHERE device_id='{device}'") == "pending"
 http(agent, activation_path, 403, activation,
