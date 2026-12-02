@@ -992,8 +992,8 @@ impl SyntheticPairingTransport {
         if der.is_empty() || certs.next().is_some() {
             return Err(PairingError::InvalidTrust);
         }
-        let ca = reqwest::Certificate::from_der(der.as_ref())
-            .map_err(|_| PairingError::InvalidTrust)?;
+        let ca =
+            reqwest::Certificate::from_der(der.as_ref()).map_err(|_| PairingError::InvalidTrust)?;
         let client = reqwest::Client::builder()
             .tls_backend_rustls()
             .tls_certs_only([ca])

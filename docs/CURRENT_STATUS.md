@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-PF-01 Agent/CLI、独立批准 import/desktop bridge OCI、e1d73bce native/joint、9badc222 PG18/Server/Next/core PASS；06c6c151 Agent #46855266371 功能单测99/100 FAIL（无效 CA 留下 bundle），本轮单证书 PEM→DER 预校验修正待验；[06c6c151 实际配对 core #46855266567](https://github.com/kunlong-luo/lanveriq/actions/runs/46855266567) PASS（原 CA 合法 fixture；新修复 SHA 仍待复验），分页 browser/joint 待验。普通窗口业务、激活、Orval、本机 NOT RUN。详见 ACTIVE PLAN。
+PF-01 Agent/CLI、独立批准 import/desktop bridge OCI、e1d73bce native/joint、9badc222 PG18/Server/Next/core PASS；06c6c151 Agent #46855266371 功能单测99/100 FAIL（无效 CA 留下 bundle），本轮单证书 PEM→DER 预校验修正待验；[06c6c151 实际配对 core #46855266567](https://github.com/kunlong-luo/lanveriq/actions/runs/46855266567) PASS（原 CA 合法 fixture；f333ea8b 新修复 Rustfmt 单处 FAIL，按日志修正后待验），分页 browser/joint 待验。普通窗口业务、激活、Orval、本机 NOT RUN。详见 ACTIVE PLAN。
 
 ## 证据、历史及维护
 

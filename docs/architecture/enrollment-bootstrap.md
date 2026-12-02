@@ -86,6 +86,8 @@
 
 **Verified actual pairing evidence:** [06c6c151 core #46855266567](https://github.com/kunlong-luo/lanveriq/actions/runs/46855266567) job 143370077547 SUCCESS, actual non-root Agent independent loopback pairing and replay refusal, original pending custody reopened, real scoped admin issue/CSR/one pending PG18 identity, actual expiry/scope negatives and final activation probe. Valid synthetic CA fixture only; same SHA L1 invalid-CA failure remains recorded, and f333ea8b trust-prevalidation fix still requires its own CI. No ordinary GUI, real host approval or production grant.
 
+**Formatting follow-up:** f333ea8b Agent #46855954746 job 143372425767 stopped on one Rustfmt hunk in transport.rs before tests. Apply that exact hunk only; the new invalid-CA behavior remains unverified. GPUI boundary/docs/Next/RD-2/preview passed; core still running at inspection.
+
 ## Server TLS design (D0 baseline, not yet configured)
 - One Caddy service with purpose-separated HTTPS hosts (D0-selected pilot names: console/enroll/agent.lanveriq.internal; provisioning DNS, actual TLS policy and Caddy validation remain required implementation work).
 - **Selected pilot server trust approach:** Caddy `tls internal` as a private server CA (independent of the dedicated offline client-identity CA). Install the CA root into the operating-system trust store on each managed endpoint/admin workstation **through a verified, authorized channel** and verify its fingerprint out-of-band.
