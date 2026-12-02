@@ -47,7 +47,7 @@ def validate(root=DESKTOP):
             assert "file.take(16_385)" in data and "ordinary_user" in data
         elif path == pathlib.Path("src/runtime_metadata.rs"):
             # The sole process/pipe-write exception is pinned as reviewed source.
-            assert hashlib.sha256((root / path).read_bytes()).hexdigest() == "228cc9ee814e3a6f8fa31294a1ac5238954c37b7b188b83c6b3b7034b7b8485b", path
+            assert hashlib.sha256((root / path).read_bytes()).hexdigest() == "383ff8f681ab4287f6cbbbc693ba31dc294402c8f7e7311d28b31f39e00578c8", path
             assert data.count("std::process") == 1 and data.count("Command::new") == 1
             assert data.count("std::io::Write") == 1 and data.count("pipe.write_all(body)") == 1
             assert data.count("Stdio::piped()") == 2 and data.count("child.stdin.take()") == 1
@@ -86,6 +86,10 @@ def validate(root=DESKTOP):
             assert data.count('["/usr/bin/lanveriq-agent", "enrollment-reviewed-status"]') == 1
             assert data.index('if status != ReconciliationRequired { return status; }') < data.index('trusted_agent_data_home(LocalEnrollmentAction::ReviewedStatus)')
             assert data.index('trusted_agent_data_home(LocalEnrollmentAction::ReviewedStatus)') < data.index('bounded_query_inner(&["/usr/bin/lanveriq-agent", "enrollment-reviewed-status"]')
+            assert 'Path::new("/etc/lanveriq-agent/enrollment-history.sha256")' in data
+            assert data.count('["/usr/bin/lanveriq-agent", "enrollment-historical-status"]') == 1
+            assert data.index('if reviewed != ReconciliationRequired { return reviewed; }') < data.index('trusted_agent_data_home(LocalEnrollmentAction::HistoricalStatus)')
+            assert data.index('trusted_agent_data_home(LocalEnrollmentAction::HistoricalStatus)') < data.index('bounded_query_inner(&["/usr/bin/lanveriq-agent", "enrollment-historical-status"]')
             assert 'command.env("XDG_DATA_HOME", value)' in data
             assert not any(t in data for t in ('"/bin/sh"', '"/bin/bash"', '"sudo"', '"start"', '"stop"', '"enable"', '"install"', '"daemon-reload"'))
         else:

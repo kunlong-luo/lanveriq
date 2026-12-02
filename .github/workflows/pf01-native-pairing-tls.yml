@@ -1,30 +1,8 @@
 name: PF-01 actual browser and native GPUI same-device enrollment TLS
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/pf01-native-pairing-tls.yml'
-      - 'apps/desktop/src/**'
-      - 'apps/desktop/tools/pairing_live_smoke.py'
-      - 'apps/desktop/tools/credential_live_smoke.py'
-      - 'apps/desktop/tools/lifecycle_live_smoke.py'
-      - 'apps/desktop/tools/recovery_live_smoke.py'
-      - 'apps/desktop/tools/ordinary_recovery_smoke.py'
-      - 'apps/agent/src/enrollment_status.rs'
-      - 'apps/desktop/tools/window_smoke.py'
-      - 'apps/desktop/tools/enrollment_interaction_smoke.py'
-      - 'apps/agent/src/enrollment_linux.rs'
-      - 'apps/agent/src/enrollment_execution.rs'
-      - 'apps/agent/src/enrollment_input.rs'
-      - 'apps/web/src/staged-*.tsx'
-      - 'apps/web/src/lib/staged-*.ts'
-      - 'apps/web/scripts/install-synthetic-pf01-fixture.mjs'
-      - 'apps/server/scripts/pf01_browser_fixture.py'
-      - 'apps/server/scripts/verify-pf01-pairing.py'
-      - 'apps/server/scripts/verify-agent-upstream-tls.sh'
-      - 'apps/server/src/main/java/com/lanveriq/server/enrollment/**'
-      - 'apps/agent/examples/linux_pairing_synthetic.rs'
-      - 'apps/agent/src/transport.rs'
+  # Maintainer-approved 2026-12-03: run this expensive visual joint
+  # milestone deliberately on the final functional SHA, not every push.
+  # Core TLS/browser, query boundary and native compile remain automatic.
   workflow_dispatch:
 permissions:
   contents: read

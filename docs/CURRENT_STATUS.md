@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-PF-01 75dd74c0 15/15 SUCCESS；d7d68c4 Orval PASS；9ee59675 8/8 SUCCESS；4c5f264c/7c44dc2a core/合成 joint PASS；4316010b 9/9 SUCCESS（普通 GPUI 重启、分页/清理/登出 PASS）。08d24595、e1d0c02b ordinary import FAIL 保留。31fdc3c8 boundary/core/browser 等 8/10 SUCCESS；joint #46993440945 job 143866328386 FAIL（像素定位后点击未达到界面变化断言 :361，未粘贴），native 待验。85863a34 文档 4/4 SUCCESS，持久历史核验设计 NOT IMPLEMENTED。本轮停止像素猜测，复用普通取消/清除控件：缺 pin 拒绝、有效 pin 取消、有效 pin 导入三独立窗口，保持原身份/精确输入/执行和落盘断言；新增取消负测待 CI。复选框撤回本身仍未实际验收，普通配对/导入/激活及持久信任未结项，PF-01 BLOCKED。
+**2026-12-03 维护者批准 PF-01 产品优先/分层结项。** 停止逐轮像素调试；保留安全负测、已有准确 SHA 的分层证据及失败，native visual joint 改 milestone 主动触发，普通交互集中验收，非 L3。4316010b 9/9 SUCCESS（普通重启、分页/登出）；31fdc3c8 8/10 SUCCESS，joint FAIL；12428abf 6/10 SUCCESS、4 RUNNING。新 Agent 独立 observation-only 历史记录/30天开发候选期限、GPUI 独立 pin 固定只读桥接源码已提交，CI 待验；不延长动作批准、不授予 ReviewedLeaf/激活/服务。独立材料实际交付与普通完整操作待验，PF-01 BLOCKED、71/100、Gate 0/10；失败历史及退出条件见 ACTIVE PLAN。
 
 ## 证据、历史及维护
 

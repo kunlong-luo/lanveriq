@@ -183,7 +183,7 @@ fn decode_local_status(raw: &str) -> crate::enrollment_recovery::RecoveryStatus 
 
 #[cfg(target_os = "linux")]
 #[derive(Clone, Copy)]
-enum LocalEnrollmentAction { Status, ReviewedStatus, Import, Pair, Activate }
+enum LocalEnrollmentAction { Status, ReviewedStatus, HistoricalStatus, Import, Pair, Activate }
 
 #[cfg(target_os = "linux")]
 fn trusted_agent_data_home(action: LocalEnrollmentAction) -> Option<std::path::PathBuf> {
@@ -196,6 +196,7 @@ fn trusted_agent_data_home(action: LocalEnrollmentAction) -> Option<std::path::P
     let pin = match action {
         LocalEnrollmentAction::Status => Path::new("/etc/lanveriq-agent/enrollment-status.sha256"),
         LocalEnrollmentAction::ReviewedStatus => Path::new("/etc/lanveriq-agent/enrollment-reviewed-status.sha256"),
+        LocalEnrollmentAction::HistoricalStatus => Path::new("/etc/lanveriq-agent/enrollment-history.sha256"),
         LocalEnrollmentAction::Import => Path::new("/etc/lanveriq-agent/enrollment-import.sha256"),
         LocalEnrollmentAction::Pair => Path::new("/etc/lanveriq-agent/enrollment-pair.sha256"),
         LocalEnrollmentAction::Activate => Path::new("/etc/lanveriq-agent/enrollment-activate.sha256"),
@@ -245,6 +246,15 @@ fn decode_reviewed_status(raw: &str) -> crate::enrollment_recovery::RecoveryStat
     }
 }
 
+fn decode_historical_status(raw: &str) -> crate::enrollment_recovery::RecoveryStatus {
+    use crate::enrollment_recovery::RecoveryStatus::*;
+    match raw {
+        "HISTORICAL_ACCEPTANCE\n" => HistoricalAcceptance,
+        "RECONCILIATION_REQUIRED\n" => ReconciliationRequired,
+        _ => Unconfirmed,
+    }
+}
+
 /// Explicit page-local recovery. The conservative status command remains
 /// unchanged. Only reconciliation may trigger the independently pinned
 /// offline reviewed-status command; no fallback to user-supplied trust.
@@ -254,9 +264,16 @@ pub fn inspect_local_enrollment_recovery() -> crate::enrollment_recovery::Recove
     if status != ReconciliationRequired { return status; }
     #[cfg(target_os = "linux")]
     {
-        let Some(data) = trusted_agent_data_home(LocalEnrollmentAction::ReviewedStatus) else { return ReconciliationRequired; };
-        bounded_query_inner(&["/usr/bin/lanveriq-agent", "enrollment-reviewed-status"], Some(data.as_os_str()))
-            .as_deref().map(decode_reviewed_status).unwrap_or(Unconfirmed)
+        if let Some(data) = trusted_agent_data_home(LocalEnrollmentAction::ReviewedStatus) {
+            let reviewed = bounded_query_inner(&["/usr/bin/lanveriq-agent", "enrollment-reviewed-status"], Some(data.as_os_str()))
+                .as_deref().map(decode_reviewed_status).unwrap_or(Unconfirmed);
+            if reviewed != ReconciliationRequired { return reviewed; }
+        }
+        // Independently pinned observation-only route: no activation-ready
+        // result, no fallback after malformed output or execution failure.
+        let Some(data) = trusted_agent_data_home(LocalEnrollmentAction::HistoricalStatus) else { return ReconciliationRequired; };
+        bounded_query_inner(&["/usr/bin/lanveriq-agent", "enrollment-historical-status"], Some(data.as_os_str()))
+            .as_deref().map(decode_historical_status).unwrap_or(Unconfirmed)
     }
     #[cfg(not(target_os = "linux"))]
     { ReconciliationRequired }
@@ -390,6 +407,15 @@ mod tests {
         for raw in ["", "ACTIVE\n", "REVIEWED_LEAF\n", "HISTORICAL_ACCEPTANCE\n",
                     "ACTIVATION_UNCONFIRMED\n", "AWAITING_REVIEW\nextra", "NOT_PREPARED"] {
             assert_eq!(decode_local_status(raw), Unconfirmed);
+        }
+    }
+    #[test]
+    fn historical_status_cannot_promote_pending_or_reviewed_identity() {
+        use crate::enrollment_recovery::RecoveryStatus::*;
+        assert_eq!(decode_historical_status("HISTORICAL_ACCEPTANCE\n"), HistoricalAcceptance);
+        assert_eq!(decode_historical_status("RECONCILIATION_REQUIRED\n"), ReconciliationRequired);
+        for raw in ["REVIEWED_LEAF\n", "ACTIVATION_UNCONFIRMED\n", "AWAITING_REVIEW\n", "ACTIVE\n", "HISTORICAL_ACCEPTANCE", "HISTORICAL_ACCEPTANCE\nextra"] {
+            assert_eq!(decode_historical_status(raw), Unconfirmed);
         }
     }
     #[test]

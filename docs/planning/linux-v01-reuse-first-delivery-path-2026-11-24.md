@@ -31,6 +31,9 @@
 
 **G-05 专项 FROZEN，发行 Gate 仍 OPEN；A-03 BLOCKED / NOT RUN 保留。** 暂停安装器正向集成、重复 LAB 与发行专项，不删代码、不撤销现有安全拒绝或验收要求。以 [G-05 冻结点](../product/linux-desktop-installer-v01.md) 为恢复依据。基线 [9cfc139c](https://github.com/kunlong-luo/lanveriq/commit/9cfc139c31a773ff600238cf6de76ef17ed484f6)；MVP-01～16、WEB-UI-01 已限定结项，不重开。现有 PRD 的 Loop A 与 FR-01～06、14、16～20、22 是 v0.1 功能主线；不是正式产品发行。
 
+### 2026-12-03 维护者批准：PF-01 产品优先、分层结项
+停止像素/焦点自动化的逐轮阻塞，按完整业务模块集中实施。既有明确 SHA 的核心 TLS、PG18、Chromium、真实 Agent、同源桥接和原生合成窗口证据在相关代码未变范围内复用；新变更必须通过针对性 L1/L2 安全检查。昂贵的 PF-01 native visual joint 改为 milestone workflow_dispatch，保留代码/原始失败/人工触发能力；不取消在途运行，不关闭自动 core/browser/native compile/query boundary。普通窗口交互欠缺允许在最终一次获批的隔离开发环境所有人业务观察中补足（明确配对/审核/导入/取消/激活/重启，结果及清理），不是独立 L3，不代替权限/信任/执行负测。先实现普通流程和持久历史核验，再集中验收；PF-01 未满足退出条件仍 BLOCKED，生产及发行全部 OFF。
+ 
 ### 产品任务账本（一次一个任务，后续会话以本节为准）
 
 | ID | 完整用户功能 / 复用优先 | 依赖 | 开发退出标准（合成或获批本机，非 L3） | 状态 |
@@ -146,7 +149,9 @@
 - 本轮只完成剩余持久信任交付的设计边界及账本状态校正（不改进行中的 import fixture，不提前执行下一实现）：[Enrollment Bootstrap](../architecture/enrollment-bootstrap.md) 新增 observation-only 方案，独立固定 root-managed 历史核验记录与现有短期 pair/import/activation 批准严格分离；复用既有 protected reader、原身份验证、固定执行摘要；只允许完整历史回执观察，不授予 ReviewedLeaf/激活准备、导入、注册或服务启动，缺失/撤回/过期/不匹配拒绝。候选 schema/path、独立原子交付责任、有限有效期政策待确定、L1/L2 六组负测及清理验收矩阵已明确；设计 NOT IMPLEMENTED / NOT RUN，不授予真实 root/CA/生产权限，不新增产品依赖。先前任务仍唯一 ACTIVE，未重复运行或修改在途联合验收。
 - [31fdc3c8 joint #46993440945](https://github.com/kunlong-luo/lanveriq/actions/runs/46993440945) job 143866328386 FAIL：23:26:51Z denied 窗口 import_focus/import_checked 已到达，点击像素锚点后 :359 unchanged(expected) 通过，但 :361 distance(consented_import, withdrawn_import)>0.1 FAIL；未粘贴、未进入批准窗口，不能断言实际 checkbox 撤回成功或 Agent 失败。native #46993441133 RUNNING；85863a34 docs #46994565256/Next #46994565075/RD-2 #46994565104/preview #46994565120 4/4 SUCCESS。
 - 本轮改为三独立普通窗口，以源码既有 cancel/clear 终止授权会话代替不可靠的像素推测 checkbox 往返，不声称复选框撤回 L2 通过。保留真实状态核验、初次明确同意、现有 native editor 精确剪贴板回读（sentinel 防假通过）；在有效 import pin 的额外 cancel 窗口，已证 editor focus 后按源码顺序 Tab 到 submit、再 Tab 到 cancel/clear，只 Return 后者，逐步无 Agent exec，界面变化、原 pending bytes、再次 Return 不执行、独立 CLI AWAITING_REVIEW。另两窗继续缺 pin 明确提交拒绝及有 pin 明确提交实际导入，exact exec/leaf/mode/CLI/原只读 bundle 断言不变；outer 单独 cancel marker 必需，不从拒绝推断取消。仅 import 容器 210s/外层 250s 有界，review 300s 不延长；不联网/不扩权限、不改产品代码。移除不再使用的 pixel-band 推测算法及对应测试（历史 Git/CI 保留），以两项取消行为 L1 测试替换，保留现有 public handoff/诊断负测。不重试、无真实宿主操作。源码提交待 CI；取消/clear 不等价复选框撤回，后者留待独立验证。
-- **PF-01 BLOCKED，下一步：** 核实三窗口 ordinary import joint 与 L1；先按精确 copy-back/取消/exec/leaf 阶段定位，不重复猜测坐标；普通 import PASS 后推进普通配对/激活与持久历史核验。G-05 冻结，不进入 PF-02，无本机操作。
+- 12428abf 6/10 SUCCESS（Server/Next/boundary/docs/RD-2/preview），core #46995135558/browser #46995135511/native #46995135620/joint #46995135522 RUNNING；历史 GUI FAIL 均保留。本轮按维护者明确批准改变开发退出组织，不再逐轮修改像素 fixture。
+- 本轮真实产品源码：Agent 固定 enrollment-historical-status，独立 /etc/lanveriq-agent/enrollment-history.json（严格 purpose historical-observation、schema1、UID/device v7/固定 bundle path digest、leaf DER/issuer PEM digest、issued/expiry；选择开发候选总有效期最多30天，不延长操作批准），复用 protected reader、原 receipt/cert/intent+acceptance 验证、身份/时间/记录复查；只输出历史通过或 reconciliation，不读 stdin、不联网、不写。Desktop 独立 enrollment-history.sha256 + 固定只读入口，仅普通 status reconciliation 后，reviewed route 不可用或明确 reconciliation 时访问；malformed/执行失败不降级，严格 decoder 不得提升 ReviewedLeaf/激活准备。新增 parser/decoder/guard mutation 负测与更新审查源码 SHA。native joint 改 milestone dispatch；核心自动检查不变。独立实际材料交付与完整窗口尚待验，未本地构建，新 SHA CI 待验。
+- **PF-01 BLOCKED，下一步：** 核实本轮新产品源码 Agent/desktop boundary/core；在现有合成 core fixture 增加独立 history record/pin 交付、动作批准撤回后历史观察、pending/错绑/撤回及原字节不变负测；完成普通流程可用性收敛后一次集中联合及必要所有人验收。G-05 冻结，不进入 PF-02，无本机操作。
 - 71/100，PF 0/8，MVP 16/16（限定），Gate 0/10；G-05 FROZEN/A-03 BLOCKED、G-01～10 OPEN，生产及正式发行 OFF。不进入 PF-02。
 
 ### 正式发行工作（暂缓，不豁免）

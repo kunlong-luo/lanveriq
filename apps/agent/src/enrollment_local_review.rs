@@ -15,6 +15,7 @@ use std::{
     ffi::OsStr,
     fs,
     io::Read,
+    os::unix::ffi::OsStrExt,
     os::unix::fs::MetadataExt,
     path::Path,
     time::{SystemTime, UNIX_EPOCH},
@@ -24,6 +25,9 @@ const APPROVAL_PATH: &str = "/etc/lanveriq-agent/enrollment-review.json";
 const ISSUER_NAME: &str = "reviewed-client-ca.pem";
 const MAX_APPROVAL_BYTES: usize = 4096;
 const MAX_APPROVAL_SECONDS: u64 = 86400;
+const HISTORY_PATH: &str = "/etc/lanveriq-agent/enrollment-history.json";
+// Development candidate only; never extends an action approval.
+const MAX_HISTORY_SECONDS: u64 = 30 * 24 * 60 * 60;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -34,6 +38,55 @@ struct Approval {
     leaf_sha256: String,
     issuer_pem_sha256: String,
     expires_unix: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HistoryApproval {
+    schema_version: u32,
+    purpose: String,
+    uid: u32,
+    device_id: uuid::Uuid,
+    bundle_path_sha256: String,
+    leaf_sha256: String,
+    issuer_pem_sha256: String,
+    issued_unix: u64,
+    expires_unix: u64,
+}
+
+fn history_current(approval: &HistoryApproval, now: u64) -> bool {
+    approval.issued_unix > 0
+        && approval.issued_unix <= now
+        && approval.expires_unix > now
+        && approval.expires_unix - approval.issued_unix <= MAX_HISTORY_SECONDS
+}
+
+fn parse_history(
+    bytes: &[u8],
+    owner: u32,
+    bundle: &Path,
+    now: u64,
+) -> Option<HistoryApproval> {
+    if bytes.len() > MAX_APPROVAL_BYTES
+        || bytes.iter().copied().find(|b| !b.is_ascii_whitespace()) != Some(b'{')
+    {
+        return None;
+    }
+    let approval: HistoryApproval = serde_json::from_slice(bytes).ok()?;
+    if approval.schema_version != 1
+        || approval.purpose != "historical-observation"
+        || owner == 0
+        || approval.uid != owner
+        || !bundle.is_absolute()
+        || approval.bundle_path_sha256 != format!("{:x}", Sha256::digest(bundle.as_os_str().as_bytes()))
+        || approval.device_id.get_version_num() != 7
+        || !digest(&approval.leaf_sha256)
+        || !digest(&approval.issuer_pem_sha256)
+        || !history_current(&approval, now)
+    {
+        return None;
+    }
+    Some(approval)
 }
 
 pub(crate) fn digest(value: &str) -> bool {
@@ -218,6 +271,42 @@ pub fn inspect_local_reviewed_status(
     result.unwrap_or(EnrollmentStatus::ReconciliationRequired)
 }
 
+/// Independent observation-only approval. Never interpret a historical
+/// record as import/activation approval or promote a pending identity.
+pub fn inspect_local_historical_status(
+    data_home: Option<&OsStr>,
+    home: Option<&OsStr>,
+) -> EnrollmentStatus {
+    let result = (|| {
+        let owner = fs::metadata("/proc/self").ok()?.uid();
+        let bundle = local_bundle_path(data_home, home)?;
+        let bytes = read_protected_approval(Path::new(HISTORY_PATH))?;
+        let approval = parse_history(&bytes, owner, &bundle, current_seconds()?)?;
+        let issuer = bundle.parent()?.join(ISSUER_NAME);
+        let matches_identity = || {
+            reopen_pending_receipt(&bundle).is_ok_and(|pending| pending.device_id == approval.device_id)
+                && private_material(&issuer, owner, 16384)
+                    .is_ok_and(|ca| format!("{:x}", Sha256::digest(&ca)) == approval.issuer_pem_sha256)
+        };
+        if !matches_identity()
+            || inspect_enrollment_status(
+                &bundle,
+                Some(ReviewedTrust {
+                    issuer: &issuer,
+                    fingerprint: &approval.leaf_sha256,
+                }),
+            ) != EnrollmentStatus::HistoricalAcceptance
+            || !matches_identity()
+            || !history_current(&approval, current_seconds()?)
+            || !read_protected_approval(Path::new(HISTORY_PATH)).is_some_and(|value| value == bytes)
+        {
+            return None;
+        }
+        Some(EnrollmentStatus::HistoricalAcceptance)
+    })();
+    result.unwrap_or(EnrollmentStatus::ReconciliationRequired)
+}
+
 /// Fixed-path Linux adapter, explicit non-root operation. No argument or
 /// environment override for approval, issuer, device, fingerprint or endpoint.
 /// The parent owns stdin EOF/deadline and exclusive same-user custody.
@@ -293,6 +382,39 @@ mod tests {
         assert!(!import_local_reviewed_leaf(false, None, None, Unreadable));
         assert!(read_protected_approval(Path::new("relative")).is_none());
         assert!(read_protected_approval(Path::new("/dev/null")).is_none());
+    }
+
+    #[test]
+    fn history_is_bounded_and_cannot_be_used_as_import_approval() {
+        let bundle = Path::new("/data/lanveriq/enrollment/agent");
+        let wire = serde_json::json!({
+            "schema_version": 1, "purpose": "historical-observation", "uid": 1000,
+            "device_id": uuid::Uuid::now_v7(),
+            "bundle_path_sha256": format!("{:x}", Sha256::digest(bundle.as_os_str().as_bytes())),
+            "leaf_sha256": "a".repeat(64), "issuer_pem_sha256": "b".repeat(64),
+            "issued_unix": 100, "expires_unix": 100 + MAX_HISTORY_SECONDS
+        });
+        let bytes = serde_json::to_vec(&wire).unwrap();
+        assert!(parse_history(&bytes, 1000, bundle, 100).is_some());
+        assert!(parse_approval(&bytes, 1000, 100).is_none());
+        assert!(parse_history(&bytes, 0, bundle, 100).is_none());
+        assert!(parse_history(&bytes, 1001, bundle, 100).is_none());
+        assert!(parse_history(&bytes, 1000, Path::new("/other"), 100).is_none());
+        for (key, value) in [
+            ("purpose", serde_json::json!("import")),
+            ("schema_version", serde_json::json!(2)),
+            ("device_id", serde_json::json!(uuid::Uuid::nil())),
+            ("leaf_sha256", serde_json::json!("A".repeat(64))),
+            ("issuer_pem_sha256", serde_json::json!("short")),
+            ("issued_unix", serde_json::json!(101)),
+            ("expires_unix", serde_json::json!(100)),
+            ("expires_unix", serde_json::json!(101 + MAX_HISTORY_SECONDS)),
+            ("extra", serde_json::json!(true)),
+        ] {
+            let mut invalid = wire.clone();
+            invalid[key] = value;
+            assert!(parse_history(&serde_json::to_vec(&invalid).unwrap(), 1000, bundle, 100).is_none());
+        }
     }
 
     fn openssl(args: &[&str]) {
