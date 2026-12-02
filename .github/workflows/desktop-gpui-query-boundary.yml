@@ -16,6 +16,7 @@ on:
       - 'apps/agent/examples/linux_enrollment_rehearsal.rs'
       - 'apps/desktop/tools/verify_gpui_readonly.py'
       - 'apps/desktop/tools/test_verify_gpui_readonly.py'
+      - 'apps/desktop/tools/test_ordinary_recovery_smoke.py'
       - 'apps/agent/src/transport.rs'
       - 'apps/agent/src/config.rs'
       - 'apps/agent/tests/fixtures/desktop-config-v1.txt'
@@ -49,6 +50,8 @@ jobs:
         run: |
           python3 apps/desktop/tools/verify_gpui_readonly.py
           python3 -m unittest discover -s apps/desktop/tools -p test_verify_gpui_readonly.py
+      - name: Verify ordinary enrollment fixture negative controls (no X11 or Agent)
+        run: python3 -m unittest discover -s apps/desktop/tools -p test_ordinary_recovery_smoke.py -v
       - name: Install pinned Rust and compile actual dependency-free library test harness
         run: |
           rustup toolchain install 1.100.0 --profile minimal

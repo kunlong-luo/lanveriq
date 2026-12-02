@@ -1,0 +1,130 @@
+"""Fast fixture-only negative tests; no X11, subprocess, key or real credentials."""
+import contextlib
+import io
+import unittest
+from unittest.mock import Mock, patch
+
+import ordinary_recovery_smoke as fixture
+
+PUBLIC = b'{"fingerprint":"synthetic","pem":"public fixture only"}'
+SENTINEL = b"PF01_PUBLIC_CLIPBOARD_SENTINEL"
+
+
+class PublicHandoff(unittest.TestCase):
+    def exercise(self, copy_value, fail_on=None):
+        """Model selection ownership and editor operations, not native GPUI."""
+        clipboard = b""
+        editor = b""
+        owners = []
+        keys = []
+        env = {"DISPLAY": "synthetic-only"}
+
+        def own(actual_env, value):
+            nonlocal clipboard
+            self.assertIs(actual_env, env)
+            clipboard = value
+            owner = object()
+            owners.append(owner)
+            return owner
+
+        def key(*sequence):
+            nonlocal clipboard, editor
+            keys.append(sequence)
+            if sequence == fail_on:
+                raise RuntimeError("synthetic keyboard failure")
+            if sequence == ("ctrl+v",):
+                editor = clipboard
+            elif sequence == ("ctrl+a", "ctrl+c"):
+                clipboard = copy_value(editor, clipboard)
+
+        def wait(predicate, seconds):
+            self.assertIn(seconds, (5, 8))
+            if not predicate():
+                raise RuntimeError("synthetic bounded wait failed")
+
+        with patch.multiple(fixture, clipboard_owner=Mock(side_effect=own),
+                            clipboard_read=Mock(side_effect=lambda _: clipboard),
+                            wait_for=Mock(side_effect=wait), stop=Mock()) as _:
+            try:
+                fixture.paste_verified_public_handoff(env, key, lambda: None, PUBLIC)
+            except RuntimeError:
+                outcome = False
+            else:
+                outcome = True
+            stopped = [call.args[0] for call in fixture.stop.call_args_list]
+        self.assertEqual(len(owners), 1 if fail_on == ("ctrl+v",) else 2)
+        self.assertEqual(stopped, [owners[1] if len(owners) == 2 else None, owners[0]])
+        return outcome, keys
+
+    def test_exact_editor_copy(self):
+        outcome, keys = self.exercise(lambda editor, _: editor)
+        self.assertTrue(outcome)
+        self.assertEqual(keys, [("ctrl+v",), ("ctrl+a", "ctrl+c"), ("End",)])
+
+    def test_noop_copy_cannot_reuse_original_clipboard(self):
+        outcome, keys = self.exercise(lambda _, clipboard: clipboard)
+        self.assertFalse(outcome)
+        self.assertNotIn(("End",), keys)
+
+    def test_truncated_or_changed_editor_copy_is_denied(self):
+        for mutation in (lambda editor, _: editor[:-1], lambda editor, _: editor + b" "):
+            with self.subTest(mutation=mutation):
+                outcome, keys = self.exercise(mutation)
+                self.assertFalse(outcome)
+                self.assertNotIn(("End",), keys)
+
+    def test_paste_and_copy_failure_cleanup(self):
+        for sequence in (("ctrl+v",), ("ctrl+a", "ctrl+c")):
+            with self.subTest(sequence=sequence):
+                outcome, keys = self.exercise(lambda editor, _: editor, fail_on=sequence)
+                self.assertFalse(outcome)
+                self.assertNotIn(("End",), keys)
+
+    def test_invalid_payload_never_opens_selection(self):
+        for value in (b"", b"x" * 32769, b"PRIVATE KEY"):
+            with self.subTest(size=len(value)), patch.object(fixture, "clipboard_owner") as owner:
+                with self.assertRaises(AssertionError):
+                    fixture.paste_verified_public_handoff({}, Mock(), Mock(), value)
+                owner.assert_not_called()
+
+    def test_owner_failure_is_stopped(self):
+        process = Mock()
+        with patch.object(fixture.subprocess, "Popen", return_value=process), \
+                patch.object(fixture, "wait_for", side_effect=RuntimeError("unavailable selection")), \
+                patch.object(fixture, "stop") as stop:
+            with self.assertRaises(RuntimeError):
+                fixture.clipboard_owner({}, PUBLIC)
+            process.stdin.write.assert_called_once_with(PUBLIC)
+            process.stdin.close.assert_called_once()
+            stop.assert_called_once_with(process)
+
+
+class RedactedDiagnostics(unittest.TestCase):
+    def test_exact_allowlist_only(self):
+        valid = [
+            b"PF01_RESTART_STAGE=import_consent",
+            b"PF01_RESTART_STAGE=import_input_verified",
+            b"PF01_RESTART_STAGE=import_submit",
+            b"PF01_RESTART_STAGE=import_exec",
+            b"PF01_RESTART_STAGE=import_leaf",
+            b"PF01_RESTART_STAGE=import_verified",
+            b"PF01_RESTART_FAILURE=ordinary_recovery_smoke:123",
+        ]
+        rejected = [
+            b"PF01_RESTART_STAGE=import_exec extra",
+            b"prefix PF01_RESTART_STAGE=import_verified",
+            b"PF01_RESTART_STAGE=unknown",
+            b"PF01_RESTART_FAILURE=/private/window_smoke:33",
+            b"PF01_RESTART_FAILURE=window_smoke:123456",
+            b"PF01_RESTART_FAILURE=window_smoke:33 secret",
+            b"raw synthetic secret",
+            b"\xff",
+        ]
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            fixture.relay_stages(b"\n".join(valid + rejected))
+        self.assertEqual(output.getvalue().splitlines(), [v.decode("ascii") for v in valid])
+
+
+if __name__ == "__main__":
+    unittest.main()
