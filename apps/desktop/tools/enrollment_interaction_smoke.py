@@ -12,7 +12,7 @@ REQUEST = b"LANVERIQ_SYNTHETIC_CSR_V1\n"
 
 
 def exercise(app, wid, env, geometry, scenario="positive", request=REQUEST, reply=b"PREPARED\n",
-             real_reply=None, expected_live=b"PENDING\n"):
+             real_reply=None, expected_live=b"PENDING\n", retain_session=False):
     if real_reply is not None and scenario != "positive":
         raise ValueError("live parent only for the explicit positive fixture")
     assert app.stdin is not None and app.stdout is not None
@@ -127,10 +127,14 @@ def exercise(app, wid, env, geometry, scenario="positive", request=REQUEST, repl
         no_request()
     app.stdin.write(reply)
     app.stdin.flush()
-    app.stdin.close()
+    if not retain_session:
+        app.stdin.close()
     prepared = view()
     if distance(running, prepared) <= 0.1:
         raise RuntimeError("synthetic reply did not change native content")
+    if retain_session:
+        no_request()
+        return
     key("Return", "space")
     no_request()
     command(["/usr/bin/xdotool", "mousemove", "--window", wid, "90", "145", "click", "1"], env)

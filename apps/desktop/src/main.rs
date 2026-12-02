@@ -16,7 +16,7 @@ use lanveriq_desktop_gpui_candidate::{IdleInterval, Page, PackageReview, ThemePr
 use lanveriq_desktop_gpui_candidate::review::{runtime_review_gates, Notice, runtime_diagnostic};
 use lanveriq_desktop_gpui_candidate::host_identity::HostIdentity;
 use lanveriq_desktop_gpui_candidate::runtime_metadata::inspect_runtime;
-use lanveriq_desktop_gpui_candidate::probe_channel::{ProbeState, SessionMode, session_mode, request_once, request_rehearsal_once, request_pairing_once, request_credential_once};
+use lanveriq_desktop_gpui_candidate::probe_channel::{ProbeState, SessionMode, session_mode, request_once, request_rehearsal_once, request_pairing_once, request_credential_once, request_lifecycle_once};
 use lanveriq_desktop_gpui_candidate::enrollment_rehearsal::Rehearsal;
 use lanveriq_desktop_gpui_candidate::pairing_session::{CredentialAction, PairingState};
 mod broker_client;
@@ -41,6 +41,7 @@ struct Desktop {
     enrollment_rehearsal: Rehearsal,
     pairing: PairingState,
     credential_action: CredentialAction,
+    credential_lifecycle: bool,
     system_summary: SystemSummary,
     ime_probe: Option<Entity<InputState>>,
     appearance: ThemePreference,
@@ -77,7 +78,8 @@ impl Desktop {
             plan_unresolved: false,
             local_probe: ProbeState::new(session == SessionMode::Probe),
             enrollment_rehearsal: Rehearsal::new(session == SessionMode::Rehearsal),
-            pairing: PairingState::new(matches!(session, SessionMode::Pairing | SessionMode::Import | SessionMode::Activate)),
+            pairing: PairingState::new(matches!(session, SessionMode::Pairing | SessionMode::Import | SessionMode::Activate | SessionMode::Lifecycle)),
+            credential_lifecycle: session == SessionMode::Lifecycle,
             credential_action: match session {
                 SessionMode::Import => CredentialAction::Import,
                 SessionMode::Activate => CredentialAction::Activate,
@@ -259,7 +261,11 @@ impl Render for Desktop {
                     this.plan_status = None;
                     this.local_probe.invalidate();
                     this.enrollment_rehearsal.cancel();
-                    this.pairing.cancel();
+                    if this.credential_lifecycle && this.workspace.page() == Page::Enrollment {
+                        this.pairing = PairingState::Consumed;
+                    } else {
+                        this.pairing.cancel();
+                    }
                     // Drop the entire editing entity on leaving About.
                     this.ime_probe = if destination == Page::About {
                         Some(cx.new(|cx| InputState::new(window, cx)
@@ -324,6 +330,7 @@ impl Render for Desktop {
             let action = self.credential_action;
             content = content.child(panel(cx)
                 .child(section_title(action.title()))
+                .when(self.credential_lifecycle, |panel| panel.child(Label::new(action.lifecycle_step())))
                 .child(hint(action.notice(), cx))
                 .child(Checkbox::new("pairing-consent")
                     .label(action.consent_label())
@@ -340,14 +347,22 @@ impl Render for Desktop {
                         .on_click(cx.listener(|this, _, _, cx| {
                             if !this.pairing.begin() { return; }
                             let action = this.credential_action;
+                            let lifecycle = this.credential_lifecycle;
                             cx.notify();
                             cx.spawn(async move |this, cx| {
                                 let outcome = cx.background_spawn(async move {
-                                    if action == CredentialAction::Pair { request_pairing_once() }
+                                    if lifecycle { request_lifecycle_once(action) }
+                                    else if action == CredentialAction::Pair { request_pairing_once() }
                                     else { request_credential_once(action) }
                                 }).await;
                                 this.update(cx, |this, cx| {
                                     this.pairing.finish(outcome);
+                                    if lifecycle && this.credential_action == action {
+                                        if let Some(next) = action.next_after(this.pairing) {
+                                            this.credential_action = next;
+                                            this.pairing = PairingState::Ready;
+                                        }
+                                    }
                                     cx.notify();
                                 }).ok();
                             }).detach();

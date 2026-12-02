@@ -54,6 +54,20 @@ impl PairingState {
 pub enum CredentialAction { Pair, Import, Activate }
 
 impl CredentialAction {
+    pub const fn next_after(self, result: PairingState) -> Option<Self> {
+        match (self, result) {
+            (Self::Pair, PairingState::Pending) => Some(Self::Import),
+            (Self::Import, PairingState::Confirmed) => Some(Self::Activate),
+            _ => None,
+        }
+    }
+    pub const fn lifecycle_step(self) -> &'static str {
+        match self {
+            Self::Pair => "1 / 3 · 配对并生成设备身份",
+            Self::Import => "2 / 3 · 配对已确认，等待管理员审核证书",
+            Self::Activate => "3 / 3 · 公有证书已导入，等待明确激活",
+        }
+    }
     pub const fn title(self) -> &'static str {
         match self {
             Self::Pair => "在线设备配对 · 隔离候选",
@@ -102,6 +116,35 @@ impl CredentialAction {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn lifecycle_advances_only_after_the_matching_receipt_and_requires_new_consent() {
+        use CredentialAction::*;
+        use PairingState::*;
+        assert_eq!(Pair.next_after(Pending), Some(Import));
+        assert_eq!(Import.next_after(Confirmed), Some(Activate));
+        for action in [Pair, Import, Activate] {
+            for state in [Unavailable, Ready, Consented, Running, Rejected, Unconfirmed, Consumed] {
+                assert_eq!(action.next_after(state), None);
+            }
+        }
+        assert_eq!(Pair.next_after(Confirmed), None);
+        assert_eq!(Import.next_after(Pending), None);
+        assert_eq!(Activate.next_after(Confirmed), None);
+        let mut state = PairingState::new(true);
+        assert!(!state.begin());
+        state.consent(true);
+        assert!(state.begin());
+        state.finish(Pending);
+        assert_eq!(Pair.next_after(state), Some(Import));
+        state = PairingState::new(true);
+        assert!(!state.begin());
+        state.consent(true);
+        assert!(state.begin());
+        state.cancel();
+        state.finish(Confirmed);
+        assert_eq!(Import.next_after(state), None);
+    }
+
     #[test]
     fn ordinary_mode_and_withdrawn_consent_never_submit() {
         let mut offline = PairingState::new(false);

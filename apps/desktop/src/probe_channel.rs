@@ -62,7 +62,7 @@ impl ProbeState {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum SessionMode { Offline, Probe, Rehearsal, Pairing, Import, Activate }
+pub enum SessionMode { Offline, Probe, Rehearsal, Pairing, Import, Activate, Lifecycle }
 
 fn parse_mode(first: Option<&str>, extra: bool) -> SessionMode {
     if extra { return SessionMode::Offline; }
@@ -72,6 +72,7 @@ fn parse_mode(first: Option<&str>, extra: bool) -> SessionMode {
         Some("--local-synthetic-pairing") => SessionMode::Pairing,
         Some("--local-synthetic-import") => SessionMode::Import,
         Some("--local-synthetic-activate") => SessionMode::Activate,
+        Some("--local-synthetic-lifecycle") => SessionMode::Lifecycle,
         _ => SessionMode::Offline,
     }
 }
@@ -109,8 +110,39 @@ fn exchange(mut writer: impl Write, reader: impl Read, request: &[u8]) -> Vec<u8
     bytes
 }
 
+// The lifecycle parent stays alive between the three actions. Each reply
+// is one bounded exact line; there are no caller-controlled request fields.
+fn exchange_frame(mut writer: impl Write, mut reader: impl Read, request: &[u8]) -> Vec<u8> {
+    if writer.write_all(request).and_then(|()| writer.flush()).is_err() {
+        return Vec::new();
+    }
+    let mut bytes = Vec::new();
+    for _ in 0..32 {
+        let mut byte = [0];
+        if reader.read_exact(&mut byte).is_err() { return Vec::new(); }
+        bytes.push(byte[0]);
+        if byte[0] == b'\n' { return bytes; }
+    }
+    Vec::new()
+}
+
+fn stdio_exchange_inner(request: &'static [u8], framed: bool) -> Vec<u8> {
+    let writer = std::io::stdout().lock();
+    let reader = std::io::stdin().lock();
+    if framed { exchange_frame(writer, reader, request) } else { exchange(writer, reader, request) }
+}
+
 fn stdio_exchange(request: &'static [u8]) -> Vec<u8> {
-    exchange(std::io::stdout().lock(), std::io::stdin().lock(), request)
+    stdio_exchange_inner(request, false)
+}
+
+pub fn request_lifecycle_once(action: crate::pairing_session::CredentialAction) -> crate::pairing_session::PairingState {
+    use crate::pairing_session::CredentialAction;
+    match action {
+        CredentialAction::Pair => decode_pairing(&stdio_exchange_inner(PAIRING_REQUEST, true)),
+        CredentialAction::Import => decode_credential(&stdio_exchange_inner(IMPORT_REQUEST, true), action),
+        CredentialAction::Activate => decode_credential(&stdio_exchange_inner(ACTIVATE_REQUEST, true), action),
+    }
 }
 
 /// Invoke once, only from an explicitly started session and explicit click.
@@ -176,7 +208,8 @@ mod tests {
         assert_eq!(parse_mode(Some("--local-synthetic-pairing"), false), SessionMode::Pairing);
         assert_eq!(parse_mode(Some("--local-synthetic-import"), false), SessionMode::Import);
         assert_eq!(parse_mode(Some("--local-synthetic-activate"), false), SessionMode::Activate);
-        for arg in ["--local-probe-session", "--local-enrollment-rehearsal", "--local-synthetic-pairing", "--local-synthetic-import", "--local-synthetic-activate"] {
+        assert_eq!(parse_mode(Some("--local-synthetic-lifecycle"), false), SessionMode::Lifecycle);
+        for arg in ["--local-probe-session", "--local-enrollment-rehearsal", "--local-synthetic-pairing", "--local-synthetic-import", "--local-synthetic-activate", "--local-synthetic-lifecycle"] {
             assert_eq!(parse_mode(Some(arg), true), SessionMode::Offline);
         }
         assert_eq!(parse_mode(Some("--local-enrollment-rehearsal=x"), false), SessionMode::Offline);
@@ -230,6 +263,21 @@ mod tests {
         assert_eq!(decode_credential(b"IMPORTED\n", CredentialAction::Activate), PairingState::Unconfirmed);
         assert_eq!(decode_credential(b"ACCEPTED\n", CredentialAction::Import), PairingState::Unconfirmed);
         assert_eq!(decode_credential(b"ACCEPTED\n", CredentialAction::Pair), PairingState::Unconfirmed);
+    }
+
+    #[test]
+    fn lifecycle_frames_keep_distinct_replies_and_reject_truncation() {
+        use crate::pairing_session::{CredentialAction, PairingState};
+        let mut input = &b"PENDING\nIMPORTED\nACCEPTED\n"[..];
+        let mut written = Vec::new();
+        assert_eq!(decode_pairing(&exchange_frame(&mut written, &mut input, PAIRING_REQUEST)), PairingState::Pending);
+        assert_eq!(decode_credential(&exchange_frame(&mut written, &mut input, IMPORT_REQUEST), CredentialAction::Import), PairingState::Confirmed);
+        assert_eq!(decode_credential(&exchange_frame(&mut written, &mut input, ACTIVATE_REQUEST), CredentialAction::Activate), PairingState::Confirmed);
+        assert_eq!(written, [PAIRING_REQUEST, IMPORT_REQUEST, ACTIVATE_REQUEST].concat());
+        assert!(input.is_empty());
+        for bad in [&b"PENDING"[..], &b"012345678901234567890123456789012345\n"[..], &b""[..]] {
+            assert!(exchange_frame(Vec::new(), bad, PAIRING_REQUEST).is_empty());
+        }
     }
 
     #[test]
