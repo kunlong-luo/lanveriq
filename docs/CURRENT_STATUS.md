@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-PF-01 真实核心 HTTP/TLS [#46787376681](https://github.com/kunlong-luo/lanveriq/actions/runs/46787376681) SUCCESS（admin→Rust CSR→PG18→审核→同身份激活）；[5e6a4dd9](https://github.com/kunlong-luo/lanveriq/commit/5e6a4dd957e28cd75e1eee57f53c50bb3165cf16) GPUI 隔离配对源码/状态测试 PASS，[e837fecb](https://github.com/kunlong-luo/lanveriq/commit/e837fecb9e9254a8791fd561428db4600a518b70) X11 假回执测试待验，真实 GUI 联合 NOT RUN。Linux #46787376619 两业务 jobs PASS，G-08 跨 runner 恢复 FAIL，Gate OPEN。详见 ACTIVE PLAN。
+PF-01 核心实际 HTTP/TLS #46787376681 SUCCESS；[32bfa5ae](https://github.com/kunlong-luo/lanveriq/commit/32bfa5aeed8c38fbe347f6cd9d8703284f788cc0) 真实 GPUI 单次 consent→Rust 配对 CI 接线、[afb74780](https://github.com/kunlong-luo/lanveriq/commit/afb74780d5745d7ef48f69c30fc14172b5546f24) 公有叶交付/本地验证 fixture 已提交，最新 native/core workflow PENDING。普通 Web/GPUI 完整产品闭环及本机 NOT RUN；G-08 cross-runner FAIL 保留。详见 ACTIVE PLAN。
 
 ## 证据、历史及维护
 
