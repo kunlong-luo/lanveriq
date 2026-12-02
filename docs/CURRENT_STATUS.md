@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-PF-01 Agent/CLI、ordinary query OCI、1536105b core/joint、c807d437 handoff/native joint PASS；ee03158f core/CSR/custody/APT PASS。2531cff5 docs/Next/RD-2/preview PASS，Agent offline-import OCI #46850454120 RUNNING。本轮四个注册控制台接口 source-generated OpenAPI/严格 wire guard 候选待验；普通 GPUI 写入、注册/激活、分页及本机 NOT RUN。详见 ACTIVE PLAN。
+PF-01 Agent/CLI、ordinary query OCI、1536105b core/joint、c807d437 handoff/native joint PASS；ee03158f core/CSR/custody/APT PASS。2531cff5 docs/Next/RD-2/preview PASS，[Agent offline-import OCI #46850454120](https://github.com/kunlong-luo/lanveriq/actions/runs/46850454120) SUCCESS（L1/独立批准真实 CLI）。本轮四个注册控制台接口 source-generated OpenAPI/严格 wire guard 候选待验；普通 GPUI 写入、注册/激活、分页及本机 NOT RUN。详见 ACTIVE PLAN。
 
 ## 证据、历史及维护
 
