@@ -890,11 +890,22 @@ if native_mode == "1":
            "/usr/bin/dbus-run-session", "--", "/usr/bin/python3", str(helper),
            str(parent), ca]
     observed = subprocess.run(cmd, input=json.dumps({"fingerprint": fingerprint}).encode(),
-                              capture_output=True, check=False, timeout=150)
+                              capture_output=True, check=False, timeout=210)
     marker = b"PASS: restarted native window observed original historical identity without networking"
-    if observed.returncode or marker not in observed.stdout:
+    ordinary_marker = b"PASS: ordinary no-argument GPUI restart; missing pin denied, approved actual Agent recovery observed; original bundle unchanged"
+    # Only forward fixed stage tokens and bounded numeric locations; no raw
+    # child output, exception texts, command lines, identities or pixel data.
+    stages = rb"PF01_RESTART_STAGE=(?:synthetic_window|ordinary_import|host_preflight|host_material|host_container|oci_setup|oci_account|oci_denied|oci_approved|cli_preflight|window_start|navigation|consent|agent_exec|window_done)"
+    failure = rb"PF01_RESTART_FAILURE=(?:recovery_live_smoke|ordinary_recovery_smoke|window_smoke|enrollment_interaction_smoke|ui_interaction_smoke):[0-9]{1,5}"
+    exit_code = rb"PF01_RESTART_OCI_EXIT=-?[0-9]{1,3}"
+    for line in observed.stdout.splitlines():
+        if any(re.fullmatch(pattern, line) for pattern in (stages, failure, exit_code)):
+            print(line.decode("ascii"), flush=True)
+    if observed.returncode or observed.stdout.splitlines().count(marker) != 1 or observed.stdout.splitlines().count(ordinary_marker) != 1:
+        print(f"FAIL: native restart exit={observed.returncode}; synthetic_confirmed={marker in observed.stdout.splitlines()}; ordinary_confirmed={ordinary_marker in observed.stdout.splitlines()}", flush=True)
         raise SystemExit("FAIL: native restart status not confirmed")
     print(marker.decode("ascii"), flush=True)
+    print(ordinary_marker.decode("ascii"), flush=True)
 assert intent_path.read_bytes() == intent and accepted_path.read_bytes() == accepted
 assert hashlib.sha256(key.read_bytes()).digest() == before_key
 print("PASS: Rust durable activation intent, exact ACK observation and offline reopen; duplicate refused")

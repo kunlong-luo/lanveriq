@@ -1,18 +1,15 @@
 """Fresh native window observing original identity; isolated hosted CI only."""
-import hashlib
 import json
 import os
 import re
 import stat
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 from credential_live_smoke import RUST
 from enrollment_interaction_smoke import exercise
 from window_smoke import main as smoke
-from ordinary_recovery_smoke import run_container
 
 
 def main():
@@ -53,17 +50,31 @@ def main():
             raise RuntimeError("original historical identity not confirmed")
         return result.stdout
 
+    print("PF01_RESTART_STAGE=synthetic_window", flush=True)
     smoke(evidence=False, credential_fixture="status",
           interaction=lambda *values: exercise(*values,
               request=b"LANVERIQ_SYNTHETIC_STATUS_V1\n",
               real_reply=live_reply, expected_live=expected))
     if not called:
         raise SystemExit("FAIL: no explicit native recovery request")
-    print("PASS: restarted native window observed original historical identity without networking")
+    print("PASS: restarted native window observed original historical identity without networking", flush=True)
     # Reuse the genuine original identity from the same TLS fixture. The
     # separate ordinary-window lab has no synthetic GPUI parent or network.
+    print("PF01_RESTART_STAGE=ordinary_import", flush=True)
+    from ordinary_recovery_smoke import run_container
     run_container(parent, data["fingerprint"])
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception:
+        tb = sys.exc_info()[2]
+        location = ("recovery_live_smoke", 0)
+        while tb is not None:
+            name = Path(tb.tb_frame.f_code.co_filename).stem
+            if name in {"recovery_live_smoke", "ordinary_recovery_smoke", "window_smoke", "enrollment_interaction_smoke", "ui_interaction_smoke"}:
+                location = (name, tb.tb_lineno)
+            tb = tb.tb_next
+        print(f"PF01_RESTART_FAILURE={location[0]}:{location[1]}", flush=True)
+        raise SystemExit(1) from None

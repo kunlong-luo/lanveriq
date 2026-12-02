@@ -19,7 +19,21 @@ DATA = "/mnt/data"
 MARKER = "PASS: ordinary GPUI explicit recovery used actual fixed Agent command"
 
 
+def stage(name):
+    print("PF01_RESTART_STAGE=" + name, flush=True)
+
+
+def relay_stages(raw):
+    # Do not relay arbitrary child output, traces, paths or exception text.
+    for line in raw.splitlines():
+        if re.fullmatch(rb"PF01_RESTART_STAGE=(?:oci_setup|oci_account|oci_denied|oci_approved|cli_preflight|window_start|navigation|consent|agent_exec|window_done)", line):
+            print(line.decode("ascii"), flush=True)
+        elif re.fullmatch(rb"PF01_RESTART_FAILURE=(?:ordinary_recovery_smoke|window_smoke|ui_interaction_smoke):[0-9]{1,5}", line):
+            print(line.decode("ascii"), flush=True)
+
+
 def run_container(parent, fingerprint):
+    stage("host_preflight")
     assert __debug__ and os.getuid() != 0
     assert tuple(os.environ.get(k) for k in (
         "GITHUB_ACTIONS", "RUNNER_ENVIRONMENT", "RUNNER_OS",
@@ -54,6 +68,7 @@ def run_container(parent, fingerprint):
     name = f"lanveriq-pf01-ordinary-{run_id}-{attempt}"
     before = {p.name: p.read_bytes() for p in bundle.iterdir()}
     try:
+        stage("host_material")
         with copied_issuer.open("xb") as out:
             out.write(issuer.read_bytes())
         copied_issuer.chmod(0o600)
@@ -63,8 +78,9 @@ def run_container(parent, fingerprint):
                        "issuer_pem_sha256": hashlib.sha256(issuer.read_bytes()).hexdigest(),
                        "expires_unix": int(time.time()) + 300}, out)
         approval.chmod(0o600)
-        driver = """
+        driver = r"""
 set -eu
+printf '%s\n' PF01_RESTART_STAGE=oci_setup
 test "$(id -u)" = 0
 test ! -e /etc/lanveriq-agent/enrollment-review.json
 install -m 0755 /mnt/agent /usr/bin/lanveriq-agent
@@ -72,6 +88,20 @@ install -d -m 0755 /etc/lanveriq-agent
 install -m 0644 /mnt/approval /etc/lanveriq-agent/enrollment-review.json
 sha256sum /usr/bin/lanveriq-agent | cut -d ' ' -f1 > /etc/lanveriq-agent/enrollment-status.sha256
 chmod 0644 /etc/lanveriq-agent/enrollment-status.sha256
+# X11/DBus may need a passwd entry for the actual non-root runner UID.
+# Only this disposable OCI account database is changed.
+case "$1:$2" in *[!0-9:]*|:*|*:) exit 1 ;; esac
+test "$1" -gt 0 && test "$2" -gt 0
+if ! getent group "$2" >/dev/null; then
+    ! getent group pf01-fixture >/dev/null
+    printf 'pf01-fixture:x:%s:\n' "$2" >> /etc/group
+fi
+if ! getent passwd "$1" >/dev/null; then
+    ! getent passwd pf01-fixture >/dev/null
+    printf 'pf01-fixture:x:%s:%s:PF01 synthetic fixture:/tmp:/usr/sbin/nologin\n' "$1" "$2" >> /etc/passwd
+fi
+getent passwd "$1" >/dev/null
+printf '%s\n' PF01_RESTART_STAGE=oci_account
 run_window() {
     /usr/bin/setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs \
         /usr/bin/env -i HOME=/tmp PATH=/usr/bin:/bin LANG=C.UTF-8 \
@@ -79,11 +109,14 @@ run_window() {
         /usr/bin/xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' \
         /usr/bin/dbus-run-session -- /usr/bin/python3 /mnt/desktop/tools/ordinary_recovery_smoke.py "$3"
 }
+printf '%s\n' PF01_RESTART_STAGE=oci_denied
 run_window "$1" "$2" denied
 test ! -e /etc/lanveriq-agent/enrollment-reviewed-status.sha256
 install -m 0644 /etc/lanveriq-agent/enrollment-status.sha256 /etc/lanveriq-agent/enrollment-reviewed-status.sha256
+printf '%s\n' PF01_RESTART_STAGE=oci_approved
 run_window "$1" "$2" approved
 """
+        stage("host_container")
         result = subprocess.run([
             "docker", "run", "--rm", "--name", name, "--network", "none",
             "--cap-drop", "ALL", "--cap-add", "SETUID", "--cap-add", "SETGID",
@@ -96,7 +129,10 @@ run_window "$1" "$2" approved
             "--mount", f"type=bind,src={parent},dst=/mnt/data/lanveriq/enrollment,readonly",
             image, "/bin/bash", "-c", driver, "--", str(os.getuid()), str(os.getgid()),
         ], capture_output=True, check=False, timeout=150)
-        if result.returncode or result.stdout.count(MARKER.encode()) != 2:
+        relay_stages(result.stdout)
+        relay_stages(result.stderr)
+        if result.returncode or result.stdout.splitlines().count(MARKER.encode()) != 2:
+            print(f"PF01_RESTART_OCI_EXIT={result.returncode}", flush=True)
             raise RuntimeError("ordinary isolated window recovery failed")
         assert {p.name: p.read_bytes() for p in bundle.iterdir()} == before
         print("PASS: ordinary no-argument GPUI restart; missing pin denied, approved actual Agent recovery observed; original bundle unchanged", flush=True)
@@ -131,14 +167,17 @@ def exercise(app, wid, env, geometry, approved):
     key("Tab", "Return", "Tab", "Return", "Tab", "Return", "Tab", "Return")
     before = view()
     assert not commands()
+    stage("navigation")
     key("Tab", "Tab", "Tab", "Tab", "space")
     consented = view()
     assert distance(before, consented) > 0.1 and not commands()
     key("space")
     assert not commands()
+    stage("consent")
     key("space", "Tab", "Return")
     expected = ["enrollment-status", "enrollment-reviewed-status"] if approved else ["enrollment-status"]
     wait_for(lambda: commands() == expected, seconds=15)
+    stage("agent_exec")
     # The fixed query is bounded by timeout; observe settled pixels only.
     time.sleep(5)
     after = view()
@@ -155,14 +194,29 @@ def main():
     assert Path(POLICY).is_file() and Path(PIN).exists() == approved
     # CLI independently confirms exact historical projection for this
     # original identity; the subsequent no-argument GPUI must invoke it.
+    stage("cli_preflight")
     if approved:
         result = subprocess.run(["/usr/bin/lanveriq-agent", "enrollment-reviewed-status"],
                                 env={"XDG_DATA_HOME": DATA}, stdin=subprocess.DEVNULL,
                                 capture_output=True, timeout=10, check=False)
         assert result.returncode == 0 and result.stdout == b"HISTORICAL_ACCEPTANCE\n"
+    stage("window_start")
     smoke(evidence=False, ordinary_recovery_fixture=True,
           interaction=lambda *args: exercise(*args, approved))
+    stage("window_done")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception:
+        # Last known fixture frame only; never serialize exception or log data.
+        tb = sys.exc_info()[2]
+        location = ("ordinary_recovery_smoke", 0)
+        while tb is not None:
+            name = Path(tb.tb_frame.f_code.co_filename).stem
+            if name in {"ordinary_recovery_smoke", "window_smoke", "ui_interaction_smoke"}:
+                location = (name, tb.tb_lineno)
+            tb = tb.tb_next
+        print(f"PF01_RESTART_FAILURE={location[0]}:{location[1]}", flush=True)
+        raise SystemExit(1) from None
