@@ -16,9 +16,9 @@ use lanveriq_desktop_gpui_candidate::{IdleInterval, Page, PackageReview, ThemePr
 use lanveriq_desktop_gpui_candidate::review::{runtime_review_gates, Notice, runtime_diagnostic};
 use lanveriq_desktop_gpui_candidate::host_identity::HostIdentity;
 use lanveriq_desktop_gpui_candidate::runtime_metadata::inspect_runtime;
-use lanveriq_desktop_gpui_candidate::probe_channel::{ProbeState, SessionMode, session_mode, request_once, request_rehearsal_once, request_pairing_once};
+use lanveriq_desktop_gpui_candidate::probe_channel::{ProbeState, SessionMode, session_mode, request_once, request_rehearsal_once, request_pairing_once, request_credential_once};
 use lanveriq_desktop_gpui_candidate::enrollment_rehearsal::Rehearsal;
-use lanveriq_desktop_gpui_candidate::pairing_session::PairingState;
+use lanveriq_desktop_gpui_candidate::pairing_session::{CredentialAction, PairingState};
 mod broker_client;
 use broker_client::{CapabilityStatus, ReviewAction, ReviewStatus, inspect_bounded, review_bounded};
 
@@ -40,6 +40,7 @@ struct Desktop {
     local_probe: ProbeState,
     enrollment_rehearsal: Rehearsal,
     pairing: PairingState,
+    credential_action: CredentialAction,
     system_summary: SystemSummary,
     ime_probe: Option<Entity<InputState>>,
     appearance: ThemePreference,
@@ -76,7 +77,12 @@ impl Desktop {
             plan_unresolved: false,
             local_probe: ProbeState::new(session == SessionMode::Probe),
             enrollment_rehearsal: Rehearsal::new(session == SessionMode::Rehearsal),
-            pairing: PairingState::new(session == SessionMode::Pairing),
+            pairing: PairingState::new(matches!(session, SessionMode::Pairing | SessionMode::Import | SessionMode::Activate)),
+            credential_action: match session {
+                SessionMode::Import => CredentialAction::Import,
+                SessionMode::Activate => CredentialAction::Activate,
+                _ => CredentialAction::Pair,
+            },
             system_summary: SystemSummary::default(),
             ime_probe: None,
             appearance,
@@ -315,26 +321,31 @@ impl Render for Desktop {
             .when(self.inspecting, |content| content.child(hint("正在读取本机数据，旧结果已清空。", cx)));
         if page == Page::Enrollment && self.pairing != PairingState::Unavailable {
             let pairing = self.pairing;
+            let action = self.credential_action;
             content = content.child(panel(cx)
-                .child(section_title("在线设备配对 · 隔离候选"))
-                .child(hint("仅限显式合成配对会话。由独立测试父进程提供一次性凭据与信任根；仅提交公有 CSR，不上传私钥或资产，不启动 Agent。", cx))
+                .child(section_title(action.title()))
+                .child(hint(action.notice(), cx))
                 .child(Checkbox::new("pairing-consent")
-                    .label("已阅读告知并同意一次隔离配对")
+                    .label(action.consent_label())
                     .checked(pairing == PairingState::Consented)
                     .disabled(!matches!(pairing, PairingState::Ready | PairingState::Consented))
                     .on_change(cx.listener(|this, checked: &bool, _, cx| {
                         this.pairing.consent(*checked);
                         cx.notify();
                     })))
-                .child(Label::new(pairing.label()))
+                .child(Label::new(action.label(pairing)))
                 .child(div().flex().flex_wrap().gap_2()
-                    .child(Button::new("pairing-submit").primary().label("提交一次配对")
+                    .child(Button::new("pairing-submit").primary().label(action.button())
                         .disabled(pairing != PairingState::Consented)
                         .on_click(cx.listener(|this, _, _, cx| {
                             if !this.pairing.begin() { return; }
+                            let action = this.credential_action;
                             cx.notify();
                             cx.spawn(async move |this, cx| {
-                                let outcome = cx.background_spawn(async { request_pairing_once() }).await;
+                                let outcome = cx.background_spawn(async move {
+                                    if action == CredentialAction::Pair { request_pairing_once() }
+                                    else { request_credential_once(action) }
+                                }).await;
                                 this.update(cx, |this, cx| {
                                     this.pairing.finish(outcome);
                                     cx.notify();

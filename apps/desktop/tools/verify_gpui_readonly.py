@@ -66,6 +66,11 @@ def validate(root=DESKTOP):
             assert 'b"LANVERIQ_SYNTHETIC_PAIRING_V1\\n"' in data
             assert 'decode_pairing(&stdio_exchange(PAIRING_REQUEST))' in data
             assert data.count("stdio_exchange(PAIRING_REQUEST)") == 1
+            for name, message in (("IMPORT", "IMPORT"), ("ACTIVATE", "ACTIVATE")):
+                assert f'b"LANVERIQ_SYNTHETIC_{message}_V1\\n"' in data
+                assert data.count(f"stdio_exchange({name}_REQUEST)") == 1
+            assert '"--local-synthetic-import"' in data and '"--local-synthetic-activate"' in data
+            assert 'CredentialAction::Pair => PairingState::Unconfirmed' in data
         elif path != pathlib.Path("src/runtime_metadata.rs"):
             assert "std::process" not in data and "Command::new" not in data and "std::env" not in data, path
             assert "std::io::stdin()" not in data and "std::io::stdout()" not in data

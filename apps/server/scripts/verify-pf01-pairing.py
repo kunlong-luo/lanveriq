@@ -242,7 +242,23 @@ wrong_signed = subprocess.run(["openssl", "x509", "-req", "-in", str(csr),
 assert wrong_signed.returncode == 0
 rust_leaf("--import-leaf", wrong_issuer_leaf, leaf_fingerprint(wrong_issuer_leaf), False)
 assert not leaf.exists()
-rust_leaf("--import-leaf", signer_leaf, fingerprint, True)
+def native_credential_action(action, body, marker):
+    repo = Path(__file__).resolve().parents[3]
+    helper = repo / "apps/desktop/tools/credential_live_smoke.py"
+    cmd = ["/usr/bin/xvfb-run", "-a", "-s", "-screen 0 1280x800x24 -nolisten tcp",
+           "/usr/bin/dbus-run-session", "--", "/usr/bin/python3", str(helper),
+           str(parent), ca, action]
+    result = subprocess.run(cmd, input=json.dumps(body).encode(),
+                            capture_output=True, check=False, timeout=150)
+    if result.returncode or marker not in result.stdout:
+        raise SystemExit("FAIL: native explicit " + action + " not confirmed")
+    print(marker.decode("ascii"), flush=True)
+
+if native_mode == "1":
+    native_credential_action("import", {"fingerprint": fingerprint, "pem": signer_leaf.read_text()},
+                             b"PASS: actual native consent triggered reviewed Rust leaf import")
+else:
+    rust_leaf("--import-leaf", signer_leaf, fingerprint, True)
 assert stat.S_IMODE(leaf.stat().st_mode) == 0o600
 rust_leaf("--import-leaf", signer_leaf, fingerprint, False)
 rust_leaf("--inspect-leaf", None, wrong_fp, False)
@@ -266,8 +282,12 @@ def rust_activation(mode, expected, marker=None):
 rust_activation("--inspect-activation", fingerprint)
 rust_activation("--activate", wrong_fp)
 assert not (bundle / "activation-intent.json").exists()
-rust_activation("--activate", fingerprint,
-                b"PASS: Rust exact activation accepted and durably recorded")
+if native_mode == "1":
+    native_credential_action("activate", {"fingerprint": fingerprint},
+                             b"PASS: actual native consent triggered durable Rust activation")
+else:
+    rust_activation("--activate", fingerprint,
+                    b"PASS: Rust exact activation accepted and durably recorded")
 intent_path = bundle / "activation-intent.json"
 accepted_path = bundle / "activation-accepted.json"
 assert all(stat.S_IMODE(p.stat().st_mode) == 0o600 for p in (intent_path, accepted_path))
@@ -298,3 +318,4 @@ if browser:
     print("PASS: real browser issue/review/registration, same Rust identity activation and logout")
 if browser and native_mode == "1":
     print("PASS: actual Chromium and GPUI in ONE isolated registration, original pending identity reopened and activated")
+    print("PASS: all three native consent actions triggered actual Rust pairing, import and activation")

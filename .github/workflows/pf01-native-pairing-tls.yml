@@ -6,6 +6,7 @@ on:
       - '.github/workflows/pf01-native-pairing-tls.yml'
       - 'apps/desktop/src/**'
       - 'apps/desktop/tools/pairing_live_smoke.py'
+      - 'apps/desktop/tools/credential_live_smoke.py'
       - 'apps/desktop/tools/window_smoke.py'
       - 'apps/desktop/tools/enrollment_interaction_smoke.py'
       - 'apps/agent/src/enrollment_linux.rs'

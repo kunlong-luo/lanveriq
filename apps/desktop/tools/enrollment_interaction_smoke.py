@@ -12,7 +12,7 @@ REQUEST = b"LANVERIQ_SYNTHETIC_CSR_V1\n"
 
 
 def exercise(app, wid, env, geometry, scenario="positive", request=REQUEST, reply=b"PREPARED\n",
-             real_reply=None):
+             real_reply=None, expected_live=b"PENDING\n"):
     if real_reply is not None and scenario != "positive":
         raise ValueError("live parent only for the explicit positive fixture")
     assert app.stdin is not None and app.stdout is not None
@@ -122,7 +122,7 @@ def exercise(app, wid, env, geometry, scenario="positive", request=REQUEST, repl
     # gated live fixture supplies a callback, invoked after exact consent/request.
     if real_reply is not None:
         reply = real_reply()
-        if reply != b"PENDING\n":
+        if reply != expected_live:
             raise RuntimeError("actual pairing result not confirmed")
         no_request()
     app.stdin.write(reply)
@@ -136,7 +136,7 @@ def exercise(app, wid, env, geometry, scenario="positive", request=REQUEST, repl
     command(["/usr/bin/xdotool", "mousemove", "--window", wid, "90", "145", "click", "1"], env)
     no_request()
     print("PASS: native consent/withdrawal, one fixed request and no repeat; "
-          + ("actual pending receipt" if real_reply is not None else "synthetic reply"), flush=True)
+          + ("actual bounded receipt" if real_reply is not None else "synthetic reply"), flush=True)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 //! Page-local synthetic pairing. A reply never grants activation or installation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PairingState {
-    Unavailable, Ready, Consented, Running, Pending, Rejected, Unconfirmed, Consumed,
+    Unavailable, Ready, Consented, Running, Pending, Confirmed, Rejected, Unconfirmed, Consumed,
 }
 impl PairingState {
     pub fn new(session: bool) -> Self {
@@ -20,13 +20,13 @@ impl PairingState {
     pub fn finish(&mut self, result: Self) {
         if *self == Self::Running {
             *self = match result {
-                Self::Pending | Self::Rejected | Self::Unconfirmed => result,
+                Self::Pending | Self::Confirmed | Self::Rejected | Self::Unconfirmed => result,
                 _ => Self::Unconfirmed,
             };
         }
     }
     pub const fn can_cancel(self) -> bool {
-        matches!(self, Self::Consented | Self::Running | Self::Pending | Self::Rejected | Self::Unconfirmed)
+        matches!(self, Self::Consented | Self::Running | Self::Pending | Self::Confirmed | Self::Rejected | Self::Unconfirmed)
     }
     pub fn cancel(&mut self) {
         *self = match *self {
@@ -42,12 +42,63 @@ impl PairingState {
             Self::Consented => "已同意一次隔离配对 · 未配对",
             Self::Running => "正在提交 · 注册未确认",
             Self::Pending => "隔离配对回执已确认 · 等待审核（非激活）",
+            Self::Confirmed => "本次隔离操作回执已确认 · 非在线证明",
             Self::Rejected => "本次配对被拒绝 · 不自动重试",
             Self::Unconfirmed => "配对结果未确认 · 保留原密钥并核对",
             Self::Consumed => "本次会话结束 · 服务器结果须独立核对",
         }
     }
 }
+/// Each independent, single-use session exposes exactly one scoped action.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CredentialAction { Pair, Import, Activate }
+
+impl CredentialAction {
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Pair => "在线设备配对 · 隔离候选",
+            Self::Import => "审核证书导入 · 隔离候选",
+            Self::Activate => "设备激活 · 隔离候选",
+        }
+    }
+    pub const fn notice(self) -> &'static str {
+        match self {
+            Self::Pair => "仅限显式合成配对会话。由独立测试父进程提供一次性凭据与信任根；仅提交公有 CSR，不上传私钥或资产，不启动 Agent。",
+            Self::Import => "独立执行端提供已审核公有证书、可信指纹与专用 CA。验证原身份，不替换私钥、不联网、不激活。",
+            Self::Activate => "独立执行端核验已导入证书与原身份，保存激活意图并只发送一次 mTLS 激活。不启动 Agent。",
+        }
+    }
+    pub const fn consent_label(self) -> &'static str {
+        match self {
+            Self::Pair => "已阅读告知并同意一次隔离配对",
+            Self::Import => "同意一次已审核公有证书导入",
+            Self::Activate => "同意一次隔离设备激活",
+        }
+    }
+    pub const fn button(self) -> &'static str {
+        match self {
+            Self::Pair => "提交一次配对",
+            Self::Import => "验证并导入证书",
+            Self::Activate => "提交一次激活",
+        }
+    }
+    pub const fn label(self, state: PairingState) -> &'static str {
+        use PairingState::*;
+        if matches!(self, Self::Pair) { return state.label(); }
+        match (self, state) {
+            (Self::Import, Confirmed) => "公有证书导入已确认 · 未激活",
+            (Self::Activate, Confirmed) => "历史激活回执已确认 · 非当前在线证明",
+            (_, Ready) => "等待明确同意 · 未执行",
+            (_, Consented) => "已同意本次操作 · 未执行",
+            (_, Running) => "操作执行中 · 尚未确认",
+            (_, Rejected) => "本次操作被拒绝 · 不自动重试",
+            (_, Unconfirmed | Pending) => "结果未确认 · 保留原身份并核对",
+            (_, Consumed) => "本次会话结束 · 须独立核对结果",
+            _ => "普通启动 · 不可操作",
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -67,7 +118,7 @@ mod tests {
     }
     #[test]
     fn one_submission_only_and_late_reply_ignored() {
-        for outcome in [PairingState::Pending, PairingState::Rejected, PairingState::Unconfirmed] {
+        for outcome in [PairingState::Pending, PairingState::Confirmed, PairingState::Rejected, PairingState::Unconfirmed] {
             let mut state = PairingState::new(true);
             state.consent(true);
             assert!(state.begin());

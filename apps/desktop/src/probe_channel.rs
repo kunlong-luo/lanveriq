@@ -7,6 +7,8 @@ use std::io::{Read, Write};
 const REQUEST: &[u8] = b"LANVERIQ_LOCAL_PROBE_V1\n";
 const REHEARSAL_REQUEST: &[u8] = b"LANVERIQ_SYNTHETIC_CSR_V1\n";
 const PAIRING_REQUEST: &[u8] = b"LANVERIQ_SYNTHETIC_PAIRING_V1\n";
+const IMPORT_REQUEST: &[u8] = b"LANVERIQ_SYNTHETIC_IMPORT_V1\n";
+const ACTIVATE_REQUEST: &[u8] = b"LANVERIQ_SYNTHETIC_ACTIVATE_V1\n";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ProbeState {
@@ -60,7 +62,7 @@ impl ProbeState {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum SessionMode { Offline, Probe, Rehearsal, Pairing }
+pub enum SessionMode { Offline, Probe, Rehearsal, Pairing, Import, Activate }
 
 fn parse_mode(first: Option<&str>, extra: bool) -> SessionMode {
     if extra { return SessionMode::Offline; }
@@ -68,6 +70,8 @@ fn parse_mode(first: Option<&str>, extra: bool) -> SessionMode {
         Some("--local-probe-session") => SessionMode::Probe,
         Some("--local-enrollment-rehearsal") => SessionMode::Rehearsal,
         Some("--local-synthetic-pairing") => SessionMode::Pairing,
+        Some("--local-synthetic-import") => SessionMode::Import,
+        Some("--local-synthetic-activate") => SessionMode::Activate,
         _ => SessionMode::Offline,
     }
 }
@@ -139,6 +143,27 @@ pub fn request_pairing_once() -> crate::pairing_session::PairingState {
     decode_pairing(&stdio_exchange(PAIRING_REQUEST))
 }
 
+fn decode_credential(reply: &[u8], action: crate::pairing_session::CredentialAction) -> crate::pairing_session::PairingState {
+    use crate::pairing_session::{CredentialAction, PairingState};
+    match (action, reply) {
+        (CredentialAction::Import, b"IMPORTED\n") |
+        (CredentialAction::Activate, b"ACCEPTED\n") => PairingState::Confirmed,
+        (_, b"REJECTED\n") => PairingState::Rejected,
+        _ => PairingState::Unconfirmed,
+    }
+}
+
+/// Distinct fixed protocols; no secret, certificate, path or address crosses
+/// this UI boundary. The independent parent owns all authorization and work.
+pub fn request_credential_once(action: crate::pairing_session::CredentialAction) -> crate::pairing_session::PairingState {
+    use crate::pairing_session::{CredentialAction, PairingState};
+    match action {
+        CredentialAction::Import => decode_credential(&stdio_exchange(IMPORT_REQUEST), action),
+        CredentialAction::Activate => decode_credential(&stdio_exchange(ACTIVATE_REQUEST), action),
+        CredentialAction::Pair => PairingState::Unconfirmed,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -149,7 +174,9 @@ mod tests {
         assert_eq!(parse_mode(Some("--local-probe-session"), false), SessionMode::Probe);
         assert_eq!(parse_mode(Some("--local-enrollment-rehearsal"), false), SessionMode::Rehearsal);
         assert_eq!(parse_mode(Some("--local-synthetic-pairing"), false), SessionMode::Pairing);
-        for arg in ["--local-probe-session", "--local-enrollment-rehearsal", "--local-synthetic-pairing"] {
+        assert_eq!(parse_mode(Some("--local-synthetic-import"), false), SessionMode::Import);
+        assert_eq!(parse_mode(Some("--local-synthetic-activate"), false), SessionMode::Activate);
+        for arg in ["--local-probe-session", "--local-enrollment-rehearsal", "--local-synthetic-pairing", "--local-synthetic-import", "--local-synthetic-activate"] {
             assert_eq!(parse_mode(Some(arg), true), SessionMode::Offline);
         }
         assert_eq!(parse_mode(Some("--local-enrollment-rehearsal=x"), false), SessionMode::Offline);
@@ -184,6 +211,25 @@ mod tests {
             assert_eq!(decode_pairing(&exchange(&mut written, reply, PAIRING_REQUEST)), expected);
             assert_eq!(written, PAIRING_REQUEST);
         }
+    }
+
+    #[test]
+    fn credential_replies_are_action_specific_and_never_active_state() {
+        use crate::pairing_session::{CredentialAction, PairingState};
+        for (action, request, reply) in [
+            (CredentialAction::Import, IMPORT_REQUEST, &b"IMPORTED\n"[..]),
+            (CredentialAction::Activate, ACTIVATE_REQUEST, &b"ACCEPTED\n"[..]),
+        ] {
+            let mut written = Vec::new();
+            assert_eq!(decode_credential(&exchange(&mut written, reply, request), action), PairingState::Confirmed);
+            assert_eq!(written, request);
+            for wrong in [&b"ACTIVE\n"[..], &b"PENDING\n"[..], &b"IMPORTED\nextra"[..], &b""[..]] {
+                assert_eq!(decode_credential(wrong, action), PairingState::Unconfirmed);
+            }
+        }
+        assert_eq!(decode_credential(b"IMPORTED\n", CredentialAction::Activate), PairingState::Unconfirmed);
+        assert_eq!(decode_credential(b"ACCEPTED\n", CredentialAction::Import), PairingState::Unconfirmed);
+        assert_eq!(decode_credential(b"ACCEPTED\n", CredentialAction::Pair), PairingState::Unconfirmed);
     }
 
     #[test]
