@@ -273,7 +273,16 @@ fn private_material(path: &Path, owner: u32, max: u64) -> Result<Vec<u8>, Pendin
 fn public_key(path: &Path, csr: bool) -> Result<Vec<u8>, PendingCustodyError> {
     let mut cmd = Command::new(OPENSSL);
     if csr {
-        cmd.args(["req", "-verify", "-pubkey", "-noout", "-in"]);
+        // Keep the verify diagnostic out of the public-key bytes compared below.
+        run(&[
+            "req",
+            "-in",
+            path.to_str().ok_or(PendingCustodyError::UnsafeBundle)?,
+            "-verify",
+            "-noout",
+        ])
+        .map_err(|_| PendingCustodyError::UnsafeBundle)?;
+        cmd.args(["req", "-pubkey", "-noout", "-in"]);
     } else {
         cmd.args(["pkey", "-pubout", "-in"]);
     }
