@@ -15,7 +15,7 @@ use lanveriq_desktop_gpui_candidate::{IdleInterval, Page, PackageReview, ThemePr
 
 use lanveriq_desktop_gpui_candidate::review::{runtime_review_gates, Notice, runtime_diagnostic};
 use lanveriq_desktop_gpui_candidate::host_identity::HostIdentity;
-use lanveriq_desktop_gpui_candidate::runtime_metadata::{inspect_local_enrollment, inspect_runtime, import_local_reviewed_leaf, valid_public_handoff_input, pair_local_enrollment};
+use lanveriq_desktop_gpui_candidate::runtime_metadata::{inspect_local_enrollment, inspect_runtime, import_local_reviewed_leaf, valid_public_handoff_input, pair_local_enrollment, activate_local_enrollment};
 use lanveriq_desktop_gpui_candidate::probe_channel::{ProbeState, SessionMode, session_mode, request_once, request_rehearsal_once, request_pairing_once, request_credential_once, request_lifecycle_once, request_recovery_once, request_input_pairing_once, valid_pairing_input};
 use lanveriq_desktop_gpui_candidate::enrollment_recovery::{RecoveryStatus, RecoveryView};
 use lanveriq_desktop_gpui_candidate::enrollment_rehearsal::Rehearsal;
@@ -50,6 +50,7 @@ struct Desktop {
     recovery: RecoveryView,
     ordinary_recovery: bool,
     ordinary_import: PairingState,
+    ordinary_activation: PairingState,
     import_input: Option<Entity<InputState>>,
     import_deadline: Option<std::time::Instant>,
     system_summary: SystemSummary,
@@ -97,6 +98,7 @@ impl Desktop {
             recovery: RecoveryView::new(matches!(session, SessionMode::Recovery | SessionMode::Offline)),
             ordinary_recovery: session == SessionMode::Offline,
             ordinary_import: PairingState::new(session == SessionMode::Offline),
+            ordinary_activation: PairingState::new(session == SessionMode::Offline),
             import_input: None,
             import_deadline: None,
             credential_action: match session {
@@ -284,6 +286,9 @@ impl Render for Desktop {
                         this.recovery.invalidate();
                         if this.ordinary_import != PairingState::Unavailable {
                             this.ordinary_import = PairingState::Consumed;
+                        }
+                        if this.ordinary_activation != PairingState::Unavailable {
+                            this.ordinary_activation = PairingState::Consumed;
                         }
                     }
                     if let Some(input) = this.import_input.take() {
@@ -659,7 +664,11 @@ impl Render for Desktop {
                             cx.spawn(async move |this, cx| {
                                 let outcome = cx.background_spawn(async move { import_local_reviewed_leaf(true, payload) }).await;
                                 this.update(cx, |this, cx| {
+                                    let running = this.ordinary_import == PairingState::Running;
                                     this.ordinary_import.finish(outcome);
+                                    if running && this.ordinary_import == PairingState::Confirmed {
+                                        this.recovery = RecoveryView::Observed(RecoveryStatus::ReviewedLeaf);
+                                    }
                                     cx.notify();
                                 }).ok();
                             }).detach();
@@ -672,9 +681,63 @@ impl Render for Desktop {
                             }
                             this.import_deadline = None;
                             this.ordinary_import = PairingState::Consumed;
+                            if this.recovery == RecoveryView::Observed(RecoveryStatus::ReviewedLeaf) {
+                                this.recovery.invalidate();
+                                this.ordinary_activation = PairingState::Consumed;
+                            }
                             cx.notify();
                         }))))
                 .child(hint("同意导入后 120 秒内提交一次。提交后取消仅清除界面结果，执行端可能已导入；保留原身份并核对，不自动重试、不激活。", cx)));
+        }
+        if page == Page::Enrollment && self.ordinary_recovery {
+            let state = self.ordinary_activation;
+            let ready = self.recovery == RecoveryView::Observed(RecoveryStatus::ReviewedLeaf)
+                && self.ordinary_import == PairingState::Confirmed;
+            content = content.child(panel(cx)
+                .child(section_title("设备激活 · 回环开发候选"))
+                .child(hint("须先确认本次证书导入，再由系统管理员独立批准激活程序和本设备。只提交一次固定回环 mTLS 激活，不启动 Agent、不联网采集、不自启。", cx))
+                .child(Checkbox::new("ordinary-activate-consent")
+                    .label("同意一次隔离设备激活")
+                    .checked(state == PairingState::Consented)
+                    .disabled(!ready || !matches!(state, PairingState::Ready | PairingState::Consented))
+                    .on_change(cx.listener(|this, checked: &bool, _, cx| {
+                        if this.recovery != RecoveryView::Observed(RecoveryStatus::ReviewedLeaf)
+                            || this.ordinary_import != PairingState::Confirmed { return; }
+                        this.ordinary_activation.consent(*checked);
+                        cx.notify();
+                    })))
+                .child(Label::new(CredentialAction::Activate.label(state)))
+                .child(div().flex().flex_wrap().gap_2()
+                    .child(Button::new("ordinary-activate-submit").primary().label("提交一次激活")
+                        .disabled(!ready || state != PairingState::Consented)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if this.recovery != RecoveryView::Observed(RecoveryStatus::ReviewedLeaf)
+                                || this.ordinary_import != PairingState::Confirmed
+                                || !this.ordinary_activation.begin() { return; }
+                            this.recovery.invalidate();
+                            cx.notify();
+                            cx.spawn(async move |this, cx| {
+                                let outcome = cx.background_spawn(async { activate_local_enrollment(true) }).await;
+                                this.update(cx, |this, cx| {
+                                    let running = this.ordinary_activation == PairingState::Running;
+                                    this.ordinary_activation.finish(outcome);
+                                    if running && this.ordinary_activation == PairingState::Confirmed {
+                                        this.recovery = RecoveryView::Observed(RecoveryStatus::HistoricalAcceptance);
+                                    }
+                                    cx.notify();
+                                }).ok();
+                            }).detach();
+                        })))
+                    .child(Button::new("ordinary-activate-clear").label("取消或清除结果")
+                        .disabled(!state.can_cancel())
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.ordinary_activation.cancel();
+                            if this.recovery == RecoveryView::Observed(RecoveryStatus::HistoricalAcceptance) {
+                                this.recovery.invalidate();
+                            }
+                            cx.notify();
+                        }))))
+                .child(hint("取消不会撤销已提交事务；未确认时保留原身份并由管理员核对，不自动重试。历史激活回执不是当前在线证明。", cx)));
         }
         if page == Page::Configuration {
             let draft = self.workspace.server_draft();

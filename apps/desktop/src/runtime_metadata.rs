@@ -119,7 +119,8 @@ fn bounded_process(args: &[&str], data_home: Option<&std::ffi::OsStr>, input: Op
     use std::io::Write;
     use std::process::{Command, Stdio};
     let mut command = Command::new("/usr/bin/timeout");
-    let deadline = if args == ["/usr/bin/lanveriq-agent", "enrollment-pair-loopback", "--confirm"] {
+    let deadline = if args == ["/usr/bin/lanveriq-agent", "enrollment-pair-loopback", "--confirm"]
+        || args == ["/usr/bin/lanveriq-agent", "enrollment-activate-loopback", "--confirm"] {
         ["--kill-after=1s", "20s"]
     } else if input.is_some() { ["--kill-after=1s", "10s"] } else { ["--kill-after=1s", "3s"] };
     command.args(deadline).args(args)
@@ -182,7 +183,7 @@ fn decode_local_status(raw: &str) -> crate::enrollment_recovery::RecoveryStatus 
 
 #[cfg(target_os = "linux")]
 #[derive(Clone, Copy)]
-enum LocalEnrollmentAction { Status, Import, Pair }
+enum LocalEnrollmentAction { Status, Import, Pair, Activate }
 
 #[cfg(target_os = "linux")]
 fn trusted_agent_data_home(action: LocalEnrollmentAction) -> Option<std::path::PathBuf> {
@@ -196,6 +197,7 @@ fn trusted_agent_data_home(action: LocalEnrollmentAction) -> Option<std::path::P
         LocalEnrollmentAction::Status => Path::new("/etc/lanveriq-agent/enrollment-status.sha256"),
         LocalEnrollmentAction::Import => Path::new("/etc/lanveriq-agent/enrollment-import.sha256"),
         LocalEnrollmentAction::Pair => Path::new("/etc/lanveriq-agent/enrollment-pair.sha256"),
+        LocalEnrollmentAction::Activate => Path::new("/etc/lanveriq-agent/enrollment-activate.sha256"),
     };
     if !protected_file(binary, true) || !protected_file(pin, false) { return None; }
     let mut raw = String::new();
@@ -282,6 +284,28 @@ pub fn pair_local_enrollment(confirmed: bool, token: String) -> crate::pairing_s
             Some(data.as_os_str()), Some(&frame));
         frame.fill(0);
         result.as_deref().map(decode_pair_result).unwrap_or(Unconfirmed)
+    }
+    #[cfg(not(target_os = "linux"))]
+    { Unconfirmed }
+}
+
+fn decode_activation_result(raw: &str) -> crate::pairing_session::PairingState {
+    if raw == "HISTORICAL_ACCEPTANCE\n" { crate::pairing_session::PairingState::Confirmed }
+    else { crate::pairing_session::PairingState::Unconfirmed }
+}
+
+/// One explicit, independently approved loopback activation. The Agent
+/// independently checks the original reviewed identity and persists intent.
+/// No user-controlled frame, destination, credential, or automatic retry.
+pub fn activate_local_enrollment(confirmed: bool) -> crate::pairing_session::PairingState {
+    use crate::pairing_session::PairingState::Unconfirmed;
+    if !confirmed { return Unconfirmed; }
+    #[cfg(target_os = "linux")]
+    {
+        let Some(data) = trusted_agent_data_home(LocalEnrollmentAction::Activate) else { return Unconfirmed; };
+        bounded_process(&["/usr/bin/lanveriq-agent", "enrollment-activate-loopback", "--confirm"],
+            Some(data.as_os_str()), Some(b"ACTIVATE\n"))
+            .as_deref().map(decode_activation_result).unwrap_or(Unconfirmed)
     }
     #[cfg(not(target_os = "linux"))]
     { Unconfirmed }
@@ -375,6 +399,15 @@ mod tests {
         assert_eq!(decode_pair_result("AWAITING_REVIEW\n"), Pending);
         for invalid in ["", "AWAITING_REVIEW", "AWAITING_REVIEW\nextra", "ACTIVE\n", "REVIEWED_LEAF\n"] {
             assert_eq!(decode_pair_result(invalid), Unconfirmed);
+        }
+    }
+    #[test]
+    fn activation_requires_consent_and_exact_historical_receipt() {
+        use crate::pairing_session::PairingState::*;
+        assert_eq!(activate_local_enrollment(false), Unconfirmed);
+        assert_eq!(decode_activation_result("HISTORICAL_ACCEPTANCE\n"), Confirmed);
+        for invalid in ["", "HISTORICAL_ACCEPTANCE", "HISTORICAL_ACCEPTANCE\nextra", "ACTIVE\n", "REVIEWED_LEAF\n", "ACTIVATION_UNCONFIRMED\n"] {
+            assert_eq!(decode_activation_result(invalid), Unconfirmed);
         }
     }
     #[test]

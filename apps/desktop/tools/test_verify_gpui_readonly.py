@@ -104,6 +104,20 @@ class GPUIReadonlyTests(unittest.TestCase):
                 guard.validate(self.root)
             path.write_text(original)
 
+    def test_activation_requires_separate_pin_fixed_frame_and_command(self):
+        for old, new in (
+            ('Path::new("/etc/lanveriq-agent/enrollment-activate.sha256")', 'Path::new("/etc/lanveriq-agent/enrollment-import.sha256")'),
+            ('["/usr/bin/lanveriq-agent", "enrollment-activate-loopback", "--confirm"]', '["/usr/bin/lanveriq-agent", "send", "--confirm"]'),
+            ('Some(b"ACTIVATE\\n")', 'Some(b"OTHER\\n")'),
+            ('if !confirmed { return Unconfirmed; }', 'if false { return Unconfirmed; }'),
+        ):
+            path = self.root / "src/runtime_metadata.rs"
+            original = path.read_text()
+            self.mutate("src/runtime_metadata.rs", old, new)
+            with self.assertRaises(AssertionError):
+                guard.validate(self.root)
+            path.write_text(original)
+
     def test_process_refresh_rejected(self):
         self.mutate("src/system_summary.rs", "RefreshKind::new()", "RefreshKind::new_all()")
         with self.assertRaises(AssertionError):

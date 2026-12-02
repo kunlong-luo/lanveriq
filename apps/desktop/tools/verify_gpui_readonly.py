@@ -47,7 +47,7 @@ def validate(root=DESKTOP):
             assert "file.take(16_385)" in data and "ordinary_user" in data
         elif path == pathlib.Path("src/runtime_metadata.rs"):
             # The sole process/pipe-write exception is pinned as reviewed source.
-            assert hashlib.sha256((root / path).read_bytes()).hexdigest() == "8de886b53deee71fc05a2a05070d9ee13801347018448e1662b794a1fdaee472", path
+            assert hashlib.sha256((root / path).read_bytes()).hexdigest() == "aa273c79ed1801128c76fc9ead3beed236b0108370d408316050b93093034f5b", path
             assert data.count("std::process") == 1 and data.count("Command::new") == 1
             assert data.count("std::io::Write") == 1 and data.count("pipe.write_all(body)") == 1
             assert data.count("Stdio::piped()") == 2 and data.count("child.stdin.take()") == 1
@@ -62,6 +62,10 @@ def validate(root=DESKTOP):
             assert data.index('drop(token);') < data.index('Some(&frame)') < data.index('frame.fill(0);')
             assert 'trusted_agent_data_home(LocalEnrollmentAction::Import)' in data
             assert data.index('if !confirmed || !valid_public_handoff_input(&payload)') < data.index('trusted_agent_data_home(LocalEnrollmentAction::Import)')
+            assert 'Path::new("/etc/lanveriq-agent/enrollment-activate.sha256")' in data
+            assert data.count('["/usr/bin/lanveriq-agent", "enrollment-activate-loopback", "--confirm"]') == 2
+            assert data.count('Some(b"ACTIVATE\\n")') == 1
+            assert data.index('if !confirmed { return Unconfirmed; }') < data.index('trusted_agent_data_home(LocalEnrollmentAction::Activate)')
             assert data.count('fn bounded_process(') == 1 and 'pub fn bounded_process(' not in data
             assert 'value.len() <= 32768' in data
             assert 'Command::new("/usr/bin/timeout")' in data
@@ -126,7 +130,7 @@ def validate(root=DESKTOP):
     assert (root / "src/broker_client.rs").is_file()
     main = (root / "src/main.rs").read_text()
     assert '.disabled(true).tooltip("未获独立授权，当前不可操作")' in main
-    return "PASS: GPUI read-only queries and fixed offline import and loopback pairing source boundary (nonrelease)"
+    return "PASS: GPUI read-only queries and fixed offline import, loopback pairing and activation source boundary (nonrelease)"
 
 
 if __name__ == "__main__":

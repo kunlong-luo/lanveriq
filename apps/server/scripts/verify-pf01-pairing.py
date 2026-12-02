@@ -632,9 +632,13 @@ elif os.environ.get("LANVERIQ_SYNTHETIC_PF01_ACTUAL_AGENT", "0") == "1":
     approval.chmod(0o600)
     # Synthetic approval is separate from the previous pairing/import
     # authority. No host /etc, Docker socket or issuer private key is mounted.
+    activation_bridge = executable.with_name("pf01-activate-bridge")
+    assert activation_bridge.is_file() and activation_bridge.stat().st_uid == os.getuid()
     driver = """
-import json, os, pathlib, subprocess, sys
+import hashlib, json, os, pathlib, shutil, subprocess, sys
 assert os.getuid() == 0
+shutil.copyfile('/mnt/agent', '/usr/bin/lanveriq-agent')
+os.chmod('/usr/bin/lanveriq-agent', 0o755)
 root = pathlib.Path('/etc/lanveriq-agent')
 policy = root / 'enrollment-activate-loopback.json'
 ca = root / 'enrollment-activate-server-ca.pem'
@@ -654,7 +658,7 @@ accepted = target / 'activation-accepted.json'
 assert not intent.exists() and not accepted.exists()
 command = ['/usr/bin/setpriv', '--reuid='+str(uid), '--regid='+str(gid),
            '--clear-groups', '--no-new-privs', '/usr/bin/env', '-i',
-           'XDG_DATA_HOME=/mnt/data', '/mnt/agent', 'enrollment-activate-loopback']
+           'XDG_DATA_HOME=/mnt/data', '/usr/bin/lanveriq-agent', 'enrollment-activate-loopback']
 def call(body=b'ACTIVATE\\n', confirm=True):
     return subprocess.run(command+(['--confirm'] if confirm else []),
                           input=body, capture_output=True, timeout=25)
@@ -685,14 +689,36 @@ deny()
 policy.chmod(0o644)
 deny(b'ACTIVATE')
 deny(b'ACTIVATE\\nextra')
-out = call()
-assert out.returncode == 0 and out.stdout == b'HISTORICAL_ACCEPTANCE\\n' and not out.stderr
+def desktop(confirm=True):
+    out = subprocess.run(command[:-2]+['/mnt/activate-bridge']+(['--confirm'] if confirm else []),
+                         input=b'', capture_output=True, timeout=27)
+    assert out.returncode == 0 and not out.stderr
+    return out.stdout
+def bridge_deny(confirm=True):
+    assert desktop(confirm) == b'Unconfirmed\\n'
+    assert {p.name:p.read_bytes() for p in target.iterdir()} == before
+pin = root / 'enrollment-activate.sha256'
+digest = hashlib.sha256(pathlib.Path('/usr/bin/lanveriq-agent').read_bytes()).hexdigest()
+for other in ('enrollment-status.sha256','enrollment-pair.sha256','enrollment-import.sha256'):
+    (root / other).write_text(digest+'\\n')
+    (root / other).chmod(0o644)
+bridge_deny()
+pin.write_text('0'*64+'\\n')
+pin.chmod(0o644)
+bridge_deny()
+pin.write_text(digest+'\\n')
+bridge_deny(False)
+provision(dict(approved, uid=uid+1))
+bridge_deny()
+provision(approved)
+assert desktop() == b'Confirmed\\n'
 assert intent.is_file() and accepted.is_file()
 assert all((target/name).read_bytes() == value for name,value in before.items())
 assert set(p.name for p in target.iterdir()) == set(before) | {intent.name,accepted.name}
 after = {p.name:p.read_bytes() for p in target.iterdir()}
 again = call()
 assert again.returncode != 0 and not again.stdout
+assert desktop() == b'Unconfirmed\\n'
 assert {p.name:p.read_bytes() for p in target.iterdir()} == after
 print('PASS: actual non-root Agent independent activation and repeat denial', flush=True)
 """
@@ -704,6 +730,7 @@ print('PASS: actual non-root Agent independent activation and repeat denial', fl
             "--cap-add", "DAC_OVERRIDE", "--cap-add", "FOWNER",
             "--security-opt", "no-new-privileges", "--pids-limit", "128", "--memory", "512m",
             "--mount", f"type=bind,src={executable},dst=/mnt/agent,readonly",
+            "--mount", f"type=bind,src={activation_bridge},dst=/mnt/activate-bridge,readonly",
             "--mount", f"type=bind,src={Path(ca).resolve()},dst=/mnt/ca,readonly",
             "--mount", f"type=bind,src={approval},dst=/mnt/approval,readonly",
             "--mount", f"type=bind,src={parent},dst=/mnt/data/lanveriq/enrollment",
@@ -713,6 +740,7 @@ print('PASS: actual non-root Agent independent activation and repeat denial', fl
         if result.returncode or result.stdout != marker:
             raise SystemExit("FAIL: actual independently approved Agent activation fixture")
         print(marker.decode("ascii").strip())
+        print("PASS: same-source desktop activation bridge required separate executable pin and independent approval")
     finally:
         subprocess.run(["docker", "rm", "-f", name], stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, check=False, timeout=15)
