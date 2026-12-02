@@ -287,3 +287,5 @@ print("PASS: independently signed leaf, scoped registration, exact mTLS activati
 print("NOT PROVEN: ordinary product enrollment, production deployment or independent L3")
 if browser:
     print("PASS: real browser issue/review/registration, same Rust identity activation and logout")
+if browser and native_mode == "1":
+    print("PASS: actual Chromium and GPUI in ONE isolated registration, original pending identity reopened and activated")

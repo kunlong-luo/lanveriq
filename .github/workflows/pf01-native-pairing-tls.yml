@@ -1,4 +1,4 @@
-name: PF-01 native GPUI actual isolated pairing TLS
+name: PF-01 actual browser and native GPUI same-device enrollment TLS
 on:
   push:
     branches: [main]
@@ -8,12 +8,16 @@ on:
       - 'apps/desktop/tools/pairing_live_smoke.py'
       - 'apps/desktop/tools/window_smoke.py'
       - 'apps/desktop/tools/enrollment_interaction_smoke.py'
-      - 'apps/agent/examples/linux_pairing_synthetic.rs'
       - 'apps/agent/src/enrollment_linux.rs'
-      - 'apps/agent/src/transport.rs'
+      - 'apps/web/src/staged-*.tsx'
+      - 'apps/web/src/lib/staged-*.ts'
+      - 'apps/web/scripts/install-synthetic-pf01-fixture.mjs'
+      - 'apps/server/scripts/pf01_browser_fixture.py'
       - 'apps/server/scripts/verify-pf01-pairing.py'
       - 'apps/server/scripts/verify-agent-upstream-tls.sh'
       - 'apps/server/src/main/java/com/lanveriq/server/enrollment/**'
+      - 'apps/agent/examples/linux_pairing_synthetic.rs'
+      - 'apps/agent/src/transport.rs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,9 +25,19 @@ concurrency:
   group: lanveriq-pf01-native-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  native-pairing:
+  joint-pairing:
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 90
+    env:
+      LANVERIQ_SYNTHETIC_PF01_PAIRING: '1'
+      LANVERIQ_SYNTHETIC_PF01_BROWSER: '1'
+      LANVERIQ_SYNTHETIC_PF01_NATIVE: '1'
+      LANVERIQ_SYNTHETIC_CADDY_BRIDGE: '1'
+      LANVERIQ_SYNTHETIC_CONSOLE_SESSION: '1'
+      LANVERIQ_SYNTHETIC_BROWSER_PROBE: '1'
+      LANVERIQ_SYNTHETIC_NEXTJS_PROBE: '1'
+      PLAYWRIGHT_BROWSERS_PATH: /tmp/lanveriq-playwright-browsers
+      NEXT_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -33,6 +47,23 @@ jobs:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v6
+      - uses: pnpm/setup@v3
+        with:
+          version: '12.23.0'
+          runtime: node@24.22.3
+          working-directory: apps/web
+          install: true
+          require-lockfile: true
+          cache: false
+      - name: Build actual temporary enrollment candidate
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          pnpm run verify:routes
+          pnpm test
+          node scripts/install-synthetic-pf01-fixture.mjs
+          pnpm typecheck
+          pnpm build
       - name: Install isolated native build and X11 prerequisites
         run: |
           sudo apt-get -o APT::Get::AllowUnauthenticated=false update
@@ -49,15 +80,34 @@ jobs:
           rustup toolchain install 1.100.0 --profile minimal
           python3 apps/desktop/tools/verify_gpui_readonly.py
           (cd apps/desktop && sha256sum --check --strict Cargo.lock.sha256 && cargo +1.100.0 build --locked)
-          (cd apps/agent && cargo +1.100.0 build --locked --example linux_pairing_synthetic)
-      - name: Actual GPUI consent to real Rust CSR TLS, admin review and same-identity activation
-        env:
-          LANVERIQ_SYNTHETIC_PF01_PAIRING: '1'
-          LANVERIQ_SYNTHETIC_PF01_NATIVE: '1'
-          LANVERIQ_SYNTHETIC_CADDY_BRIDGE: '1'
-          LANVERIQ_SYNTHETIC_CONSOLE_SESSION: '1'
+      - name: Build actual Rust and install isolated Chromium
         run: |
           set -euo pipefail
-          bash -n apps/server/scripts/verify-agent-upstream-tls.sh
-          python3 -m py_compile apps/desktop/tools/pairing_live_smoke.py apps/server/scripts/verify-pf01-pairing.py
+          rustup toolchain install 1.100.0 --profile minimal
+          (cd apps/agent && cargo +1.100.0 build --locked --example linux_pairing_synthetic)
+          python3 -m venv "$RUNNER_TEMP/lanveriq-playwright"
+          "$RUNNER_TEMP/lanveriq-playwright/bin/python" -m pip install --disable-pip-version-check 'playwright==1.64.1'
+          "$RUNNER_TEMP/lanveriq-playwright/bin/python" -m playwright install --with-deps chromium
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libnss3-tools
+      - name: Real Chromium issue, actual GPUI consent, Rust pairing and same-device activation
+        env:
+          LANVERIQ_BROWSER_PYTHON: ${{ runner.temp }}/lanveriq-playwright/bin/python
+        run: |
+          set -euo pipefail
+          if (echo > /dev/tcp/127.0.0.1/3100) >/dev/null 2>&1; then exit 1; fi
+          umask 077
+          export LANVERIQ_SYNTHETIC_EDGE_SECRET
+          LANVERIQ_SYNTHETIC_EDGE_SECRET="$(openssl rand -hex 32)"
+          (cd apps/web && pnpm exec next start --hostname 127.0.0.1 --port 3100) > "$RUNNER_TEMP/pf01-next.log" 2>&1 &
+          next_pid=$!
+          trap 'kill "$next_pid" >/dev/null 2>&1 || true; wait "$next_pid" >/dev/null 2>&1 || true' EXIT
+          ready=0
+          for _ in $(seq 1 80); do
+            kill -0 "$next_pid" >/dev/null 2>&1 || exit 1
+            if curl --silent --fail --noproxy '*' --max-time 3 -o /dev/null http://127.0.0.1:3100/synthetic-pf01-enrollment; then ready=1; break; fi
+            sleep 0.5
+          done
+          test "$ready" = 1
+          python3 -m py_compile apps/server/scripts/pf01_browser_fixture.py apps/server/scripts/verify-pf01-pairing.py
           bash apps/server/scripts/verify-agent-upstream-tls.sh
