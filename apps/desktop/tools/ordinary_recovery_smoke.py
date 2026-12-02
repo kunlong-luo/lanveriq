@@ -18,7 +18,8 @@ PIN = "/etc/lanveriq-agent/enrollment-reviewed-status.sha256"
 DATA = "/mnt/data"
 MARKER = "PASS: ordinary GPUI explicit recovery used actual fixed Agent command"
 IMPORT_MARKER = "PASS: ordinary GPUI explicit offline import checked independent pin"
-IMPORT_COMPLETE = "PASS: ordinary no-argument GPUI offline import denied without pin and accepted with pin; original pending bundle unchanged"
+CANCEL_MARKER = "PASS: ordinary GPUI explicit offline import cancelled before execution with pin"
+IMPORT_COMPLETE = "PASS: ordinary no-argument GPUI offline import denied without pin, cancelled with pin, accepted with pin; original pending bundle unchanged"
 
 
 def stage(name):
@@ -28,7 +29,7 @@ def stage(name):
 def relay_stages(raw):
     # Do not relay arbitrary child output, traces, paths or exception text.
     for line in raw.splitlines():
-        if re.fullmatch(rb"PF01_RESTART_STAGE=(?:oci_setup|oci_account|oci_denied|oci_approved|cli_preflight|window_start|navigation|consent|agent_exec|window_done|import_focus|import_checked|import_withdrawn|import_restored|import_consent|import_input_verified|import_submit|import_exec|import_leaf|import_verified)", line):
+        if re.fullmatch(rb"PF01_RESTART_STAGE=(?:oci_setup|oci_account|oci_denied|oci_cancel|oci_approved|cli_preflight|window_start|navigation|consent|agent_exec|window_done|import_focus|import_consent|import_cancel_start|import_cancel_verified|import_input_verified|import_submit|import_exec|import_leaf|import_verified)", line):
             print(line.decode("ascii"), flush=True)
         elif re.fullmatch(rb"PF01_RESTART_FAILURE=(?:ordinary_recovery_smoke|window_smoke|ui_interaction_smoke):[0-9]{1,5}", line):
             print(line.decode("ascii"), flush=True)
@@ -129,6 +130,9 @@ if [ "$3" = import ]; then
     run_window "$1" "$2" import-denied
     install -m 0644 /etc/lanveriq-agent/enrollment-status.sha256 /etc/lanveriq-agent/enrollment-import.sha256
     install -m 0644 /etc/lanveriq-agent/enrollment-status.sha256 /etc/lanveriq-agent/enrollment-reviewed-status.sha256
+    printf '%s\n' PF01_RESTART_STAGE=oci_cancel
+    run_window "$1" "$2" import-cancel
+    test ! -e /mnt/data/lanveriq/enrollment/agent/client-leaf.pem
     printf '%s\n' PF01_RESTART_STAGE=oci_approved
     run_window "$1" "$2" import-approved
 else
@@ -157,11 +161,13 @@ fi
             *mounts,
             image, "/bin/bash", "-c", driver, "--", str(os.getuid()), str(os.getgid()),
             "import" if importing else "recovery",
-        ], capture_output=True, check=False, timeout=150)
+        ], capture_output=True, check=False, timeout=210 if importing else 150)
         relay_stages(result.stdout)
         relay_stages(result.stderr)
         marker = IMPORT_MARKER if importing else MARKER
-        if result.returncode or result.stdout.splitlines().count(marker.encode()) != 2:
+        lines = result.stdout.splitlines()
+        cancel_count = lines.count(CANCEL_MARKER.encode())
+        if result.returncode or lines.count(marker.encode()) != 2 or cancel_count != int(importing):
             print(f"PF01_RESTART_OCI_EXIT={result.returncode}", flush=True)
             raise RuntimeError("ordinary isolated window recovery failed")
         assert {p.name: p.read_bytes() for p in bundle.iterdir()} == before
@@ -215,66 +221,26 @@ def paste_verified_public_handoff(env, key, view, payload):
         stop(source)
 
 
-# Source layout: 200px sidebar + 24px content padding + 16px panel
-# padding. Sample the checkbox/label leading edge at native resolution.
-STRIP_X, STRIP_Y, STRIP_W, STRIP_H = 236, 20, 36, 1080
+def cancel_verified_import(key, view, unchanged, snapshot, before):
+    # Editor focus is already proven by exact clipboard copy-back. Source
+    # order: editor -> import submit -> cancel/clear. Never activate submit.
+    initial = view()
+    key("Tab")
+    unchanged()
+    key("Tab")
+    unchanged()
+    key("Return")
+    after = view()
+    unchanged()
+    assert distance(initial, after) > 0.1
+    assert snapshot() == before
+    # The cancelled page cannot execute by pressing the focused button again.
+    key("Return")
+    unchanged()
+    assert snapshot() == before
 
 
-def checkbox_band(before, after):
-    """Locate the first bounded changed band in the consent control strip.
-
-    No coordinate fallback or click scanning. A changed editor below the
-    checkbox cannot substitute for the compact leading checkbox band.
-    """
-    stride = STRIP_W * 3
-    assert len(before) == len(after) == stride * STRIP_H
-    rows = []
-    for y in range(STRIP_H):
-        offset = y * stride
-        changed = sum(
-            max(abs(before[i + c] - after[i + c]) for c in range(3)) >= 30
-            for i in range(offset, offset + stride, 3))
-        if changed >= 3:
-            rows.append(y)
-    assert rows
-    start = rows[0]
-    end = start
-    for y in rows[1:]:
-        if y > end + 2:
-            break
-        end = y
-    assert 3 <= end - start + 1 <= 32
-    assert 250 <= STRIP_Y + start <= STRIP_Y + end <= 1000
-    return start, end
-
-
-def band_distance(first, second, band):
-    start, end = band
-    stride = STRIP_W * 3
-    lo, hi = start * stride, (end + 1) * stride
-    assert len(first) == len(second) == stride * STRIP_H
-    return sum(abs(a - b) for a, b in zip(first[lo:hi], second[lo:hi])) / (hi - lo)
-
-
-def stable_checkbox_strip(wid, env):
-    previous = None
-
-    def settled():
-        nonlocal previous
-        current = subprocess.check_output(
-            ["/usr/bin/import", "-window", wid, "-crop",
-             f"{STRIP_W}x{STRIP_H}+{STRIP_X}+{STRIP_Y}", "+repage",
-             "-colorspace", "sRGB", "-depth", "8", "rgb:-"],
-            env=env, stderr=subprocess.DEVNULL, timeout=5)
-        assert len(current) == STRIP_W * STRIP_H * 3
-        stable = current == previous
-        previous = current
-        return current if stable else None
-
-    return wait_for(settled, seconds=8)
-
-
-def exercise(app, wid, env, geometry, approved, importing=False):
+def exercise(app, wid, env, geometry, approved, importing=False, cancelling=False):
     trace = Path(env["HOME"]) / "ordinary-exec.trace"
 
     def commands():
@@ -333,44 +299,16 @@ def exercise(app, wid, env, geometry, approved, importing=False):
         tall = True
         view()
         # Recovery clear, disabled pairing's clear, then import consent.
+        # No guessed pixel click or assumption that focus persists across
+        # multiple checkbox toggles. Verify the actual editor next.
         key("Tab", "Tab", "Tab")
         before_import_view = view()
-        unchecked_strip = stable_checkbox_strip(wid, env)
         unchanged(expected)
         stage("import_focus")
         key("space")
         consented_import = view()
         unchanged(expected)
         assert distance(before_import_view, consented_import) > 0.1
-        checked_strip = stable_checkbox_strip(wid, env)
-        band = checkbox_band(unchecked_strip, checked_strip)
-        assert band_distance(unchecked_strip, checked_strip, band) > 1.0
-        stage("import_checked")
-        # Click the same observed compact checkbox band, rather than sending
-        # Space to a potentially different focused widget after editor creation.
-        def toggle_observed_checkbox():
-            command(["/usr/bin/xdotool", "mousemove", "--window", wid,
-                     str(STRIP_X + 12), str(STRIP_Y + (band[0] + band[1]) // 2),
-                     "click", "1"], env)
-            command(["/usr/bin/xdotool", "mousemove", "5", "5"], env)
-
-        toggle_observed_checkbox()
-        withdrawn_import = view()
-        unchanged(expected)
-        withdrawn_strip = stable_checkbox_strip(wid, env)
-        assert distance(consented_import, withdrawn_import) > 0.1
-        assert band_distance(checked_strip, withdrawn_strip, band) > 1.0
-        assert band_distance(unchecked_strip, withdrawn_strip, band) < band_distance(checked_strip, withdrawn_strip, band)
-        assert {p.name: p.read_bytes() for p in bundle.iterdir()} == before_import
-        stage("import_withdrawn")
-        toggle_observed_checkbox()
-        restored_import = view()
-        unchanged(expected)
-        restored_strip = stable_checkbox_strip(wid, env)
-        assert distance(withdrawn_import, restored_import) > 0.1
-        assert band_distance(withdrawn_strip, restored_strip, band) > 1.0
-        assert band_distance(checked_strip, restored_strip, band) < band_distance(unchecked_strip, restored_strip, band)
-        stage("import_restored")
         stage("import_consent")
         key("Tab")
         view()
@@ -383,6 +321,20 @@ def exercise(app, wid, env, geometry, approved, importing=False):
         paste_verified_public_handoff(env, key, view, handoff)
         assert commands() == expected
         stage("import_input_verified")
+        if cancelling:
+            assert approved
+            stage("import_cancel_start")
+            cancel_verified_import(
+                key, view, lambda: unchanged(expected),
+                lambda: {p.name: p.read_bytes() for p in bundle.iterdir()}, before_import)
+            # Independent CLI confirms the exact unchanged pending status.
+            result = subprocess.run(["/usr/bin/lanveriq-agent", "enrollment-status"],
+                                    env={"XDG_DATA_HOME": DATA}, stdin=subprocess.DEVNULL,
+                                    capture_output=True, timeout=10, check=False)
+            assert result.returncode == 0 and result.stdout == b"AWAITING_REVIEW\n"
+            stage("import_cancel_verified")
+            print(CANCEL_MARKER, flush=True)
+            return
         key("Tab", "Return")
         stage("import_submit")
         if approved:
@@ -419,9 +371,10 @@ def exercise(app, wid, env, geometry, approved, importing=False):
 def main():
     assert __debug__ and os.getuid() != 0 and Path("/.dockerenv").is_file()
     assert os.environ.get("LANVERIQ_SYNTHETIC_PF01_ORDINARY_OCI") == "1"
-    assert sys.argv[1:] in (["denied"], ["approved"], ["import-denied"], ["import-approved"])
+    assert sys.argv[1:] in (["denied"], ["approved"], ["import-denied"], ["import-approved"], ["import-cancel"])
     importing = sys.argv[1].startswith("import-")
-    approved = sys.argv[1] in ("approved", "import-approved")
+    cancelling = sys.argv[1] == "import-cancel"
+    approved = sys.argv[1] in ("approved", "import-approved", "import-cancel")
     assert Path(POLICY).is_file() and Path(PIN).exists() == approved
     assert Path("/etc/lanveriq-agent/enrollment-import.sha256").exists() == (importing and approved)
     # CLI independently confirms exact historical projection for this
@@ -439,7 +392,7 @@ def main():
         assert result.returncode == 0 and result.stdout == b"HISTORICAL_ACCEPTANCE\n"
     stage("window_start")
     smoke(evidence=False, ordinary_recovery_fixture=True,
-          interaction=lambda *args: exercise(*args, approved, importing))
+          interaction=lambda *args: exercise(*args, approved, importing, cancelling))
     stage("window_done")
 
 

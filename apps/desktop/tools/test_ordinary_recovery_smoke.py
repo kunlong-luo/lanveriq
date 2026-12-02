@@ -99,33 +99,41 @@ class PublicHandoff(unittest.TestCase):
             stop.assert_called_once_with(process)
 
 
-class CheckboxBand(unittest.TestCase):
-    def sample(self, bands):
-        stride = fixture.STRIP_W * 3
-        pixels = bytearray(stride * fixture.STRIP_H)
-        for lo, hi in bands:
-            for y in range(lo, hi + 1):
-                pixels[y * stride:y * stride + 12] = b"\xff" * 12
-        return bytes(pixels)
+class ExplicitCancel(unittest.TestCase):
+    def test_clear_after_verified_editor_never_activates_submit(self):
+        key = Mock()
+        unchanged = Mock()
+        snapshot = Mock(return_value={"pending": b"synthetic"})
+        with patch.object(fixture, "distance", return_value=2.0):
+            fixture.cancel_verified_import(key, Mock(), unchanged, snapshot,
+                                           {"pending": b"synthetic"})
+        self.assertEqual([c.args for c in key.call_args_list],
+                         [("Tab",), ("Tab",), ("Return",), ("Return",)])
+        self.assertEqual(unchanged.call_count, 4)
+        self.assertEqual(snapshot.call_count, 2)
 
-    def test_compact_first_band_not_lower_editor(self):
-        before = self.sample([])
-        after = self.sample([(400, 414), (440, 500)])
-        self.assertEqual(fixture.checkbox_band(before, after), (400, 414))
-        self.assertGreater(fixture.band_distance(before, after, (400, 414)), 1.0)
-        self.assertEqual(fixture.band_distance(before, before, (400, 414)), 0)
-
-    def test_missing_out_of_range_or_large_band_denied(self):
-        before = self.sample([])
-        for bands in ([], [(20, 35)], [(400, 450)], [(400, 400)]):
-            with self.subTest(bands=bands), self.assertRaises(AssertionError):
-                fixture.checkbox_band(before, self.sample(bands))
+    def test_unexpected_exec_or_changed_bundle_or_unchanged_view_denied(self):
+        before = {"pending": b"synthetic"}
+        cases = [
+            (Mock(side_effect=AssertionError), before, 2.0),
+            (Mock(), dict(before, leaf=b"unexpected"), 2.0),
+            (Mock(), before, 0.0),
+        ]
+        for unchanged, actual, delta in cases:
+            with self.subTest(delta=delta):
+                with patch.object(fixture, "distance", return_value=delta):
+                    with self.assertRaises(AssertionError):
+                        fixture.cancel_verified_import(Mock(), Mock(), unchanged,
+                                                       Mock(return_value=actual), before)
 
 
 class RedactedDiagnostics(unittest.TestCase):
     def test_exact_allowlist_only(self):
         valid = [
             b"PF01_RESTART_STAGE=import_consent",
+            b"PF01_RESTART_STAGE=oci_cancel",
+            b"PF01_RESTART_STAGE=import_cancel_start",
+            b"PF01_RESTART_STAGE=import_cancel_verified",
             b"PF01_RESTART_STAGE=import_input_verified",
             b"PF01_RESTART_STAGE=import_submit",
             b"PF01_RESTART_STAGE=import_exec",
