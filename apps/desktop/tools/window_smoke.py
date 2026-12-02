@@ -42,7 +42,7 @@ def stop(process):
             process.wait(timeout=5)
 
 def main(binary=BINARY, evidence=True, measure=None, interaction=None, probe_fixture=False,
-         rehearsal_fixture=False):
+         rehearsal_fixture=False, pairing_fixture=False):
     assert os.getuid() != 0 and os.geteuid() != 0
     assert binary.is_file() and not binary.is_symlink()
     with tempfile.TemporaryDirectory(prefix="lanveriq-window-smoke-") as temp:
@@ -68,10 +68,11 @@ def main(binary=BINARY, evidence=True, measure=None, interaction=None, probe_fix
                 started = time.monotonic_ns()
                 # Only one fixed synthetic fixture gets private anonymous stdio.
                 # No executable arguments or credentials from users.
-                assert not (probe_fixture and rehearsal_fixture)
-                if probe_fixture or rehearsal_fixture:
+                assert sum((probe_fixture, rehearsal_fixture, pairing_fixture)) <= 1
+                if probe_fixture or rehearsal_fixture or pairing_fixture:
                     assert not evidence and measure is None and interaction is not None
-                    flag = "--local-enrollment-rehearsal" if rehearsal_fixture else "--local-probe-session"
+                    flag = ("--local-synthetic-pairing" if pairing_fixture else
+                            "--local-enrollment-rehearsal" if rehearsal_fixture else "--local-probe-session")
                     app = subprocess.Popen([str(binary), flag],
                                            cwd=home, env=env, stdin=subprocess.PIPE,
                                            stdout=subprocess.PIPE, stderr=log)

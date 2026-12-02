@@ -11,7 +11,7 @@ from window_smoke import main as smoke, command, wait_for
 REQUEST = b"LANVERIQ_SYNTHETIC_CSR_V1\n"
 
 
-def exercise(app, wid, env, geometry, scenario="positive"):
+def exercise(app, wid, env, geometry, scenario="positive", request=REQUEST, reply=b"PREPARED\n"):
     assert app.stdin is not None and app.stdout is not None
     pipe = app.stdout.fileno()
 
@@ -66,7 +66,7 @@ def exercise(app, wid, env, geometry, scenario="positive"):
     key("Tab", "Return")
     received = b""
     deadline = time.monotonic() + 8
-    while len(received) < len(REQUEST):
+    while len(received) < len(request):
         remaining = deadline - time.monotonic()
         if remaining <= 0 or not select.select([pipe], [], [], remaining)[0]:
             raise RuntimeError("explicit rehearsal did not produce complete request")
@@ -74,7 +74,7 @@ def exercise(app, wid, env, geometry, scenario="positive"):
         if not part:
             raise RuntimeError("request pipe closed")
         received += part
-    if received != REQUEST:
+    if received != request:
         raise RuntimeError("unexpected rehearsal protocol bytes")
     no_request()
     running = view()
@@ -105,7 +105,7 @@ def exercise(app, wid, env, geometry, scenario="positive"):
             raise RuntimeError("leaving did not change the running view")
         # Deliver a delayed fake success only after returning. It must not
         # change the already invalidated content or emit a second request.
-        app.stdin.write(b"PREPARED\n")
+        app.stdin.write(reply)
         app.stdin.flush()
         app.stdin.close()
         time.sleep(1.0)
@@ -116,7 +116,7 @@ def exercise(app, wid, env, geometry, scenario="positive"):
         print("PASS: leave during running rehearsal, return, late fake reply ignored; no repeat", flush=True)
         return
     # Deliberately fake parent response, never a real CSR/registration claim.
-    app.stdin.write(b"PREPARED\n")
+    app.stdin.write(reply)
     app.stdin.flush()
     app.stdin.close()
     prepared = view()

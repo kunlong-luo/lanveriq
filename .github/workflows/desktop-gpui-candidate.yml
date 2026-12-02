@@ -151,6 +151,13 @@ jobs:
             dbus-run-session -- /usr/bin/python3 tools/enrollment_interaction_smoke.py cancel-before | tee candidate-enrollment-cancel.txt
           timeout --kill-after=5s 100s xvfb-run -a -s "-screen 0 1280x800x24 -nolisten tcp" \
             dbus-run-session -- /usr/bin/python3 tools/enrollment_interaction_smoke.py leave-running | tee candidate-enrollment-late.txt
+      - name: Exercise native pairing consent and late reply boundary (synthetic parent only)
+        run: |
+          set -o pipefail
+          for scenario in positive cancel-before leave-running; do
+            timeout --kill-after=5s 100s xvfb-run -a -s "-screen 0 1280x800x24 -nolisten tcp" \
+              dbus-run-session -- /usr/bin/python3 tools/pairing_interaction_smoke.py "$scenario" | tee "candidate-pairing-$scenario.txt"
+          done
       - name: Archive bounded interaction results (no pixels or binaries)
         if: always()
         uses: actions/upload-artifact@v4
@@ -163,6 +170,7 @@ jobs:
             apps/desktop/candidate-enrollment-interaction.txt
             apps/desktop/candidate-enrollment-cancel.txt
             apps/desktop/candidate-enrollment-late.txt
+            apps/desktop/candidate-pairing-*.txt
           if-no-files-found: ignore
           retention-days: 7
       - name: Inspect observed X11 libraries and installed APT dependency graph (no install)
