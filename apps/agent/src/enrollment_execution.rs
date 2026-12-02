@@ -4,12 +4,12 @@
 //! A consent flag is a fail-closed precondition, not proof of OS authorization.
 
 use crate::{
+    enrollment_input::{EnrollmentInputError, PairingToken, ReviewInput, ReviewOperation},
     enrollment_linux::{
         CsrProvisionError, PendingCustodyError, activate_reviewed_identity_once,
         create_offline_p256_csr, import_reviewed_leaf, inspect_activation_observation,
         inspect_reviewed_leaf, reopen_pending_receipt, save_pending_receipt,
     },
-    enrollment_input::{EnrollmentInputError, PairingToken, ReviewInput, ReviewOperation},
     enrollment_status::{EnrollmentStatus, ReviewedTrust, inspect_enrollment_status},
     transport::{PairingError, SyntheticPairingTransport, valid_pairing_token},
 };
@@ -379,5 +379,4 @@ mod tests {
             assert!(EnrollmentOperation::from_mode(Some(OsStr::new(invalid))).is_err());
         }
     }
-
 }

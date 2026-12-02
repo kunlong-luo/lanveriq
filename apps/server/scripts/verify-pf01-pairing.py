@@ -138,6 +138,33 @@ assert re.fullmatch(r"[A-Za-z0-9_-]{43}", token)
 parent = root / "lanveriq-pf01-pairing"
 parent.mkdir(mode=0o700)
 
+# Exercise the actual Rust process boundary before any identity is prepared.
+# Only dummy input is used here, never the issued token in files or argv.
+dummy_frame = b"A" * 43 + b"\n"
+with (root / "pf01-invalid-input").open("w+b") as bad_input:
+    bad_input.write(dummy_frame)
+    bad_input.seek(0)
+    invalid_channel = subprocess.run([rust, str(parent), ca], stdin=bad_input,
+                                     capture_output=True, check=False, timeout=10)
+    assert invalid_channel.returncode != 0 and not invalid_channel.stdout
+(root / "pf01-invalid-input").unlink()
+invalid_output = subprocess.run([rust, str(parent), ca], input=dummy_frame,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                check=False, timeout=10)
+assert invalid_output.returncode != 0
+alternate_ca = root / "pf01-alternate-root.crt"
+alternate_ca.symlink_to(Path(ca))
+try:
+    invalid_trust = subprocess.run([rust, str(parent), str(alternate_ca)],
+                                   input=dummy_frame, capture_output=True,
+                                   check=False, timeout=10)
+    assert invalid_trust.returncode != 0 and not invalid_trust.stdout
+finally:
+    alternate_ca.unlink()
+assert not (parent / "agent").exists()
+assert sql("SELECT count(*) FROM devices") == "0"
+print("PASS: Rust rejects file input, non-pipe output and alternate trust before identity preparation")
+
 
 def rust_status(fingerprint, expected):
     result = subprocess.run([rust, str(parent), ca, "--status"],

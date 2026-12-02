@@ -73,7 +73,7 @@ def main():
                                     capture_output=True, check=False, timeout=30)
         finally:
             body = b""
-        if result.returncode or rust_marker not in result.stdout:
+        if result.returncode or result.stdout != rust_marker + b"\n":
             raise RuntimeError("Rust credential operation not confirmed")
         return reply
 

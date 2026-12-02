@@ -106,7 +106,7 @@ def main():
                                             check=False, timeout=30)
                 finally:
                     body = b""
-                if result.returncode or marker not in result.stdout:
+                if result.returncode or result.stdout != marker + b"\n":
                     raise RuntimeError("actual Rust operation unconfirmed")
                 return reply
 

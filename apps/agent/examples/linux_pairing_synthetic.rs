@@ -5,7 +5,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     use lanveriq_agent::enrollment_execution::{
         EnrollmentOperation, EnrollmentOutcome, EnrollmentSession,
     };
-    use std::{fs, os::unix::fs::MetadataExt, path::PathBuf};
+    use std::{
+        fs,
+        os::unix::fs::{FileTypeExt, MetadataExt},
+        path::PathBuf,
+    };
 
     if std::env::var("GITHUB_ACTIONS").as_deref() != Ok("true")
         || std::env::var("RUNNER_ENVIRONMENT").as_deref() != Ok("github-hosted")
@@ -30,11 +34,36 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         return Err("invalid private pairing parent".into());
     }
+    let root = parent.parent().ok_or("fixture root required")?;
+    let root_meta = fs::metadata(root)?;
+    if root_meta.uid() != owner || root_meta.mode() & 0o777 != 0o700 {
+        return Err("invalid private fixture root".into());
+    }
+    // Restrict the disposable adapter to anonymous inherited pipes. This
+    // checks the channel shape, not the identity of its same-UID writer.
+    let pipe = |fd: &str| -> Result<PathBuf, Box<dyn std::error::Error>> {
+        let target = fs::read_link(fd)?;
+        if !fs::metadata(fd)?.file_type().is_fifo()
+            || !target.to_string_lossy().starts_with("pipe:[")
+        {
+            return Err("anonymous fixture pipe required".into());
+        }
+        Ok(target)
+    };
+    let output = pipe("/proc/self/fd/1")?;
+    if operation != EnrollmentOperation::InspectPending && pipe("/proc/self/fd/0")? == output {
+        return Err("distinct fixture pipes required".into());
+    }
+    // Public server trust is provisioned by the fixture, never by an input
+    // frame. Reject alternative paths, symlinks and non-regular files.
+    if ca != root.join("public-caddy-root.crt")
+        || fs::canonicalize(&ca)? != ca
+        || !fs::symlink_metadata(&ca)?.is_file()
+    {
+        return Err("invalid fixture server trust path".into());
+    }
     let bundle = parent.join("agent");
-    let issuer = parent
-        .parent()
-        .ok_or("fixture root required")?
-        .join("pki/approved-client-ca.crt");
+    let issuer = root.join("pki/approved-client-ca.crt");
     let session = EnrollmentSession::new(&bundle, operation, &issuer, &ca);
     match session.run(true, 1, std::io::stdin().lock()).await? {
         EnrollmentOutcome::Pending => {
