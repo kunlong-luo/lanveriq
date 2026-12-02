@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-PF-01 [a054b36e](https://github.com/kunlong-luo/lanveriq/commit/a054b36e8c8296863a21f0bebbcae4e5aab5d562) 独立默认关闭的配对 HTTP 源码 Server/compile/RD-2 SUCCESS，PG18 SUCCESS、Linux 尚待复核；[0f51a0e7](https://github.com/kunlong-luo/lanveriq/commit/0f51a0e73339c6bffc63938a622e210517cb03b8) Rust 单次合成配对首轮格式 FAIL，[d0e1a682](https://github.com/kunlong-luo/lanveriq/commit/d0e1a68228f6081d9055165c24cbcbb52248cb4d) 修复待验。上一轮授权组/PG18/Linux/Web 预览通过；真实独立 TLS/GPUI/同身份注册联合验收 NOT RUN。详见 ACTIVE PLAN。
+PF-01 上一轮配对 Server/PG18、Rust 修复 Agent L1 SUCCESS；[87f68899](https://github.com/kunlong-luo/lanveriq/commit/87f688994c447984ff7bd6608bdbf52144908d81) 新增真实隔离 Caddy 注册/TLS/同身份激活 CI fixture 与 Rust 0600 待审回执示例，实际 workflow PENDING；GPUI/浏览器注册联合验收 NOT RUN。详见 ACTIVE PLAN。
 
 ## 证据、历史及维护
 

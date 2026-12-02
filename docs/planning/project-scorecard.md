@@ -22,7 +22,7 @@
 
 **2026-12-01：** G-05 专项 FROZEN（Gate OPEN），99d67a6a 八项 CI SUCCESS 仅限既有 OCI/源码范围；图形 VM/完整系统锁/真实授权及 L3 NOT RUN。转向 [PF-01～08 产品功能](linux-v01-reuse-first-delivery-path-2026-11-24.md)，新任务 0/8，不是独立评分维度；本轮仅规划，无新增功能验收，不加分，71/100 不变。
 
-**PF-01（2026-12-02）：** 上一轮 PG18/Linux/Web 通过；[a054b36e](https://github.com/kunlong-luo/lanveriq/commit/a054b36e8c8296863a21f0bebbcae4e5aab5d562) 配对入口 Server L1 SUCCESS、PG18 SUCCESS、Linux 待验，[0f51a0e7](https://github.com/kunlong-luo/lanveriq/commit/0f51a0e73339c6bffc63938a622e210517cb03b8) Rust 首轮格式 FAIL，修复待验；完整注册联合验收 NOT RUN。PF 0/8、71/100 不变。[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。
+**PF-01（2026-12-02）：** 配对 Server/PG18、Rust Agent L1 SUCCESS；[87f68899](https://github.com/kunlong-luo/lanveriq/commit/87f688994c447984ff7bd6608bdbf52144908d81) 新真实隔离 TLS 注册验收 fixture PENDING，GPUI/浏览器全链 NOT RUN；PF 0/8、71/100 不变。[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。
 
 ## 生产发布能力：NO-GO（0/10 已关闭）
 
