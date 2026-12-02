@@ -12,7 +12,17 @@ ORIGIN = "https://console.lanveriq.internal"
 
 def safe_failure(kind, value, traceback):
     # Playwright action diagnostics can include input values. Never expose them.
-    print("FAIL: PF-01 browser fixture " + kind.__name__, file=sys.stderr)
+    # Only report line numbers from our own known fixture modules, never
+    # exception values, source lines, user data, or Playwright diagnostics.
+    known = {"pf01_browser_fixture.py", "verify-pf01-pairing.py"}
+    locations = []
+    while traceback is not None:
+        module = os.path.basename(traceback.tb_frame.f_code.co_filename)
+        if module in known:
+            locations.append(f"{module}:{traceback.tb_lineno}")
+        traceback = traceback.tb_next
+    print("FAIL: PF-01 browser fixture " + kind.__name__ + " " + " -> ".join(locations),
+          file=sys.stderr)
 
 
 class BrowserEnrollment:
@@ -69,7 +79,8 @@ class BrowserEnrollment:
     def selection(self):
         result = self.action("/api/v1/enrollments/selection", "GET", 200,
                              lambda: self.page.get_by_role("button", name="加载授权设备组与待审核设备").click())
-        expect(self.page.get_by_text("已获取当前授权范围。", exact=True)).to_be_visible()
+        expect(self.page.get_by_text("已获取当前授权分页。", exact=True)).to_be_visible()
+        expect(self.page.locator('[aria-label="注册分页"]')).to_be_visible()
         return result
 
     def issue(self, group):
