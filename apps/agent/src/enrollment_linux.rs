@@ -660,6 +660,49 @@ pub async fn activate_reviewed_identity_once(
     publish_activation_record(bundle, ACTIVATION_ACCEPTED, ACCEPTED_STAGE, &record)
 }
 
+fn read_activation_record(
+    bundle: &Path,
+    name: &str,
+    owner: u32,
+    device_id: uuid::Uuid,
+    expected_fingerprint: &str,
+) -> Result<ActivationObservation, PendingCustodyError> {
+    let bytes = private_material(&bundle.join(name), owner, 4096)?;
+    let record: ActivationObservation =
+        serde_json::from_slice(&bytes).map_err(|_| PendingCustodyError::Unconfirmed)?;
+    if record.schema_version != 1
+        || record.device_id != device_id
+        || record.request_id.get_version_num() != 7
+        || record.leaf_sha256 != expected_fingerprint
+    {
+        return Err(PendingCustodyError::Unconfirmed);
+    }
+    Ok(record)
+}
+
+/// A valid local intent without an accepted observation is uncertain, not
+/// permission to retry. No network, repair or credential replacement.
+pub fn inspect_activation_intent(
+    bundle: &Path,
+    issuer_ca: &Path,
+    expected_fingerprint: &str,
+) -> Result<(), PendingCustodyError> {
+    let owner = private_bundle_owner(bundle)?;
+    inspect_reviewed_leaf(bundle, issuer_ca, expected_fingerprint)?;
+    for name in [ACTIVATION_ACCEPTED, INTENT_STAGE, ACCEPTED_STAGE] {
+        require_absent(&bundle.join(name))?;
+    }
+    let pending = reopen_pending_receipt(bundle)?;
+    read_activation_record(
+        bundle,
+        ACTIVATION_INTENT,
+        owner,
+        pending.device_id,
+        expected_fingerprint,
+    )?;
+    Ok(())
+}
+
 /// Historical accepted observation only. No network, resend, new identity,
 /// current-credential assertion, heartbeat permission or service launch.
 pub fn inspect_activation_observation(
@@ -672,18 +715,10 @@ pub fn inspect_activation_observation(
     require_absent(&bundle.join(INTENT_STAGE))?;
     require_absent(&bundle.join(ACCEPTED_STAGE))?;
     let pending = reopen_pending_receipt(bundle)?;
-    let read_record = |name| -> Result<ActivationObservation, PendingCustodyError> {
-        let bytes = private_material(&bundle.join(name), owner, 4096)?;
-        serde_json::from_slice(&bytes).map_err(|_| PendingCustodyError::Unconfirmed)
+    let read_record = |name| {
+        read_activation_record(bundle, name, owner, pending.device_id, expected_fingerprint)
     };
-    let intent = read_record(ACTIVATION_INTENT)?;
-    let accepted = read_record(ACTIVATION_ACCEPTED)?;
-    if intent != accepted
-        || intent.schema_version != 1
-        || intent.device_id != pending.device_id
-        || intent.request_id.get_version_num() != 7
-        || intent.leaf_sha256 != expected_fingerprint
-    {
+    if read_record(ACTIVATION_INTENT)? != read_record(ACTIVATION_ACCEPTED)? {
         return Err(PendingCustodyError::Unconfirmed);
     }
     Ok(())

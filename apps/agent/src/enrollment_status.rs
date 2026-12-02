@@ -5,7 +5,8 @@
 //! fingerprint; local receipt contents alone do not establish remote trust.
 
 use crate::enrollment_linux::{
-    inspect_activation_observation, inspect_reviewed_leaf, reopen_pending_receipt,
+    inspect_activation_intent, inspect_activation_observation, inspect_reviewed_leaf,
+    reopen_pending_receipt,
 };
 use std::{fs, io, os::unix::fs::MetadataExt, path::Path};
 
@@ -115,10 +116,15 @@ fn inspect(bundle: &Path, trust: Option<ReviewedTrust<'_>>) -> Option<Enrollment
         };
     }
     let trust = trust?;
-    inspect_reviewed_leaf(bundle, trust.issuer, trust.fingerprint).ok()?;
     match (intent, accepted) {
-        (false, false) => Some(ReviewedLeaf),
-        (true, false) => Some(ActivationUnconfirmed),
+        (false, false) => {
+            inspect_reviewed_leaf(bundle, trust.issuer, trust.fingerprint).ok()?;
+            Some(ReviewedLeaf)
+        }
+        (true, false) => {
+            inspect_activation_intent(bundle, trust.issuer, trust.fingerprint).ok()?;
+            Some(ActivationUnconfirmed)
+        }
         (false, true) => None,
         (true, true) => {
             inspect_activation_observation(bundle, trust.issuer, trust.fingerprint).ok()?;

@@ -423,6 +423,48 @@ rust_activation("--inspect-activation", fingerprint,
 rust_status(fingerprint, b"HISTORICAL_ACCEPTANCE")
 rust_status(None, b"RECONCILIATION_REQUIRED")
 rust_status(wrong_fp, b"RECONCILIATION_REQUIRED")
+
+# Only in this disposable, exclusive fixture: temporarily hide the genuine
+# acceptance observation, retaining the original identity and intent. This
+# simulates missing local evidence, not a real lost ACK or a server rollback.
+held_accepted = root / "pf01-held-accepted.json"
+held_intent = root / "pf01-held-intent.json"
+assert not held_accepted.exists() and not held_intent.exists()
+accepted_path.rename(held_accepted)
+try:
+    rust_status(fingerprint, b"ACTIVATION_UNCONFIRMED")
+    rust_activation("--activate", fingerprint)
+    assert not accepted_path.exists() and intent_path.read_bytes() == intent
+    intent_path.rename(held_intent)
+    try:
+        record = json.loads(intent)
+        for invalid in (
+                b"not json",
+                json.dumps({**record, "schema_version": 2}).encode(),
+                json.dumps({**record, "device_id": str(uuid.uuid4())}).encode(),
+                json.dumps({**record, "request_id": str(uuid.uuid4())}).encode(),
+                json.dumps({**record, "leaf_sha256": wrong_fp}).encode()):
+            try:
+                with intent_path.open("xb") as target:
+                    target.write(invalid)
+                rust_status(fingerprint, b"RECONCILIATION_REQUIRED")
+                rust_activation("--activate", fingerprint)
+                assert intent_path.read_bytes() == invalid
+                assert not accepted_path.exists()
+            finally:
+                intent_path.unlink(missing_ok=True)
+    finally:
+        held_intent.rename(intent_path)
+    rust_status(fingerprint, b"ACTIVATION_UNCONFIRMED")
+finally:
+    held_accepted.rename(accepted_path)
+rust_status(fingerprint, b"HISTORICAL_ACCEPTANCE")
+assert intent_path.read_bytes() == intent and accepted_path.read_bytes() == accepted
+assert hashlib.sha256(key.read_bytes()).digest() == before_key
+assert sql(f"SELECT enrollment_state FROM devices WHERE id='{device}'") == "active"
+assert sql(f"SELECT status FROM device_credentials WHERE device_id='{device}'") == "active"
+print("PASS: valid intent without acceptance is uncertain; invalid intent rejected; no resend or identity replacement")
+
 if native_mode == "1":
     repo = Path(__file__).resolve().parents[3]
     helper = repo / "apps/desktop/tools/recovery_live_smoke.py"
