@@ -12,7 +12,7 @@ REQUEST = b"LANVERIQ_SYNTHETIC_CSR_V1\n"
 
 
 def exercise(app, wid, env, geometry, scenario="positive", request=REQUEST, reply=b"PREPARED\n",
-             real_reply=None, expected_live=b"PENDING\n", retain_session=False):
+             real_reply=None, expected_live=b"PENDING\n", retain_session=False, resume_session=False):
     if real_reply is not None and scenario != "positive":
         raise ValueError("live parent only for the explicit positive fixture")
     assert app.stdin is not None and app.stdout is not None
@@ -30,18 +30,29 @@ def exercise(app, wid, env, geometry, scenario="positive", request=REQUEST, repl
     def view():
         return stable_pixels(wid, env, "620x580+260+20")
 
-    command(["/usr/bin/xdotool", "windowsize", wid, "900", "620"], env)
-    wait_for(lambda: geometry() == (900, 620))
-    command(["/usr/bin/xdotool", "windowactivate", "--sync", wid], env)
-    command(["/usr/bin/xdotool", "mousemove", "5", "5"], env)
-    no_request()
-    # Fourth of the seven native sidebar destinations: Enrollment.
-    key("Tab", "Return", "Tab", "Return", "Tab", "Return", "Tab", "Return")
-    no_request()
-    before = view()
-    enrollment_heading = stable_pixels(wid, env, "300x90+260+20")
-    # Three remaining sidebar destinations, then the consent checkbox.
-    key("Tab", "Tab", "Tab", "Tab", "space")
+    if resume_session:
+        if not retain_session or scenario != "positive":
+            raise ValueError("only continuous positive lifecycle can resume")
+        no_request()
+        before = view()
+        enrollment_heading = stable_pixels(wid, env, "300x90+260+20")
+        # The previous submit retained keyboard focus. Reverse traversal
+        # must return to the newly reset consent checkbox; fail closed if
+        # the actual UI does not produce the next exact request.
+        key("shift+Tab", "space")
+    else:
+        command(["/usr/bin/xdotool", "windowsize", wid, "900", "620"], env)
+        wait_for(lambda: geometry() == (900, 620))
+        command(["/usr/bin/xdotool", "windowactivate", "--sync", wid], env)
+        command(["/usr/bin/xdotool", "mousemove", "5", "5"], env)
+        no_request()
+        # Fourth of the seven native sidebar destinations: Enrollment.
+        key("Tab", "Return", "Tab", "Return", "Tab", "Return", "Tab", "Return")
+        no_request()
+        before = view()
+        enrollment_heading = stable_pixels(wid, env, "300x90+260+20")
+        # Three remaining sidebar destinations, then the consent checkbox.
+        key("Tab", "Tab", "Tab", "Tab", "space")
     no_request()
     consented = view()
     if distance(before, consented) <= 0.1:

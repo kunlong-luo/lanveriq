@@ -1,8 +1,12 @@
 """Disposable PF-01 real HTTP/TLS probe. No SQL fixture identities or CA secrets in output."""
+import atexit
 import hashlib
 import json
 import os
 import re
+import select
+import signal
+import time
 import stat
 import subprocess
 import sys
@@ -137,22 +141,78 @@ parent.mkdir(mode=0o700)
 native_mode = os.environ.get("LANVERIQ_SYNTHETIC_PF01_NATIVE", "0")
 if native_mode not in ("0", "1"):
     raise SystemExit("FAIL: invalid native pairing mode")
-if native_mode == "1":
+lifecycle_mode = os.environ.get("LANVERIQ_SYNTHETIC_PF01_LIFECYCLE", "0")
+if lifecycle_mode not in ("0", "1") or (
+        lifecycle_mode == "1" and (native_mode != "1" or browser_mode != "1")):
+    raise SystemExit("FAIL: continuous native fixture requires both GUI modes")
+continuous = None
+
+
+def stop_continuous():
+    if continuous is not None:
+        if continuous.poll() is None:
+            try:
+                os.killpg(continuous.pid, signal.SIGTERM)
+                continuous.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                os.killpg(continuous.pid, signal.SIGKILL)
+                continuous.wait(timeout=5)
+            except ProcessLookupError:
+                pass
+        continuous.stdin.close()
+        continuous.stdout.close()
+
+
+def continuous_step(body, expected):
+    # Fixed-order control messages travel only between disposable fixture
+    # parents. Never give the GPUI process the token/PEM/private path.
+    assert continuous is not None and continuous.poll() is None
+    raw = json.dumps(body, separators=(",", ":")).encode() + b"\n"
+    assert len(raw) <= 32768
+    continuous.stdin.write(raw)
+    continuous.stdin.flush()
+    received = bytearray()
+    deadline = time.monotonic() + 150
+    while len(received) < 32:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not select.select([continuous.stdout.fileno()], [], [], remaining)[0]:
+            raise SystemExit("FAIL: continuous native action timed out")
+        part = os.read(continuous.stdout.fileno(), 1)
+        if not part:
+            raise SystemExit("FAIL: continuous native action unconfirmed")
+        received.extend(part)
+        if part == b"\n":
+            break
+    if bytes(received) != expected:
+        raise SystemExit("FAIL: continuous native action returned unexpected status")
+
+
+if lifecycle_mode == "1":
+    repo = Path(__file__).resolve().parents[3]
+    helper = repo / "apps/desktop/tools/lifecycle_live_smoke.py"
+    cmd = ["/usr/bin/xvfb-run", "-a", "-s", "-screen 0 1280x800x24 -nolisten tcp",
+           "/usr/bin/dbus-run-session", "--", "/usr/bin/python3", str(helper),
+           str(parent), ca]
+    continuous = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.DEVNULL, start_new_session=True)
+    atexit.register(stop_continuous)
+    continuous_step({"token": token}, b"PENDING\n")
+elif native_mode == "1":
     repo = Path(__file__).resolve().parents[3]
     helper = repo / "apps/desktop/tools/pairing_live_smoke.py"
     cmd = ["/usr/bin/xvfb-run", "-a", "-s", "-screen 0 1280x800x24 -nolisten tcp",
            "/usr/bin/dbus-run-session", "--", "/usr/bin/python3", str(helper),
            str(parent), ca]
+    result = subprocess.run(cmd, input=(token + "\n").encode(),
+                            capture_output=True, check=False, timeout=150)
+    if result.returncode or b"PASS: actual native consent triggered exactly one real Rust pairing" not in result.stdout:
+        raise SystemExit("FAIL: native consent/real Rust pairing receipt")
 else:
-    cmd = [rust, str(parent), ca]
-result = subprocess.run(cmd, input=(token + "\n").encode(),
-                        capture_output=True, check=False, timeout=150 if native_mode == "1" else 30)
-if result.returncode:
-    raise SystemExit("FAIL: native consent/real Rust pairing receipt" if native_mode == "1"
-                     else "FAIL: real Rust pairing submission/receipt")
+    result = subprocess.run([rust, str(parent), ca], input=(token + "\n").encode(),
+                            capture_output=True, check=False, timeout=30)
+    if result.returncode:
+        raise SystemExit("FAIL: real Rust pairing submission/receipt")
 if native_mode == "1":
-    # Do not surface raw child logs, headers, token, private paths or pixels.
-    assert b"PASS: actual native consent triggered exactly one real Rust pairing" in result.stdout
     print("PASS: actual native consent triggered exactly one real Rust pairing", flush=True)
 bundle = parent / "agent"
 key = bundle / "device-p256-private.pem"
@@ -243,6 +303,14 @@ assert wrong_signed.returncode == 0
 rust_leaf("--import-leaf", wrong_issuer_leaf, leaf_fingerprint(wrong_issuer_leaf), False)
 assert not leaf.exists()
 def native_credential_action(action, body, marker):
+    if lifecycle_mode == "1":
+        continuous_step(body, b"IMPORTED\n" if action == "import" else b"ACCEPTED\n")
+        if action == "activate":
+            continuous.stdin.close()
+            assert continuous.wait(timeout=30) == 0
+            print("PASS: one continuous native window, all three explicit actions and clean exit", flush=True)
+        print(marker.decode("ascii"), flush=True)
+        return
     repo = Path(__file__).resolve().parents[3]
     helper = repo / "apps/desktop/tools/credential_live_smoke.py"
     cmd = ["/usr/bin/xvfb-run", "-a", "-s", "-screen 0 1280x800x24 -nolisten tcp",
