@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-PF-01 75dd74c0 15/15 SUCCESS；d7d68c4 Orval 构建/类型契约 PASS；9ee59675 8/8 SUCCESS；4c5f264c Agent/boundary/core/合成 joint PASS；7c44dc2a 8/8 SUCCESS（独立合成审核材料与 TLS 身份恢复）。0b77dbb1 joint #46870601543 PASS、standalone #46870601479 FAIL 保留。b1f71246 独立 browser #46894158713 job 143505920962 原日志双游标/撤权/清理/原列表/登出全部 PASS（限流未变），联合仍待验。5e19502a native #46871700520 四 jobs SUCCESS，ordinary restart joint #46871700512 FAIL。本轮 OCI 非 root 账号映射补足、普通/合成重启分别确认、阶段/行号脱敏诊断候选待 CI，不放宽权限或测试。普通完整窗口/持久独立信任仍未完成，PF-01 BLOCKED；失败历史见 ACTIVE PLAN。
+PF-01 75dd74c0 15/15 SUCCESS；d7d68c4 Orval PASS；9ee59675 8/8 SUCCESS；4c5f264c Agent/boundary/core/合成 joint PASS；7c44dc2a 8/8 SUCCESS。b1f71246 独立 browser PASS（旧 FAIL 保留）。4316010b **9/9 SUCCESS**，joint #46895358800 job 143512076560 原日志普通无参数 GPUI 缺 pin 拒绝/批准恢复/实际 Agent exec/原 bundle 不变、分页清理/登出 PASS；core #46895358680 独立合成材料 PASS，browser #46895358784 PASS。旧 ordinary restart 两次 FAIL 保留。本轮普通无参数 GPUI 离线导入候选：原待审 bundle 只读挂载，networkless OCI tmpfs 副本，独立 import pin 拒绝/批准、实际公有 JSON 输入及 Agent 导入，原身份不变；新 CI 待验。普通完整配对/激活窗口及持久独立信任仍未完成，PF-01 BLOCKED；失败历史见 ACTIVE PLAN。
 
 ## 证据、历史及维护
 

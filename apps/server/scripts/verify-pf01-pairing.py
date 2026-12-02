@@ -573,6 +573,22 @@ def native_credential_action(action, body, marker):
     print(marker.decode("ascii"), flush=True)
 
 if native_mode == "1":
+    # Verify the ordinary no-argument editor and real fixed Agent import
+    # against the original pending identity in a networkless tmpfs copy.
+    # The original remains untouched for the existing continuous fixture.
+    helper = Path(__file__).resolve().parents[3] / "apps/desktop/tools/ordinary_recovery_smoke.py"
+    ordinary_import = subprocess.run(
+        ["/usr/bin/python3", str(helper), "--import", str(parent), str(signer_leaf)],
+        input=fingerprint.encode("ascii"), capture_output=True, check=False, timeout=180)
+    import_marker = b"PASS: ordinary no-argument GPUI offline import denied without pin and accepted with pin; original pending bundle unchanged"
+    for line in ordinary_import.stdout.splitlines():
+        if re.fullmatch(rb"PF01_RESTART_STAGE=(?:host_preflight|host_material|host_container|oci_setup|oci_account|oci_denied|oci_approved|cli_preflight|window_start|navigation|consent|agent_exec|window_done)|PF01_RESTART_FAILURE=(?:ordinary_recovery_smoke|window_smoke|ui_interaction_smoke):[0-9]{1,5}|PF01_RESTART_OCI_EXIT=-?[0-9]{1,3}", line):
+            print(line.decode("ascii"), flush=True)
+    if ordinary_import.returncode or ordinary_import.stdout.splitlines().count(import_marker) != 1:
+        raise SystemExit("FAIL: ordinary offline import window not confirmed")
+    assert not leaf.exists()
+    assert hashlib.sha256(key.read_bytes()).digest() == before_key
+    print(import_marker.decode("ascii"), flush=True)
     native_credential_action("import", {"fingerprint": fingerprint, "pem": signer_leaf.read_text()},
                              b"PASS: actual native consent triggered reviewed Rust leaf import")
 else:
