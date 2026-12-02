@@ -22,7 +22,7 @@
 
 **2026-12-01：** G-05 专项 FROZEN（Gate OPEN），99d67a6a 八项 CI SUCCESS 仅限既有 OCI/源码范围；图形 VM/完整系统锁/真实授权及 L3 NOT RUN。转向 [PF-01～08 产品功能](linux-v01-reuse-first-delivery-path-2026-11-24.md)，新任务 0/8，不是独立评分维度；本轮仅规划，无新增功能验收，不加分，71/100 不变。
 
-**PF-01（2026-12-02）：** 单窗口 #46802881070、Agent/core/browser、PG18/Linux PASS；[8ea37f6a](https://github.com/kunlong-luo/lanveriq/commit/8ea37f6a13f0f72c32eed5ac205db517c1100151) 重启只读核验候选待验。普通产品/本机 NOT RUN；PF 0/8、71/100 不变。[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。
+**PF-01（2026-12-02）：** 单窗口 #46802881070、Agent/core/browser、PG18/Linux PASS；[8ea37f6a](https://github.com/kunlong-luo/lanveriq/commit/8ea37f6a13f0f72c32eed5ac205db517c1100151) [重启联合 #46804194975](https://github.com/kunlong-luo/lanveriq/actions/runs/46804194975) SUCCESS（job 143197962199，原历史身份离线核验），同 SHA Agent/core/browser/GPUI boundary/Server/APT/Polkit SUCCESS；native build 查询时 RUNNING。普通产品执行/输入仍未实现，本机 NOT RUN；PF 0/8、71/100 不变。[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。
 
 **2026-12-02 优化规划：** 长期目标 90/100（18+14+20+14+10+14），非性能实测、非发行阈值；按 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[性能规范](../testing/strategy.md#performance)逐项取得证据。安装/安全需独立批准，当前仍 71/100。
 
