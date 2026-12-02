@@ -37,6 +37,8 @@ struct Args {
 #[cfg(target_os = "linux")]
 #[derive(Debug, Subcommand)]
 enum AgentCommand {
+    /// Inspect the standard user-owned enrollment store, offline and read-only.
+    EnrollmentStatus,
     /// Collect only Linux OS/CPU/RAM once and stage it in the SQLite outbox.
     Once {
         /// Absolute path to the existing-parent SQLite outbox file.
@@ -77,9 +79,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(target_os = "linux")]
     if let Some(command) = args.command {
         if args.config.is_some() {
-            return Err("--config is for the idle service, not once/send".into());
+            return Err("--config is for the idle service, not one-shot operations".into());
         }
         return match command {
+            AgentCommand::EnrollmentStatus => {
+                let data_home = std::env::var_os("XDG_DATA_HOME");
+                let home = std::env::var_os("HOME");
+                let status = lanveriq_agent::enrollment_status::inspect_local_enrollment_status(
+                    data_home.as_deref(),
+                    home.as_deref(),
+                );
+                println!("{}", status.code());
+                Ok(())
+            }
             AgentCommand::Once {
                 state_file,
                 device_id,

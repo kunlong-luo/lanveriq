@@ -8,7 +8,12 @@ use crate::enrollment_linux::{
     inspect_activation_intent, inspect_activation_observation, inspect_reviewed_leaf,
     reopen_pending_receipt,
 };
-use std::{fs, io, os::unix::fs::MetadataExt, path::Path};
+use std::{
+    ffi::OsStr,
+    fs, io,
+    os::unix::fs::MetadataExt,
+    path::{Path, PathBuf},
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum EnrollmentStatus {
@@ -64,6 +69,39 @@ pub fn inspect_enrollment_status(
     trust: Option<ReviewedTrust<'_>>,
 ) -> EnrollmentStatus {
     inspect(bundle, trust).unwrap_or(EnrollmentStatus::ReconciliationRequired)
+}
+
+// Fixed, development-local layout. No caller-supplied bundle path, search
+// of other identities, migration, issuer, fingerprint, or network target.
+fn local_bundle_path(data_home: Option<&OsStr>, home: Option<&OsStr>) -> Option<PathBuf> {
+    let data = match data_home.filter(|value| !value.is_empty()) {
+        Some(value) => PathBuf::from(value),
+        None => Path::new(home?).join(".local/share"),
+    };
+    if !data.is_absolute() {
+        return None;
+    }
+    Some(data.join("lanveriq/enrollment/agent"))
+}
+
+/// Explicit read-only CLI projection of the standard XDG enrollment store.
+/// No independently reviewed trust is available here: an imported leaf or
+/// acceptance record must not be elevated to an authenticated status.
+/// Missing/unsafe parent is reconciliation, not proof that no identity exists.
+pub fn inspect_local_enrollment_status(
+    data_home: Option<&OsStr>,
+    home: Option<&OsStr>,
+) -> EnrollmentStatus {
+    let Ok(owner) = fs::metadata("/proc/self").map(|meta| meta.uid()) else {
+        return EnrollmentStatus::ReconciliationRequired;
+    };
+    if owner == 0 {
+        return EnrollmentStatus::ReconciliationRequired;
+    }
+    let Some(bundle) = local_bundle_path(data_home, home) else {
+        return EnrollmentStatus::ReconciliationRequired;
+    };
+    inspect_enrollment_status(&bundle, None)
 }
 
 fn inspect(bundle: &Path, trust: Option<ReviewedTrust<'_>>) -> Option<EnrollmentStatus> {
@@ -159,6 +197,21 @@ mod tests {
         });
         let receipt = parse_pairing_receipt(202, &serde_json::to_vec(&wire).unwrap()).unwrap();
         save_pending_receipt(bundle, &receipt).unwrap();
+    }
+
+    #[test]
+    fn standard_bundle_path_is_fixed_and_absolute() {
+        assert_eq!(
+            local_bundle_path(Some(OsStr::new("/data")), Some(OsStr::new("/home/user"))),
+            Some(PathBuf::from("/data/lanveriq/enrollment/agent"))
+        );
+        assert_eq!(
+            local_bundle_path(None, Some(OsStr::new("/home/user"))),
+            Some(PathBuf::from("/home/user/.local/share/lanveriq/enrollment/agent"))
+        );
+        assert!(local_bundle_path(Some(OsStr::new("relative")), None).is_none());
+        assert!(local_bundle_path(None, Some(OsStr::new("relative"))).is_none());
+        assert!(local_bundle_path(None, None).is_none());
     }
 
     #[test]

@@ -158,8 +158,16 @@ mod tests {
         ));
         assert!(ReviewOperation::Inspect.read(&import[..]).is_err());
         assert!(ReviewOperation::Import.read(&inspect[..]).is_err());
-        assert!(ReviewOperation::Import.read(&br#"["review","public"]"#[..]).is_err());
-        assert!(ReviewOperation::Inspect.read(&br#"["review"]"#[..]).is_err());
+        assert!(
+            ReviewOperation::Import
+                .read(&br#"["review","public"]"#[..])
+                .is_err()
+        );
+        assert!(
+            ReviewOperation::Inspect
+                .read(&br#"["review"]"#[..])
+                .is_err()
+        );
         assert!(ReviewOperation::Recovery.read(&b"[]"[..]).is_err());
         assert!(ReviewOperation::Recovery.read(&b"[null]"[..]).is_err());
         for invalid in [

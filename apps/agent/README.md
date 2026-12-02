@@ -118,4 +118,6 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo build --release --locked -p lanveriq-agent
 ```
 
+PF-01 源码候选：实际 Linux Agent 新增显式 `enrollment-status` 只读子命令，按 `$XDG_DATA_HOME/lanveriq/enrollment/agent`（未设置则 `$HOME/.local/share/lanveriq/enrollment/agent`）固定定位；不接受路径/配置参数，不扫描旧身份、不建目录、不联网、不启动服务。仅输出 `NOT_PREPARED`、`AWAITING_REVIEW` 或 `RECONCILIATION_REQUIRED`；缺少可验证私有父目录、root、未独立审核的叶或中断记录一律需要核对。该布局尚未迁移任何真实身份，不是已获批产品注册入口；源码及真实二进制 CI 待验，无需本机运行。
+
 真实包发行、版本/依赖、受限 Polkit 安装和服务控制将按 [Tauri/Agent 安装 ADR](../../docs/architecture/adrs/0013-tauri-desktop-installer-idle-agent.md)、[发行阻塞 Gate](../../docs/planning/release-gap-register.md)、[Linux 实机 L3 计划](../../docs/testing/linux-popos24-agent-acceptance.md) 另行验收；不要自行执行 `dpkg -i` 或 `systemctl enable` 认为完成产品安装。[当前状态](../../docs/CURRENT_STATUS.md)。
