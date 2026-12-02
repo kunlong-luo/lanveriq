@@ -1,6 +1,7 @@
 //! Local owner development channel, not a trusted authority or installed broker.
 //! Ordinary launches stay offline; only fixed anonymous stdio messages cross
-//! the process boundary. No credential, file path, command or address fields.
+//! the process boundary except the explicitly gated synthetic pairing token.
+//! No file path, command or address fields.
 use crate::ServerDraft;
 use std::io::{IsTerminal, Read, Write};
 
@@ -121,10 +122,14 @@ fn exchange(mut writer: impl Write, reader: impl Read, request: &[u8]) -> Vec<u8
 
 // The lifecycle parent stays alive between the three actions. Each reply
 // is one bounded exact line; there are no caller-controlled request fields.
-fn exchange_frame(mut writer: impl Write, mut reader: impl Read, request: &[u8]) -> Vec<u8> {
+fn exchange_frame(mut writer: impl Write, reader: impl Read, request: &[u8]) -> Vec<u8> {
     if writer.write_all(request).and_then(|()| writer.flush()).is_err() {
         return Vec::new();
     }
+    read_reply_frame(reader)
+}
+
+fn read_reply_frame(mut reader: impl Read) -> Vec<u8> {
     let mut bytes = Vec::new();
     for _ in 0..32 {
         let mut byte = [0];
@@ -151,16 +156,20 @@ pub fn valid_pairing_input(token: &str) -> bool {
 
 /// Only the explicit disposable input lifecycle may send this secret frame.
 /// No path, address, CA or other operation can be selected by the input.
-pub fn request_input_pairing_once(token: &str) -> crate::pairing_session::PairingState {
-    if session_mode() != SessionMode::InputLifecycle || !valid_pairing_input(token) {
+pub fn request_input_pairing_once(token: String) -> crate::pairing_session::PairingState {
+    if session_mode() != SessionMode::InputLifecycle || !valid_pairing_input(&token) {
         return crate::pairing_session::PairingState::Rejected;
     }
     let mut frame = b"LANVERIQ_SYNTHETIC_INPUT_PAIRING_V1\n".to_vec();
     frame.extend_from_slice(token.as_bytes());
     frame.push(b'\n');
-    let reply = stdio_exchange_inner(&frame, true);
+    drop(token);
+    let mut writer = std::io::stdout().lock();
+    let sent = writer.write_all(&frame).and_then(|()| writer.flush()).is_ok();
     frame.fill(0);
-    decode_pairing(&reply)
+    drop(writer);
+    if !sent { return crate::pairing_session::PairingState::Unconfirmed; }
+    decode_pairing(&read_reply_frame(std::io::stdin().lock()))
 }
 
 pub fn request_lifecycle_once(action: crate::pairing_session::CredentialAction) -> crate::pairing_session::PairingState {

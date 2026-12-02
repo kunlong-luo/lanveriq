@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-PF-01 [1d9925d2](https://github.com/kunlong-luo/lanveriq/commit/1d9925d2ce01d2e7478208d56b6921327544adfd) Agent/core/native joint/独立 native build 等 11 项 SUCCESS，Polkit 既有升级用例 FAIL。显式 GPUI masked token [3aff72a8](https://github.com/kunlong-luo/lanveriq/commit/3aff72a8caf29ae3d00821f20c8f1441bb6d9d8c) 静态边界/docs PASS，native build/joint 查询时 RUNNING；本轮修复 intent-only 投影并补隔离恢复负测，待验。普通可信 IPC、输入期限及本机 NOT RUN。详见 ACTIVE PLAN。
+PF-01 [1d9925d2](https://github.com/kunlong-luo/lanveriq/commit/1d9925d2ce01d2e7478208d56b6921327544adfd) Agent/core/native joint/独立 native build 等 11 项 SUCCESS，Polkit 既有升级用例 FAIL。显式 GPUI masked token [3aff72a8](https://github.com/kunlong-luo/lanveriq/commit/3aff72a8caf29ae3d00821f20c8f1441bb6d9d8c) 静态边界/docs PASS，native build/joint 已过编译，实际验收 RUNNING；26c0ff78 intent-only 修复 Agent rustfmt FAIL，按日志修复。新增 120s 编辑/45s UI 等待期限与短凭据负测待验；可信 IPC/进程终止及本机 NOT RUN。详见 ACTIVE PLAN。
 
 ## 证据、历史及维护
 

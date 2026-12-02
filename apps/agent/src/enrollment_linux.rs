@@ -715,9 +715,8 @@ pub fn inspect_activation_observation(
     require_absent(&bundle.join(INTENT_STAGE))?;
     require_absent(&bundle.join(ACCEPTED_STAGE))?;
     let pending = reopen_pending_receipt(bundle)?;
-    let read_record = |name| {
-        read_activation_record(bundle, name, owner, pending.device_id, expected_fingerprint)
-    };
+    let read_record =
+        |name| read_activation_record(bundle, name, owner, pending.device_id, expected_fingerprint);
     if read_record(ACTIVATION_INTENT)? != read_record(ACTIVATION_ACCEPTED)? {
         return Err(PendingCustodyError::Unconfirmed);
     }

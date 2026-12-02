@@ -81,10 +81,19 @@ def exercise(app, wid, env, geometry, scenario="positive", request=REQUEST, repl
     if pairing_token is not None:
         # Only synthetic hosted X11 input. Token is passed by stdin, never argv.
         key("Tab")
+        # A short value must be rejected before any pipe request. The
+        # invalid editor is cleared, then an explicit valid submit is needed.
+        subprocess.run(["/usr/bin/xdotool", "type", "--clearmodifiers", "--file", "-"],
+                       env=env, input=b"short", stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, check=True, timeout=10)
+        key("Tab", "Return")
+        no_request()
+        key("shift+Tab")
         subprocess.run(["/usr/bin/xdotool", "type", "--clearmodifiers", "--file", "-"],
                        env=env, input=pairing_token, stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, check=True, timeout=10)
         no_request()
+        print("PASS: native short pairing input rejected without a request", flush=True)
     key("Tab", "Return")
     received = b""
     deadline = time.monotonic() + 8

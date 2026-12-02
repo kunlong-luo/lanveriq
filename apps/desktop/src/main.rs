@@ -46,6 +46,7 @@ struct Desktop {
     input_lifecycle: bool,
     pairing_input: Option<Entity<InputState>>,
     pairing_input_invalid: bool,
+    pairing_input_deadline: Option<std::time::Instant>,
     recovery: RecoveryView,
     system_summary: SystemSummary,
     ime_probe: Option<Entity<InputState>>,
@@ -88,6 +89,7 @@ impl Desktop {
             input_lifecycle: session == SessionMode::InputLifecycle,
             pairing_input: None,
             pairing_input_invalid: false,
+            pairing_input_deadline: None,
             recovery: RecoveryView::new(session == SessionMode::Recovery),
             credential_action: match session {
                 SessionMode::Import => CredentialAction::Import,
@@ -276,6 +278,10 @@ impl Render for Desktop {
                     } else {
                         this.pairing.cancel();
                     }
+                    if let Some(input) = this.pairing_input.take() {
+                        input.update(cx, |state, cx| state.set_value("", window, cx));
+                    }
+                    this.pairing_input_deadline = None;
                     // Only the explicitly gated input lifecycle owns a secret editor.
                     this.pairing_input = if this.input_lifecycle && destination == Page::Enrollment
                         && this.credential_action == CredentialAction::Pair && this.pairing == PairingState::Ready {
@@ -285,6 +291,24 @@ impl Render for Desktop {
                             .validate(|value, _| value.len() <= 43 && value.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_'))))
                     } else { None };
                     this.pairing_input_invalid = false;
+                    if this.pairing_input.is_some() {
+                        let duration = std::time::Duration::from_secs(120);
+                        let deadline = std::time::Instant::now() + duration;
+                        this.pairing_input_deadline = Some(deadline);
+                        let timer = cx.background_executor().timer(duration);
+                        cx.spawn(async move |this, cx| {
+                            timer.await;
+                            this.update(cx, |this, cx| {
+                                if this.pairing_input_deadline == Some(deadline) {
+                                    this.pairing_input = None;
+                                    this.pairing_input_deadline = None;
+                                    this.pairing_input_invalid = false;
+                                    this.pairing = PairingState::Consumed;
+                                    cx.notify();
+                                }
+                            }).ok();
+                        }).detach();
+                    }
                     // Drop the entire editing entity on leaving About.
                     this.ime_probe = if destination == Page::About {
                         Some(cx.new(|cx| InputState::new(window, cx)
@@ -386,7 +410,7 @@ impl Render for Desktop {
                 .child(section_title(action.title()))
                 .when(self.credential_lifecycle, |panel| panel.child(Label::new(action.lifecycle_step())))
                 .child(hint(if self.input_lifecycle && action == CredentialAction::Pair {
-                    "仅限显式隔离测试。输入管理员提供的一次性凭据；仅提交公有 CSR，不上传私钥或资产，不启动 Agent。"
+                    "仅限显式隔离测试。120 秒内输入并提交一次性凭据；仅提交公有 CSR，不上传私钥或资产，不启动 Agent。"
                 } else { action.notice() }, cx))
                 .child(Checkbox::new("pairing-consent")
                     .label(action.consent_label())
@@ -414,6 +438,15 @@ impl Render for Desktop {
                             if this.pairing != PairingState::Consented { return; }
                             let token = if this.input_lifecycle && this.credential_action == CredentialAction::Pair {
                                 let Some(input) = this.pairing_input.as_ref() else { return; };
+                                if !this.pairing_input_deadline.is_some_and(|deadline| std::time::Instant::now() < deadline) {
+                                    input.update(cx, |state, cx| state.set_value("", window, cx));
+                                    this.pairing_input = None;
+                                    this.pairing_input_deadline = None;
+                                    this.pairing_input_invalid = false;
+                                    this.pairing = PairingState::Consumed;
+                                    cx.notify();
+                                    return;
+                                }
                                 let value = input.read(cx).unmask_value().to_string();
                                 if !valid_pairing_input(&value) {
                                     this.pairing_input_invalid = true;
@@ -423,16 +456,29 @@ impl Render for Desktop {
                                 }
                                 input.update(cx, |state, cx| state.set_value("", window, cx));
                                 this.pairing_input = None;
+                                this.pairing_input_deadline = None;
                                 this.pairing_input_invalid = false;
                                 Some(value)
                             } else { None };
                             if !this.pairing.begin() { return; }
                             let action = this.credential_action;
                             let lifecycle = this.credential_lifecycle;
+                            if this.input_lifecycle {
+                                let timer = cx.background_executor().timer(std::time::Duration::from_secs(45));
+                                cx.spawn(async move |this, cx| {
+                                    timer.await;
+                                    this.update(cx, |this, cx| {
+                                        if this.credential_action == action && this.pairing == PairingState::Running {
+                                            this.pairing.finish(PairingState::Unconfirmed);
+                                            cx.notify();
+                                        }
+                                    }).ok();
+                                }).detach();
+                            }
                             cx.notify();
                             cx.spawn(async move |this, cx| {
                                 let outcome = cx.background_spawn(async move {
-                                    if let Some(token) = token { request_input_pairing_once(&token) }
+                                    if let Some(token) = token { request_input_pairing_once(token) }
                                     else if lifecycle { request_lifecycle_once(action) }
                                     else if action == CredentialAction::Pair { request_pairing_once() }
                                     else { request_credential_once(action) }
@@ -456,6 +502,7 @@ impl Render for Desktop {
                                 input.update(cx, |state, cx| state.set_value("", window, cx));
                                 this.pairing = PairingState::Consumed;
                             } else { this.pairing.cancel(); }
+                            this.pairing_input_deadline = None;
                             this.pairing_input_invalid = false;
                             cx.notify();
                         }))))
