@@ -183,7 +183,7 @@ fn decode_local_status(raw: &str) -> crate::enrollment_recovery::RecoveryStatus 
 
 #[cfg(target_os = "linux")]
 #[derive(Clone, Copy)]
-enum LocalEnrollmentAction { Status, Import, Pair, Activate }
+enum LocalEnrollmentAction { Status, ReviewedStatus, Import, Pair, Activate }
 
 #[cfg(target_os = "linux")]
 fn trusted_agent_data_home(action: LocalEnrollmentAction) -> Option<std::path::PathBuf> {
@@ -195,6 +195,7 @@ fn trusted_agent_data_home(action: LocalEnrollmentAction) -> Option<std::path::P
     // Read-only executable approval is not import executable approval.
     let pin = match action {
         LocalEnrollmentAction::Status => Path::new("/etc/lanveriq-agent/enrollment-status.sha256"),
+        LocalEnrollmentAction::ReviewedStatus => Path::new("/etc/lanveriq-agent/enrollment-reviewed-status.sha256"),
         LocalEnrollmentAction::Import => Path::new("/etc/lanveriq-agent/enrollment-import.sha256"),
         LocalEnrollmentAction::Pair => Path::new("/etc/lanveriq-agent/enrollment-pair.sha256"),
         LocalEnrollmentAction::Activate => Path::new("/etc/lanveriq-agent/enrollment-activate.sha256"),
@@ -231,6 +232,34 @@ pub fn inspect_local_enrollment() -> crate::enrollment_recovery::RecoveryStatus 
     }
     #[cfg(not(target_os = "linux"))]
     { Unconfirmed }
+}
+
+fn decode_reviewed_status(raw: &str) -> crate::enrollment_recovery::RecoveryStatus {
+    use crate::enrollment_recovery::RecoveryStatus::*;
+    match raw {
+        "REVIEWED_LEAF\n" => ReviewedLeaf,
+        "ACTIVATION_UNCONFIRMED\n" => ActivationUnconfirmed,
+        "HISTORICAL_ACCEPTANCE\n" => HistoricalAcceptance,
+        "RECONCILIATION_REQUIRED\n" => ReconciliationRequired,
+        _ => Unconfirmed,
+    }
+}
+
+/// Explicit page-local recovery. The conservative status command remains
+/// unchanged. Only reconciliation may trigger the independently pinned
+/// offline reviewed-status command; no fallback to user-supplied trust.
+pub fn inspect_local_enrollment_recovery() -> crate::enrollment_recovery::RecoveryStatus {
+    use crate::enrollment_recovery::RecoveryStatus::*;
+    let status = inspect_local_enrollment();
+    if status != ReconciliationRequired { return status; }
+    #[cfg(target_os = "linux")]
+    {
+        let Some(data) = trusted_agent_data_home(LocalEnrollmentAction::ReviewedStatus) else { return ReconciliationRequired; };
+        bounded_query_inner(&["/usr/bin/lanveriq-agent", "enrollment-reviewed-status"], Some(data.as_os_str()))
+            .as_deref().map(decode_reviewed_status).unwrap_or(Unconfirmed)
+    }
+    #[cfg(not(target_os = "linux"))]
+    { ReconciliationRequired }
 }
 
 /// Transport shape only, not JSON, certificate or authorization validation.
@@ -361,6 +390,18 @@ mod tests {
         for raw in ["", "ACTIVE\n", "REVIEWED_LEAF\n", "HISTORICAL_ACCEPTANCE\n",
                     "ACTIVATION_UNCONFIRMED\n", "AWAITING_REVIEW\nextra", "NOT_PREPARED"] {
             assert_eq!(decode_local_status(raw), Unconfirmed);
+        }
+    }
+    #[test]
+    fn reviewed_status_only_accepts_exact_offline_observations() {
+        use crate::enrollment_recovery::RecoveryStatus::*;
+        assert_eq!(decode_reviewed_status("REVIEWED_LEAF\n"), ReviewedLeaf);
+        assert_eq!(decode_reviewed_status("ACTIVATION_UNCONFIRMED\n"), ActivationUnconfirmed);
+        assert_eq!(decode_reviewed_status("HISTORICAL_ACCEPTANCE\n"), HistoricalAcceptance);
+        assert_eq!(decode_reviewed_status("RECONCILIATION_REQUIRED\n"), ReconciliationRequired);
+        for raw in ["", "ACTIVE\n", "NOT_PREPARED\n", "AWAITING_REVIEW\n",
+                    "REVIEWED_LEAF\nextra", "HISTORICAL_ACCEPTANCE", "REVIEWED_LEAF\r\n"] {
+            assert_eq!(decode_reviewed_status(raw), Unconfirmed);
         }
     }
     #[cfg(target_os = "linux")]

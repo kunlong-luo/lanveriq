@@ -47,7 +47,7 @@ def validate(root=DESKTOP):
             assert "file.take(16_385)" in data and "ordinary_user" in data
         elif path == pathlib.Path("src/runtime_metadata.rs"):
             # The sole process/pipe-write exception is pinned as reviewed source.
-            assert hashlib.sha256((root / path).read_bytes()).hexdigest() == "aa273c79ed1801128c76fc9ead3beed236b0108370d408316050b93093034f5b", path
+            assert hashlib.sha256((root / path).read_bytes()).hexdigest() == "228cc9ee814e3a6f8fa31294a1ac5238954c37b7b188b83c6b3b7034b7b8485b", path
             assert data.count("std::process") == 1 and data.count("Command::new") == 1
             assert data.count("std::io::Write") == 1 and data.count("pipe.write_all(body)") == 1
             assert data.count("Stdio::piped()") == 2 and data.count("child.stdin.take()") == 1
@@ -82,6 +82,10 @@ def validate(root=DESKTOP):
             assert "file.take(66)" in data and "valid_status_pin(&raw)" in data
             assert 'digest != format!("{expected}  /usr/bin/lanveriq-agent\\n")' in data
             assert data.index("digest != format!") < data.index('bounded_query_inner(&["/usr/bin/lanveriq-agent", "enrollment-status"]')
+            assert 'Path::new("/etc/lanveriq-agent/enrollment-reviewed-status.sha256")' in data
+            assert data.count('["/usr/bin/lanveriq-agent", "enrollment-reviewed-status"]') == 1
+            assert data.index('if status != ReconciliationRequired { return status; }') < data.index('trusted_agent_data_home(LocalEnrollmentAction::ReviewedStatus)')
+            assert data.index('trusted_agent_data_home(LocalEnrollmentAction::ReviewedStatus)') < data.index('bounded_query_inner(&["/usr/bin/lanveriq-agent", "enrollment-reviewed-status"]')
             assert 'command.env("XDG_DATA_HOME", value)' in data
             assert not any(t in data for t in ('"/bin/sh"', '"/bin/bash"', '"sudo"', '"start"', '"stop"', '"enable"', '"install"', '"daemon-reload"'))
         else:
@@ -129,6 +133,9 @@ def validate(root=DESKTOP):
                 assert f'std::env::var_os("{name}")' in data
     assert (root / "src/broker_client.rs").is_file()
     main = (root / "src/main.rs").read_text()
+    assert 'if ordinary { inspect_local_enrollment_recovery() } else { request_recovery_once() }' in main
+    assert 'let ready = self.recovery == RecoveryView::Observed(RecoveryStatus::ReviewedLeaf);' in main
+    assert '|| !this.ordinary_activation.begin()' in main
     assert '.disabled(true).tooltip("未获独立授权，当前不可操作")' in main
     return "PASS: GPUI read-only queries and fixed offline import, loopback pairing and activation source boundary (nonrelease)"
 

@@ -167,6 +167,10 @@ jobs:
           cat > "$fixture/import.rs" <<'RS'
           use std::io::Read;
           fn main() {
+              if std::env::args().nth(1).as_deref() == Some("--recovery") {
+                  println!("{:?}", desktop_review_bridge::runtime_metadata::inspect_local_enrollment_recovery());
+                  return;
+              }
               let mut body = String::new();
               std::io::stdin().take(32769).read_to_string(&mut body).unwrap();
               println!("{:?}", desktop_review_bridge::runtime_metadata::import_local_reviewed_leaf(true, body));
@@ -333,7 +337,29 @@ jobs:
           # Offline status cannot claim reviewed trust from the new leaf alone.
           status = agent(["enrollment-status"])
           assert status.returncode == 0 and status.stdout == b"RECONCILIATION_REQUIRED\n"
+          def recover(expected):
+              out = subprocess.run(["/usr/bin/setpriv", "--reuid=65534", "--regid=65534",
+                  "--clear-groups", "--no-new-privs", "/usr/bin/env", "-i",
+                  "XDG_DATA_HOME=" + str(data), "/mnt/import", "--recovery"],
+                  stdin=subprocess.DEVNULL, capture_output=True, check=False, timeout=20)
+              assert out.returncode == 0 and not out.stderr and out.stdout == expected
+              unchanged()
+              assert target.read_bytes() == leaf.read_bytes()
+
+          reviewed_pin = pathlib.Path("/etc/lanveriq-agent/enrollment-reviewed-status.sha256")
+          recover(b"ReconciliationRequired\n")
+          reviewed_pin.write_text("0"*64 + "\n")
+          reviewed_pin.chmod(0o644)
+          recover(b"ReconciliationRequired\n")
+          reviewed_pin.write_text(digest + "\n")
+          recover(b"ReviewedLeaf\n")
+          provision(dict(approved, expires_unix=1))
+          recover(b"ReconciliationRequired\n")
+          provision(approved)
+          approval.unlink()
+          recover(b"ReconciliationRequired\n")
           assert not pathlib.Path("/etc/lanveriq-agent/agent.toml").exists()
+          print("PASS: same-source reviewed recovery bridge requires separate executable pin and live review approval")
           print("PASS: actual non-root offline import requires independent approval and preserves identity; duplicate denied")
           PY
           OCI

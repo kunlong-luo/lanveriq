@@ -15,7 +15,7 @@ use lanveriq_desktop_gpui_candidate::{IdleInterval, Page, PackageReview, ThemePr
 
 use lanveriq_desktop_gpui_candidate::review::{runtime_review_gates, Notice, runtime_diagnostic};
 use lanveriq_desktop_gpui_candidate::host_identity::HostIdentity;
-use lanveriq_desktop_gpui_candidate::runtime_metadata::{inspect_local_enrollment, inspect_runtime, import_local_reviewed_leaf, valid_public_handoff_input, pair_local_enrollment, activate_local_enrollment};
+use lanveriq_desktop_gpui_candidate::runtime_metadata::{inspect_local_enrollment_recovery, inspect_runtime, import_local_reviewed_leaf, valid_public_handoff_input, pair_local_enrollment, activate_local_enrollment};
 use lanveriq_desktop_gpui_candidate::probe_channel::{ProbeState, SessionMode, session_mode, request_once, request_rehearsal_once, request_pairing_once, request_credential_once, request_lifecycle_once, request_recovery_once, request_input_pairing_once, valid_pairing_input};
 use lanveriq_desktop_gpui_candidate::enrollment_recovery::{RecoveryStatus, RecoveryView};
 use lanveriq_desktop_gpui_candidate::enrollment_rehearsal::Rehearsal;
@@ -395,7 +395,7 @@ impl Render for Desktop {
             content = content.child(panel(cx)
                 .child(section_title(if self.ordinary_recovery { "本地身份核验" } else { "重启身份核验 · 隔离候选" }))
                 .child(hint(if self.ordinary_recovery {
-                    "仅在系统已独立配置可信 Agent 摘要时执行只读核验。未配置或不匹配将停止；不生成密钥、不联网、不注册。"
+                    "先只读核验原身份；需要核对时，仅凭另行批准的恢复程序摘要与有效审核材料读取历史状态。不生成密钥、不联网、不注册。"
                 } else { "仅读取原有本地身份与历史回执，不联网、不生成密钥、不重新注册或激活。" }, cx))
                 .child(Checkbox::new("recovery-consent")
                     .label("同意一次本地只读身份核验")
@@ -415,7 +415,7 @@ impl Render for Desktop {
                             cx.notify();
                             cx.spawn(async move |this, cx| {
                                 let status: RecoveryStatus = cx.background_spawn(async move {
-                                    if ordinary { inspect_local_enrollment() } else { request_recovery_once() }
+                                    if ordinary { inspect_local_enrollment_recovery() } else { request_recovery_once() }
                                 }).await;
                                 this.update(cx, |this, cx| {
                                     this.recovery.finish(status);
@@ -691,18 +691,16 @@ impl Render for Desktop {
         }
         if page == Page::Enrollment && self.ordinary_recovery {
             let state = self.ordinary_activation;
-            let ready = self.recovery == RecoveryView::Observed(RecoveryStatus::ReviewedLeaf)
-                && self.ordinary_import == PairingState::Confirmed;
+            let ready = self.recovery == RecoveryView::Observed(RecoveryStatus::ReviewedLeaf);
             content = content.child(panel(cx)
                 .child(section_title("设备激活 · 回环开发候选"))
-                .child(hint("须先确认本次证书导入，再由系统管理员独立批准激活程序和本设备。只提交一次固定回环 mTLS 激活，不启动 Agent、不联网采集、不自启。", cx))
+                .child(hint("须已核验原公有证书（本次导入或可信恢复），再由系统管理员独立批准激活程序和本设备。只提交一次固定回环 mTLS 激活，不启动 Agent、不联网采集、不自启。", cx))
                 .child(Checkbox::new("ordinary-activate-consent")
                     .label("同意一次隔离设备激活")
                     .checked(state == PairingState::Consented)
                     .disabled(!ready || !matches!(state, PairingState::Ready | PairingState::Consented))
                     .on_change(cx.listener(|this, checked: &bool, _, cx| {
-                        if this.recovery != RecoveryView::Observed(RecoveryStatus::ReviewedLeaf)
-                            || this.ordinary_import != PairingState::Confirmed { return; }
+                        if this.recovery != RecoveryView::Observed(RecoveryStatus::ReviewedLeaf) { return; }
                         this.ordinary_activation.consent(*checked);
                         cx.notify();
                     })))
@@ -712,7 +710,6 @@ impl Render for Desktop {
                         .disabled(!ready || state != PairingState::Consented)
                         .on_click(cx.listener(|this, _, _, cx| {
                             if this.recovery != RecoveryView::Observed(RecoveryStatus::ReviewedLeaf)
-                                || this.ordinary_import != PairingState::Confirmed
                                 || !this.ordinary_activation.begin() { return; }
                             this.recovery.invalidate();
                             cx.notify();

@@ -77,6 +77,19 @@ class GPUIReadonlyTests(unittest.TestCase):
                 guard.validate(self.root)
             path.write_text(original)
 
+    def test_reviewed_recovery_requires_separate_pin_and_readonly_command(self):
+        for old, new in (
+            ('Path::new("/etc/lanveriq-agent/enrollment-reviewed-status.sha256")', 'Path::new("/etc/lanveriq-agent/enrollment-status.sha256")'),
+            ('["/usr/bin/lanveriq-agent", "enrollment-reviewed-status"]', '["/usr/bin/lanveriq-agent", "send"]'),
+            ('if status != ReconciliationRequired { return status; }', 'if false { return status; }'),
+        ):
+            path = self.root / "src/runtime_metadata.rs"
+            original = path.read_text()
+            self.mutate("src/runtime_metadata.rs", old, new)
+            with self.assertRaises(AssertionError):
+                guard.validate(self.root)
+            path.write_text(original)
+
     def test_offline_import_requires_fixed_separate_pin_and_command(self):
         for old, new in (
             ('Path::new("/etc/lanveriq-agent/enrollment-import.sha256")', 'Path::new("/tmp/pin")'),

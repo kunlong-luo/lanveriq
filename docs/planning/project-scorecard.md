@@ -18,7 +18,7 @@
 
 2026-11-26 跨 runner PG18 恢复 L2 [#45742025955 三 job SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45742025955) 将自动验收 18→19，总分 70→71（同一 GitHub 管理域，非独立 L3）。实体机 DR 与签名 APT/安装准备均不加分；原始证据及历史失败见[修订前固定评分](https://github.com/kunlong-luo/lanveriq/blob/87c83ec02fa50510774e0a3caea30883ea915850/docs/planning/project-scorecard.md)及[发布门禁](release-gap-register.md)。
 
-**本机 16/16（限定本机），WEB-UI-01 DONE：** 见[本机任务账本](local-mvp-tasks.md)。G-05 FROZEN（Gate OPEN），PF-01 BLOCKED：75dd74c0 同源激活 bridge/隔离原生联合 15/15 workflows SUCCESS；d7d68c4 完整 Orval 构建/类型契约 PASS（旧失败保留）；aa1fb196 Agent 只读恢复候选 Rustfmt FAIL（Agent/Windows/Polkit），格式修复待验，普通窗口、独立授权交付、可信重启 GUI、浏览器实际多页未验。全部确切 SHA、失败/取消与限制见[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)及[修订前固定评分](https://github.com/kunlong-luo/lanveriq/blob/0e741bea54d04c8c6da81b37af752ed183836b54/docs/planning/project-scorecard.md)。独立 L3 和发行许可未取得，71/100 不变。
+**本机 16/16（限定本机），WEB-UI-01 DONE：** 见[本机任务账本](local-mvp-tasks.md)。G-05 FROZEN（Gate OPEN），PF-01 BLOCKED：75dd74c0 同源激活 bridge/隔离原生联合 15/15 workflows SUCCESS；d7d68c4 完整 Orval 构建/类型契约 PASS（旧失败保留）；9ee59675 Agent L1/隔离导入 PASS（旧 Rustfmt FAIL 保留），普通 GPUI 可信恢复 bridge 候选待验，普通窗口、独立授权交付、可信重启 GUI、浏览器实际多页未验。全部确切 SHA、失败/取消与限制见[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)及[修订前固定评分](https://github.com/kunlong-luo/lanveriq/blob/0e741bea54d04c8c6da81b37af752ed183836b54/docs/planning/project-scorecard.md)。独立 L3 和发行许可未取得，71/100 不变。
 
 **2026-12-02 优化规划：** 长期目标 90/100（18+14+20+14+10+14），非性能实测、非发行阈值；按 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[性能规范](../testing/strategy.md#performance)逐项取得证据。安装/安全需独立批准，当前仍 71/100。
 
