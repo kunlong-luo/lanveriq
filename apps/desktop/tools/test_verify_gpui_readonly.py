@@ -77,6 +77,20 @@ class GPUIReadonlyTests(unittest.TestCase):
                 guard.validate(self.root)
             path.write_text(original)
 
+    def test_offline_import_requires_fixed_separate_pin_and_command(self):
+        for old, new in (
+            ('Path::new("/etc/lanveriq-agent/enrollment-import.sha256")', 'Path::new("/tmp/pin")'),
+            ('["/usr/bin/lanveriq-agent", "enrollment-import-reviewed-leaf", "--confirm"]', '["/usr/bin/lanveriq-agent", "send", "--confirm"]'),
+            ("value.len() <= 32768", "value.len() <= 999999"),
+            ("pipe.write_all(body)", "pipe.write_all(b\"other\")"),
+        ):
+            path = self.root / "src/runtime_metadata.rs"
+            original = path.read_text()
+            self.mutate("src/runtime_metadata.rs", old, new)
+            with self.assertRaises(AssertionError):
+                guard.validate(self.root)
+            path.write_text(original)
+
     def test_process_refresh_rejected(self):
         self.mutate("src/system_summary.rs", "RefreshKind::new()", "RefreshKind::new_all()")
         with self.assertRaises(AssertionError):

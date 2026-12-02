@@ -15,7 +15,7 @@ use lanveriq_desktop_gpui_candidate::{IdleInterval, Page, PackageReview, ThemePr
 
 use lanveriq_desktop_gpui_candidate::review::{runtime_review_gates, Notice, runtime_diagnostic};
 use lanveriq_desktop_gpui_candidate::host_identity::HostIdentity;
-use lanveriq_desktop_gpui_candidate::runtime_metadata::{inspect_local_enrollment, inspect_runtime};
+use lanveriq_desktop_gpui_candidate::runtime_metadata::{inspect_local_enrollment, inspect_runtime, import_local_reviewed_leaf, valid_public_handoff_input};
 use lanveriq_desktop_gpui_candidate::probe_channel::{ProbeState, SessionMode, session_mode, request_once, request_rehearsal_once, request_pairing_once, request_credential_once, request_lifecycle_once, request_recovery_once, request_input_pairing_once, valid_pairing_input};
 use lanveriq_desktop_gpui_candidate::enrollment_recovery::{RecoveryStatus, RecoveryView};
 use lanveriq_desktop_gpui_candidate::enrollment_rehearsal::Rehearsal;
@@ -49,6 +49,9 @@ struct Desktop {
     pairing_input_deadline: Option<std::time::Instant>,
     recovery: RecoveryView,
     ordinary_recovery: bool,
+    ordinary_import: PairingState,
+    import_input: Option<Entity<InputState>>,
+    import_deadline: Option<std::time::Instant>,
     system_summary: SystemSummary,
     ime_probe: Option<Entity<InputState>>,
     appearance: ThemePreference,
@@ -93,6 +96,9 @@ impl Desktop {
             pairing_input_deadline: None,
             recovery: RecoveryView::new(matches!(session, SessionMode::Recovery | SessionMode::Offline)),
             ordinary_recovery: session == SessionMode::Offline,
+            ordinary_import: PairingState::new(session == SessionMode::Offline),
+            import_input: None,
+            import_deadline: None,
             credential_action: match session {
                 SessionMode::Import => CredentialAction::Import,
                 SessionMode::Activate => CredentialAction::Activate,
@@ -274,7 +280,37 @@ impl Render for Desktop {
                     this.plan_status = None;
                     this.local_probe.invalidate();
                     this.enrollment_rehearsal.cancel();
-                    if this.workspace.page() == Page::Enrollment { this.recovery.invalidate(); }
+                    if this.workspace.page() == Page::Enrollment {
+                        this.recovery.invalidate();
+                        if this.ordinary_import != PairingState::Unavailable {
+                            this.ordinary_import = PairingState::Consumed;
+                        }
+                    }
+                    if let Some(input) = this.import_input.take() {
+                        input.update(cx, |state, cx| state.set_value("", window, cx));
+                    }
+                    this.import_deadline = None;
+                    if destination == Page::Enrollment && this.ordinary_import == PairingState::Ready {
+                        this.import_input = Some(cx.new(|cx| InputState::new(window, cx)
+                            .placeholder("粘贴单行公有证书交付 JSON")
+                            .context_menu(false).clean_on_escape()
+                            .validate(|value, _| value.len() <= 32768 && value.bytes().all(|b| (b' '..=b'~').contains(&b)))));
+                        let duration = std::time::Duration::from_secs(120);
+                        let deadline = std::time::Instant::now() + duration;
+                        this.import_deadline = Some(deadline);
+                        let timer = cx.background_executor().timer(duration);
+                        cx.spawn(async move |this, cx| {
+                            timer.await;
+                            this.update(cx, |this, cx| {
+                                if this.import_deadline == Some(deadline) {
+                                    this.import_input = None;
+                                    this.import_deadline = None;
+                                    this.ordinary_import = PairingState::Consumed;
+                                    cx.notify();
+                                }
+                            }).ok();
+                        }).detach();
+                    }
                     if this.credential_lifecycle && this.workspace.page() == Page::Enrollment {
                         this.pairing = PairingState::Consumed;
                     } else {
@@ -410,7 +446,7 @@ impl Render for Desktop {
                             cx.notify();
                         }))))
                 .child(hint("历史激活成功不是当前在线证明；未确认时保留原身份并请管理员核对。", cx))
-                .when(self.ordinary_recovery, |panel| panel.child(hint("正式注册、证书导入与激活仍未开放；不自动安装 Agent 或信任材料。", cx))));
+                .when(self.ordinary_recovery, |panel| panel.child(hint("正式联网注册与激活仍未开放；不自动安装 Agent 或信任材料。", cx))));
         } else if page == Page::Enrollment && self.pairing != PairingState::Unavailable {
             let pairing = self.pairing;
             let action = self.credential_action;
@@ -556,6 +592,73 @@ impl Render for Desktop {
                                 cx.notify();
                             }))))
                     .child(hint("取消或离页清除本次结果；已开始的临时演练仍会完成清理。普通启动不可用。", cx)));
+        }
+        if page == Page::Enrollment && self.ordinary_recovery {
+            let state = self.ordinary_import;
+            let ready = self.recovery == RecoveryView::Observed(RecoveryStatus::AwaitingReview);
+            content = content.child(panel(cx)
+                .child(section_title("审核证书导入"))
+                .child(hint("离线开发候选。先核验原待审身份，再粘贴 Web 公有交付 JSON。必须由系统管理员独立批准导入程序、用户、设备、证书与发行者；缺失则停止。不接收私钥或信任路径。", cx))
+                .child(Checkbox::new("ordinary-import-consent")
+                    .label("同意一次离线公有证书导入")
+                    .checked(state == PairingState::Consented)
+                    .disabled(!ready || self.import_input.is_none() || !matches!(state, PairingState::Ready | PairingState::Consented))
+                    .on_change(cx.listener(|this, checked: &bool, window, cx| {
+                        if this.recovery != RecoveryView::Observed(RecoveryStatus::AwaitingReview) { return; }
+                        this.ordinary_import.consent(*checked);
+                        if !*checked {
+                            if let Some(input) = &this.import_input {
+                                input.update(cx, |state, cx| state.set_value("", window, cx));
+                            }
+                        }
+                        cx.notify();
+                    })))
+                .when_some(self.import_input.as_ref(), |panel, input| panel.child(
+                    Input::new(input).id("ordinary-public-handoff").aria_label("公有证书交付 JSON")
+                        .disabled(!ready || state != PairingState::Consented)))
+                .child(Label::new(CredentialAction::Import.label(state)))
+                .child(div().flex().flex_wrap().gap_2()
+                    .child(Button::new("ordinary-import-submit").primary().label("核验并离线导入")
+                        .disabled(!ready || state != PairingState::Consented || self.import_input.is_none())
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            if this.recovery != RecoveryView::Observed(RecoveryStatus::AwaitingReview)
+                                || this.ordinary_import != PairingState::Consented { return; }
+                            let Some(input) = this.import_input.as_ref() else { return; };
+                            if !this.import_deadline.is_some_and(|deadline| std::time::Instant::now() < deadline) {
+                                input.update(cx, |state, cx| state.set_value("", window, cx));
+                                this.import_input = None;
+                                this.import_deadline = None;
+                                this.ordinary_import = PairingState::Consumed;
+                                cx.notify();
+                                return;
+                            }
+                            let payload = input.read(cx).unmask_value().to_string();
+                            if !valid_public_handoff_input(&payload) { return; }
+                            input.update(cx, |state, cx| state.set_value("", window, cx));
+                            this.import_input = None;
+                            this.import_deadline = None;
+                            if !this.ordinary_import.begin() { return; }
+                            this.recovery.invalidate();
+                            cx.notify();
+                            cx.spawn(async move |this, cx| {
+                                let outcome = cx.background_spawn(async move { import_local_reviewed_leaf(true, payload) }).await;
+                                this.update(cx, |this, cx| {
+                                    this.ordinary_import.finish(outcome);
+                                    cx.notify();
+                                }).ok();
+                            }).detach();
+                        })))
+                    .child(Button::new("ordinary-import-clear").label("取消或清除")
+                        .disabled(self.import_input.is_none() && !state.can_cancel())
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            if let Some(input) = this.import_input.take() {
+                                input.update(cx, |state, cx| state.set_value("", window, cx));
+                            }
+                            this.import_deadline = None;
+                            this.ordinary_import = PairingState::Consumed;
+                            cx.notify();
+                        }))))
+                .child(hint("进入本页后 120 秒内提交一次。提交后取消仅清除界面结果，执行端可能已导入；保留原身份并核对，不自动重试、不激活。", cx)));
         }
         if page == Page::Configuration {
             let draft = self.workspace.server_draft();

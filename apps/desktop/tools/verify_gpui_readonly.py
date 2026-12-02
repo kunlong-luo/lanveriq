@@ -37,13 +37,28 @@ def validate(root=DESKTOP):
         for token in ("std::net", "unsafe {", "reqwest::", "zbus::", "tokio::", "include_bytes!", "include_str!", "OpenOptions", "File::create", "std::io::Write"):
             if token == "zbus::" and path == pathlib.Path("src/broker_client.rs"):
                 continue
+            if token == "std::io::Write" and path == pathlib.Path("src/runtime_metadata.rs"):
+                # Exact fixed offline import adapter, not arbitrary file writes.
+                continue
             assert token not in data, (path, token)
         if path == pathlib.Path("src/host_identity.rs"):
             assert data.count("std::fs") == 1 and "std::fs::File::open(path)" in data
             assert '"/proc/self/status"' in data and '"/etc/os-release"' in data
             assert "file.take(16_385)" in data and "ordinary_user" in data
         elif path == pathlib.Path("src/runtime_metadata.rs"):
+            # The sole process/pipe-write exception is pinned as reviewed source.
+            assert hashlib.sha256((root / path).read_bytes()).hexdigest() == "6d7867cfa59802adb79a963bc3f0710721bff4058fbb1a409991144b50b88da1", path
             assert data.count("std::process") == 1 and data.count("Command::new") == 1
+            assert data.count("std::io::Write") == 1 and data.count("pipe.write_all(body)") == 1
+            assert data.count("Stdio::piped()") == 2 and data.count("child.stdin.take()") == 1
+            assert 'Path::new("/etc/lanveriq-agent/enrollment-import.sha256")' in data
+            assert '["/usr/bin/lanveriq-agent", "enrollment-import-reviewed-leaf", "--confirm"]' in data
+            assert data.count('Some(payload.as_bytes())') == 1
+            assert '"--kill-after=1s", "10s"' in data
+            assert 'trusted_agent_data_home(LocalEnrollmentAction::Import)' in data
+            assert data.index('if !confirmed || !valid_public_handoff_input(&payload)') < data.index('trusted_agent_data_home(LocalEnrollmentAction::Import)')
+            assert data.count('fn bounded_process(') == 1 and 'pub fn bounded_process(' not in data
+            assert 'value.len() <= 32768' in data
             assert 'Command::new("/usr/bin/timeout")' in data
             assert '"/usr/bin/dpkg-query"' in data and '"/usr/bin/systemctl"' in data
             assert '"--kill-after=1s", "3s"' in data and "out.take(4097)" in data
@@ -106,7 +121,7 @@ def validate(root=DESKTOP):
     assert (root / "src/broker_client.rs").is_file()
     main = (root / "src/main.rs").read_text()
     assert '.disabled(true).tooltip("未获独立授权，当前不可操作")' in main
-    return "PASS: GPUI read-only source boundary (nonrelease)"
+    return "PASS: GPUI read-only queries and fixed offline import source boundary (nonrelease)"
 
 
 if __name__ == "__main__":

@@ -108,21 +108,36 @@ fn bounded_query(args: &[&str]) -> Option<String> {
 
 #[cfg(target_os = "linux")]
 fn bounded_query_inner(args: &[&str], data_home: Option<&std::ffi::OsStr>) -> Option<String> {
+    bounded_process(args, data_home, None)
+}
+
+// Only the fixed offline import supplies input. The timeout starts before
+// pipe I/O, owns the process group, and is always reaped by this caller.
+#[cfg(target_os = "linux")]
+fn bounded_process(args: &[&str], data_home: Option<&std::ffi::OsStr>, input: Option<&[u8]>) -> Option<String> {
     use std::io::Read;
+    use std::io::Write;
     use std::process::{Command, Stdio};
     let mut command = Command::new("/usr/bin/timeout");
-    command.args(["--kill-after=1s", "3s"]).args(args)
+    let deadline = if input.is_some() { ["--kill-after=1s", "10s"] } else { ["--kill-after=1s", "3s"] };
+    command.args(deadline).args(args)
         .env_clear().env("LANG", "C").env("PATH", "/usr/bin:/bin")
-        .current_dir("/").stdin(Stdio::null()).stderr(Stdio::null()).stdout(Stdio::piped());
+        .current_dir("/").stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
+        .stderr(Stdio::null()).stdout(Stdio::piped());
     if let Some(value) = data_home {
         command.env("XDG_DATA_HOME", value);
     }
     let mut child = command.spawn().ok()?;
+    let delivered = match input {
+        Some(body) => child.stdin.take().is_some_and(|mut pipe| pipe.write_all(body).is_ok()),
+        None => true,
+    };
+    // Taking/dropping the input pipe supplies EOF even on an error.
     let mut bytes = Vec::new();
     let read = child.stdout.take().map(|out| out.take(4097).read_to_end(&mut bytes));
     // Always reap the timeout process, even if reading fails or exceeds the cap.
     let status = child.wait().ok()?;
-    if !status.success() || !matches!(read, Some(Ok(_))) || bytes.len() > 4096 { return None; }
+    if !delivered || !status.success() || !matches!(read, Some(Ok(_))) || bytes.len() > 4096 { return None; }
     String::from_utf8(bytes).ok()
 }
 
@@ -163,48 +178,81 @@ fn decode_local_status(raw: &str) -> crate::enrollment_recovery::RecoveryStatus 
     }
 }
 
-/// Only called from an explicit, consented ordinary-page action. No shell,
-/// user-supplied command, fingerprint, CA, path or service authorization.
-/// Root-managed installation and pin updates must be independently authorized;
-/// a missing or mismatched pin never falls back to a legacy binary.
+#[cfg(target_os = "linux")]
+#[derive(Clone, Copy)]
+enum LocalEnrollmentAction { Status, Import }
+
+#[cfg(target_os = "linux")]
+fn trusted_agent_data_home(action: LocalEnrollmentAction) -> Option<std::path::PathBuf> {
+    use std::{io::Read, path::{Path, PathBuf}};
+    if !matches!(inspect_host_identity(), HostIdentity::PopOs24Amd64 | HostIdentity::Other) {
+        return None;
+    }
+    let binary = Path::new("/usr/bin/lanveriq-agent");
+    // Read-only executable approval is not import executable approval.
+    let pin = match action {
+        LocalEnrollmentAction::Status => Path::new("/etc/lanveriq-agent/enrollment-status.sha256"),
+        LocalEnrollmentAction::Import => Path::new("/etc/lanveriq-agent/enrollment-import.sha256"),
+    };
+    if !protected_file(binary, true) || !protected_file(pin, false) { return None; }
+    let mut raw = String::new();
+    let file = std::fs::File::open(pin).ok()?;
+    if file.take(66).read_to_string(&mut raw).is_err() { return None; }
+    let expected = valid_status_pin(&raw)?;
+    let digest = bounded_query(&["/usr/bin/sha256sum", "--", "/usr/bin/lanveriq-agent"])?;
+    if digest != format!("{expected}  /usr/bin/lanveriq-agent\n") { return None; }
+    let data = match std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
+        Some(value) => PathBuf::from(value),
+        None => match std::env::var_os("HOME") {
+            Some(value) if !value.is_empty() => PathBuf::from(value).join(".local/share"),
+            _ => return None,
+        },
+    };
+    if !data.is_absolute() { return None; }
+    // Trusted root/package custody is assumed, not publisher attestation
+    // or atomic protection against simultaneous root replacement.
+    if !protected_file(binary, true) || !protected_file(pin, false) { return None; }
+    Some(data)
+}
+
+/// Explicit, consented local read-only query. No user-supplied command.
 pub fn inspect_local_enrollment() -> crate::enrollment_recovery::RecoveryStatus {
     use crate::enrollment_recovery::RecoveryStatus::Unconfirmed;
     #[cfg(target_os = "linux")]
     {
-        use std::{io::Read, path::{Path, PathBuf}};
-        if !matches!(inspect_host_identity(), HostIdentity::PopOs24Amd64 | HostIdentity::Other) {
-            return Unconfirmed;
-        }
-        let binary = Path::new("/usr/bin/lanveriq-agent");
-        let pin = Path::new("/etc/lanveriq-agent/enrollment-status.sha256");
-        if !protected_file(binary, true) || !protected_file(pin, false) {
-            return Unconfirmed;
-        }
-        let mut raw = String::new();
-        let Ok(file) = std::fs::File::open(pin) else { return Unconfirmed; };
-        if file.take(66).read_to_string(&mut raw).is_err() { return Unconfirmed; }
-        let Some(expected) = valid_status_pin(&raw) else { return Unconfirmed; };
-        let Some(digest) = bounded_query(&["/usr/bin/sha256sum", "--", "/usr/bin/lanveriq-agent"]) else {
-            return Unconfirmed;
-        };
-        if digest != format!("{expected}  /usr/bin/lanveriq-agent\n") {
-            return Unconfirmed;
-        }
-        // Pass only the resolved absolute XDG data root, not the ambient
-        // environment, PATH, private trust, credential or configuration.
-        let data = match std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
-            Some(value) => PathBuf::from(value),
-            None => match std::env::var_os("HOME") {
-                Some(value) if !value.is_empty() => PathBuf::from(value).join(".local/share"),
-                _ => return Unconfirmed,
-            },
-        };
-        if !data.is_absolute() { return Unconfirmed; }
-        // Recheck fixed file metadata. Host-root/package updates are outside
-        // this read-only boundary; this is not a signed package attestation.
-        if !protected_file(binary, true) || !protected_file(pin, false) { return Unconfirmed; }
+        let Some(data) = trusted_agent_data_home(LocalEnrollmentAction::Status) else { return Unconfirmed; };
         bounded_query_inner(&["/usr/bin/lanveriq-agent", "enrollment-status"], Some(data.as_os_str()))
             .as_deref().map(decode_local_status).unwrap_or(Unconfirmed)
+    }
+    #[cfg(not(target_os = "linux"))]
+    { Unconfirmed }
+}
+
+/// Transport shape only, not JSON, certificate or authorization validation.
+/// The Agent remains the only parser/independent approval authority.
+pub fn valid_public_handoff_input(value: &str) -> bool {
+    !value.trim().is_empty() && value.len() <= 32768 &&
+        value.bytes().all(|b| (b' '..=b'~').contains(&b))
+}
+
+fn decode_import_result(raw: &str) -> crate::pairing_session::PairingState {
+    if raw == "REVIEWED_LEAF\n" { crate::pairing_session::PairingState::Confirmed }
+    else { crate::pairing_session::PairingState::Unconfirmed }
+}
+
+/// Explicit fixed offline import, never pairing/activation. Requires a
+/// separate independently provisioned executable pin AND the Agent's
+/// independently approved UID/device/leaf/issuer/expiry record. No UI
+/// path, authority or command parameters. No automatic retry.
+pub fn import_local_reviewed_leaf(confirmed: bool, payload: String) -> crate::pairing_session::PairingState {
+    use crate::pairing_session::PairingState::Unconfirmed;
+    if !confirmed || !valid_public_handoff_input(&payload) { return Unconfirmed; }
+    #[cfg(target_os = "linux")]
+    {
+        let Some(data) = trusted_agent_data_home(LocalEnrollmentAction::Import) else { return Unconfirmed; };
+        bounded_process(&["/usr/bin/lanveriq-agent", "enrollment-import-reviewed-leaf", "--confirm"],
+            Some(data.as_os_str()), Some(payload.as_bytes()))
+            .as_deref().map(decode_import_result).unwrap_or(Unconfirmed)
     }
     #[cfg(not(target_os = "linux"))]
     { Unconfirmed }
@@ -274,6 +322,21 @@ mod tests {
         assert!(!protected_file(std::path::Path::new("relative"), true));
         assert!(!protected_file(std::path::Path::new("/"), true));
         assert!(!protected_file(std::path::Path::new("/dev/null"), false));
+    }
+    #[test]
+    fn public_handoff_is_bounded_and_only_exact_import_result_is_confirmed() {
+        use crate::pairing_session::PairingState::*;
+        assert!(valid_public_handoff_input(r#"{"fingerprint":"example","pem":"public"}"#));
+        assert!(valid_public_handoff_input(&"x".repeat(32768)));
+        for invalid in ["", " ", "\n", "证书", &"x".repeat(32769)] {
+            assert!(!valid_public_handoff_input(invalid));
+        }
+        assert_eq!(decode_import_result("REVIEWED_LEAF\n"), Confirmed);
+        for invalid in ["", "ACTIVE\n", "HISTORICAL_ACCEPTANCE\n", "REVIEWED_LEAF", "REVIEWED_LEAF\nextra"] {
+            assert_eq!(decode_import_result(invalid), Unconfirmed);
+        }
+        assert_eq!(import_local_reviewed_leaf(false, "{}".into()), Unconfirmed);
+        assert_eq!(import_local_reviewed_leaf(true, "".into()), Unconfirmed);
     }
     #[test]
     fn package_allowlist_rejects_ambiguous_state() {

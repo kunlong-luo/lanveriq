@@ -163,6 +163,17 @@ jobs:
           target=$(cargo +1.100.0 metadata --locked --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
           test -x "$target/debug/lanveriq-agent"
           install -m 0755 "$target/debug/lanveriq-agent" "$fixture/agent"
+          rustc +1.100.0 --edition=2024 --crate-name desktop_review_bridge --crate-type rlib ../desktop/src/lib.rs -o "$fixture/libdesktop_review_bridge.rlib"
+          cat > "$fixture/import.rs" <<'RS'
+          use std::io::Read;
+          fn main() {
+              let mut body = String::new();
+              std::io::stdin().take(32769).read_to_string(&mut body).unwrap();
+              println!("{:?}", desktop_review_bridge::runtime_metadata::import_local_reviewed_leaf(true, body));
+          }
+          RS
+          rustc +1.100.0 --edition=2024 --extern desktop_review_bridge="$fixture/libdesktop_review_bridge.rlib" "$fixture/import.rs" -o "$fixture/import"
+          chmod 0755 "$fixture/import"
           # Use the existing pinned Ubuntu base. Package acquisition is only
           # for the throwaway test image, never in the networkless runtime.
           docker build -q -t "$image" - <<'DOCKER'
@@ -174,6 +185,7 @@ jobs:
             --cap-add DAC_OVERRIDE --cap-add FOWNER \
             --security-opt no-new-privileges --pids-limit 128 --memory 512m \
             --mount "type=bind,src=$fixture/agent,dst=/mnt/agent,readonly" \
+            --mount "type=bind,src=$fixture/import,dst=/mnt/import,readonly" \
             "$image" /bin/bash -s <<'OCI'
           set -Eeuo pipefail
           umask 077
@@ -287,12 +299,36 @@ jobs:
           deny(b'{"fingerprint":"' + b'0'*64 + b'","pem":"invalid"}')
           deny(material + b"{}")
           assert not target.exists()
-          out = agent(["enrollment-import-reviewed-leaf", "--confirm"], material)
-          assert out.returncode == 0 and out.stdout == b"REVIEWED_LEAF\n" and not out.stderr
+          def bridge(body=material):
+              out = subprocess.run(["/usr/bin/setpriv", "--reuid=65534", "--regid=65534",
+                  "--clear-groups", "--no-new-privs", "/usr/bin/env", "-i",
+                  "XDG_DATA_HOME=" + str(data), "/mnt/import"],
+                  input=body, capture_output=True, check=False, timeout=20)
+              assert out.returncode == 0 and not out.stderr
+              unchanged()
+              return out.stdout
+
+          pin = pathlib.Path("/etc/lanveriq-agent/enrollment-import.sha256")
+          status_pin = pathlib.Path("/etc/lanveriq-agent/enrollment-status.sha256")
+          digest = hashlib.sha256(pathlib.Path("/usr/bin/lanveriq-agent").read_bytes()).hexdigest()
+          status_pin.write_text(digest + "\n")
+          status_pin.chmod(0o644)
+          assert bridge() == b"Unconfirmed\n" and not target.exists()
+          pin.write_text("0"*64 + "\n")
+          pin.chmod(0o644)
+          assert bridge() == b"Unconfirmed\n" and not target.exists()
+          pin.write_text(digest + "\n")
+          provision(dict(approved, uid=65533))
+          assert bridge() == b"Unconfirmed\n" and not target.exists()
+          provision(approved)
+          assert bridge(material + b"{}") == b"Unconfirmed\n" and not target.exists()
+          assert bridge() == b"Confirmed\n"
+          print("PASS: fixed ordinary desktop import bridge required separate executable pin and independent approval")
           assert target.read_bytes() == leaf.read_bytes()
           assert target.stat().st_uid == uid and target.stat().st_mode & 0o777 == 0o600
           unchanged()
           deny()
+          assert bridge() == b"Unconfirmed\n"
           assert target.read_bytes() == leaf.read_bytes()
           # Offline status cannot claim reviewed trust from the new leaf alone.
           status = agent(["enrollment-status"])
