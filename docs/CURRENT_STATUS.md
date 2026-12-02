@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-PF-01 cac8f4d6 三原生动作 #46800228380 PASS；[04272c4a](https://github.com/kunlong-luo/lanveriq/commit/04272c4a2c969f1606c99fbc45f08859b7e8f0e6) PG18 双组/过期撤权 #46801242383 PASS；[f773b291](https://github.com/kunlong-luo/lanveriq/commit/f773b29174a62b5972d8e5cca0662975d35867e6) 单窗口阶段、[d87d813b](https://github.com/kunlong-luo/lanveriq/commit/d87d813b97979c6430a582ffec3ee467453c3768) 真实连续联合候选待 CI。普通产品/本机 NOT RUN，G-08 OPEN。详见 ACTIVE PLAN。
+PF-01 三原生动作 #46800228380、PG18 #46801242383、Linux #46801242262 PASS；d87d813b core/browser PASS、单窗口 #46801874839 运行中；[f5638713](https://github.com/kunlong-luo/lanveriq/commit/f563871310dd04a91b28ad954f0d343f7df3201b) Rust 离线恢复状态候选待验。普通输入/交付及本机 NOT RUN，G-08 OPEN。详见 ACTIVE PLAN。
 
 ## 证据、历史及维护
 
