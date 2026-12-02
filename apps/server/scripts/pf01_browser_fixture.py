@@ -4,10 +4,14 @@ import json
 import os
 import re
 import sys
+import time
 
 from playwright.sync_api import sync_playwright, expect
 
 ORIGIN = "https://console.lanveriq.internal"
+# Match the existing per-actor greedy refill of 12 requests/minute.
+# Pace only the pagination fixture; never retry a rejected operation.
+PAGINATION_INTERVAL_SECONDS = 5.25
 
 
 def safe_failure(kind, value, traceback):
@@ -68,11 +72,22 @@ class BrowserEnrollment:
         finally:
             self.playwright.stop()
 
+    @staticmethod
+    def require_response(response, expected):
+        # Preserve the HTTP contract and emit only bounded status/booleans.
+        # No request URLs, header values, response body or credentials.
+        no_store = "no-store" in response.headers.get("cache-control", "")
+        if response.status != expected or not no_store:
+            print(f"FAIL: PF-01 response status={response.status} expected={expected} "
+                  f"no_store={no_store} retry_after_present={'retry-after' in response.headers}",
+                  file=sys.stderr, flush=True)
+            raise AssertionError("unexpected enrollment response")
+
     def action(self, path, method, status, click):
         with self.page.expect_response(lambda r: r.url == ORIGIN + path and r.request.method == method) as response:
             click()
         r = response.value
-        assert r.status == status and "no-store" in r.headers.get("cache-control", "")
+        self.require_response(r, status)
         assert not self.rejected
         return r.json()
 
@@ -137,10 +152,27 @@ class BrowserEnrollment:
 
     def pagination(self, sql):
         """Actual selection buttons against disposable PG18 metadata only."""
-        prefix = "PF01Page-"
         assert sql("SELECT count(*) FROM device_groups WHERE name LIKE 'PF01Page-%'") == "0"
         assert sql("SELECT count(*) FROM devices") == "1"
-        before = self.selection()
+        # Start with a refill interval even if the preceding registration was
+        # fast. A longer native run must not be required for the browser to pass.
+        next_page_at = time.monotonic() + PAGINATION_INTERVAL_SECONDS
+
+        def pace_page():
+            remaining = next_page_at - time.monotonic()
+            if remaining > 0:
+                time.sleep(remaining)
+
+        def paced(action):
+            nonlocal next_page_at
+            pace_page()
+            result = action()
+            # Measure from completion, not start: each successful request gets
+            # a full refill interval before the next explicit page operation.
+            next_page_at = time.monotonic() + PAGINATION_INTERVAL_SECONDS
+            return result
+
+        before = paced(self.selection)
         assert len(before["groups"]) == 1 and not before["pending"]
         # Reuse the server integration test's synthetic metadata pattern.
         # No real CSR, token, credential, signer or additional registration.
@@ -177,13 +209,13 @@ class BrowserEnrollment:
             """)
             assert re.fullmatch(r"[0-9a-f-]{36}", outside)
 
-            def click_page(label, group_after=None, pending_after=None):
+            def request_page(label, group_after=None, pending_after=None):
                 with self.page.expect_response(
                         lambda r: r.url == ORIGIN + "/api/v1/enrollments/selection"
                         and r.request.method == "GET") as response:
                     self.page.get_by_role("button", name=label, exact=True).click()
                 r = response.value
-                assert r.status == 200 and "no-store" in r.headers.get("cache-control", "")
+                self.require_response(r, 200)
                 request_headers = r.request.all_headers()
                 assert request_headers.get("x-enrollment-groups-after") == group_after
                 assert request_headers.get("x-enrollment-pending-after") == pending_after
@@ -191,7 +223,10 @@ class BrowserEnrollment:
                 assert not self.rejected
                 return r.json()
 
-            first = self.selection()
+            def click_page(label, group_after=None, pending_after=None):
+                return paced(lambda: request_page(label, group_after, pending_after))
+
+            first = paced(self.selection)
             first_groups = [g["id"] for g in first["groups"]]
             first_pending = [p["deviceId"] for p in first["pending"]]
             expected_groups = sorted([before["groups"][0]["id"], *owned])
@@ -246,7 +281,7 @@ class BrowserEnrollment:
             """)
             assert sql("SELECT count(*) FROM device_groups WHERE name LIKE 'PF01Page-%'") == "0"
             assert sql("SELECT count(*) FROM devices") == "1"
-        restored = self.selection()
+        restored = paced(self.selection)
         assert restored == before
         print("PASS: browser pagination fixture cleanup restored original one-device scope", flush=True)
 
