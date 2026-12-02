@@ -135,7 +135,129 @@ class BrowserEnrollment:
         print("PASS: browser displayed exact registered public leaf handoff and cleared it", flush=True)
         return result
 
+    def pagination(self, sql):
+        """Actual selection buttons against disposable PG18 metadata only."""
+        prefix = "PF01Page-"
+        assert sql("SELECT count(*) FROM device_groups WHERE name LIKE 'PF01Page-%'") == "0"
+        assert sql("SELECT count(*) FROM devices") == "1"
+        before = self.selection()
+        assert len(before["groups"]) == 1 and not before["pending"]
+        # Reuse the server integration test's synthetic metadata pattern.
+        # No real CSR, token, credential, signer or additional registration.
+        try:
+            sql("""
+                WITH added AS (
+                    INSERT INTO device_groups(name)
+                    SELECT 'PF01Page-' || i FROM generate_series(1,101) i RETURNING id
+                )
+                INSERT INTO user_role_scopes(user_id,role_id,device_group_id)
+                SELECT u.id,r.id,added.id FROM added CROSS JOIN roles r CROSS JOIN users u
+                WHERE r.code='owner_security_admin' AND u.normalized_login='synthetic-owner'
+            """)
+            owned = sql("""
+                SELECT id FROM device_groups WHERE name LIKE 'PF01Page-%' ORDER BY id
+            """).splitlines()
+            assert len(owned) == 101
+            assert all(re.fullmatch(r"[0-9a-f-]{36}", item) for item in owned)
+            for group in (owned[0], owned[-1]):
+                sql(f"""
+                    WITH added AS (
+                        INSERT INTO devices(group_id,enrollment_state)
+                        SELECT '{group}','pending_certificate' FROM generate_series(1,101)
+                        RETURNING id
+                    )
+                    INSERT INTO device_enrollment_csrs(device_id,csr_pem_public,
+                        csr_sha256_digest,csr_spki_digest,pending_expires_at)
+                    SELECT id,'synthetic-csr-public-only',repeat(md5(id::text),2),
+                        repeat(md5('spki-' || id::text),2),clock_timestamp()+INTERVAL '1 hour'
+                    FROM added
+                """)
+            outside = sql("""
+                INSERT INTO device_groups(name) VALUES ('PF01Page-outside') RETURNING id
+            """)
+            assert re.fullmatch(r"[0-9a-f-]{36}", outside)
+
+            def click_page(label, group_after=None, pending_after=None):
+                with self.page.expect_response(
+                        lambda r: r.url == ORIGIN + "/api/v1/enrollments/selection"
+                        and r.request.method == "GET") as response:
+                    self.page.get_by_role("button", name=label, exact=True).click()
+                r = response.value
+                assert r.status == 200 and "no-store" in r.headers.get("cache-control", "")
+                request_headers = r.request.all_headers()
+                assert request_headers.get("x-enrollment-groups-after") == group_after
+                assert request_headers.get("x-enrollment-pending-after") == pending_after
+                expect(self.page.get_by_text("已获取当前授权分页。", exact=True)).to_be_visible()
+                assert not self.rejected
+                return r.json()
+
+            first = self.selection()
+            first_groups = [g["id"] for g in first["groups"]]
+            first_pending = [p["deviceId"] for p in first["pending"]]
+            expected_groups = sorted([before["groups"][0]["id"], *owned])
+            assert first_groups == expected_groups[:100]
+            assert len(first_pending) == 100 and first["groupsTruncated"] and first["pendingTruncated"]
+            assert all(p["groupId"] == owned[0] for p in first["pending"])
+            # Select a real returned row, then use the actual pagination button.
+            selected = first["pending"][0]
+            self.page.get_by_role("combobox", name="待审核设备").click()
+            self.page.get_by_role("option", name=selected["groupName"] + " · " + selected["deviceId"],
+                                  exact=True).click()
+            expect(self.page.get_by_role("button", name="读取公有 CSR")).to_be_enabled()
+            more = click_page("本组页更多待审核设备", pending_after=first_pending[-1])
+            assert more["groups"] == first["groups"] and not more["pendingTruncated"]
+            assert len(more["pending"]) == 1
+            assert more["pending"][0]["deviceId"] not in first_pending
+            assert more["pending"][0]["groupId"] == owned[0]
+            expect(self.page.get_by_role("button", name="读取公有 CSR")).to_be_disabled()
+            expect(self.page.locator("#pf01-public-csr")).to_have_count(0)
+            second = click_page("下一页设备组", group_after=first_groups[-1])
+            assert [g["id"] for g in second["groups"]] == expected_groups[100:]
+            assert not second["groupsTruncated"] and second["pendingTruncated"]
+            assert len(second["pending"]) == 100
+            assert all(p["groupId"] == owned[-1] for p in second["pending"])
+            second_more = click_page("本组页更多待审核设备", group_after=first_groups[-1],
+                                     pending_after=second["pending"][-1]["deviceId"])
+            assert second_more["groups"] == second["groups"]
+            assert len(second_more["pending"]) == 1 and not second_more["pendingTruncated"]
+            assert second_more["pending"][0]["deviceId"] not in {p["deviceId"] for p in second["pending"]}
+            # Revoke a scope while the browser is open, then traverse again.
+            sql(f"DELETE FROM user_role_scopes WHERE device_group_id='{owned[-1]}'")
+            home = click_page("返回首页")
+            assert [g["id"] for g in home["groups"]] == first_groups
+            revoked = click_page("下一页设备组", group_after=first_groups[-1])
+            assert [g["id"] for g in revoked["groups"]] == expected_groups[100:-1]
+            assert not revoked["pending"] and not revoked["pendingTruncated"]
+            assert outside not in {g["id"] for g in first["groups"] + second["groups"] + revoked["groups"]}
+            print("PASS: actual Chromium group/pending pagination, combined headers, cleared selection and live scope denial",
+                  flush=True)
+        finally:
+            sql("""
+                BEGIN;
+                DELETE FROM device_enrollment_csrs WHERE device_id IN (
+                    SELECT d.id FROM devices d JOIN device_groups g ON d.group_id=g.id
+                    WHERE g.name LIKE 'PF01Page-%');
+                DELETE FROM devices WHERE group_id IN (
+                    SELECT id FROM device_groups WHERE name LIKE 'PF01Page-%');
+                DELETE FROM user_role_scopes WHERE device_group_id IN (
+                    SELECT id FROM device_groups WHERE name LIKE 'PF01Page-%');
+                DELETE FROM device_groups WHERE name LIKE 'PF01Page-%';
+                COMMIT;
+            """)
+            assert sql("SELECT count(*) FROM device_groups WHERE name LIKE 'PF01Page-%'") == "0"
+            assert sql("SELECT count(*) FROM devices") == "1"
+        restored = self.selection()
+        assert restored == before
+        print("PASS: browser pagination fixture cleanup restored original one-device scope", flush=True)
+
     def finish(self, device):
+        # This module is only the dedicated hosted probe's browser adapter.
+        # Reuse its existing scoped database executor rather than adding a
+        # second DB access path or changing the in-flight core TLS probe.
+        parent = sys.modules["__main__"]
+        if os.path.basename(getattr(parent, "__file__", "")) != "verify-pf01-pairing.py":
+            raise RuntimeError("dedicated disposable probe required")
+        self.pagination(parent.sql)
         self.page.get_by_role("button", name="手动刷新").click()
         expect(self.page.locator("main[data-candidate-status='ready']")).to_be_visible(timeout=30000)
         # The same existing directory is used; verify its actual authorized API
