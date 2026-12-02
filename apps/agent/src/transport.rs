@@ -926,7 +926,10 @@ pub struct PendingPairingReceipt {
     pub request_id: Uuid,
 }
 
-pub(crate) fn parse_pairing_receipt(status: u16, bytes: &[u8]) -> Result<PendingPairingReceipt, PairingError> {
+pub(crate) fn parse_pairing_receipt(
+    status: u16,
+    bytes: &[u8],
+) -> Result<PendingPairingReceipt, PairingError> {
     if status == 403 || status == 400 {
         return Err(PairingError::Rejected);
     }

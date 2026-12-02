@@ -3,14 +3,10 @@
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     use lanveriq_agent::{
-        enrollment_linux::{create_offline_p256_csr, reopen_pending_receipt, save_pending_receipt}, transport::SyntheticPairingTransport,
+        enrollment_linux::{create_offline_p256_csr, reopen_pending_receipt, save_pending_receipt},
+        transport::SyntheticPairingTransport,
     };
-    use std::{
-        fs,
-        io::BufRead,
-        os::unix::fs::MetadataExt,
-        path::PathBuf,
-    };
+    use std::{fs, io::BufRead, os::unix::fs::MetadataExt, path::PathBuf};
 
     if std::env::var("GITHUB_ACTIONS").as_deref() != Ok("true")
         || std::env::var("RUNNER_ENVIRONMENT").as_deref() != Ok("github-hosted")

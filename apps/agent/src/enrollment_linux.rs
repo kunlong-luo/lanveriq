@@ -5,15 +5,15 @@
 //! this function; no endpoint, token, network or employee data is accessed.
 //! A dedicated service-owned parent directory and OpenSSL 3 are prerequisites.
 //! This is mode-0600 file custody, NOT a hardware-backed/non-exportable key.
+use crate::transport::{PendingPairingReceipt, parse_pairing_receipt};
+use serde::{Deserialize, Serialize};
+use sha2::Digest;
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use thiserror::Error;
-use serde::{Deserialize, Serialize};
-use sha2::Digest;
-use crate::transport::{PendingPairingReceipt, parse_pairing_receipt};
 
 const OPENSSL: &str = "/usr/bin/openssl";
 const MAX_CSR_BYTES: u64 = 16 * 1024;
@@ -96,8 +96,15 @@ pub fn create_offline_p256_csr(bundle_dir: &Path) -> Result<PendingCsr, CsrProvi
         .map_err(|_| CsrProvisionError::UnsafeDirectory)?;
 
     let output = create_inner(bundle_dir).and_then(|csr| {
-        for path in [bundle_dir.join(KEY_NAME), bundle_dir.join(CSR_NAME), bundle_dir.to_path_buf(), parent.to_path_buf()] {
-            File::open(path).and_then(|file| file.sync_all()).map_err(|_| CsrProvisionError::Io)?;
+        for path in [
+            bundle_dir.join(KEY_NAME),
+            bundle_dir.join(CSR_NAME),
+            bundle_dir.to_path_buf(),
+            parent.to_path_buf(),
+        ] {
+            File::open(path)
+                .and_then(|file| file.sync_all())
+                .map_err(|_| CsrProvisionError::Io)?;
         }
         Ok(csr)
     });
@@ -226,7 +233,9 @@ pub enum PendingCustodyError {
 
 fn private_bundle_owner(bundle: &Path) -> Result<u32, PendingCustodyError> {
     let meta = fs::symlink_metadata(bundle).map_err(|_| PendingCustodyError::UnsafeBundle)?;
-    let owner = fs::metadata("/proc/self").map_err(|_| PendingCustodyError::UnsafeBundle)?.uid();
+    let owner = fs::metadata("/proc/self")
+        .map_err(|_| PendingCustodyError::UnsafeBundle)?
+        .uid();
     if !bundle.is_absolute()
         || fs::canonicalize(bundle).map_err(|_| PendingCustodyError::UnsafeBundle)? != bundle
         || !meta.is_dir()
@@ -268,8 +277,13 @@ fn public_key(path: &Path, csr: bool) -> Result<Vec<u8>, PendingCustodyError> {
     } else {
         cmd.args(["pkey", "-pubout", "-in"]);
     }
-    let out = cmd.arg(path).env_clear().stdin(Stdio::null()).stderr(Stdio::null())
-        .output().map_err(|_| PendingCustodyError::UnsafeBundle)?;
+    let out = cmd
+        .arg(path)
+        .env_clear()
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .map_err(|_| PendingCustodyError::UnsafeBundle)?;
     if !out.status.success() || out.stdout.is_empty() || out.stdout.len() > 4096 {
         return Err(PendingCustodyError::UnsafeBundle);
     }
@@ -281,8 +295,13 @@ fn bound_csr_digest(bundle: &Path, owner: u32) -> Result<String, PendingCustodyE
     let csr = bundle.join(CSR_NAME);
     // Check private key metadata without reading key bytes into Rust.
     let meta = fs::symlink_metadata(&key).map_err(|_| PendingCustodyError::UnsafeBundle)?;
-    if !meta.is_file() || meta.uid() != owner || meta.mode() & 0o777 != 0o600
-        || meta.nlink() != 1 || meta.len() == 0 || meta.len() > MAX_KEY_BYTES {
+    if !meta.is_file()
+        || meta.uid() != owner
+        || meta.mode() & 0o777 != 0o600
+        || meta.nlink() != 1
+        || meta.len() == 0
+        || meta.len() > MAX_KEY_BYTES
+    {
         return Err(PendingCustodyError::UnsafeBundle);
     }
     let bytes = private_material(&csr, owner, MAX_CSR_BYTES)?;
@@ -295,25 +314,40 @@ fn bound_csr_digest(bundle: &Path, owner: u32) -> Result<String, PendingCustodyE
 /// Publish a complete validated receipt without replacing an existing file.
 /// The fixed staging name is reserved exclusively; interruption fails closed.
 /// Same-UID hostile processes are outside the owner-private file boundary.
-pub fn save_pending_receipt(bundle: &Path, receipt: &PendingPairingReceipt) -> Result<(), PendingCustodyError> {
+pub fn save_pending_receipt(
+    bundle: &Path,
+    receipt: &PendingPairingReceipt,
+) -> Result<(), PendingCustodyError> {
     let owner = private_bundle_owner(bundle)?;
     let bytes = serde_json::to_vec(receipt).map_err(|_| PendingCustodyError::Unconfirmed)?;
-    let validated = parse_pairing_receipt(202, &bytes).map_err(|_| PendingCustodyError::Unconfirmed)?;
-    let record = PendingRecord { receipt: validated, csr_sha256: bound_csr_digest(bundle, owner)? };
+    let validated =
+        parse_pairing_receipt(202, &bytes).map_err(|_| PendingCustodyError::Unconfirmed)?;
+    let record = PendingRecord {
+        receipt: validated,
+        csr_sha256: bound_csr_digest(bundle, owner)?,
+    };
     let target = bundle.join(PENDING_NAME);
     let stage = bundle.join(STAGE_NAME);
     if fs::symlink_metadata(&target).is_ok() {
         return Err(PendingCustodyError::AlreadyExists);
     }
-    let mut file = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&stage)
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&stage)
         .map_err(|_| PendingCustodyError::AlreadyExists)?;
     serde_json::to_writer(&mut file, &record).map_err(|_| PendingCustodyError::Io)?;
-    file.write_all(b"\n").and_then(|_| file.sync_all()).map_err(|_| PendingCustodyError::Io)?;
+    file.write_all(b"\n")
+        .and_then(|_| file.sync_all())
+        .map_err(|_| PendingCustodyError::Io)?;
     // POSIX hard-link creation never replaces the destination; staging and
     // destination are on the same filesystem. Never remove an old identity.
     fs::hard_link(&stage, &target).map_err(|_| PendingCustodyError::AlreadyExists)?;
     fs::remove_file(&stage).map_err(|_| PendingCustodyError::Io)?;
-    File::open(bundle).and_then(|f| f.sync_all()).map_err(|_| PendingCustodyError::Io)?;
+    File::open(bundle)
+        .and_then(|f| f.sync_all())
+        .map_err(|_| PendingCustodyError::Io)?;
     Ok(())
 }
 
@@ -328,7 +362,8 @@ pub fn reopen_pending_receipt(bundle: &Path) -> Result<PendingPairingReceipt, Pe
     }
     let bytes = private_material(&bundle.join(PENDING_NAME), owner, 4096)
         .map_err(|_| PendingCustodyError::Unconfirmed)?;
-    let record: PendingRecord = serde_json::from_slice(&bytes).map_err(|_| PendingCustodyError::Unconfirmed)?;
+    let record: PendingRecord =
+        serde_json::from_slice(&bytes).map_err(|_| PendingCustodyError::Unconfirmed)?;
     if record.csr_sha256 != bound_csr_digest(bundle, owner)? {
         return Err(PendingCustodyError::Unconfirmed);
     }
