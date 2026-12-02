@@ -51,6 +51,19 @@
 - 不为实现功能打开任何生产开关、部署产品 broker、执行真实注册/CA 签发、开启员工采集/自动恢复/远控/MFA。真实本机写入、网络、特权及凭据操作须按原规则单独批准。G-05 冻结期间可维护必要编译兼容和 fail-closed 回归，但不新增安装专项。
 - v0.2 Loop B（明确授权的活动/审计、检索、留存）与 v0.3 Loop C（披露、OS 授权的录制与受控回放）仍是未来产品阶段；PF-08 后重新核对需求与授权，不提前实现真实活动采集或录制。Windows、RustDesk、直播屏幕另行决策。
 
+### 性能与工程优化纳入现有任务（2026-12-02 维护者批准）
+
+保持 PF-01～08 原依赖顺序与单任务范围，不增加并行 PF 编号，不重开 G-05。技术选型见[技术规范](../development/technology.md)、[目标架构](../architecture/system-overview.md)，工程约束见[工程手册](../governance/engineering-playbook.md)，唯一指标和测量口径见[测试策略](../testing/strategy.md#performance)。
+
+| 任务 | 随任务落实的优化重点（计划，未验收） |
+| --- | --- |
+| PF-01 | P0 收敛真实 Rust 注册/导入/激活/恢复执行入口、受限类型化 IPC、普通用户输入交付与重启状态；将 fixture 与产品运行分离；先验证当前 CI，再减少重复编译/格式错误和取消，不绕过权限 |
+| PF-02～04 | 低资源后台 Agent、可取消有界调度、连接复用、资产变化检测、SQLite 批量事务/队列/背压；收集 CPU/RSS/PSS、心跳延迟、恢复与 gap 的可重复基线 |
+| PF-05～06 | 现有 Spring/JPA/PG18 查询热点与授权索引、DTO/游标分页、虚拟线程对照（有证据才切换）、REST/WSS 与 Web 渲染/请求性能；复用 Orval 契约 |
+| PF-07～08 | GPUI 冷启动/内存/真实交互、统一操作与诊断、CI reusable workflow/安全缓存、整链容量和性能回归，汇总各阶段指标与发布差距 |
+
+工程优化不替代当前任务业务 DoD，也不因新增工具而加分；实际测量及验收归确切功能 SHA，未运行标 NOT RUN。目标 90/100 是长期规划，当前评分、Gate 及授权不变。
+
 ### 当前交接（覆盖更新，不累积日志）
 
 - 2026-12-02 PF-01：基线 [3eb0324e](https://github.com/kunlong-luo/lanveriq/commit/3eb0324e89f4e26e353d27d699585b8371e28425) docs #46803048152、Next #46803047957、RD-2 #46803047896、preview #46803047886 全 SUCCESS。9f0c2c69 [单窗口联合 #46802881070](https://github.com/kunlong-luo/lanveriq/actions/runs/46802881070) job 143193518301 SUCCESS，实际日志：one continuous native window, all three explicit actions and clean exit；真实 Chromium/GPUI 同一身份 pairing/import/activation、原 key/CSR/leaf 验证及独立重开、错误 CA/指纹/设备/覆盖拒绝、durable intent/exact ACK、重复激活拒绝、logout。Agent #46802880994（含 f5638713 离线投影 L1）、core #46802881024、browser #46802881106、Server #46802880997、APT #46802881104、Polkit #46802880992、RD-2 #46802881054 SUCCESS；native candidate #46802881038 未确认。旧单窗口 #46801874839 回传 FAIL、rustfmt FAIL 记录保留，具体旧回传根因未证实。PG18 双组/过期撤权 #46801242383、Linux 三 jobs #46801242262 SUCCESS，历史跨 runner FAIL 保留、G-08 OPEN。[固定上一版交接](https://github.com/kunlong-luo/lanveriq/blob/3eb0324e89f4e26e353d27d699585b8371e28425/docs/planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 保存具体历史。

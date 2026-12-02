@@ -14,6 +14,7 @@
 | 如何一个任务一个会话完成本机 MVP？ | [本机 MVP 任务与交接清单](planning/local-mvp-tasks.md)（LOCAL TASK LEDGER，不替代发布 Gate） |
 | 桌面客户端布局与视觉规范？ | [原生桌面设计系统](development/desktop-design-system.md)（ACTIVE SPEC） |
 | 架构/技术/协议依据？ | [ADR](architecture/adrs/README.md)、[设备通信协议](architecture/device-communication-stack.md)、[技术栈](development/technology.md) |
+| 性能目标、容量估算与可重复测量？ | [测试策略：Performance](testing/strategy.md#performance)（初始目标，非实测）；[技术优化方向](development/technology.md#性能架构与依赖演进2026-12-02-维护者批准的工程方向) |
 | 工程规约、DoD 与项目评分？ | [AGENTS](../AGENTS.md)、[工程手册](governance/engineering-playbook.md)、[DoD](planning/definition-of-done.md)、[评分](planning/project-scorecard.md) |
 
 ## 每个子目录负责什么

@@ -46,4 +46,22 @@ After v0.1 locally: deploy one server and enroll one Windows + one Linux test en
 Do not conflate unit CI green with end-to-end, platform or security certification. Before production deployment add contract/integration tests, cross-platform install tests, actual capture UX checks, vulnerability checks and eventually E2E; do not silently weaken requirements to maintain speed.
 
 ## Performance
-During development collect ad hoc measurements for agent memory/CPU, event latency and video bitrate. No automated performance budgets in CI until justified.
+
+**2026-12-02 maintainer-approved initial optimization targets. NOT RUN / not established benchmarks.** Keep the security, authorization, lossless-with-explicit-gap and transactional correctness requirements unchanged. Do not use a faster unsafe configuration as a comparison baseline.
+
+| Metric | Proposed initial target | Measurement scope |
+| --- | ---: | --- |
+| Agent idle RSS | ≤ 30 MB (30,000,000 bytes) | Release service, steady idle, record PSS and process tree separately |
+| Agent idle average CPU | ≤ 0.5% of one logical CPU | At least 5 min steady idle, including normal authorized scheduling |
+| GPUI cold launch | ≤ 1 s | Release build, spawn-to-interactive; first positive pixel proxy separately labeled |
+| GPUI idle RSS | ≤ 100 MB (100,000,000 bytes) | Stable open configuration window; record PSS and peak separately |
+| Main authorized Web API P95 | ≤ 200 ms | Same endpoint/data size, concurrent users and TLS/DB config |
+| Heartbeat API P95 | ≤ 100 ms | Real authorized synthetic mTLS/PG18 transaction including ACK; separate warm/reconnect results |
+| Web LCP / INP | ≤ 2.5 s / ≤ 200 ms | Actual browser journey and reproducible interactions; not just static showcase or Lighthouse lab proxy |
+| Offline queue | bounded, durable, no silent loss | Assert exact ACK, dedupe/replay, quota/backpressure and explicit gap under outage/recovery |
+
+Measurement protocol: fix source SHA, release compiler/build flags, OS/CPU/GPU/RAM, renderer (X11 vs Wayland; software vs hardware), database cardinality/indexes, cache state, concurrent clients, payloads, connection settings, sample interval/duration and tool versions. Repeat comparable runs (at least 3; record all attempts, median and variability), record p50/p95/p99 where applicable, errors/timeouts, CPU/RSS/PSS/peak, disk/WAL growth, queue depth and DB pool/lock wait. Include warm-up, cold/warm distinction, sustained load, controlled reconnect burst and cleanup. Use synthetic data and explicitly authorized isolated endpoints only. [Existing GPUI performance baseline](../../apps/desktop/tools/performance_baseline.py) measures spawn-to-first-nonuniform-pixel and RSS/PSS at a fixed delay, **not** interactive readiness, peak, real COSMIC GPU or process-tree memory; extend/reuse rather than invent a second baseline tool.
+
+Capacity example (not capacity claim): N devices, heartbeat period T seconds; mean requests/s = N/T, per day = N×86400/T. For 10,000 devices at 60 s: ~166.7/s and 14.4 million/day; initial 3× mean stress scenario 500/s for 60 min after warm-up, in a disposable environment. Separately test representative 100/1,000/10,000-device dataset sizes and, only if justified by product demand, 100,000. Include inventory, admin reads and controlled reconnection separately and together; distinguish request volume from database row growth/retention. Record errors and p99 before claiming capacity; no load against unapproved hosts.
+
+Use profiling before changing architecture: existing system perf/JFR, query plans, actual browser and [approved tool candidates](../development/technology.md). Prefer focused L1 measurement sanity checks, reproducible L2 benchmark reports, then authorized hardware L3 for desktop/Agent targets. Collect baseline first; only after repeatability and observed variance are established, adopt relative regression thresholds with documented tolerance and owner review. No new mandatory performance gate, service or dependency is installed by this document. Preserve correctness/security negative cases and mark unrun/unstable measurements explicitly. CI build duration, cache hits, queue/cancel rate and duplicated work should likewise be measured before consolidation; see [engineering playbook](../governance/engineering-playbook.md). Performance scores are distinct from [engineering maturity](../planning/project-scorecard.md).

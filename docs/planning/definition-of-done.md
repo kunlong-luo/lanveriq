@@ -12,6 +12,12 @@
 - [ ] 改动 SPEC/API/测试文档及 CURRENT_STATUS，如变更 Gate 则同步 [release-gap register](release-gap-register.md)。区分 docs SHA 与 feature SHA，更新 ADR 的取代关系。
 - [ ] 只在 main 可回滚提交，没有强推；交接说明做了什么、无法证明什么、下一项有何可验收退出标准。
 
+## 性能与工程优化的验收约束（2026-12-02）
+
+- 按当前 PF 任务的[优化范围](linux-v01-reuse-first-delivery-path-2026-11-24.md)说明是否涉及性能热点、运行时/fixture 分离、CI 或接口契约；有相关变化时记录可比较基线、功能 SHA、测量环境/方法、前后结果和未执行项。[性能指标及口径](../testing/strategy.md#performance)为唯一规范。
+- 优先小步可回退变更、受影响组件的 fmt/lint/typecheck/test 与必要 L2；不为缩短时间跳过独立负测、安全检查或授权。无足够基线时标 NOT RUN/待建立，不能写成已达到目标；不新增独立发行门禁，也不提前实施后续 PF。
+- 保留旧失败和取消记录。配置、权限、身份、审计/ACK、默认 OFF 和实际功能验收优先于任何吞吐或评分提升。
+
 ## 额外 Gate
 UI 要满足唯一 Next.js `apps/web`、Base UI/Tailwind 设计 tokens、断开/未知/拒绝态和键盘/触控/滚动/窄屏/无障碍验收，不得伪造设备在线数。原生桌面 UI 遵循[桌面设计系统](../development/desktop-design-system.md)，实际检查导航、状态、手动数据、窄窗、主题、键盘与禁用边界。本机 MVP 的首要桌面为维护者实际 Pop!_OS 24.04 KDE/X11，其他桌面分开验收，不强制切换；本机观察不得替代发行 L3。2026-11-28 维护者批准本机开发结项与商业发行分离：MVP-08 保留锁/许可工程证据、原生/只读等价、实机及迁移验收；权属、第三方正式许可与发行批准独立归 G-05/G-07/G-09，不阻塞通过本机验收后的非发行源码迁移；不授权违反许可、分发或安装。OS 真实支持必须有 Pop!_OS24 systemd 非 root/会话/密钥/断网恢复/安装升级 L3 证据。正式发布还必须有官方 FIDO/CRL、外部 WORM/可信时间、真实 WebAuthn MFA、CA/HSM、隐私许可、备份恢复和组织正式审批；合成 CI 不能关闭。
 

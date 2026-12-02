@@ -41,6 +41,21 @@
 - **安全性是架构条件。** 设备 UUID/请求头/JSON/MAC/IP 不能证明身份，Agent 需证书+活跃数据库绑定；Console session + HTML/RSC/REST 均要实时角色/组授权；所有业务路由默认关闭。Rust TLS 客户端当前仅设置 TLS1.2 **最小版本**，TLS1.3-only 没有端到端证据；见 [协议差距](../architecture/device-communication-stack.md)。
 - **测试改为 L1/L2/L3：**每日变更触发相关 Gradle/Cargo/pnpm 快速测试（包括敏感边界的负例）；批次结束合成 PG18/Caddy/Agent 集成；发布候选再集中执行完整 Chromium/Windows/Linux/隐私/备份验证。[正式测试策略](../testing/strategy.md)。
 
+## 性能、架构与依赖演进（2026-12-02 维护者批准的工程方向）
+
+保持四应用、单 Next.js、Java 模块化单体、Rust Agent/GPUI、PostgreSQL 唯一服务端规范数据源、SQLite 本地 durable outbox、Caddy TLS/mTLS。暂不更换框架、拆微服务或引入额外消息中间件；Redis 仍为默认 OFF 的可选提示缓存。产品执行逻辑由 Rust/Java 正式组件承担，Python/X11/浏览器脚本只做隔离验收。详细目标分工见[系统架构](../architecture/system-overview.md)，实施顺序见 [ACTIVE PLAN](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。
+
+| 层 | 优先优化（按实际热点选择，尚非完成事实） |
+| --- | --- |
+| Agent | Tokio 有界并发、取消、调度抖动与退避；受控采集的变化检测；SQLite WAL/单写者/批量事务、队列容量与显式 gap；连接池复用，减少重复外部进程；不得削弱精确 ACK、身份 epoch 或拒绝状态 |
+| GPUI | 最小局部状态更新、后台 I/O、长列表虚拟化（有量化需求才引入）、窗口关闭后释放渲染资源；Agent 独立运行须获批 |
+| Spring | DTO 投影、避免 N+1、短事务、连接池/有界并发；JFR 定位热点，按相同 I/O 负载比较平台线程/虚拟线程，禁止未经测量直接切换 |
+| PostgreSQL | 查询计划、pg_stat_statements（独立授权测试实例）、与授权过滤匹配的复合索引、稳定游标分页；当前态与历史分离按真实查询/保留需求评估，分区仅在容量证据支持时采用 |
+| Web | Next.js RSC/client 边界、现有 TanStack Query 请求去重/分页、按需加载；WSS 仅授权后提交提示，REST 重同步为权威；不得跨账号/设备组共享缓存 |
+| Caddy/TLS | 在已审核信任边界内复用连接，TLS1.3/mTLS、独立 origin/CA、请求限额、超时、重定向/代理拒绝保持 |
+
+**工具候选（不代表已安装，不批准默认部署）：** 优先复用已有 Actuator、Springdoc/Orval、Playwright、系统 perf/JFR 和[原生性能脚本](../../apps/desktop/tools/performance_baseline.py)。在实际任务需要时评估 Criterion（Rust microbench）、Flamegraph、JDK Mission Control、k6（负载）、Micrometer 指标、Lighthouse、cargo-audit/cargo-deny；Prometheus/Grafana 仅作为可选独立观测部署，不将设备标识/凭据/敏感资产作为指标标签，不开放生产 Actuator 端点。上一轮讨论的 openapi-typescript 属候选；既有 Orval 已有契约证据，默认复用 Orval，不新增第二套类型生成器。任何新增依赖、缓存、指标导出或系统服务均先验证版本、许可证、安全、必要性和回退；所有生产门禁不变。性能指标及可重复测量以[测试策略](../testing/strategy.md#performance)为唯一规范，不在技术表复制目标。
+
 ## 历史框架和参考来源
 
 2026-10-30 初始设计曾使用 Vite 8、Radix、Zustand、Motion 作为候选。2026-11-07 用户明确选择 Next.js App Router，2026-11-08 采取 B+C 设计、Base UI/shadcn-style 和批量开发策略，故早期框架段落仅供迁移/设计历史参考，不构成当前技术决策。参考 [ADR-0007 生态复用](../architecture/adrs/0007-mature-ecosystem-first.md)、[ADR-0008 Next.js 决策](../architecture/adrs/0008-nextjs-app-router-console.md)、[Agent 库基线](rust-agent-stack.md)、[后端依赖审查](backend-stack.md)。
