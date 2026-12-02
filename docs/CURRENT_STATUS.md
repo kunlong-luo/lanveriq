@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-PF-01 actual Agent/CLI、独立批准 import/desktop bridge、PG18 分页、4ae30411 CA 修复 L1/TLS/browser/joint、73cab1c7 普通 pairing bridge TLS/joint PASS；1548802b Agent #46858509511 Rustfmt FAIL（9处），9e99da75 Agent #46859380883（104/104 核心单测）、actual TLS #46859380940（job 143384280088，实际非 root 独立激活、重复拒绝、exact ACK 与原身份重启）SUCCESS；同 SHA Batch A #46859380977 三 jobs SUCCESS（同 GitHub 管理域，旧 restore mismatch FAIL 保留）；14/15 workflows SUCCESS，joint #46859380785 查询时 PENDING。普通窗口/激活 GUI、独立授权材料交付、Orval、本机仍未完成，不认定 PF-01 DONE。详见 ACTIVE PLAN。
+PF-01 actual Agent/CLI、独立批准 import/desktop bridge、PG18 分页、4ae30411 CA 修复 L1/TLS/browser/joint、73cab1c7 普通 pairing bridge TLS/joint PASS；1548802b Agent #46858509511 Rustfmt FAIL（9处），9e99da75 Agent #46859380883（104/104 核心单测）、actual TLS #46859380940（job 143384280088，实际非 root 独立激活、重复拒绝、exact ACK 与原身份重启）SUCCESS；同 SHA Batch A #46859380977 三 jobs SUCCESS（同 GitHub 管理域，旧 restore mismatch FAIL 保留）；14/15 workflows SUCCESS，joint #46859380785 查询时 PENDING。75dd74c0 普通 GPUI 显式激活及导入状态衔接源码已提交，boundary #46861847979 / native #46861848002 / core #46861847964 / joint #46861847970 查询时待验；普通窗口实际联合、独立授权材料交付、可信重启状态、Orval、本机仍未完成，不认定 PF-01 DONE。详见 ACTIVE PLAN。
 
 ## 证据、历史及维护
 
