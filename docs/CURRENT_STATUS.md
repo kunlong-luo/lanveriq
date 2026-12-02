@@ -1,6 +1,6 @@
 # Lanveriq 当前状态 / Current status
 
-**LIVE-FACT · 2026-12-02 · `main` · v0.1 NOT RELEASE READY。** 本页只保留**目前有效的项目事实与下一步决策**；每次 CI 的详细失败、修复、确切命令留在[有日期的验收报告](README.md)和 [GitHub Actions](https://github.com/kunlong-luo/lanveriq/actions)，不在此反复追加整段历史。
+**LIVE-FACT · 2026-12-03 · `main` · v0.1 NOT RELEASE READY。** 本页只保留**目前有效的项目事实与下一步决策**；每次 CI 的详细失败、修复、确切命令留在[有日期的验收报告](README.md)和 [GitHub Actions](https://github.com/kunlong-luo/lanveriq/actions)，不在此反复追加整段历史。
 
 > **未获批准的生产能力全部关闭：** 生产联网、设备/员工采集、自动恢复、远控、官方 FIDO 来源提升信任和 CA 证书签发均为 **OFF**。目前无正式签名的一键 Agent 安装包、有效的用户端 root 安装 broker、获许可 Pop!_OS 24.04 COSMIC 实机 L3、管理员 WebAuthn MFA、生产 CA、独立外部 WORM/可信时间与法务/SRE 签收。**G-01–G-10 OPEN。**
 
@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-**2026-12-03 维护者批准 PF-01 产品优先/分层结项。** 停止逐轮像素调试；保留安全负测、已有准确 SHA 的分层证据及失败，native visual joint 改 milestone 主动触发，普通交互集中验收，非 L3。4316010b 9/9 SUCCESS（普通重启、分页/登出）；31fdc3c8 8/10 SUCCESS，joint FAIL；12428abf joint #46995135522 FAIL（同意后输入等待超时），旧失败保留。7a6dbbb5 新 Agent 独立 observation-only 历史记录/30天开发候选期限、GPUI 独立 pin 固定只读桥接；boundary #46996200747 job 143876166126 SUCCESS（18 mutation/9 fixture/51 Rust/2 timeout），Agent #46996200837 FAIL（Rustfmt，按原日志五处格式修复）；core 待验；不延长动作批准、不授予 ReviewedLeaf/激活/服务。本轮补实际合成 history record/pin 独立交付及撤回/错绑负测候选，CI 待验；普通配对输入改明确同意后计时、撤回清除，源码/负测待 CI；普通完整操作待验，PF-01 BLOCKED、71/100、Gate 0/10；失败历史及退出条件见 ACTIVE PLAN。
+**2026-12-03 维护者批准 PF-01 产品优先/分层结项。** 停止逐轮像素调试；保留安全负测、已有准确 SHA 的分层证据及失败，native visual joint 改 milestone 主动触发，普通交互集中验收，非 L3。4316010b 9/9 SUCCESS（普通重启、分页/登出）；31fdc3c8 8/10 SUCCESS，joint FAIL；12428abf joint #46995135522 FAIL（同意后输入等待超时），旧失败保留。7a6dbbb5 新 Agent 独立 observation-only 历史记录/30天开发候选期限、GPUI 独立 pin 固定只读桥接；boundary #46996200747 job 143876166126 SUCCESS（18 mutation/9 fixture/51 Rust/2 timeout），c52437d3 Agent #46996648796 job 143877773135 SUCCESS（105核心单测、独立离线导入/恢复负测；前驱 Rustfmt FAIL 保留），core #46996648711 RUNNING；不延长动作批准、不授予 ReviewedLeaf/激活/服务。本轮补实际合成 history record/pin 独立交付及撤回/错绑负测候选，CI 待验；普通配对输入改明确同意后计时、撤回清除，源码/负测待 CI；普通完整操作待验，PF-01 BLOCKED、71/100、Gate 0/10；失败历史及退出条件见 ACTIVE PLAN。
 
 ## 证据、历史及维护
 
