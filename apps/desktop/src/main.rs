@@ -15,7 +15,7 @@ use lanveriq_desktop_gpui_candidate::{IdleInterval, Page, PackageReview, ThemePr
 
 use lanveriq_desktop_gpui_candidate::review::{runtime_review_gates, Notice, runtime_diagnostic};
 use lanveriq_desktop_gpui_candidate::host_identity::HostIdentity;
-use lanveriq_desktop_gpui_candidate::runtime_metadata::{inspect_local_enrollment, inspect_runtime, import_local_reviewed_leaf, valid_public_handoff_input};
+use lanveriq_desktop_gpui_candidate::runtime_metadata::{inspect_local_enrollment, inspect_runtime, import_local_reviewed_leaf, valid_public_handoff_input, pair_local_enrollment};
 use lanveriq_desktop_gpui_candidate::probe_channel::{ProbeState, SessionMode, session_mode, request_once, request_rehearsal_once, request_pairing_once, request_credential_once, request_lifecycle_once, request_recovery_once, request_input_pairing_once, valid_pairing_input};
 use lanveriq_desktop_gpui_candidate::enrollment_recovery::{RecoveryStatus, RecoveryView};
 use lanveriq_desktop_gpui_candidate::enrollment_rehearsal::Rehearsal;
@@ -88,7 +88,7 @@ impl Desktop {
             plan_unresolved: false,
             local_probe: ProbeState::new(session == SessionMode::Probe),
             enrollment_rehearsal: Rehearsal::new(session == SessionMode::Rehearsal),
-            pairing: PairingState::new(matches!(session, SessionMode::Pairing | SessionMode::Import | SessionMode::Activate | SessionMode::Lifecycle | SessionMode::InputLifecycle)),
+            pairing: PairingState::new(matches!(session, SessionMode::Offline | SessionMode::Pairing | SessionMode::Import | SessionMode::Activate | SessionMode::Lifecycle | SessionMode::InputLifecycle)),
             credential_lifecycle: matches!(session, SessionMode::Lifecycle | SessionMode::InputLifecycle),
             input_lifecycle: session == SessionMode::InputLifecycle,
             pairing_input: None,
@@ -290,28 +290,7 @@ impl Render for Desktop {
                         input.update(cx, |state, cx| state.set_value("", window, cx));
                     }
                     this.import_deadline = None;
-                    if destination == Page::Enrollment && this.ordinary_import == PairingState::Ready {
-                        this.import_input = Some(cx.new(|cx| InputState::new(window, cx)
-                            .placeholder("粘贴单行公有证书交付 JSON")
-                            .context_menu(false).clean_on_escape()
-                            .validate(|value, _| value.len() <= 32768 && value.bytes().all(|b| (b' '..=b'~').contains(&b)))));
-                        let duration = std::time::Duration::from_secs(120);
-                        let deadline = std::time::Instant::now() + duration;
-                        this.import_deadline = Some(deadline);
-                        let timer = cx.background_executor().timer(duration);
-                        cx.spawn(async move |this, cx| {
-                            timer.await;
-                            this.update(cx, |this, cx| {
-                                if this.import_deadline == Some(deadline) {
-                                    this.import_input = None;
-                                    this.import_deadline = None;
-                                    this.ordinary_import = PairingState::Consumed;
-                                    cx.notify();
-                                }
-                            }).ok();
-                        }).detach();
-                    }
-                    if this.credential_lifecycle && this.workspace.page() == Page::Enrollment {
+                    if (this.credential_lifecycle || this.ordinary_recovery) && this.workspace.page() == Page::Enrollment {
                         this.pairing = PairingState::Consumed;
                     } else {
                         this.pairing.cancel();
@@ -320,8 +299,8 @@ impl Render for Desktop {
                         input.update(cx, |state, cx| state.set_value("", window, cx));
                     }
                     this.pairing_input_deadline = None;
-                    // Only the explicitly gated input lifecycle owns a secret editor.
-                    this.pairing_input = if this.input_lifecycle && destination == Page::Enrollment
+                    // The ordinary loopback candidate and isolated lifecycle share the masked editor.
+                    this.pairing_input = if (this.input_lifecycle || this.ordinary_recovery) && destination == Page::Enrollment
                         && this.credential_action == CredentialAction::Pair && this.pairing == PairingState::Ready {
                         Some(cx.new(|cx| InputState::new(window, cx)
                             .placeholder("输入一次性配对凭据（43 字符）")
@@ -446,21 +425,27 @@ impl Render for Desktop {
                             cx.notify();
                         }))))
                 .child(hint("历史激活成功不是当前在线证明；未确认时保留原身份并请管理员核对。", cx))
-                .when(self.ordinary_recovery, |panel| panel.child(hint("正式联网注册与激活仍未开放；不自动安装 Agent 或信任材料。", cx))));
-        } else if page == Page::Enrollment && self.pairing != PairingState::Unavailable {
+                .when(self.ordinary_recovery, |panel| panel.child(hint("仅独立批准回环开发配对；正式联网注册与激活仍未开放，不自动安装 Agent 或信任材料。", cx))));
+        }
+        if page == Page::Enrollment && self.pairing != PairingState::Unavailable {
             let pairing = self.pairing;
             let action = self.credential_action;
+            let ordinary = self.ordinary_recovery;
+            let allowed = !ordinary || self.recovery == RecoveryView::Observed(RecoveryStatus::NotPrepared);
             content = content.child(panel(cx)
-                .child(section_title(action.title()))
+                .child(section_title(if ordinary { "设备配对 · 回环开发" } else { action.title() }))
                 .when(self.credential_lifecycle, |panel| panel.child(Label::new(action.lifecycle_step())))
-                .child(hint(if self.input_lifecycle && action == CredentialAction::Pair {
+                .child(hint(if ordinary {
+                    "仅限独立批准的回环 TLS 开发配对。先核验尚未准备身份，输入一次性凭据并明确同意；只提交公有 CSR，不上传私钥或资产，不启动 Agent。"
+                } else if self.input_lifecycle && action == CredentialAction::Pair {
                     "仅限显式隔离测试。120 秒内输入并提交一次性凭据；仅提交公有 CSR，不上传私钥或资产，不启动 Agent。"
                 } else { action.notice() }, cx))
                 .child(Checkbox::new("pairing-consent")
                     .label(action.consent_label())
                     .checked(pairing == PairingState::Consented)
-                    .disabled(!matches!(pairing, PairingState::Ready | PairingState::Consented))
+                    .disabled(!allowed || !matches!(pairing, PairingState::Ready | PairingState::Consented))
                     .on_change(cx.listener(|this, checked: &bool, window, cx| {
+                        if this.ordinary_recovery && this.recovery != RecoveryView::Observed(RecoveryStatus::NotPrepared) { return; }
                         this.pairing.consent(*checked);
                         if !*checked {
                             if let Some(input) = &this.pairing_input {
@@ -472,15 +457,17 @@ impl Render for Desktop {
                     })))
                 .when_some(self.pairing_input.as_ref(), |panel, input| panel.child(
                     Input::new(input).id("pairing-secret-input").aria_label("一次性配对凭据")
-                        .content_type(InputContentType::Password).disabled(pairing != PairingState::Consented)))
+                        .content_type(InputContentType::Password).disabled(!allowed || pairing != PairingState::Consented)))
                 .when(self.pairing_input_invalid, |panel| panel.child(Label::new("请输入完整的 43 字符配对凭据。")))
                 .child(Label::new(action.label(pairing)))
                 .child(div().flex().flex_wrap().gap_2()
                     .child(Button::new("pairing-submit").primary().label(action.button())
-                        .disabled(pairing != PairingState::Consented)
+                        .disabled(!allowed || pairing != PairingState::Consented || (ordinary && self.pairing_input.is_none()))
                         .on_click(cx.listener(|this, _, window, cx| {
                             if this.pairing != PairingState::Consented { return; }
-                            let token = if this.input_lifecycle && this.credential_action == CredentialAction::Pair {
+                            let ordinary = this.ordinary_recovery;
+                            if ordinary && this.recovery != RecoveryView::Observed(RecoveryStatus::NotPrepared) { return; }
+                            let token = if (this.input_lifecycle || ordinary) && this.credential_action == CredentialAction::Pair {
                                 let Some(input) = this.pairing_input.as_ref() else { return; };
                                 if !this.pairing_input_deadline.is_some_and(|deadline| std::time::Instant::now() < deadline) {
                                     input.update(cx, |state, cx| state.set_value("", window, cx));
@@ -505,9 +492,10 @@ impl Render for Desktop {
                                 Some(value)
                             } else { None };
                             if !this.pairing.begin() { return; }
+                            if ordinary { this.recovery.invalidate(); }
                             let action = this.credential_action;
                             let lifecycle = this.credential_lifecycle;
-                            if this.input_lifecycle {
+                            if this.input_lifecycle || ordinary {
                                 let timer = cx.background_executor().timer(std::time::Duration::from_secs(45));
                                 cx.spawn(async move |this, cx| {
                                     timer.await;
@@ -522,13 +510,20 @@ impl Render for Desktop {
                             cx.notify();
                             cx.spawn(async move |this, cx| {
                                 let outcome = cx.background_spawn(async move {
-                                    if let Some(token) = token { request_input_pairing_once(token) }
+                                    if ordinary {
+                                        token.map(|token| pair_local_enrollment(true, token)).unwrap_or(PairingState::Unconfirmed)
+                                    } else if let Some(token) = token { request_input_pairing_once(token) }
                                     else if lifecycle { request_lifecycle_once(action) }
                                     else if action == CredentialAction::Pair { request_pairing_once() }
                                     else { request_credential_once(action) }
                                 }).await;
                                 this.update(cx, |this, cx| {
+                                    let running = this.pairing == PairingState::Running;
                                     this.pairing.finish(outcome);
+                                    if ordinary && running && this.pairing == PairingState::Pending {
+                                        // Only the exact confirmed Agent receipt may advance the local display.
+                                        this.recovery = RecoveryView::Observed(RecoveryStatus::AwaitingReview);
+                                    }
                                     if lifecycle && this.credential_action == action {
                                         if let Some(next) = action.next_after(this.pairing) {
                                             this.credential_action = next;
@@ -551,7 +546,7 @@ impl Render for Desktop {
                             cx.notify();
                         }))))
                 .child(hint("提交后取消只清除界面结果，不撤销服务器事务。未确认时保留原密钥并请管理员核对，不自动重试。待审不代表激活。", cx)));
-        } else if page == Page::Enrollment {
+        } else if page == Page::Enrollment && self.recovery == RecoveryView::Unavailable {
             let rehearsal = self.enrollment_rehearsal;
             content = content.child(panel(cx)
                 .child(section_title("设备身份与凭据"))
@@ -602,14 +597,35 @@ impl Render for Desktop {
                 .child(Checkbox::new("ordinary-import-consent")
                     .label("同意一次离线公有证书导入")
                     .checked(state == PairingState::Consented)
-                    .disabled(!ready || self.import_input.is_none() || !matches!(state, PairingState::Ready | PairingState::Consented))
+                    .disabled(!ready || !matches!(state, PairingState::Ready | PairingState::Consented))
                     .on_change(cx.listener(|this, checked: &bool, window, cx| {
                         if this.recovery != RecoveryView::Observed(RecoveryStatus::AwaitingReview) { return; }
                         this.ordinary_import.consent(*checked);
-                        if !*checked {
-                            if let Some(input) = &this.import_input {
+                        if *checked && this.ordinary_import == PairingState::Consented && this.import_input.is_none() {
+                            this.import_input = Some(cx.new(|cx| InputState::new(window, cx)
+                                .placeholder("粘贴单行公有证书交付 JSON")
+                                .context_menu(false).clean_on_escape()
+                                .validate(|value, _| value.len() <= 32768 && value.bytes().all(|b| (b' '..=b'~').contains(&b)))));
+                            let duration = std::time::Duration::from_secs(120);
+                            let deadline = std::time::Instant::now() + duration;
+                            this.import_deadline = Some(deadline);
+                            let timer = cx.background_executor().timer(duration);
+                            cx.spawn(async move |this, cx| {
+                                timer.await;
+                                this.update(cx, |this, cx| {
+                                    if this.import_deadline == Some(deadline) {
+                                        this.import_input = None;
+                                        this.import_deadline = None;
+                                        this.ordinary_import = PairingState::Consumed;
+                                        cx.notify();
+                                    }
+                                }).ok();
+                            }).detach();
+                        } else if !*checked {
+                            if let Some(input) = this.import_input.take() {
                                 input.update(cx, |state, cx| state.set_value("", window, cx));
                             }
+                            this.import_deadline = None;
                         }
                         cx.notify();
                     })))
@@ -658,7 +674,7 @@ impl Render for Desktop {
                             this.ordinary_import = PairingState::Consumed;
                             cx.notify();
                         }))))
-                .child(hint("进入本页后 120 秒内提交一次。提交后取消仅清除界面结果，执行端可能已导入；保留原身份并核对，不自动重试、不激活。", cx)));
+                .child(hint("同意导入后 120 秒内提交一次。提交后取消仅清除界面结果，执行端可能已导入；保留原身份并核对，不自动重试、不激活。", cx)));
         }
         if page == Page::Configuration {
             let draft = self.workspace.server_draft();

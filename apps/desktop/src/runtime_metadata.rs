@@ -111,7 +111,7 @@ fn bounded_query_inner(args: &[&str], data_home: Option<&std::ffi::OsStr>) -> Op
     bounded_process(args, data_home, None)
 }
 
-// Only the fixed offline import supplies input. The timeout starts before
+// Only fixed enrollment actions supply input. The timeout starts before
 // pipe I/O, owns the process group, and is always reaped by this caller.
 #[cfg(target_os = "linux")]
 fn bounded_process(args: &[&str], data_home: Option<&std::ffi::OsStr>, input: Option<&[u8]>) -> Option<String> {
@@ -119,7 +119,9 @@ fn bounded_process(args: &[&str], data_home: Option<&std::ffi::OsStr>, input: Op
     use std::io::Write;
     use std::process::{Command, Stdio};
     let mut command = Command::new("/usr/bin/timeout");
-    let deadline = if input.is_some() { ["--kill-after=1s", "10s"] } else { ["--kill-after=1s", "3s"] };
+    let deadline = if args == ["/usr/bin/lanveriq-agent", "enrollment-pair-loopback", "--confirm"] {
+        ["--kill-after=1s", "20s"]
+    } else if input.is_some() { ["--kill-after=1s", "10s"] } else { ["--kill-after=1s", "3s"] };
     command.args(deadline).args(args)
         .env_clear().env("LANG", "C").env("PATH", "/usr/bin:/bin")
         .current_dir("/").stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
@@ -180,7 +182,7 @@ fn decode_local_status(raw: &str) -> crate::enrollment_recovery::RecoveryStatus 
 
 #[cfg(target_os = "linux")]
 #[derive(Clone, Copy)]
-enum LocalEnrollmentAction { Status, Import }
+enum LocalEnrollmentAction { Status, Import, Pair }
 
 #[cfg(target_os = "linux")]
 fn trusted_agent_data_home(action: LocalEnrollmentAction) -> Option<std::path::PathBuf> {
@@ -193,6 +195,7 @@ fn trusted_agent_data_home(action: LocalEnrollmentAction) -> Option<std::path::P
     let pin = match action {
         LocalEnrollmentAction::Status => Path::new("/etc/lanveriq-agent/enrollment-status.sha256"),
         LocalEnrollmentAction::Import => Path::new("/etc/lanveriq-agent/enrollment-import.sha256"),
+        LocalEnrollmentAction::Pair => Path::new("/etc/lanveriq-agent/enrollment-pair.sha256"),
     };
     if !protected_file(binary, true) || !protected_file(pin, false) { return None; }
     let mut raw = String::new();
@@ -253,6 +256,32 @@ pub fn import_local_reviewed_leaf(confirmed: bool, payload: String) -> crate::pa
         bounded_process(&["/usr/bin/lanveriq-agent", "enrollment-import-reviewed-leaf", "--confirm"],
             Some(data.as_os_str()), Some(payload.as_bytes()))
             .as_deref().map(decode_import_result).unwrap_or(Unconfirmed)
+    }
+    #[cfg(not(target_os = "linux"))]
+    { Unconfirmed }
+}
+
+fn decode_pair_result(raw: &str) -> crate::pairing_session::PairingState {
+    if raw == "AWAITING_REVIEW\n" { crate::pairing_session::PairingState::Pending }
+    else { crate::pairing_session::PairingState::Unconfirmed }
+}
+
+/// One explicit independently approved loopback development pairing.
+/// No arbitrary origin, trust, path or command. Token only on stdin.
+pub fn pair_local_enrollment(confirmed: bool, token: String) -> crate::pairing_session::PairingState {
+    use crate::pairing_session::PairingState::Unconfirmed;
+    if !confirmed || !crate::probe_channel::valid_pairing_input(&token) { return Unconfirmed; }
+    #[cfg(target_os = "linux")]
+    {
+        let Some(data) = trusted_agent_data_home(LocalEnrollmentAction::Pair) else { return Unconfirmed; };
+        let mut frame = [0u8; 44];
+        frame[..43].copy_from_slice(token.as_bytes());
+        frame[43] = b'\n';
+        drop(token);
+        let result = bounded_process(&["/usr/bin/lanveriq-agent", "enrollment-pair-loopback", "--confirm"],
+            Some(data.as_os_str()), Some(&frame));
+        frame.fill(0);
+        result.as_deref().map(decode_pair_result).unwrap_or(Unconfirmed)
     }
     #[cfg(not(target_os = "linux"))]
     { Unconfirmed }
@@ -337,6 +366,16 @@ mod tests {
         }
         assert_eq!(import_local_reviewed_leaf(false, "{}".into()), Unconfirmed);
         assert_eq!(import_local_reviewed_leaf(true, "".into()), Unconfirmed);
+    }
+    #[test]
+    fn pairing_bridge_requires_consent_canonical_input_and_exact_receipt() {
+        use crate::pairing_session::PairingState::*;
+        assert_eq!(pair_local_enrollment(false, "A".repeat(43)), Unconfirmed);
+        assert_eq!(pair_local_enrollment(true, "A".repeat(42) + "B"), Unconfirmed);
+        assert_eq!(decode_pair_result("AWAITING_REVIEW\n"), Pending);
+        for invalid in ["", "AWAITING_REVIEW", "AWAITING_REVIEW\nextra", "ACTIVE\n", "REVIEWED_LEAF\n"] {
+            assert_eq!(decode_pair_result(invalid), Unconfirmed);
+        }
     }
     #[test]
     fn package_allowlist_rejects_ambiguous_state() {

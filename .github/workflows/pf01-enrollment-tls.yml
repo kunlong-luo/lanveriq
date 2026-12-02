@@ -19,6 +19,9 @@ on:
       - 'apps/agent/src/main.rs'
       - 'apps/agent/src/lib.rs'
       - 'apps/agent/src/transport.rs'
+      - 'apps/desktop/src/runtime_metadata.rs'
+      - 'apps/desktop/src/probe_channel.rs'
+      - 'apps/desktop/src/lib.rs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -43,6 +46,19 @@ jobs:
         run: |
           rustup toolchain install 1.100.0 --profile minimal
           cargo +1.100.0 build --locked --example linux_pairing_synthetic --bin lanveriq-agent
+          target=$(cargo +1.100.0 metadata --locked --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
+          rustc +1.100.0 --edition=2024 --crate-name desktop_pair_bridge --crate-type rlib ../desktop/src/lib.rs -o "$target/debug/libdesktop_pair_bridge.rlib"
+          cat > "$target/debug/pf01-pair-bridge.rs" <<'RS'
+          use std::io::Read;
+          fn main() {
+              let mut frame = String::new();
+              std::io::stdin().take(45).read_to_string(&mut frame).unwrap();
+              let token = frame.strip_suffix('\n').unwrap_or("").to_owned();
+              drop(frame);
+              println!("{:?}", desktop_pair_bridge::runtime_metadata::pair_local_enrollment(true, token));
+          }
+          RS
+          rustc +1.100.0 --edition=2024 --extern desktop_pair_bridge="$target/debug/libdesktop_pair_bridge.rlib" "$target/debug/pf01-pair-bridge.rs" -o "$target/debug/pf01-pair-bridge"
       - name: Prepare disposable actual Agent pairing fixture image
         run: |
           set -euo pipefail

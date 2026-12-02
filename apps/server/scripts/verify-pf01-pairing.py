@@ -327,6 +327,8 @@ else:
         image = f"lanveriq-pf01-pair-ci:{run_id}-{attempt}"
         executable = Path(rust).resolve().parents[1] / "lanveriq-agent"
         assert executable.is_file() and executable.stat().st_uid == os.getuid()
+        bridge = executable.with_name("pf01-pair-bridge")
+        assert bridge.is_file() and bridge.stat().st_uid == os.getuid()
         assert not (parent / "agent").exists()
         config = {
             "schema_version": 1,
@@ -343,8 +345,10 @@ else:
         approval.write_text(json.dumps(config))
         approval.chmod(0o600)
         driver = """
-import json, os, pathlib, subprocess, sys
+import hashlib, json, os, pathlib, shutil, subprocess, sys
 assert os.getuid() == 0
+shutil.copyfile('/mnt/agent', '/usr/bin/lanveriq-agent')
+os.chmod('/usr/bin/lanveriq-agent', 0o755)
 root = pathlib.Path('/etc/lanveriq-agent')
 policy = root / 'enrollment-pair-loopback.json'
 ca = root / 'enrollment-pair-server-ca.pem'
@@ -362,7 +366,7 @@ frame = sys.stdin.buffer.read(45)
 assert len(frame) == 44
 command = ['/usr/bin/setpriv', '--reuid='+str(uid), '--regid='+str(gid),
            '--clear-groups', '--no-new-privs', '/usr/bin/env', '-i',
-           'XDG_DATA_HOME=/mnt/data', '/mnt/agent', 'enrollment-pair-loopback']
+           'XDG_DATA_HOME=/mnt/data', '/usr/bin/lanveriq-agent', 'enrollment-pair-loopback']
 def call(body, confirm=True):
     return subprocess.run(command+(['--confirm'] if confirm else []),
                           input=body, capture_output=True, timeout=25)
@@ -386,12 +390,31 @@ policy.chmod(0o666)
 deny()
 policy.chmod(0o644)
 deny(b'A'*42+b'B\\n')
-out = call(frame)
-assert out.returncode == 0 and out.stdout == b'AWAITING_REVIEW\\n' and not out.stderr
+def desktop(body=frame):
+    out = subprocess.run(command[:-2]+['/mnt/bridge'], input=body,
+                         capture_output=True, timeout=27)
+    assert out.returncode == 0 and not out.stderr
+    return out.stdout
+pin = root / 'enrollment-pair.sha256'
+status_pin = root / 'enrollment-status.sha256'
+digest = hashlib.sha256(pathlib.Path('/usr/bin/lanveriq-agent').read_bytes()).hexdigest()
+status_pin.write_text(digest+'\\n')
+status_pin.chmod(0o644)
+assert desktop() == b'Unconfirmed\\n' and not target.exists()
+pin.write_text('0'*64+'\\n')
+pin.chmod(0o644)
+assert desktop() == b'Unconfirmed\\n' and not target.exists()
+pin.write_text(digest+'\\n')
+provision(dict(approved, uid=uid+1))
+assert desktop() == b'Unconfirmed\\n' and not target.exists()
+provision(approved)
+assert desktop(b'A'*42+b'B\\n') == b'Unconfirmed\\n' and not target.exists()
+assert desktop() == b'Pending\\n'
 assert target.is_dir()
 original = {p.name:p.read_bytes() for p in target.iterdir()}
 again = call(frame)
 assert again.returncode != 0 and not again.stdout
+assert desktop() == b'Unconfirmed\\n'
 assert {p.name:p.read_bytes() for p in target.iterdir()} == original
 print('PASS: actual non-root Agent independent loopback pairing and replay refusal', flush=True)
 """
@@ -403,6 +426,7 @@ print('PASS: actual non-root Agent independent loopback pairing and replay refus
                 "--cap-add", "DAC_OVERRIDE", "--cap-add", "FOWNER",
                 "--security-opt", "no-new-privileges", "--pids-limit", "128", "--memory", "512m",
                 "--mount", f"type=bind,src={executable},dst=/mnt/agent,readonly",
+                "--mount", f"type=bind,src={bridge},dst=/mnt/bridge,readonly",
                 "--mount", f"type=bind,src={Path(ca).resolve()},dst=/mnt/ca,readonly",
                 "--mount", f"type=bind,src={approval},dst=/mnt/approval,readonly",
                 "--mount", f"type=bind,src={parent},dst=/mnt/data/lanveriq/enrollment",
@@ -411,6 +435,7 @@ print('PASS: actual non-root Agent independent loopback pairing and replay refus
             if result.returncode or result.stdout != b"PASS: actual non-root Agent independent loopback pairing and replay refusal\n":
                 raise SystemExit("FAIL: actual independently approved Agent pairing fixture")
             print("PASS: actual non-root Agent independent loopback pairing and replay refusal")
+            print("PASS: same-source desktop pairing bridge required separate executable pin and independent approval")
         finally:
             subprocess.run(["docker", "rm", "-f", name], stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL, check=False, timeout=15)
