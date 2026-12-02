@@ -856,6 +856,12 @@ recovery(b'RECONCILIATION_REQUIRED', after, ordinary=True)
 review.unlink()
 recovery(b'RECONCILIATION_REQUIRED', after)
 desktop_recovery(b'ReconciliationRequired', after)
+# Preserve the existing repeat-denial test while the activation policy
+# is still valid, before testing absence of all action approvals.
+again = call()
+assert again.returncode != 0 and not again.stdout
+assert desktop() == b'Unconfirmed\\n'
+assert {p.name:p.read_bytes() for p in target.iterdir()} == after
 # Remove short-lived action approvals. The independent history record may
 # verify the original receipt but may not grant any new operation.
 policy.unlink()

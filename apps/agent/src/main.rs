@@ -127,10 +127,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             AgentCommand::EnrollmentHistoricalStatus => {
                 let data_home = std::env::var_os("XDG_DATA_HOME");
                 let home = std::env::var_os("HOME");
-                let status = lanveriq_agent::enrollment_local_review::inspect_local_historical_status(
-                    data_home.as_deref(),
-                    home.as_deref(),
-                );
+                let status =
+                    lanveriq_agent::enrollment_local_review::inspect_local_historical_status(
+                        data_home.as_deref(),
+                        home.as_deref(),
+                    );
                 println!("{}", status.code());
                 Ok(())
             }

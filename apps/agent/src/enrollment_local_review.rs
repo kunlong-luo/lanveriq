@@ -61,12 +61,7 @@ fn history_current(approval: &HistoryApproval, now: u64) -> bool {
         && approval.expires_unix - approval.issued_unix <= MAX_HISTORY_SECONDS
 }
 
-fn parse_history(
-    bytes: &[u8],
-    owner: u32,
-    bundle: &Path,
-    now: u64,
-) -> Option<HistoryApproval> {
+fn parse_history(bytes: &[u8], owner: u32, bundle: &Path, now: u64) -> Option<HistoryApproval> {
     if bytes.len() > MAX_APPROVAL_BYTES
         || bytes.iter().copied().find(|b| !b.is_ascii_whitespace()) != Some(b'{')
     {
@@ -78,7 +73,8 @@ fn parse_history(
         || owner == 0
         || approval.uid != owner
         || !bundle.is_absolute()
-        || approval.bundle_path_sha256 != format!("{:x}", Sha256::digest(bundle.as_os_str().as_bytes()))
+        || approval.bundle_path_sha256
+            != format!("{:x}", Sha256::digest(bundle.as_os_str().as_bytes()))
         || approval.device_id.get_version_num() != 7
         || !digest(&approval.leaf_sha256)
         || !digest(&approval.issuer_pem_sha256)
@@ -284,9 +280,11 @@ pub fn inspect_local_historical_status(
         let approval = parse_history(&bytes, owner, &bundle, current_seconds()?)?;
         let issuer = bundle.parent()?.join(ISSUER_NAME);
         let matches_identity = || {
-            reopen_pending_receipt(&bundle).is_ok_and(|pending| pending.device_id == approval.device_id)
-                && private_material(&issuer, owner, 16384)
-                    .is_ok_and(|ca| format!("{:x}", Sha256::digest(&ca)) == approval.issuer_pem_sha256)
+            reopen_pending_receipt(&bundle)
+                .is_ok_and(|pending| pending.device_id == approval.device_id)
+                && private_material(&issuer, owner, 16384).is_ok_and(|ca| {
+                    format!("{:x}", Sha256::digest(&ca)) == approval.issuer_pem_sha256
+                })
         };
         if !matches_identity()
             || inspect_enrollment_status(
@@ -413,7 +411,9 @@ mod tests {
         ] {
             let mut invalid = wire.clone();
             invalid[key] = value;
-            assert!(parse_history(&serde_json::to_vec(&invalid).unwrap(), 1000, bundle, 100).is_none());
+            assert!(
+                parse_history(&serde_json::to_vec(&invalid).unwrap(), 1000, bundle, 100).is_none()
+            );
         }
     }
 
