@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-PF-01 Agent/CLI、独立批准 import/desktop bridge、PG18 分页 PASS；4ae30411 [Agent L1 #46856151744](https://github.com/kunlong-luo/lanveriq/actions/runs/46856151744) 101/101、[实际 TLS #46856151945](https://github.com/kunlong-luo/lanveriq/actions/runs/46856151945)、browser #46856151798 SUCCESS；Batch A #46856151895 restore evidence mismatch FAIL。本轮普通 GPUI 回环配对及同源 bridge→Agent TLS 候选待验；普通业务窗口、激活、Orval、本机 NOT RUN。详见 ACTIVE PLAN。
+PF-01 actual Agent/CLI、独立批准 import/desktop bridge、PG18 分页、4ae30411 CA 修复 L1/TLS/browser/joint PASS；73cab1c7 Agent #46857550666、boundary/Server/docs PASS，普通 pairing bridge/native RUNNING；Batch A #46856151895 restore mismatch FAIL 保留。本轮实际 Agent 独立批准 activation loopback 候选待验；普通激活 GUI、Orval、本机 NOT RUN。详见 ACTIVE PLAN。
 
 ## 证据、历史及维护
 

@@ -73,6 +73,21 @@ fn explicit_status_is_redacted_read_only_and_does_not_accept_path_or_config() {
         assert!(out.stdout.is_empty());
         assert!(!parent.join("agent").exists());
     }
+    for args in [
+        &["enrollment-activate-loopback"][..],
+        &["enrollment-activate-loopback", "--confirm"][..],
+        &[
+            "enrollment-activate-loopback",
+            "--confirm",
+            "--origin",
+            "https://other.example",
+        ][..],
+    ] {
+        let out = cli(base, args);
+        assert!(!out.status.success());
+        assert!(out.stdout.is_empty());
+        assert!(!parent.join("agent").exists());
+    }
     let bundle = parent.join("agent");
     assert!(!bundle.exists());
     create_offline_p256_csr(&bundle).unwrap();

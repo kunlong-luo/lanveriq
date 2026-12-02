@@ -966,34 +966,40 @@ pub struct SyntheticPairingTransport {
     client: reqwest::Client,
 }
 
+fn single_loopback_ca(ca_pem: &[u8]) -> Result<reqwest::Certificate, ()> {
+    if ca_pem.is_empty() || ca_pem.len() > 16384 {
+        return Err(());
+    }
+    // The Reqwest PEM constructor alone can accept a document with no
+    // certificate entries. Require exactly one decoded certificate
+    // before creating any CSR or private identity. Use the maintained
+    // Rustls PEM reader and Reqwest/Rustls DER trust-anchor validation.
+    let text = std::str::from_utf8(ca_pem).map_err(|_| ())?;
+    let text = text.trim();
+    if !text.starts_with("-----BEGIN CERTIFICATE-----")
+        || !text.ends_with("-----END CERTIFICATE-----")
+        || text.matches("-----BEGIN ").count() != 1
+        || text.matches("-----END ").count() != 1
+    {
+        return Err(());
+    }
+    let mut certs = CertificateDer::pem_slice_iter(text.as_bytes());
+    let der = certs
+        .next()
+        .ok_or(())?
+        .map_err(|_| ())?;
+    if der.is_empty() || certs.next().is_some() {
+        return Err(());
+    }
+    reqwest::Certificate::from_der(der.as_ref()).map_err(|_| ())
+}
+
 impl SyntheticPairingTransport {
     pub fn new(origin: &str, ca_pem: &[u8]) -> Result<Self, PairingError> {
         if origin != ENROLL_ORIGIN || ca_pem.is_empty() || ca_pem.len() > 16384 {
             return Err(PairingError::InvalidTrust);
         }
-        // The Reqwest PEM constructor alone can accept a document with no
-        // certificate entries. Require exactly one decoded certificate
-        // before creating any CSR or private identity. Use the maintained
-        // Rustls PEM reader and Reqwest/Rustls DER trust-anchor validation.
-        let text = std::str::from_utf8(ca_pem).map_err(|_| PairingError::InvalidTrust)?;
-        let text = text.trim();
-        if !text.starts_with("-----BEGIN CERTIFICATE-----")
-            || !text.ends_with("-----END CERTIFICATE-----")
-            || text.matches("-----BEGIN ").count() != 1
-            || text.matches("-----END ").count() != 1
-        {
-            return Err(PairingError::InvalidTrust);
-        }
-        let mut certs = CertificateDer::pem_slice_iter(text.as_bytes());
-        let der = certs
-            .next()
-            .ok_or(PairingError::InvalidTrust)?
-            .map_err(|_| PairingError::InvalidTrust)?;
-        if der.is_empty() || certs.next().is_some() {
-            return Err(PairingError::InvalidTrust);
-        }
-        let ca =
-            reqwest::Certificate::from_der(der.as_ref()).map_err(|_| PairingError::InvalidTrust)?;
+        let ca = single_loopback_ca(ca_pem).map_err(|_| PairingError::InvalidTrust)?;
         let client = reqwest::Client::builder()
             .tls_backend_rustls()
             .tls_certs_only([ca])
@@ -1197,8 +1203,12 @@ impl AgentTlsTransport {
         if ca_pem.is_empty() || client_identity_pem.is_empty() {
             return Err(TransportError::InvalidTlsMaterial);
         }
-        let ca = reqwest::Certificate::from_pem(ca_pem)
-            .map_err(|_| TransportError::InvalidTlsMaterial)?;
+        let ca = if local_probe {
+            single_loopback_ca(ca_pem).map_err(|_| TransportError::InvalidTlsMaterial)?
+        } else {
+            reqwest::Certificate::from_pem(ca_pem)
+                .map_err(|_| TransportError::InvalidTlsMaterial)?
+        };
         let identity = reqwest::Identity::from_pem(client_identity_pem)
             .map_err(|_| TransportError::InvalidTlsMaterial)?;
         // The same PEM is handed to Rustls below. The first certificate

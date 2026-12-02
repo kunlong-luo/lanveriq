@@ -45,6 +45,12 @@ enum AgentCommand {
         #[arg(long)]
         confirm: bool,
     },
+    /// Development-only, independently approved one-shot mTLS activation.
+    EnrollmentActivateLoopback {
+        /// Explicit consent; never substitutes for independent approval.
+        #[arg(long)]
+        confirm: bool,
+    },
     /// Import one independently approved public leaf offline; no activation.
     EnrollmentImportReviewedLeaf {
         /// Explicitly confirm this one offline import, not system authorization.
@@ -123,6 +129,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     return Err("loopback pairing not confirmed; retain original identity".into());
                 }
                 println!("AWAITING_REVIEW");
+                Ok(())
+            }
+            AgentCommand::EnrollmentActivateLoopback { confirm } => {
+                use lanveriq_agent::enrollment_local_activate::activate_local_loopback;
+                use lanveriq_agent::enrollment_local_pair::distinct_anonymous_pipes;
+                let data_home = std::env::var_os("XDG_DATA_HOME");
+                let home = std::env::var_os("HOME");
+                if !confirm
+                    || !distinct_anonymous_pipes()
+                    || !activate_local_loopback(
+                        confirm,
+                        data_home.as_deref(),
+                        home.as_deref(),
+                        std::io::stdin().lock(),
+                    )
+                    .await
+                {
+                    return Err("loopback activation not confirmed; retain original identity".into());
+                }
+                println!("HISTORICAL_ACCEPTANCE");
                 Ok(())
             }
             AgentCommand::EnrollmentImportReviewedLeaf { confirm } => {

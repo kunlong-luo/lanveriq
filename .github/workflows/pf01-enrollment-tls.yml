@@ -15,6 +15,7 @@ on:
       - 'apps/agent/src/enrollment_input.rs'
       - 'apps/agent/src/enrollment_status.rs'
       - 'apps/agent/src/enrollment_local_pair.rs'
+      - 'apps/agent/src/enrollment_local_activate.rs'
       - 'apps/agent/src/enrollment_local_review.rs'
       - 'apps/agent/src/main.rs'
       - 'apps/agent/src/lib.rs'
