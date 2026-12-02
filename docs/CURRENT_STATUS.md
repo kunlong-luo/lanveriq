@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-PF-01 [82735f1e Agent/CLI #46841697719](https://github.com/kunlong-luo/lanveriq/actions/runs/46841697719)、actual returned joint #46839339224、真实期限 #46839801286、3b9ad170 joint #46841203742 SUCCESS；[c0d001d6 actual ordinary desktop/Agent OCI #46844973575](https://github.com/kunlong-luo/lanveriq/actions/runs/46844973575) SUCCESS（无 GUI/host 信任）。本轮真实 TLS 双管理员/未消费过期/CSR 过期及撤权负测待验；普通可信写入、独立审核交付、本机 NOT RUN。详见 ACTIVE PLAN。
+PF-01 Agent/CLI #46841697719、actual returned joint #46839339224、真实期限 #46839801286、3b9ad170 joint/native #46841203742/#46841203908、ordinary query OCI #46844973575 SUCCESS。[8a43224e core #46845758375](https://github.com/kunlong-luo/lanveriq/actions/runs/46845758375) FAIL（跨组与未消费过期 marker PASS，撤权发放遇 429）；本轮保留限流、自然补充额度并分离有效 CSR 撤权与有权过期验收，待验。普通可信写入/独立审核交付、本机 NOT RUN。详见 ACTIVE PLAN。
 
 ## 证据、历史及维护
 

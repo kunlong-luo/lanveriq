@@ -641,20 +641,50 @@ if other_session is not None:
     assert sql(f"SELECT count(*) FROM device_credentials WHERE device_id='{other_device}'") == "0"
     print("PASS: two real authenticated owners, distinct group identities; cross-group issue/read/register rejected")
 
-    # The second owner's own previously valid review must not survive CSR expiry.
+    # ConsoleEnrollmentGuardFilter permits 12 operations per actor per
+    # minute and 60 globally. This fixture has deliberately exercised many
+    # denied and allowed calls. Let the real limiter refill before the next
+    # independent phase; no reset, retry on 429, new login or policy override.
+    # Keep both actual authenticated sessions and the same reviewed CSR.
+    print("CHECK: allow the existing console enrollment budget to refill", flush=True)
+    time.sleep(61)
+    assert sql(f"SELECT (pending_expires_at > CURRENT_TIMESTAMP)::int "
+               f"FROM device_enrollment_csrs WHERE device_id='{other_device}'") == "1"
+
+    # Revoke the group grant while the CSR is still valid: expiration must
+    # not mask a missing live authorization check. Preserve the role id.
+    revoked_role = str(uuid.UUID(sql(
+        f"DELETE FROM user_role_scopes WHERE user_id='{other_owner}' "
+        f"AND device_group_id='{other_group}' RETURNING role_id")))
+    assert not http(console, "/api/v1/enrollments/selection", 200, session=other_session)["groups"]
+    http(console, "/api/v1/enrollments", 404, {"group_id": other_group},
+         csrf=True, session=other_session)
+    http(console, other_review_path, 404, session=other_session)
+    http(console, other_cert_path, 404, other_registration, csrf=True, session=other_session)
+    assert sql(f"SELECT count(*) FROM device_credentials WHERE device_id='{other_device}'") == "0"
+    assert sql(f"SELECT (pending_expires_at > CURRENT_TIMESTAMP)::int "
+               f"FROM device_enrollment_csrs WHERE device_id='{other_device}'") == "1"
+    print("PASS: actual TLS revoked scope rejects issue/read/register while CSR is still valid")
+
+    # Restore only this synthetic fixture grant to independently exercise
+    # CSR expiration with a currently authorized actor. Not product recovery.
+    assert sql(f"INSERT INTO user_role_scopes(user_id,role_id,device_group_id) "
+               f"VALUES ('{other_owner}','{revoked_role}','{other_group}') "
+               f"RETURNING user_id") == other_owner
+    restored = http(console, other_review_path, 200, session=other_session)
+    assert restored == other_review
     assert sql(f"UPDATE device_enrollment_csrs "
                f"SET requested_at=CURRENT_TIMESTAMP-INTERVAL '25 hours', "
                f"pending_expires_at=CURRENT_TIMESTAMP-INTERVAL '1 second' "
                f"WHERE device_id='{other_device}' RETURNING device_id") == other_device
     http(console, other_review_path, 404, session=other_session)
     http(console, other_cert_path, 404, other_registration, csrf=True, session=other_session)
-    assert not http(console, "/api/v1/enrollments/selection", 200, session=other_session)["pending"]
+    selection_after_expiry = http(console, "/api/v1/enrollments/selection", 200, session=other_session)
+    assert {g["id"] for g in selection_after_expiry["groups"]} == {other_group}
+    assert not selection_after_expiry["pending"]
+    # Finish with the original revoked state, without another HTTP request.
     assert sql(f"DELETE FROM user_role_scopes WHERE user_id='{other_owner}' "
-               f"AND device_group_id='{other_group}' RETURNING user_id") == other_owner
-    assert not http(console, "/api/v1/enrollments/selection", 200, session=other_session)["groups"]
-    http(console, "/api/v1/enrollments", 404, {"group_id": other_group},
-         csrf=True, session=other_session)
-    http(console, other_cert_path, 404, other_registration, csrf=True, session=other_session)
+               f"AND device_group_id='{other_group}' RETURNING role_id") == revoked_role
     assert sql(f"SELECT count(*) FROM device_credentials WHERE device_id='{other_device}'") == "0"
     assert sql(f"SELECT enrollment_state FROM devices WHERE id='{other_device}'") == "pending_certificate"
     assert sql(f"SELECT (reviewed_by IS NULL)::int FROM device_enrollment_csrs WHERE device_id='{other_device}'") == "1"
@@ -669,7 +699,7 @@ if other_session is not None:
     assert intent_path.read_bytes() == intent and accepted_path.read_bytes() == accepted
     http(console, "/api/v1/auth/logout", 204, csrf=True, extra=("-X", "POST"), session=other_session)
     http(console, "/api/v1/enrollments/selection", 401, session=other_session)
-    print("PASS: actual TLS expired CSR/stale review and revoked scope denied; original active identity unchanged")
+    print("PASS: actual TLS expired CSR/stale review denied with current grant; original active identity unchanged")
 
 if browser:
     browser.finish(device)
