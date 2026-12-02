@@ -43,7 +43,8 @@ function object(value: unknown): Record<string, unknown> {
 const id = (v: unknown): v is string => isCanonicalUuid(v) && v !== '00000000-0000-0000-0000-000000000000';
 const digest = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v);
 const name = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 120;
-function parseSelection(value: unknown): EnrollmentSelection {
+export type EnrollmentCursor = { groupsAfter?: string; pendingAfter?: string };
+function parseSelection(value: unknown, cursor: EnrollmentCursor): EnrollmentSelection {
   const v = object(value);
   if (!Array.isArray(v.groups) || !Array.isArray(v.pending) || v.groups.length > 100 ||
       v.pending.length > 100 || typeof v.groupsTruncated !== 'boolean' ||
@@ -62,6 +63,12 @@ function parseSelection(value: unknown): EnrollmentSelection {
     return {deviceId:p.deviceId,groupId:p.groupId,groupName:p.groupName};
   });
   if (new Set(pending.map(p => p.deviceId)).size !== pending.length) throw new Error('Duplicate device');
+  const increasing = (values: string[], after?: string) =>
+    values.every((value,index)=>(index===0 ? !after||value>after : value>values[index-1]));
+  if(!increasing(groups.map(g=>g.id),cursor.groupsAfter) ||
+     !increasing(pending.map(p=>p.deviceId),cursor.pendingAfter) ||
+     (v.groupsTruncated&&groups.length!==100) || (v.pendingTruncated&&pending.length!==100))
+    throw new Error('Invalid page order or truncation');
   return {groups,pending,groupsTruncated:v.groupsTruncated,pendingTruncated:v.pendingTruncated};
 }
 
@@ -77,9 +84,14 @@ export function createStagedEnrollment(expectedOrigin: string, browserOrigin: st
     const session = await auth.session();
     if (session.kind !== 'authenticated' || session.login !== principal) throw new Error('Session changed');
   }
-  async function request(path: string, status: number, body?: object): Promise<unknown> {
+  async function request(path: string, status: number, body?: object, cursor?: EnrollmentCursor): Promise<unknown> {
     await checkSession();
     const headers: Record<string,string> = {Accept:'application/json'};
+    if(cursor){
+      if(path!=='/api/v1/enrollments/selection'||body) throw new Error('Invalid cursor operation');
+      if(cursor.groupsAfter!==undefined)headers['X-Enrollment-Groups-After']=cursor.groupsAfter;
+      if(cursor.pendingAfter!==undefined)headers['X-Enrollment-Pending-After']=cursor.pendingAfter;
+    }
     if (body) {
       const csrf = await auth.freshCsrf();
       if (!csrf) throw new Error('Missing CSRF');
@@ -99,8 +111,10 @@ export function createStagedEnrollment(expectedOrigin: string, browserOrigin: st
     return data;
   }
   return {
-    async selection(): Promise<EnrollmentSelection> {
-      return parseSelection(await request('/api/v1/enrollments/selection',200));
+    async selection(cursor: EnrollmentCursor = {}): Promise<EnrollmentSelection> {
+      if((cursor.groupsAfter!==undefined&&!id(cursor.groupsAfter))||
+         (cursor.pendingAfter!==undefined&&!id(cursor.pendingAfter)))throw new Error('Invalid cursor');
+      return parseSelection(await request('/api/v1/enrollments/selection',200,undefined,cursor),cursor);
     },
     async issue(groupId: string): Promise<EnrollmentReceipt> {
       if (!id(groupId)) throw new Error('Invalid group');

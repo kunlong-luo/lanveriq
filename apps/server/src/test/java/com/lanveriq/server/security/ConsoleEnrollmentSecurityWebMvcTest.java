@@ -72,7 +72,7 @@ class ConsoleEnrollmentSecurityWebMvcTest {
                 .header("Host", "console.lanveriq.internal");
         mvc.perform(request).andExpect(status().isUnauthorized());
         verifyNoInteractions(selection);
-        when(selection.current()).thenReturn(new EnrollmentSelectionService.Selection(
+        when(selection.page(null, null)).thenReturn(new EnrollmentSelectionService.Selection(
                 List.of(new EnrollmentSelectionService.Group(group, "synthetic-empty")),
                 List.of(), false, false));
         mvc.perform(get("/api/v1/enrollments/selection").secure(true)
@@ -80,7 +80,40 @@ class ConsoleEnrollmentSecurityWebMvcTest {
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.groups[0].id").value(group.toString()))
                 .andExpect(jsonPath("$.pending").isEmpty());
-        verify(selection).current();
+        verify(selection).page(null, null);
+    }
+
+    @Test void cursorHeadersAreExactScopedAndNeverAcceptedOnMutations() throws Exception {
+        UUID group = UUID.randomUUID();
+        UUID device = UUID.randomUUID();
+        var auth = admin();
+        when(selection.page(group, device)).thenReturn(new EnrollmentSelectionService.Selection(
+                List.of(), List.of(), false, false));
+        mvc.perform(get("/api/v1/enrollments/selection").secure(true)
+                .header("Host", "console.lanveriq.internal").with(authentication(auth))
+                .header("X-Enrollment-Groups-After", group.toString())
+                .header("X-Enrollment-Pending-After", device.toString()))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"));
+        verify(selection).page(group, device);
+        for (String malformed : List.of("", "1-1-1-1-1", "00000000-0000-0000-0000-000000000000",
+                "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA", group + "," + device)) {
+            mvc.perform(get("/api/v1/enrollments/selection").secure(true)
+                    .header("Host", "console.lanveriq.internal").with(authentication(auth))
+                    .header("X-Enrollment-Groups-After", malformed))
+                    .andExpect(status().isBadRequest()).andExpect(content().string(""));
+        }
+        mvc.perform(get("/api/v1/enrollments/selection").secure(true)
+                .header("Host", "console.lanveriq.internal").with(authentication(auth))
+                .header("X-Enrollment-Pending-After", group.toString(), device.toString()))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/enrollments/selection?cursor=" + group).secure(true)
+                .header("Host", "console.lanveriq.internal").with(authentication(auth)))
+                .andExpect(status().isForbidden());
+        mvc.perform(issue(group).with(authentication(auth)).with(csrf())
+                .header("X-Enrollment-Groups-After", group.toString()))
+                .andExpect(status().isForbidden());
+        verifyNoMoreInteractions(selection);
+        verifyNoInteractions(tokens, registration);
     }
 
     @Test void noSessionOrMissingCsrfCannotIssue() throws Exception {

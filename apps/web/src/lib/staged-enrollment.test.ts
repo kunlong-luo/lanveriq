@@ -22,6 +22,25 @@ describe('PF-01 staged console enrollment transport',()=>{
     const b=stub([session(),json({...payload,pending:[{deviceId:id,groupId:id,groupName:'other'}]}),session()]);
     await expect(createStagedEnrollment(origin,origin,'synthetic',b.fetcher).selection()).rejects.toThrow();
   });
+  it('pages with only scoped header positions and rejects nonadvancing or malformed pages',async()=>{
+    const next='00000000-0000-7000-8000-000000000002';
+    const payload={groups:[{id:next,name:'next'}],pending:[],groupsTruncated:false,pendingTruncated:false};
+    const a=stub([session(),json(payload),session()]);
+    await expect(createStagedEnrollment(origin,origin,'synthetic',a.fetcher)
+      .selection({groupsAfter:id,pendingAfter:id})).resolves.toEqual(payload);
+    expect(a.calls[1]).toMatchObject({url:origin+'/api/v1/enrollments/selection',
+      init:{method:'GET',headers:{'X-Enrollment-Groups-After':id,'X-Enrollment-Pending-After':id}}});
+    for(const invalid of [{...payload,groups:[{id,name:'old'}]}, {...payload,groupsTruncated:true},
+      {...payload,pendingTruncated:true}, {...payload,groups:[{id:next,name:'next'},{id,name:'old'}]}]){
+      const b=stub([session(),json(invalid),session()]);
+      await expect(createStagedEnrollment(origin,origin,'synthetic',b.fetcher)
+        .selection({groupsAfter:id})).rejects.toThrow();
+    }
+    const c=stub([]);
+    await expect(createStagedEnrollment(origin,origin,'synthetic',c.fetcher)
+      .selection({groupsAfter:'../auth/logout'})).rejects.toThrow();
+    expect(c.calls).toHaveLength(0);
+  });
   it('issues with a fresh CSRF and same-origin no-store, never retries',async()=>{
     const receipt={token_id:id,token:'A'.repeat(43),policy_notice_version:9,expires_in_seconds:300};
     const a=stub([session(),json({csrfToken:'synthetic-csrf'}),json(receipt,201),session()]);

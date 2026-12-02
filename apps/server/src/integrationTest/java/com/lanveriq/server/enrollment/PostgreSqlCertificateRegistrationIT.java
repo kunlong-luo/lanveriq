@@ -194,6 +194,77 @@ class PostgreSqlCertificateRegistrationIT {
         }
     }
 
+    @Test
+    void selectionPagesBeforeLimitingPendingAndRechecksLiveScope() {
+        // Synthetic DB metadata only; no CSR signature, network or actual identity.
+        var owned = transaction().execute(ignored -> {
+            manager.createNativeQuery("""
+                    WITH added AS (
+                        INSERT INTO device_groups(name)
+                        SELECT :prefix || i FROM generate_series(1,101) i RETURNING id
+                    )
+                    INSERT INTO user_role_scopes(user_id,role_id,device_group_id)
+                    SELECT :actor,r.id,added.id FROM added CROSS JOIN roles r
+                    WHERE r.code='owner_security_admin'
+                    """).setParameter("prefix", "page-" + UUID.randomUUID() + "-")
+                    .setParameter("actor", adminId).executeUpdate();
+            @SuppressWarnings("unchecked")
+            List<UUID> ids = manager.createNativeQuery("""
+                    SELECT device_group_id FROM user_role_scopes
+                    WHERE user_id=:actor ORDER BY device_group_id
+                    """).setParameter("actor", adminId).getResultList();
+            for (UUID group : List.of(ids.getFirst(), ids.getLast())) {
+                manager.createNativeQuery("""
+                        WITH added AS (
+                            INSERT INTO devices(group_id,enrollment_state)
+                            SELECT :group,'pending_certificate' FROM generate_series(1,101)
+                            RETURNING id
+                        )
+                        INSERT INTO device_enrollment_csrs(device_id,csr_pem_public,
+                            csr_sha256_digest,csr_spki_digest,pending_expires_at)
+                        SELECT id,'synthetic-csr-public-only',repeat(md5(id::text),2),
+                            repeat(md5('spki-' || id::text),2),clock_timestamp()+INTERVAL '1 hour'
+                        FROM added
+                        """).setParameter("group", group).executeUpdate();
+            }
+            return ids;
+        });
+        AdminPrincipal principal = Mockito.mock(AdminPrincipal.class);
+        Mockito.when(principal.isEnabled()).thenReturn(true);
+        Mockito.when(principal.userId()).thenReturn(adminId);
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of()));
+        try {
+            assertEquals(102, owned.size());
+            var first = selection.current();
+            assertEquals(owned.subList(0, 100), first.groups().stream()
+                    .map(EnrollmentSelectionService.Group::id).toList());
+            assertEquals(100, first.pending().size());
+            assertTrue(first.groupsTruncated() && first.pendingTruncated());
+            assertTrue(first.pending().stream().allMatch(p -> owned.subList(0,100).contains(p.groupId())));
+            var nextPending = selection.page(null, first.pending().getLast().deviceId());
+            assertEquals(first.groups(), nextPending.groups());
+            assertTrue(!nextPending.pendingTruncated() && !nextPending.pending().isEmpty());
+            var seen = new java.util.HashSet<>(first.pending().stream()
+                    .map(EnrollmentSelectionService.Pending::deviceId).toList());
+            assertTrue(nextPending.pending().stream().allMatch(p -> seen.add(p.deviceId())));
+            var nextGroups = selection.page(first.groups().getLast().id(), null);
+            assertEquals(owned.subList(100,102), nextGroups.groups().stream()
+                    .map(EnrollmentSelectionService.Group::id).toList());
+            assertTrue(!nextGroups.groupsTruncated() && nextGroups.pendingTruncated());
+            assertEquals(100, nextGroups.pending().size());
+            assertTrue(nextGroups.pending().stream().allMatch(p -> owned.subList(100,102).contains(p.groupId())));
+            transaction().executeWithoutResult(ignored -> manager.createNativeQuery("""
+                    DELETE FROM user_role_scopes WHERE user_id=:actor AND device_group_id=:group
+                    """).setParameter("actor", adminId).setParameter("group", owned.getLast()).executeUpdate());
+            var revoked = selection.page(first.groups().getLast().id(), null);
+            assertTrue(revoked.groups().stream().noneMatch(g -> g.id().equals(owned.getLast())));
+            assertTrue(revoked.pending().stream().noneMatch(p -> p.groupId().equals(owned.getLast())));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
     private ClientCertificateProfileValidator.VerifiedLeaf fakeValidatedLeaf() {
         return new ClientCertificateProfileValidator.VerifiedLeaf(
                 UUID.randomUUID().toString().replace("-", "").repeat(2),

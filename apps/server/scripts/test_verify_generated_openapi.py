@@ -105,12 +105,17 @@ def fixture():
             "201" if post else "200": {"content": {"application/json": {
                 "schema": {"$ref": "#/components/schemas/" + response_name}}}}}}
         for status in (("400", "401", "403", "404", "413", "429") if post
-                       else ("401", "403", "404", "429")):
+                       else (("400", "401", "403", "404", "429") if path == module["SELECTION_PATH"]
+                             else ("401", "403", "404", "429"))):
             op["responses"][status] = {"description": "Denied"}
         if post:
             op["parameters"] = [header("Origin"), header("X-CSRF-TOKEN")]
             op["requestBody"] = {"required": True, "content": {"application/json": {
                 "schema": {"$ref": "#/components/schemas/" + module["ENROLLMENT_REQUESTS"][path]}}}}
+        if path == module["SELECTION_PATH"]:
+            op["parameters"] = [{"in": "header", "name": name, "required": False,
+                                 "schema": {"type": "string", "format": "uuid"}}
+                                for name in sorted(module["SELECTION_CURSORS"])]
         doc["paths"][path] = {"post" if post else "get": op}
     return doc
 
@@ -138,6 +143,20 @@ class ContractGateTest(unittest.TestCase):
         sample["components"]["schemas"]["ScopedDeviceDirectoryPage"]["required"].append(
             "next_cursor")
         self.assertTrue(validate(sample))
+
+    def test_selection_cursor_contract_is_optional_and_header_only(self):
+        for change in ("missing", "required", "query", "format"):
+            sample = fixture()
+            params = sample["paths"][module["SELECTION_PATH"]]["get"]["parameters"]
+            if change == "missing":
+                params.pop()
+            elif change == "required":
+                params[0]["required"] = True
+            elif change == "query":
+                params[0]["in"] = "query"
+            else:
+                params[0]["schema"]["format"] = "password"
+            self.assertTrue(validate(sample), change)
 
     def test_extra_api_route_or_method_blocks(self):
         sample = fixture()

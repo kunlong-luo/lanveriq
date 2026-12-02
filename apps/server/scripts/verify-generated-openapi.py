@@ -23,6 +23,8 @@ ENROLLMENT_RESPONSES = {
     "/api/v1/devices/{deviceId}/enrollment-csr": "EnrollmentCsrReview",
     "/api/v1/devices/{deviceId}/client-certificates": "EnrollmentCertificateReceipt",
 }
+SELECTION_PATH = "/api/v1/enrollments/selection"
+SELECTION_CURSORS = {"X-Enrollment-Groups-After", "X-Enrollment-Pending-After"}
 ENROLLMENT_REQUESTS = {
     "/api/v1/enrollments": "EnrollmentIssueRequest",
     "/api/v1/devices/{deviceId}/client-certificates": "EnrollmentCertificateRequest",
@@ -133,13 +135,23 @@ def validate(spec: object) -> list[str]:
             if schema != {"$ref": "#/components/schemas/" + ENROLLMENT_RESPONSES[path]}:
                 errors.append(f"Wrong enrollment response schema: {path}")
             for code in (("400", "401", "403", "404", "413", "429")
-                         if verb == "post" else ("401", "403", "404", "429")):
+                         if verb == "post" else (("400", "401", "403", "404", "429")
+                                                   if path == SELECTION_PATH else ("401", "403", "404", "429"))):
                 denial = op.get("responses", {}).get(code)
                 if not isinstance(denial, dict) or denial.get("content"):
                     errors.append(f"Missing empty denial {code}: {path}")
             if any(isinstance(p, dict) and p.get("in") == "query"
                    for p in op.get("parameters", [])):
                 errors.append(f"Enrollment does not accept URL query parameters: {path}")
+            cursor_params = [p for p in op.get("parameters", []) if isinstance(p, dict)
+                             and p.get("in") == "header" and p.get("name") in SELECTION_CURSORS]
+            if path == SELECTION_PATH:
+                if (len(cursor_params) != 2 or {p["name"] for p in cursor_params} != SELECTION_CURSORS
+                        or any(p.get("required", False) or p.get("schema", {}).get("format") != "uuid"
+                               for p in cursor_params)):
+                    errors.append("Selection requires exactly two optional UUID cursor headers")
+            elif cursor_params:
+                errors.append(f"Cursor headers are selection-only: {path}")
         elif verb == "get":
             schema = response.get("content", {}).get("application/json", {}).get("schema")
             if not isinstance(schema, dict):

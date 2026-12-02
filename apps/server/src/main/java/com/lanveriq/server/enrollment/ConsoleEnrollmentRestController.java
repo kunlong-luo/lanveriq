@@ -10,6 +10,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import java.time.Duration;
 import java.util.UUID;
+import java.util.Collections;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.core.env.Environment;
@@ -65,7 +67,14 @@ public final class ConsoleEnrollmentRestController {
     }
 
     @Operation(operationId = "enrollmentSelection", summary = "List scoped enrollment choices",
-            description = "Live owner scope; at most 100 groups and 100 pending devices, truncation flags; no query parameters. Not a paginated response.")
+            description = "Live owner scope; at most 100 groups and 100 pending devices in the current group page. Advance using the last returned UUID when truncated; reset pending cursor when advancing groups. No URL query or snapshot across pages.",
+            parameters = {
+                    @Parameter(name = "X-Enrollment-Groups-After", in = ParameterIn.HEADER,
+                            schema = @Schema(type = "string", format = "uuid")),
+                    @Parameter(name = "X-Enrollment-Pending-After", in = ParameterIn.HEADER,
+                            schema = @Schema(type = "string", format = "uuid"))
+            })
+    @ApiResponse(responseCode = "400", description = "Malformed or duplicate cursor", content = @Content)
     @ApiResponse(responseCode = "200", description = "Confirmed response",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = EnrollmentSelectionService.Selection.class)))
@@ -74,8 +83,23 @@ public final class ConsoleEnrollmentRestController {
     @ApiResponse(responseCode = "404", description = "Unknown or outside current scope", content = @Content)
     @ApiResponse(responseCode = "429", description = "Enrollment rate limit", content = @Content)
     @GetMapping(path = "/api/v1/enrollments/selection", produces = MediaType.APPLICATION_JSON_VALUE)
-    ResponseEntity<EnrollmentSelectionService.Selection> selection() {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(selection.current());
+    ResponseEntity<EnrollmentSelectionService.Selection> selection(HttpServletRequest request) {
+        UUID groupsAfter = cursor(request, "X-Enrollment-Groups-After");
+        UUID pendingAfter = cursor(request, "X-Enrollment-Pending-After");
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(selection.page(groupsAfter, pendingAfter));
+    }
+
+    private static UUID cursor(HttpServletRequest request, String name) {
+        var values = Collections.list(request.getHeaders(name));
+        if (values.isEmpty()) return null;
+        if (values.size() != 1 || values.getFirst().length() != 36)
+            throw new IllegalArgumentException("Invalid cursor");
+        String raw = values.getFirst();
+        UUID parsed = UUID.fromString(raw);
+        if (!parsed.toString().equals(raw) || parsed.equals(new UUID(0, 0)))
+            throw new IllegalArgumentException("Invalid cursor");
+        return parsed;
     }
 
     @Operation(operationId = "issueEnrollment", summary = "Issue one scoped enrollment secret",

@@ -3,7 +3,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {Card,CardHeader,CardTitle,CardDescription,CardContent} from './components/ui/card';
 import {ConsoleSelect} from './components/ui/console-select';
-import {createStagedEnrollment,type EnrollmentSelection,type EnrollmentReview,type EnrollmentReceipt,publicLeafHandoff,type PublicLeafHandoff} from './lib/staged-enrollment';
+import {createStagedEnrollment,type EnrollmentSelection,type EnrollmentCursor,type EnrollmentReview,type EnrollmentReceipt,publicLeafHandoff,type PublicLeafHandoff} from './lib/staged-enrollment';
 
 const ORIGIN='https://console.lanveriq.internal';
 
@@ -12,6 +12,7 @@ const ORIGIN='https://console.lanveriq.internal';
  */
 export function StagedEnrollmentPanel({principal}:{principal:string}) {
   const [selection,setSelection]=useState<EnrollmentSelection|null>(null);
+  const [cursor,setCursor]=useState<EnrollmentCursor>({});
   const [group,setGroup]=useState('');
   const [device,setDevice]=useState('');
   const [review,setReview]=useState<EnrollmentReview|null>(null);
@@ -42,7 +43,7 @@ export function StagedEnrollmentPanel({principal}:{principal:string}) {
     epoch.current++;
     controller.current?.abort();
     controller.current=null;
-    clearToken();clearHandoff();clearReview();setSelection(null);setGroup('');setDevice('');setBusy(false);
+    clearToken();clearHandoff();clearReview();setSelection(null);setCursor({});setGroup('');setDevice('');setBusy(false);
   }
   useEffect(()=>{
     const lock=()=>{reset();setMessage('会话或连接已变化，已清除注册数据。请重新确认。');};
@@ -76,11 +77,13 @@ export function StagedEnrollmentPanel({principal}:{principal:string}) {
       if(e===epoch.current){controller.current=null;setBusy(false);}
     }
   }
-  function load(){
+  function load(next:EnrollmentCursor={}){
+    if(controller.current)return;
     clearReview();setSelection(null);setGroup('');setDevice('');
-    void run(c=>c.selection(),data=>{
-      setSelection(data);setGroup(data.groups[0]?.id??'');
-      setMessage(data.groups.length?'已获取当前授权范围。':'没有可发起注册的授权设备组。');
+    void run(c=>c.selection(next),data=>{
+      setCursor(next);setSelection(data);setGroup(data.groups[0]?.id??'');
+      setMessage(data.groups.length?'已获取当前授权分页。':
+        next.groupsAfter?'本页已无授权设备组，可返回首页核对。':'没有可发起注册的授权设备组。');
     });
   }
   function issue(){
@@ -119,9 +122,17 @@ export function StagedEnrollmentPanel({principal}:{principal:string}) {
   return <Card><CardHeader><CardTitle>设备注册 · 隔离候选</CardTitle>
     <CardDescription>仅合成测试。不会签发 CA 证书或启动 Agent。</CardDescription></CardHeader>
     <CardContent>
-      <button type="button" className="secondary-action" disabled={busy} onClick={load}>加载授权设备组与待审核设备</button>
+      <button type="button" className="secondary-action" disabled={busy} onClick={()=>load()}>加载授权设备组与待审核设备</button>
       <p role="status">{message}</p>
-      {selection&&(selection.groupsTruncated||selection.pendingTruncated)&&<p>列表仅显示最多 100 项；其余项目尚未加载。</p>}
+      {selection&&<div className="login-fields" aria-label="注册分页">
+        <p>每页最多 100 个授权组及当前组页内 100 台待审设备。实时授权与到期状态可能变化；翻页清除原选择、凭据与审核结果。</p>
+        {selection.groupsTruncated&&<button type="button" className="secondary-action" disabled={busy}
+          onClick={()=>load({groupsAfter:selection.groups[selection.groups.length-1].id})}>下一页设备组</button>}
+        {selection.pendingTruncated&&<button type="button" className="secondary-action" disabled={busy}
+          onClick={()=>load({groupsAfter:cursor.groupsAfter,pendingAfter:selection.pending[selection.pending.length-1].deviceId})}>本组页更多待审核设备</button>}
+        {(cursor.groupsAfter||cursor.pendingAfter)&&<button type="button" className="secondary-action" disabled={busy}
+          onClick={()=>load()}>返回首页</button>}
+      </div>}
       {selection&&selection.groups.length>0&&<section className="login-fields" aria-label="发起注册">
         <ConsoleSelect label="授权设备组" value={group} disabled={busy}
           options={selection.groups.map(g=>({value:g.id,label:g.name}))}

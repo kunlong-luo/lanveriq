@@ -32,6 +32,15 @@ final class ConsoleEnrollmentGuardFilter extends OncePerRequestFilter {
             response.setStatus(403);
             return;
         }
+        // Cursor headers are positions for the single scoped selection GET.
+        // They must not become alternate inputs to any enrollment mutation.
+        if ((request.getHeader("X-Enrollment-Groups-After") != null
+                || request.getHeader("X-Enrollment-Pending-After") != null)
+                && !("GET".equals(request.getMethod())
+                && "/api/v1/enrollments/selection".equals(request.getRequestURI()))) {
+            response.setStatus(403);
+            return;
+        }
         if ("POST".equals(request.getMethod())) {
             long length = request.getContentLengthLong();
             if (length <= 0 || length > 65536 || request.getHeader("Transfer-Encoding") != null) {
