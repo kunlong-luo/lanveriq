@@ -84,6 +84,9 @@ jobs:
         run: python3 -m unittest discover -s apps/server/scripts -p 'test_pg_backup_evidence.py' -v
       - name: Run real unit tests (no integration/E2E; standard report)
         run: python3 tools/check.py unit server
+      - name: Verify actual Springdoc generated enrollment and console contract
+        working-directory: apps/server
+        run: python3 scripts/verify-generated-openapi.py build/contracts/openapi.json
       - name: Build actual Spring Boot 4.2 server bootJar (no deployment)
         working-directory: apps/server
         run: ./gradlew bootJar

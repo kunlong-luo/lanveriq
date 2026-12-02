@@ -93,6 +93,25 @@ def fixture():
         "parameters": [header("Origin"), header("X-CSRF-TOKEN")],
         "responses": {"204": {"description": "Logout success"}},
     }}
+    for name, fields in module["ENROLLMENT_FIELDS"].items():
+        doc["components"]["schemas"][name] = {
+            "type": "object",
+            "properties": {field: {"type": "string"} for field in fields},
+            "required": sorted(fields),
+        }
+    for path, response_name in module["ENROLLMENT_RESPONSES"].items():
+        post = path in module["ENROLLMENT_REQUESTS"]
+        op = {"security": [{"consoleSession": []}], "responses": {
+            "201" if post else "200": {"content": {"application/json": {
+                "schema": {"$ref": "#/components/schemas/" + response_name}}}}}}
+        for status in (("400", "401", "403", "404", "413", "429") if post
+                       else ("401", "403", "404", "429")):
+            op["responses"][status] = {"description": "Denied"}
+        if post:
+            op["parameters"] = [header("Origin"), header("X-CSRF-TOKEN")]
+            op["requestBody"] = {"required": True, "content": {"application/json": {
+                "schema": {"$ref": "#/components/schemas/" + module["ENROLLMENT_REQUESTS"][path]}}}}
+        doc["paths"][path] = {"post" if post else "get": op}
     return doc
 
 
@@ -196,6 +215,27 @@ class ContractGateTest(unittest.TestCase):
         sample["paths"]["/api/v1/auth/logout"]["post"]["requestBody"] = {
             "content": {"application/json": {"schema": {"type": "object"}}}}
         self.assertTrue(validate(sample))
+
+    def test_enrollment_security_status_and_exact_wire_schemas(self):
+        path = "/api/v1/enrollments"
+        for mutation in ("security", "headers", "success", "denial", "body", "query", "extra"):
+            sample = fixture()
+            op = sample["paths"][path]["post"]
+            if mutation == "security":
+                op["security"] = []
+            elif mutation == "headers":
+                op["parameters"].pop()
+            elif mutation == "success":
+                op["responses"]["201"]["content"]["application/json"]["schema"] = {}
+            elif mutation == "denial":
+                op["responses"]["404"]["content"] = {"application/json": {}}
+            elif mutation == "body":
+                op["requestBody"]["required"] = False
+            elif mutation == "query":
+                op["parameters"].append({"in": "query", "name": "token"})
+            else:
+                sample["components"]["schemas"]["EnrollmentCertificateRequest"]["properties"]["private_key"] = {}
+            self.assertTrue(validate(sample), mutation)
 
     def test_invalid_or_empty_document_blocks(self):
         self.assertTrue(validate(None))

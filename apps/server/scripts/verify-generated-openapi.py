@@ -16,12 +16,24 @@ GET_PATHS = {
     "/api/v1/monitoring/overview", "/api/v1/auth/session",
     "/api/v1/auth/csrf",
 }
-POST_PATHS = {"/api/v1/auth/login", "/api/v1/auth/logout"}
+AUTH_POST_PATHS = {"/api/v1/auth/login", "/api/v1/auth/logout"}
+ENROLLMENT_RESPONSES = {
+    "/api/v1/enrollments/selection": "EnrollmentSelection",
+    "/api/v1/enrollments": "EnrollmentIssueReceipt",
+    "/api/v1/devices/{deviceId}/enrollment-csr": "EnrollmentCsrReview",
+    "/api/v1/devices/{deviceId}/client-certificates": "EnrollmentCertificateReceipt",
+}
+ENROLLMENT_REQUESTS = {
+    "/api/v1/enrollments": "EnrollmentIssueRequest",
+    "/api/v1/devices/{deviceId}/client-certificates": "EnrollmentCertificateRequest",
+}
+GET_PATHS |= set(ENROLLMENT_RESPONSES) - set(ENROLLMENT_REQUESTS)
+POST_PATHS = AUTH_POST_PATHS | set(ENROLLMENT_REQUESTS)
 EXPECTED_METHODS = {
     **{path: "get" for path in GET_PATHS},
     **{path: "post" for path in POST_PATHS},
 }
-SESSION_SECURITY_PATHS = GET_PATHS - {"/api/v1/auth/csrf"} | {"/api/v1/auth/logout"}
+SESSION_SECURITY_PATHS = GET_PATHS - {"/api/v1/auth/csrf"} | {"/api/v1/auth/logout"} | set(ENROLLMENT_REQUESTS)
 EXPECTED_FIELDS = {
     "device_id", "group_id", "group_name", "label", "enrollment_state",
     "last_seen_at", "heartbeat_received_at", "agent_version",
@@ -42,7 +54,18 @@ OVERVIEW_FIELDS = {
 REQUIRED_HEALTH_FIELDS = {
     "device_id", "group_id", "group_name", "label", "enrollment_state",
 }
+ENROLLMENT_FIELDS = {
+    "EnrollmentGroup": {"id", "name"},
+    "EnrollmentPending": {"deviceId", "groupId", "groupName"},
+    "EnrollmentSelection": {"groups", "pending", "groupsTruncated", "pendingTruncated"},
+    "EnrollmentIssueRequest": {"group_id"},
+    "EnrollmentIssueReceipt": {"token_id", "token", "policy_notice_version", "expires_in_seconds"},
+    "EnrollmentCsrReview": {"deviceId", "groupId", "publicPem", "csrSha256", "spkiSha256"},
+    "EnrollmentCertificateRequest": {"csr_sha256", "certificate_chain_pem"},
+    "EnrollmentCertificateReceipt": {"deviceId", "fingerprint", "expiresAt"},
+}
 REQUIRED_FIELDS_BY_SCHEMA = {
+    **ENROLLMENT_FIELDS,
     "DeviceHealthSummary": REQUIRED_HEALTH_FIELDS,
     "ScopedDeviceDirectoryPage": {"items"},
     "ScopedMonitoringOverview": OVERVIEW_FIELDS,
@@ -100,12 +123,24 @@ def validate(spec: object) -> list[str]:
             errors.append(f"Missing consoleSession authentication: {path}")
         if not requires_cookie and security:
             errors.append(f"Pre-login CSRF/login route must not require a session: {path}")
-        expected_status = "204" if verb == "post" else "200"
+        expected_status = "201" if path in ENROLLMENT_REQUESTS else ("204" if verb == "post" else "200")
         response = op.get("responses", {}).get(expected_status, {})
         if not isinstance(response, dict) or not response:
             errors.append(f"Missing {expected_status} success response: {path}")
             continue
-        if verb == "get":
+        if path in ENROLLMENT_RESPONSES:
+            schema = response.get("content", {}).get("application/json", {}).get("schema")
+            if schema != {"$ref": "#/components/schemas/" + ENROLLMENT_RESPONSES[path]}:
+                errors.append(f"Wrong enrollment response schema: {path}")
+            for code in (("400", "401", "403", "404", "413", "429")
+                         if verb == "post" else ("401", "403", "404", "429")):
+                denial = op.get("responses", {}).get(code)
+                if not isinstance(denial, dict) or denial.get("content"):
+                    errors.append(f"Missing empty denial {code}: {path}")
+            if any(isinstance(p, dict) and p.get("in") == "query"
+                   for p in op.get("parameters", [])):
+                errors.append(f"Enrollment does not accept URL query parameters: {path}")
+        elif verb == "get":
             schema = response.get("content", {}).get("application/json", {}).get("schema")
             if not isinstance(schema, dict):
                 errors.append(f"Missing generated 200 application/json schema: {path}")
@@ -134,6 +169,11 @@ def validate(spec: object) -> list[str]:
                         or set(required) != {"username", "password"}
                         or request.get("required") is not True):
                     errors.append("Login must require exactly two form fields, no URL secrets")
+            elif path in ENROLLMENT_REQUESTS:
+                body = (request or {}).get("content", {}).get("application/json", {}).get("schema")
+                if (not request or request.get("required") is not True
+                        or body != {"$ref": "#/components/schemas/" + ENROLLMENT_REQUESTS[path]}):
+                    errors.append(f"Missing exact enrollment request schema: {path}")
             elif request:
                 errors.append("Logout request must not have a body")
 
@@ -183,6 +223,11 @@ def validate(spec: object) -> list[str]:
                 overview["properties"]) != OVERVIEW_FIELDS:
         errors.append("Monitoring overview fields drifted or leaked sensitive data")
 
+    for name, expected in ENROLLMENT_FIELDS.items():
+        schema = schemas.get(name, {})
+        fields = schema.get("properties", {}) if isinstance(schema, dict) else {}
+        if not isinstance(fields, dict) or set(fields) != expected:
+            errors.append(f"Enrollment wire projection changed: {name}")
     for name in REQUIRED_FIELDS_BY_SCHEMA:
         errors.extend(required_fields_errors(schemas.get(name), name))
 
@@ -206,8 +251,8 @@ def main() -> int:
         print("OPENAPI CONTRACT BLOCKED: " + error, file=sys.stderr)
     if errors:
         return 1
-    print("Source-generated Springdoc console contract verified: five GETs,"
-          " two filter-owned POSTs, CSRF/form security and strict wire schemas.")
+    print("Source-generated Springdoc console contract verified: seven GETs,"
+          " four POSTs, CSRF/form security and strict enrollment wire schemas.")
     return 0
 
 

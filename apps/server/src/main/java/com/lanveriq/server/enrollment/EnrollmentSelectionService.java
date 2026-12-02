@@ -1,6 +1,7 @@
 package com.lanveriq.server.enrollment;
 
 import com.lanveriq.server.security.AdminPrincipal;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.UUID;
@@ -21,10 +22,21 @@ public class EnrollmentSelectionService {
         this.manager = manager;
     }
 
-    public record Group(UUID id, String name) {}
-    public record Pending(UUID deviceId, UUID groupId, String groupName) {}
-    public record Selection(List<Group> groups, List<Pending> pending,
-                            boolean groupsTruncated, boolean pendingTruncated) {}
+    @Schema(name = "EnrollmentGroup")
+    public record Group(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name) {}
+    @Schema(name = "EnrollmentPending")
+    public record Pending(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID deviceId,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID groupId,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String groupName) {}
+    @Schema(name = "EnrollmentSelection")
+    public record Selection(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Group> groups,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Pending> pending,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean groupsTruncated,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean pendingTruncated) {}
 
     @Transactional(readOnly = true)
     public Selection current() {

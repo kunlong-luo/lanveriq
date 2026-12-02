@@ -1,6 +1,7 @@
 package com.lanveriq.server.enrollment;
 
 import com.lanveriq.server.security.AdminPrincipal;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -74,8 +75,13 @@ public class ReviewedDeviceCertificateRegistrationService {
                 csr.publicPem(), csr.csrSha256Digest(), csr.spkiSha256Digest());
     }
 
-    public record ReviewRequest(UUID deviceId, UUID groupId, String publicPem,
-                                String csrSha256, String spkiSha256) {
+    @Schema(name = "EnrollmentCsrReview")
+    public record ReviewRequest(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID deviceId,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID groupId,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String publicPem,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, pattern = "[0-9a-f]{64}") String csrSha256,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, pattern = "[0-9a-f]{64}") String spkiSha256) {
         @Override
         public String toString() { return "ReviewRequest[REDACTED]"; }
     }
@@ -90,7 +96,10 @@ public class ReviewedDeviceCertificateRegistrationService {
         return principal.userId();
     }
 
-    public record RegisteredCertificate(UUID deviceId, String fingerprint,
-                                        Instant expiresAt) {
+    @Schema(name = "EnrollmentCertificateReceipt")
+    public record RegisteredCertificate(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID deviceId,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, pattern = "[0-9a-f]{64}") String fingerprint,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant expiresAt) {
     }
 }

@@ -1,6 +1,13 @@
 package com.lanveriq.server.enrollment;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import java.time.Duration;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -15,6 +22,7 @@ import org.springframework.web.bind.annotation.*;
 
 /** PF-01 console adapter. No signer, private key, public pairing or activation capability. */
 @RestController
+@SecurityRequirement(name = "consoleSession")
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @ConditionalOnProperty(name = {"lanveriq.console.auth.enabled",
         "lanveriq.enrollment.console-http-enabled",
@@ -35,24 +43,58 @@ public final class ConsoleEnrollmentRestController {
         if (noticeVersion < 1) throw new IllegalArgumentException("Approved notice version required");
     }
 
-    public record IssueRequest(@JsonProperty("group_id") UUID groupId) {}
-    public record IssueReceipt(@JsonProperty("token_id") UUID tokenId,
-                               String token,
-                               @JsonProperty("policy_notice_version") long noticeVersion,
-                               @JsonProperty("expires_in_seconds") long expiresInSeconds) {
+    @Schema(name = "EnrollmentIssueRequest")
+    public record IssueRequest(
+            @JsonProperty("group_id") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID groupId) {}
+    @Schema(name = "EnrollmentIssueReceipt")
+    public record IssueReceipt(
+            @JsonProperty("token_id") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID tokenId,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, pattern = "[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]",
+                    minLength = 43, maxLength = 43, description = "One-time secret; no logging or persistence") String token,
+            @JsonProperty("policy_notice_version") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long noticeVersion,
+            @JsonProperty("expires_in_seconds") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long expiresInSeconds) {
         @Override public String toString() { return "IssueReceipt[REDACTED]"; }
     }
 
-    public record CertificateRequest(@JsonProperty("csr_sha256") String csrSha256,
-                                     @JsonProperty("certificate_chain_pem") String certificateChainPem) {
+    @Schema(name = "EnrollmentCertificateRequest")
+    public record CertificateRequest(
+            @JsonProperty("csr_sha256") @Schema(requiredMode = Schema.RequiredMode.REQUIRED, pattern = "[0-9a-f]{64}") String csrSha256,
+            @JsonProperty("certificate_chain_pem") @Schema(requiredMode = Schema.RequiredMode.REQUIRED,
+                    maxLength = 32768, description = "Reviewed public certificate chain only; never private key or trust root") String certificateChainPem) {
         @Override public String toString() { return "CertificateRequest[REDACTED]"; }
     }
 
+    @Operation(operationId = "enrollmentSelection", summary = "List scoped enrollment choices",
+            description = "Live owner scope; at most 100 groups and 100 pending devices, truncation flags; no query parameters. Not a paginated response.")
+    @ApiResponse(responseCode = "200", description = "Confirmed response",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = EnrollmentSelectionService.Selection.class)))
+    @ApiResponse(responseCode = "401", description = "Authentication required", content = @Content)
+    @ApiResponse(responseCode = "403", description = "Console perimeter rejected", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Unknown or outside current scope", content = @Content)
+    @ApiResponse(responseCode = "429", description = "Enrollment rate limit", content = @Content)
     @GetMapping(path = "/api/v1/enrollments/selection", produces = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<EnrollmentSelectionService.Selection> selection() {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(selection.current());
     }
 
+    @Operation(operationId = "issueEnrollment", summary = "Issue one scoped enrollment secret",
+            description = "Explicit operator action; five-minute single-use token; no automatic retry or URL secrets.",
+            parameters = {
+                    @Parameter(name = "Origin", in = ParameterIn.HEADER, required = true,
+                            description = "Exact HTTPS console origin", schema = @Schema(type = "string")),
+                    @Parameter(name = "X-CSRF-TOKEN", in = ParameterIn.HEADER, required = true,
+                            description = "Fresh token for the same session", schema = @Schema(type = "string"))
+            })
+    @ApiResponse(responseCode = "201", description = "Confirmed response",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = IssueReceipt.class)))
+    @ApiResponse(responseCode = "400", description = "Invalid request", content = @Content)
+    @ApiResponse(responseCode = "401", description = "Authentication required", content = @Content)
+    @ApiResponse(responseCode = "403", description = "Console perimeter rejected", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Unknown or outside current scope", content = @Content)
+    @ApiResponse(responseCode = "429", description = "Enrollment rate limit", content = @Content)
+    @ApiResponse(responseCode = "413", description = "Missing or oversized fixed-length body", content = @Content)
     @PostMapping(path = "/api/v1/enrollments", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<IssueReceipt> issue(@RequestBody IssueRequest request) {
@@ -63,6 +105,15 @@ public final class ConsoleEnrollmentRestController {
                         issued.lifetime().toSeconds()));
     }
 
+    @Operation(operationId = "reviewEnrollmentCsr", summary = "Read a scoped public CSR",
+            description = "Current scope, pending expiry and CSR integrity are rechecked; no private key.")
+    @ApiResponse(responseCode = "200", description = "Confirmed response",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ReviewedDeviceCertificateRegistrationService.ReviewRequest.class)))
+    @ApiResponse(responseCode = "401", description = "Authentication required", content = @Content)
+    @ApiResponse(responseCode = "403", description = "Console perimeter rejected", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Unknown or outside current scope", content = @Content)
+    @ApiResponse(responseCode = "429", description = "Enrollment rate limit", content = @Content)
     @GetMapping(path = "/api/v1/devices/{deviceId}/enrollment-csr",
             produces = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<ReviewedDeviceCertificateRegistrationService.ReviewRequest> review(
@@ -70,6 +121,23 @@ public final class ConsoleEnrollmentRestController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(registration.prepareReview(deviceId));
     }
 
+    @Operation(operationId = "registerReviewedCertificate", summary = "Register reviewed public certificate",
+            description = "Binds exact CSR digest, current scope and independently trusted issuer; does not activate the device.",
+            parameters = {
+                    @Parameter(name = "Origin", in = ParameterIn.HEADER, required = true,
+                            description = "Exact HTTPS console origin", schema = @Schema(type = "string")),
+                    @Parameter(name = "X-CSRF-TOKEN", in = ParameterIn.HEADER, required = true,
+                            description = "Fresh token for the same session", schema = @Schema(type = "string"))
+            })
+    @ApiResponse(responseCode = "201", description = "Confirmed response",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ReviewedDeviceCertificateRegistrationService.RegisteredCertificate.class)))
+    @ApiResponse(responseCode = "400", description = "Invalid request", content = @Content)
+    @ApiResponse(responseCode = "401", description = "Authentication required", content = @Content)
+    @ApiResponse(responseCode = "403", description = "Console perimeter rejected", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Unknown or outside current scope", content = @Content)
+    @ApiResponse(responseCode = "429", description = "Enrollment rate limit", content = @Content)
+    @ApiResponse(responseCode = "413", description = "Missing or oversized fixed-length body", content = @Content)
     @PostMapping(path = "/api/v1/devices/{deviceId}/client-certificates",
             consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<ReviewedDeviceCertificateRegistrationService.RegisteredCertificate> register(
