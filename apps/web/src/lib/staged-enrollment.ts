@@ -1,0 +1,113 @@
+import { canonicalConsoleOrigin, type BrowserFetch } from './staged-console-read';
+import { createStagedNextConsoleAuth } from './staged-console-auth';
+import { isCanonicalUuid } from './uuid';
+
+type Group = { id: string; name: string };
+type Pending = { deviceId: string; groupId: string; groupName: string };
+export type EnrollmentSelection = { groups: Group[]; pending: Pending[];
+  groupsTruncated: boolean; pendingTruncated: boolean };
+export type EnrollmentReview = { deviceId: string; groupId: string; publicPem: string;
+  csrSha256: string; spkiSha256: string };
+export type EnrollmentReceipt = { token: string; policy_notice_version: number;
+  expires_in_seconds: number; token_id: string };
+type CertificateReceipt = { deviceId: string; fingerprint: string; expiresAt: string };
+
+function object(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid enrollment response');
+  return value as Record<string, unknown>;
+}
+const id = (v: unknown): v is string => isCanonicalUuid(v) && v !== '00000000-0000-0000-0000-000000000000';
+const digest = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v);
+const name = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 120;
+function parseSelection(value: unknown): EnrollmentSelection {
+  const v = object(value);
+  if (!Array.isArray(v.groups) || !Array.isArray(v.pending) || v.groups.length > 100 ||
+      v.pending.length > 100 || typeof v.groupsTruncated !== 'boolean' ||
+      typeof v.pendingTruncated !== 'boolean') throw new Error('Invalid selection');
+  const groups: Group[] = v.groups.map(item => {
+    const g = object(item);
+    if (!id(g.id) || !name(g.name)) throw new Error('Invalid group');
+    return {id:g.id,name:g.name};
+  });
+  const allowed = new Map(groups.map(g => [g.id,g.name]));
+  if (allowed.size !== groups.length) throw new Error('Duplicate group');
+  const pending: Pending[] = v.pending.map(item => {
+    const p = object(item);
+    if (!id(p.deviceId) || !id(p.groupId) || !name(p.groupName) ||
+        allowed.get(p.groupId) !== p.groupName) throw new Error('Invalid pending device');
+    return {deviceId:p.deviceId,groupId:p.groupId,groupName:p.groupName};
+  });
+  if (new Set(pending.map(p => p.deviceId)).size !== pending.length) throw new Error('Duplicate device');
+  return {groups,pending,groupsTruncated:v.groupsTruncated,pendingTruncated:v.pendingTruncated};
+}
+
+/** Isolated staged transport only. Revalidate the same principal before and after every operation.
+ * No background requests, automatic retries, persistent tokens or arbitrary paths.
+ */
+export function createStagedEnrollment(expectedOrigin: string, browserOrigin: string,
+    principal: string, fetcher: BrowserFetch) {
+  const origin = canonicalConsoleOrigin(expectedOrigin);
+  if (canonicalConsoleOrigin(browserOrigin) !== origin || !principal) throw new Error('Untrusted enrollment origin/session');
+  const auth = createStagedNextConsoleAuth(origin,browserOrigin,fetcher,async()=>{});
+  async function checkSession() {
+    const session = await auth.session();
+    if (session.kind !== 'authenticated' || session.login !== principal) throw new Error('Session changed');
+  }
+  async function request(path: string, status: number, body?: object): Promise<unknown> {
+    await checkSession();
+    const headers: Record<string,string> = {Accept:'application/json'};
+    if (body) {
+      const csrf = await auth.freshCsrf();
+      if (!csrf) throw new Error('Missing CSRF');
+      headers['X-CSRF-TOKEN'] = csrf;
+      headers['Content-Type'] = 'application/json';
+    }
+    const response = await fetcher(new URL(path,origin),{
+      method:body?'POST':'GET',headers,body:body?JSON.stringify(body):undefined,
+      credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',
+    });
+    if (response.status !== status || response.redirected ||
+        !response.headers.get('content-type')?.toLowerCase().includes('application/json') ||
+        !response.headers.get('cache-control')?.toLowerCase().split(',').some(x=>x.trim()==='no-store'))
+      throw new Error('Enrollment operation unconfirmed');
+    const data: unknown = await response.json();
+    await checkSession();
+    return data;
+  }
+  return {
+    async selection(): Promise<EnrollmentSelection> {
+      return parseSelection(await request('/api/v1/enrollments/selection',200));
+    },
+    async issue(groupId: string): Promise<EnrollmentReceipt> {
+      if (!id(groupId)) throw new Error('Invalid group');
+      const r = object(await request('/api/v1/enrollments',201,{group_id:groupId}));
+      if (!id(r.token_id) || typeof r.token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(r.token) ||
+          typeof r.policy_notice_version !== 'number' || !Number.isSafeInteger(r.policy_notice_version) ||
+          r.policy_notice_version < 1 || r.expires_in_seconds !== 300) throw new Error('Invalid token receipt');
+      return {token:r.token,token_id:r.token_id,policy_notice_version:r.policy_notice_version,expires_in_seconds:300};
+    },
+    async review(device: Pending): Promise<EnrollmentReview> {
+      if (!id(device.deviceId) || !id(device.groupId)) throw new Error('Invalid device');
+      const r = object(await request('/api/v1/devices/'+device.deviceId+'/enrollment-csr',200));
+      if (r.deviceId!==device.deviceId || r.groupId!==device.groupId ||
+          typeof r.publicPem!=='string' || r.publicPem.length>16384 ||
+          !r.publicPem.startsWith('-----BEGIN CERTIFICATE REQUEST-----') ||
+          !r.publicPem.trimEnd().endsWith('-----END CERTIFICATE REQUEST-----') ||
+          !digest(r.csrSha256) || !digest(r.spkiSha256)) throw new Error('Invalid review');
+      return {deviceId:device.deviceId,groupId:device.groupId,publicPem:r.publicPem,
+        csrSha256:r.csrSha256,spkiSha256:r.spkiSha256};
+    },
+    async register(review: EnrollmentReview, pem: string): Promise<CertificateReceipt> {
+      if (!id(review.deviceId) || !digest(review.csrSha256) || pem.length>32768 ||
+          !pem.startsWith('-----BEGIN CERTIFICATE-----') ||
+          !pem.trimEnd().endsWith('-----END CERTIFICATE-----') || pem.includes('PRIVATE KEY'))
+        throw new Error('Invalid public certificate');
+      const r = object(await request('/api/v1/devices/'+review.deviceId+'/client-certificates',201,
+        {csr_sha256:review.csrSha256,certificate_chain_pem:pem}));
+      if (r.deviceId!==review.deviceId || !digest(r.fingerprint) ||
+          typeof r.expiresAt!=='string' || !Number.isFinite(Date.parse(r.expiresAt)))
+        throw new Error('Invalid registration receipt');
+      return {deviceId:review.deviceId,fingerprint:r.fingerprint,expiresAt:r.expiresAt};
+    },
+  };
+}

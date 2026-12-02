@@ -1,0 +1,131 @@
+'use client';
+
+import {useEffect,useRef,useState} from 'react';
+import {Card,CardHeader,CardTitle,CardDescription,CardContent} from './components/ui/card';
+import {ConsoleSelect} from './components/ui/console-select';
+import {createStagedEnrollment,type EnrollmentSelection,type EnrollmentReview,type EnrollmentReceipt} from './lib/staged-enrollment';
+
+const ORIGIN='https://console.lanveriq.internal';
+
+/** Only mounted by an explicitly authorized isolated console candidate.
+ * The normal App Router and owner read-only console remain inert.
+ */
+export function StagedEnrollmentPanel({principal}:{principal:string}) {
+  const [selection,setSelection]=useState<EnrollmentSelection|null>(null);
+  const [group,setGroup]=useState('');
+  const [device,setDevice]=useState('');
+  const [review,setReview]=useState<EnrollmentReview|null>(null);
+  const [receipt,setReceipt]=useState<EnrollmentReceipt|null>(null);
+  const [message,setMessage]=useState('尚未加载授权注册数据。');
+  const [busy,setBusy]=useState(false);
+  const controller=useRef<AbortController|null>(null);
+  const epoch=useRef(0);
+  const expiry=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const pem=useRef<HTMLTextAreaElement>(null);
+  function clearToken(){
+    if(expiry.current!==null)clearTimeout(expiry.current);
+    expiry.current=null;
+    setReceipt(null);
+  }
+  function clearReview(){
+    setReview(null);
+    if(pem.current)pem.current.value='';
+  }
+  function reset(){
+    epoch.current++;
+    controller.current?.abort();
+    controller.current=null;
+    clearToken();clearReview();setSelection(null);setGroup('');setDevice('');setBusy(false);
+  }
+  useEffect(()=>{
+    const lock=()=>{reset();setMessage('会话或连接已变化，已清除注册数据。请重新确认。');};
+    const hidden=()=>{if(document.visibilityState==='hidden')lock();};
+    document.addEventListener('visibilitychange',hidden);
+    window.addEventListener('pagehide',lock);window.addEventListener('offline',lock);
+    return ()=>{
+      document.removeEventListener('visibilitychange',hidden);
+      window.removeEventListener('pagehide',lock);window.removeEventListener('offline',lock);
+      epoch.current++;controller.current?.abort();
+      if(expiry.current!==null)clearTimeout(expiry.current);
+    };
+  // Parent unmounts this panel whenever its authorized session changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[principal]);
+  async function run<T>(action:(client:ReturnType<typeof createStagedEnrollment>)=>Promise<T>,
+      accept:(value:T,started:number)=>void){
+    if(controller.current)return;
+    const c=new AbortController();controller.current=c;const e=++epoch.current;
+    setBusy(true);setMessage('正在确认服务器响应…');clearToken();
+    const started=Date.now();
+    try{
+      const client=createStagedEnrollment(ORIGIN,window.location.origin,principal,
+        (input,init)=>window.fetch(input,{...init,signal:AbortSignal.any([c.signal,AbortSignal.timeout(10000)])}));
+      const value=await action(client);
+      if(e===epoch.current&&!c.signal.aborted)accept(value,started);
+    }catch{
+      if(e===epoch.current){reset();setMessage('操作未确认或被拒绝。不会自动重试；请重新加载并核对服务器状态。');}
+    }finally{
+      if(e===epoch.current){controller.current=null;setBusy(false);}
+    }
+  }
+  function load(){
+    clearReview();setSelection(null);setGroup('');setDevice('');
+    void run(c=>c.selection(),data=>{
+      setSelection(data);setGroup(data.groups[0]?.id??'');
+      setMessage(data.groups.length?'已获取当前授权范围。':'没有可发起注册的授权设备组。');
+    });
+  }
+  function issue(){
+    if(!selection?.groups.some(g=>g.id===group))return;
+    clearReview();
+    void run(c=>c.issue(group),(value,started)=>{
+      const remaining=started+value.expires_in_seconds*1000-Date.now();
+      if(remaining<=0){setMessage('凭据已过期，请重新发起。');return;}
+      setReceipt(value);setMessage('已签发一次性凭据，设备尚未注册。');
+      expiry.current=setTimeout(()=>{setReceipt(null);setMessage('凭据显示已到期。');},remaining);
+    });
+  }
+  function read(){
+    const selected=selection?.pending.find(p=>p.deviceId===device);
+    if(!selected)return;
+    clearReview();
+    void run(c=>c.review(selected),value=>{setReview(value);setMessage('已获取公有 CSR，须由独立审核方签名。');});
+  }
+  function register(){
+    if(!review||!pem.current)return;
+    const reviewed=review;const publicLeaf=pem.current.value.trim();clearReview();
+    void run(c=>c.register(reviewed,publicLeaf),value=>{
+      setSelection(null);setDevice('');setGroup('');
+      setMessage('证书已登记，等待设备 mTLS 激活。指纹：'+value.fingerprint);
+    });
+  }
+  return <Card><CardHeader><CardTitle>设备注册 · 隔离候选</CardTitle>
+    <CardDescription>仅合成测试。不会签发 CA 证书或启动 Agent。</CardDescription></CardHeader>
+    <CardContent>
+      <button type="button" className="secondary-action" disabled={busy} onClick={load}>加载授权设备组与待审核设备</button>
+      <p role="status">{message}</p>
+      {selection&&(selection.groupsTruncated||selection.pendingTruncated)&&<p>列表仅显示最多 100 项；其余项目尚未加载。</p>}
+      {selection&&selection.groups.length>0&&<section className="login-fields" aria-label="发起注册">
+        <ConsoleSelect label="授权设备组" value={group} disabled={busy}
+          options={selection.groups.map(g=>({value:g.id,label:g.name}))}
+          onChange={value=>{clearToken();setGroup(value);}}/>
+        <button type="button" className="primary-action" disabled={busy||!group||!!receipt} onClick={issue}>生成五分钟一次性注册凭据</button>
+        {receipt&&<div><p>告知版本：{receipt.policy_notice_version}；凭据仅显示一次，不会保存。</p>
+          <output aria-label="一次性注册凭据">{receipt.token}</output>
+          <button type="button" className="secondary-action" onClick={clearToken}>清除显示</button></div>}
+      </section>}
+      {selection&&selection.pending.length>0&&<section className="login-fields" aria-label="审核设备">
+        <ConsoleSelect label="待审核设备" value={device} disabled={busy}
+          options={[{value:'',label:'请选择待审核设备'},...selection.pending.map(p=>({value:p.deviceId,label:p.groupName+' · '+p.deviceId}))]}
+          onChange={value=>{clearReview();clearToken();setDevice(value);}}/>
+        <button type="button" className="secondary-action" disabled={busy||!device} onClick={read}>读取公有 CSR</button>
+        {review&&<><p>CSR SHA-256：{review.csrSha256}</p>
+          <label htmlFor="pf01-public-csr">公有 CSR</label>
+          <textarea id="pf01-public-csr" readOnly value={review.publicPem} rows={5}/>
+          <label htmlFor="pf01-public-leaf">独立审核后签名的公有证书链（不含私钥）</label>
+          <textarea id="pf01-public-leaf" ref={pem} rows={5} maxLength={32768} autoComplete="off"/>
+          <button type="button" className="primary-action" disabled={busy} onClick={register}>登记已审核证书</button></>}
+      </section>}
+      <button type="button" className="secondary-action" onClick={()=>{reset();setMessage('已清除本页数据；未撤销服务器已提交的操作。');}}>清除并取消</button>
+    </CardContent></Card>;
+}

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Activity, ArrowRight, LockKeyhole, LogOut, RefreshCcw } from 'lucide-react';
 import { DeviceDirectory, type DirectoryState } from './components/device-directory';
 import { Card, CardHeader, CardDescription, CardTitle } from './components/ui/card';
+import { StagedEnrollmentPanel } from './staged-enrollment-panel';
 import { createStagedNextConsoleAuth } from './lib/staged-console-auth';
 import { createStagedConsoleReader, type BrowserFetch } from './lib/staged-console-read';
 import { createConsoleQueryClient, clearConsoleSessionState } from './lib/console-query-policy';
@@ -36,7 +37,7 @@ const readOnlyViews: readonly { id: ReadOnlyView; label: string }[] = [
 
 const initialDirectory: DirectoryState = { kind: 'unconnected' };
 
-export function StagedConsoleWorkspace() {
+export function StagedConsoleWorkspace({enrollment = false}: {enrollment?: boolean} = {}) {
   const username = useRef<HTMLInputElement>(null);
   const password = useRef<HTMLInputElement>(null);
   const [client] = useState(createConsoleQueryClient);
@@ -316,6 +317,7 @@ export function StagedConsoleWorkspace() {
       </div>}
       {activeView !== 'monitoring' && <DeviceDirectory
         key={principal} state={directory} allowDetailNavigation={false}/>}
+      {enrollment && <StagedEnrollmentPanel key={principal} principal={principal}/>}
       <p className="freshness-note">只显示当前授权设备，连接状态必须以服务端证据为准；
         不会根据注册状态推断在线情况。</p>
       </section>

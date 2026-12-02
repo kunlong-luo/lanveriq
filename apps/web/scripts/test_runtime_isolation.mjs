@@ -150,3 +150,12 @@ test('arbitrary other owner suffixes are not exempt from isolation', t => {
   write('src/app/unknown/page.owner.tsx', "export { Boundary as default } from '@/staged-console-route-boundary'");
   assert.throws(() => verifyRuntimeIsolation(root), /Protected staged Console module reachable/);
 });
+
+test('normal routes cannot reach the staged enrollment write panel or transport', t => {
+  for (const target of ['staged-enrollment-panel.tsx','lib/staged-enrollment.ts']) {
+    const {root,write}=fixture(t);
+    write('src/'+target,'export const staged=1');
+    write('src/app/page.tsx', 'export {staged} from \'@/'+target+'\'');
+    assert.throws(()=>verifyRuntimeIsolation(root),/Protected staged Console module reachable/);
+  }
+});
