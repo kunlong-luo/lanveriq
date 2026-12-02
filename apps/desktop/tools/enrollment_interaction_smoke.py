@@ -11,7 +11,10 @@ from window_smoke import main as smoke, command, wait_for
 REQUEST = b"LANVERIQ_SYNTHETIC_CSR_V1\n"
 
 
-def exercise(app, wid, env, geometry, scenario="positive", request=REQUEST, reply=b"PREPARED\n"):
+def exercise(app, wid, env, geometry, scenario="positive", request=REQUEST, reply=b"PREPARED\n",
+             real_reply=None):
+    if real_reply is not None and scenario != "positive":
+        raise ValueError("live parent only for the explicit positive fixture")
     assert app.stdin is not None and app.stdout is not None
     pipe = app.stdout.fileno()
 
@@ -115,7 +118,13 @@ def exercise(app, wid, env, geometry, scenario="positive", request=REQUEST, repl
         no_request()
         print("PASS: leave during running rehearsal, return, late fake reply ignored; no repeat", flush=True)
         return
-    # Deliberately fake parent response, never a real CSR/registration claim.
+    # Existing standalone smoke uses a fake parent. Only the separately
+    # gated live fixture supplies a callback, invoked after exact consent/request.
+    if real_reply is not None:
+        reply = real_reply()
+        if reply != b"PENDING\n":
+            raise RuntimeError("actual pairing result not confirmed")
+        no_request()
     app.stdin.write(reply)
     app.stdin.flush()
     app.stdin.close()
@@ -126,7 +135,8 @@ def exercise(app, wid, env, geometry, scenario="positive", request=REQUEST, repl
     no_request()
     command(["/usr/bin/xdotool", "mousemove", "--window", wid, "90", "145", "click", "1"], env)
     no_request()
-    print("PASS: native consent/withdrawal, one fixed CSR request, synthetic reply and no repeat", flush=True)
+    print("PASS: native consent/withdrawal, one fixed request and no repeat; "
+          + ("actual pending receipt" if real_reply is not None else "synthetic reply"), flush=True)
 
 
 if __name__ == "__main__":

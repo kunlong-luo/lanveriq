@@ -95,10 +95,26 @@ token = receipt["token"]
 assert re.fullmatch(r"[A-Za-z0-9_-]{43}", token)
 parent = root / "lanveriq-pf01-pairing"
 parent.mkdir(mode=0o700)
-result = subprocess.run([rust, str(parent), ca], input=(token + "\n").encode(),
-                        capture_output=True, check=False)
+native_mode = os.environ.get("LANVERIQ_SYNTHETIC_PF01_NATIVE", "0")
+if native_mode not in ("0", "1"):
+    raise SystemExit("FAIL: invalid native pairing mode")
+if native_mode == "1":
+    repo = Path(__file__).resolve().parents[3]
+    helper = repo / "apps/desktop/tools/pairing_live_smoke.py"
+    cmd = ["/usr/bin/xvfb-run", "-a", "-s", "-screen 0 1280x800x24 -nolisten tcp",
+           "/usr/bin/dbus-run-session", "--", "/usr/bin/python3", str(helper),
+           str(parent), ca]
+else:
+    cmd = [rust, str(parent), ca]
+result = subprocess.run(cmd, input=(token + "\n").encode(),
+                        capture_output=True, check=False, timeout=150 if native_mode == "1" else 30)
 if result.returncode:
-    raise SystemExit("FAIL: real Rust pairing submission/receipt")
+    raise SystemExit("FAIL: native consent/real Rust pairing receipt" if native_mode == "1"
+                     else "FAIL: real Rust pairing submission/receipt")
+if native_mode == "1":
+    # Do not surface raw child logs, headers, token, private paths or pixels.
+    assert b"PASS: actual native consent triggered exactly one real Rust pairing" in result.stdout
+    print("PASS: actual native consent triggered exactly one real Rust pairing", flush=True)
 bundle = parent / "agent"
 key = bundle / "device-p256-private.pem"
 csr = bundle / "device-p256-request.pem"

@@ -1,0 +1,63 @@
+name: PF-01 native GPUI actual isolated pairing TLS
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/pf01-native-pairing-tls.yml'
+      - 'apps/desktop/src/**'
+      - 'apps/desktop/tools/pairing_live_smoke.py'
+      - 'apps/desktop/tools/window_smoke.py'
+      - 'apps/desktop/tools/enrollment_interaction_smoke.py'
+      - 'apps/agent/examples/linux_pairing_synthetic.rs'
+      - 'apps/agent/src/enrollment_linux.rs'
+      - 'apps/agent/src/transport.rs'
+      - 'apps/server/scripts/verify-pf01-pairing.py'
+      - 'apps/server/scripts/verify-agent-upstream-tls.sh'
+      - 'apps/server/src/main/java/com/lanveriq/server/enrollment/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: lanveriq-pf01-native-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-pairing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Install isolated native build and X11 prerequisites
+        run: |
+          sudo apt-get -o APT::Get::AllowUnauthenticated=false update
+          sudo apt-get -o APT::Get::AllowUnauthenticated=false install -y --no-install-recommends \
+            gcc g++ clang cmake pkg-config libfontconfig-dev libwayland-dev \
+            libwebkit2gtk-4.1-dev libxkbcommon-x11-dev libx11-xcb-dev libdbus-1-dev \
+            libssl-dev libzstd-dev libasound2-dev vulkan-validationlayers libvulkan1 \
+            xvfb xauth openbox xdotool x11-utils mesa-vulkan-drivers libgl1-mesa-dri \
+            dbus-x11 fonts-noto-cjk imagemagick
+      - name: Build actual GPUI and Rust with reviewed locked dependencies
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          rustup toolchain install 1.100.0 --profile minimal
+          python3 apps/desktop/tools/verify_gpui_readonly.py
+          (cd apps/desktop && sha256sum --check --strict Cargo.lock.sha256 && cargo +1.100.0 build --locked)
+          (cd apps/agent && cargo +1.100.0 build --locked --example linux_pairing_synthetic)
+      - name: Actual GPUI consent to real Rust CSR TLS, admin review and same-identity activation
+        env:
+          LANVERIQ_SYNTHETIC_PF01_PAIRING: '1'
+          LANVERIQ_SYNTHETIC_PF01_NATIVE: '1'
+          LANVERIQ_SYNTHETIC_CADDY_BRIDGE: '1'
+          LANVERIQ_SYNTHETIC_CONSOLE_SESSION: '1'
+        run: |
+          set -euo pipefail
+          bash -n apps/server/scripts/verify-agent-upstream-tls.sh
+          python3 -m py_compile apps/desktop/tools/pairing_live_smoke.py apps/server/scripts/verify-pf01-pairing.py
+          bash apps/server/scripts/verify-agent-upstream-tls.sh

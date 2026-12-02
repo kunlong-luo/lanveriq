@@ -31,6 +31,11 @@ INVENTORY_ENABLED=false
 if [[ "$INVENTORY_CHAIN_MODE" == 1 ]]; then INVENTORY_ENABLED=true; fi
 CONSOLE_MODE="${LANVERIQ_SYNTHETIC_CONSOLE_SESSION:-0}"
 PAIRING_MODE="${LANVERIQ_SYNTHETIC_PF01_PAIRING:-0}"
+PAIRING_NATIVE_MODE="${LANVERIQ_SYNTHETIC_PF01_NATIVE:-0}"
+[[ "$PAIRING_NATIVE_MODE" == 0 || ( "$PAIRING_NATIVE_MODE" == 1 && "$PAIRING_MODE" == 1 ) ]] || {
+    echo "Native pairing requires the dedicated disposable PF-01 fixture" >&2
+    exit 1
+}
 [[ "$PAIRING_MODE" == 0 || ( "$PAIRING_MODE" == 1 &&
     "$BRIDGE_MODE" == 1 && "$LINUX_CSR_MODE" == 0 &&
     "$BUSINESS_MODE" == 0 && "$CONSOLE_MODE" == 1 &&
