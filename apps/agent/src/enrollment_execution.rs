@@ -318,6 +318,20 @@ mod tests {
                 PairingError::InvalidTrust
             ))
         ));
+        for invalid_ca in [
+            &b"invalid certificate"[..],
+            &b"-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n"[..],
+        ] {
+            assert!(matches!(
+                execution
+                    .pair_synthetic_once(true, &token, 1, invalid_ca)
+                    .await,
+                Err(EnrollmentExecutionError::Pairing(
+                    PairingError::InvalidTrust
+                ))
+            ));
+            assert!(!bundle.exists());
+        }
         assert!(!bundle.exists());
         assert_eq!(execution.status(None), EnrollmentStatus::NotPrepared);
     }

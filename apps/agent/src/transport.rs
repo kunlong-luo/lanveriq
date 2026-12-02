@@ -971,7 +971,29 @@ impl SyntheticPairingTransport {
         if origin != ENROLL_ORIGIN || ca_pem.is_empty() || ca_pem.len() > 16384 {
             return Err(PairingError::InvalidTrust);
         }
-        let ca = reqwest::Certificate::from_pem(ca_pem).map_err(|_| PairingError::InvalidTrust)?;
+        // The Reqwest PEM constructor alone can accept a document with no
+        // certificate entries. Require exactly one decoded certificate
+        // before creating any CSR or private identity. Use the maintained
+        // Rustls PEM reader and Reqwest/Rustls DER trust-anchor validation.
+        let text = std::str::from_utf8(ca_pem).map_err(|_| PairingError::InvalidTrust)?;
+        let text = text.trim();
+        if !text.starts_with("-----BEGIN CERTIFICATE-----")
+            || !text.ends_with("-----END CERTIFICATE-----")
+            || text.matches("-----BEGIN ").count() != 1
+            || text.matches("-----END ").count() != 1
+        {
+            return Err(PairingError::InvalidTrust);
+        }
+        let mut certs = CertificateDer::pem_slice_iter(text.as_bytes());
+        let der = certs
+            .next()
+            .ok_or(PairingError::InvalidTrust)?
+            .map_err(|_| PairingError::InvalidTrust)?;
+        if der.is_empty() || certs.next().is_some() {
+            return Err(PairingError::InvalidTrust);
+        }
+        let ca = reqwest::Certificate::from_der(der.as_ref())
+            .map_err(|_| PairingError::InvalidTrust)?;
         let client = reqwest::Client::builder()
             .tls_backend_rustls()
             .tls_certs_only([ca])
@@ -1096,6 +1118,24 @@ mod pairing_receipt_tests {
         body["device_id"] = serde_json::json!(Uuid::nil());
         assert!(parse_pairing_receipt(202, &serde_json::to_vec(&body).unwrap()).is_err());
     }
+    #[test]
+    fn pairing_rejects_missing_malformed_or_ambiguous_ca_before_connecting() {
+        for invalid in [
+            &b""[..],
+            &b"invalid certificate"[..],
+            &b"-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----\n"[..],
+            &b"-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n"[..],
+            &b"-----BEGIN CERTIFICATE-----\n!\n-----END CERTIFICATE-----\n"[..],
+            &b"-----BEGIN PRIVATE KEY-----\nAQID\n-----END PRIVATE KEY-----\n"[..],
+            &b"-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n"[..],
+        ] {
+            assert!(matches!(
+                SyntheticPairingTransport::new(ENROLL_ORIGIN, invalid),
+                Err(PairingError::InvalidTrust)
+            ));
+        }
+    }
+
     #[test]
     fn no_arbitrary_or_plaintext_origin_is_accepted() {
         for origin in [
