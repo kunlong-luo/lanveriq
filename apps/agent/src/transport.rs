@@ -899,6 +899,158 @@ pub fn classify_error_status(status: u16, retry_after: Option<&str>) -> Delivery
 
 /// Builder requires a specifically approved trust root and mTLS client key.
 /// Caller is responsible for secure OS key custody and certificate activation.
+/// PF-01 disposable loopback pairing only, never an Agent runtime capability.
+/// The private key remains in the existing owner-private offline CSR bundle.
+const ENROLL_ORIGIN: &str = "https://enroll.lanveriq.internal";
+
+#[derive(Debug, Error)]
+pub enum PairingError {
+    #[error("explicit isolated pairing approval, notice and public CSR required")]
+    InvalidRequest,
+    #[error("invalid dedicated enrollment TLS trust material")]
+    InvalidTrust,
+    #[error("pairing rejected; a new approved attempt is required")]
+    Rejected,
+    #[error("pairing result unconfirmed; do not automatically retry or replace the key")]
+    Unconfirmed,
+}
+
+/// Only a server-created pending identity, not a certificate or activation.
+#[derive(Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct PendingPairingReceipt {
+    schema_version: u32,
+    pub device_id: Uuid,
+    enrollment_state: String,
+    pub server_time: String,
+    pub request_id: Uuid,
+}
+
+fn parse_pairing_receipt(status: u16, bytes: &[u8]) -> Result<PendingPairingReceipt, PairingError> {
+    if status == 403 || status == 400 {
+        return Err(PairingError::Rejected);
+    }
+    if status != 202 || bytes.len() > MAX_RESPONSE_BYTES {
+        return Err(PairingError::Unconfirmed);
+    }
+    let receipt: PendingPairingReceipt =
+        serde_json::from_slice(bytes).map_err(|_| PairingError::Unconfirmed)?;
+    if receipt.schema_version != 1
+        || receipt.device_id.get_version_num() != 7
+        || receipt.enrollment_state != "pending_certificate"
+        || receipt.request_id.is_nil()
+        || !is_utc_instant_shape(&receipt.server_time)
+    {
+        return Err(PairingError::Unconfirmed);
+    }
+    Ok(receipt)
+}
+
+/// Dedicated non-mTLS first hop for disposable local acceptance only.
+/// No system roots, ambient proxy, redirect, retry, external DNS or Agent identity.
+/// A separate Caddy-to-Spring TLS client certificate remains mandatory on the backend.
+pub struct SyntheticPairingTransport {
+    client: reqwest::Client,
+}
+
+impl SyntheticPairingTransport {
+    pub fn new(origin: &str, ca_pem: &[u8]) -> Result<Self, PairingError> {
+        if origin != ENROLL_ORIGIN || ca_pem.is_empty() || ca_pem.len() > 16384 {
+            return Err(PairingError::InvalidTrust);
+        }
+        let ca = reqwest::Certificate::from_pem(ca_pem)
+            .map_err(|_| PairingError::InvalidTrust)?;
+        let client = reqwest::Client::builder()
+            .tls_backend_rustls()
+            .tls_certs_only([ca])
+            .https_only(true)
+            .redirect(reqwest::redirect::Policy::none())
+            .no_proxy()
+            .tls_version_min(reqwest::tls::Version::TLS_1_3)
+            .tls_version_max(reqwest::tls::Version::TLS_1_3)
+            .resolve("enroll.lanveriq.internal",
+                std::net::SocketAddr::from(([127, 0, 0, 1], 443)))
+            .retry(reqwest::retry::never())
+            .connect_timeout(Duration::from_secs(5))
+            .timeout(Duration::from_secs(12))
+            .pool_max_idle_per_host(0)
+            .build().map_err(|_| PairingError::InvalidTrust)?;
+        Ok(Self { client })
+    }
+
+    /// One deliberate submission. No persistence or automatic token replay.
+    /// A lost response may already have consumed the token; preserve the
+    /// original private bundle and reconcile with the administrator instead.
+    pub async fn submit(self, approved: bool, token: &str, notice: i64,
+                        public_csr: &str) -> Result<PendingPairingReceipt, PairingError> {
+        if !approved || notice < 1 || token.len() != 43
+            || !token.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
+            || public_csr.len() > 16384
+            || !public_csr.starts_with("-----BEGIN CERTIFICATE REQUEST-----")
+            || !public_csr.trim_end().ends_with("-----END CERTIFICATE REQUEST-----")
+            || public_csr.contains("PRIVATE KEY")
+            || std::env::consts::OS != "linux"
+            || !matches!(std::env::consts::ARCH, "x86_64" | "aarch64")
+        {
+            return Err(PairingError::InvalidRequest);
+        }
+        let body = serde_json::to_vec(&serde_json::json!({
+            "schema_version": 1, "token": token, "policy_notice_version": notice,
+            "csr_pem": public_csr, "agent_version": env!("CARGO_PKG_VERSION"),
+            "os": {"family":"linux", "arch":std::env::consts::ARCH},
+            "capabilities": {}
+        })).map_err(|_| PairingError::InvalidRequest)?;
+        if body.len() > 32768 { return Err(PairingError::InvalidRequest); }
+        let mut response = self.client.post(format!("{ENROLL_ORIGIN}/api/v1/devices/enroll"))
+            .header(CONTENT_TYPE, "application/json").body(body).send().await
+            .map_err(|_| PairingError::Unconfirmed)?;
+        let status = response.status().as_u16();
+        if status == 400 || status == 403 { return Err(PairingError::Rejected); }
+        if status != 202 || !response.headers().get(CONTENT_TYPE)
+            .and_then(|v|v.to_str().ok()).is_some_and(|v|v.starts_with("application/json"))
+            || !response.headers().get(reqwest::header::CACHE_CONTROL)
+                .and_then(|v|v.to_str().ok()).is_some_and(|v|v.split(',').any(|p|p.trim().eq_ignore_ascii_case("no-store")))
+        {
+            return Err(PairingError::Unconfirmed);
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(|_| PairingError::Unconfirmed)? {
+            if bytes.len() + chunk.len() > MAX_RESPONSE_BYTES { return Err(PairingError::Unconfirmed); }
+            bytes.extend_from_slice(&chunk);
+        }
+        parse_pairing_receipt(status, &bytes)
+    }
+}
+
+#[cfg(test)]
+mod pairing_receipt_tests {
+    use super::*;
+    #[test]
+    fn only_pending_v7_receipt_is_accepted() {
+        let device = Uuid::now_v7();
+        let mut body = serde_json::json!({
+            "schema_version":1, "device_id":device, "enrollment_state":"pending_certificate",
+            "server_time":"2026-12-02T01:00:00Z", "request_id":Uuid::now_v7()
+        });
+        assert_eq!(parse_pairing_receipt(202, &serde_json::to_vec(&body).unwrap()).unwrap().device_id,device);
+        for status in [200, 201, 302, 400, 403, 429, 503] {
+            assert!(parse_pairing_receipt(status, &serde_json::to_vec(&body).unwrap()).is_err());
+        }
+        body["enrollment_state"] = serde_json::json!("active");
+        assert!(parse_pairing_receipt(202, &serde_json::to_vec(&body).unwrap()).is_err());
+        body["enrollment_state"] = serde_json::json!("pending_certificate");
+        body["device_id"] = serde_json::json!(Uuid::nil());
+        assert!(parse_pairing_receipt(202, &serde_json::to_vec(&body).unwrap()).is_err());
+    }
+    #[test]
+    fn no_arbitrary_or_plaintext_origin_is_accepted() {
+        for origin in ["http://enroll.lanveriq.internal","https://agent.lanveriq.internal","https://evil.example"] {
+            assert!(matches!(SyntheticPairingTransport::new(origin,b"invalid"),
+                Err(PairingError::InvalidTrust)));
+        }
+    }
+}
+
 pub struct AgentTlsTransport {
     client: reqwest::Client,
     // Derived once from the first certificate of the exact TLS identity PEM
