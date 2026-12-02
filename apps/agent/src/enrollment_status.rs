@@ -73,7 +73,10 @@ pub fn inspect_enrollment_status(
 
 // Fixed, development-local layout. No caller-supplied bundle path, search
 // of other identities, migration, issuer, fingerprint, or network target.
-pub(crate) fn local_bundle_path(data_home: Option<&OsStr>, home: Option<&OsStr>) -> Option<PathBuf> {
+pub(crate) fn local_bundle_path(
+    data_home: Option<&OsStr>,
+    home: Option<&OsStr>,
+) -> Option<PathBuf> {
     let data = match data_home.filter(|value| !value.is_empty()) {
         Some(value) => PathBuf::from(value),
         None => Path::new(home?).join(".local/share"),

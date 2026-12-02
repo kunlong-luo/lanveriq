@@ -5,7 +5,9 @@ use crate::{
     enrollment_execution::EnrollmentExecution,
     enrollment_input::{ReviewInput, ReviewOperation},
     enrollment_linux::{private_material, reopen_pending_receipt},
-    enrollment_status::{EnrollmentStatus, ReviewedTrust, inspect_enrollment_status, local_bundle_path},
+    enrollment_status::{
+        EnrollmentStatus, ReviewedTrust, inspect_enrollment_status, local_bundle_path,
+    },
 };
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -106,6 +108,7 @@ fn import_approved(
     owner: u32,
     reader: impl Read,
     now: impl Fn() -> Option<u64>,
+    approval_current: impl FnOnce() -> bool,
 ) -> Option<()> {
     if approval.uid != owner || approval.expires_unix <= now()? {
         return None;
@@ -127,7 +130,16 @@ fn import_approved(
     let ReviewInput::Import(input) = ReviewOperation::Import.read(reader).ok()? else {
         return None;
     };
-    if input.fingerprint != approval.leaf_sha256 || approval.expires_unix <= now()? {
+    if input.fingerprint != approval.leaf_sha256
+        || approval.expires_unix <= now()?
+        || !approval_current()
+    {
+        return None;
+    }
+    // Recheck the independently pinned issuer after waiting for input.
+    // This does not serialize concurrent root changes with publication.
+    let ca = private_material(&issuer, owner, 16384).ok()?;
+    if format!("{:x}", Sha256::digest(&ca)) != approval.issuer_pem_sha256 {
         return None;
     }
     EnrollmentExecution::new(bundle)
@@ -164,7 +176,9 @@ pub fn import_local_reviewed_leaf(
         let bundle = local_bundle_path(data_home, home)?;
         let bytes = read_protected_approval(Path::new(APPROVAL_PATH))?;
         let approval = parse_approval(&bytes, owner, current_seconds()?)?;
-        import_approved(&bundle, &approval, owner, reader, current_seconds)
+        import_approved(&bundle, &approval, owner, reader, current_seconds, || {
+            read_protected_approval(Path::new(APPROVAL_PATH)).is_some_and(|value| value == bytes)
+        })
     })();
     result.is_some()
 }
@@ -202,7 +216,10 @@ mod tests {
             ("device_id", serde_json::json!(uuid::Uuid::nil())),
             ("leaf_sha256", serde_json::json!("B".repeat(64))),
             ("issuer_pem_sha256", serde_json::json!("short")),
-            ("expires_unix", serde_json::json!(100 + MAX_APPROVAL_SECONDS + 1)),
+            (
+                "expires_unix",
+                serde_json::json!(100 + MAX_APPROVAL_SECONDS + 1),
+            ),
             ("path", serde_json::json!("/tmp/other")),
         ] {
             let mut invalid = wire.clone();
@@ -249,16 +266,46 @@ mod tests {
         )
         .unwrap();
         openssl(&[
-            "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
-            "-sha256", "-days", "1", "-subj", "/CN=Synthetic Review Issuer", "-keyout",
-            issuer_key.to_str().unwrap(), "-out", issuer.to_str().unwrap(), "-addext",
-            "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign",
+            "req",
+            "-x509",
+            "-newkey",
+            "ec",
+            "-pkeyopt",
+            "ec_paramgen_curve:P-256",
+            "-nodes",
+            "-sha256",
+            "-days",
+            "1",
+            "-subj",
+            "/CN=Synthetic Review Issuer",
+            "-keyout",
+            issuer_key.to_str().unwrap(),
+            "-out",
+            issuer.to_str().unwrap(),
+            "-addext",
+            "basicConstraints=critical,CA:TRUE",
+            "-addext",
+            "keyUsage=critical,keyCertSign,cRLSign",
         ]);
         fs::set_permissions(&issuer, fs::Permissions::from_mode(0o600)).unwrap();
         openssl(&[
-            "x509", "-req", "-in", csr.to_str().unwrap(), "-CA", issuer.to_str().unwrap(),
-            "-CAkey", issuer_key.to_str().unwrap(), "-set_serial", "1", "-days", "1", "-sha256",
-            "-extfile", extensions.to_str().unwrap(), "-out", leaf.to_str().unwrap(),
+            "x509",
+            "-req",
+            "-in",
+            csr.to_str().unwrap(),
+            "-CA",
+            issuer.to_str().unwrap(),
+            "-CAkey",
+            issuer_key.to_str().unwrap(),
+            "-set_serial",
+            "1",
+            "-days",
+            "1",
+            "-sha256",
+            "-extfile",
+            extensions.to_str().unwrap(),
+            "-out",
+            leaf.to_str().unwrap(),
         ]);
         let pem = fs::read_to_string(&leaf).unwrap();
         let leaf_der = Command::new("/usr/bin/openssl")
@@ -285,11 +332,17 @@ mod tests {
         let key_before = fs::read(&key).unwrap();
         let pending_before = fs::read(bundle.join("pending-device.json")).unwrap();
         approval.device_id = uuid::Uuid::now_v7();
-        assert!(import_approved(&bundle, &approval, owner, Unreadable, || Some(100)).is_none());
+        assert!(
+            import_approved(&bundle, &approval, owner, Unreadable, || Some(100), || true)
+                .is_none()
+        );
         approval.device_id = device;
         let saved = approval.issuer_pem_sha256.clone();
         approval.issuer_pem_sha256 = "0".repeat(64);
-        assert!(import_approved(&bundle, &approval, owner, Unreadable, || Some(100)).is_none());
+        assert!(
+            import_approved(&bundle, &approval, owner, Unreadable, || Some(100), || true)
+                .is_none()
+        );
         approval.issuer_pem_sha256 = saved;
         let mut wrong = serde_json::from_slice::<serde_json::Value>(&wire).unwrap();
         wrong["fingerprint"] = serde_json::json!("0".repeat(64));
@@ -300,16 +353,47 @@ mod tests {
                 owner,
                 &serde_json::to_vec(&wrong).unwrap()[..],
                 || Some(100),
+                || true,
             )
             .is_none()
         );
-        assert!(import_approved(&bundle, &approval, owner, Unreadable, || Some(200)).is_none());
+        assert!(
+            import_approved(&bundle, &approval, owner, Unreadable, || Some(200), || true)
+                .is_none()
+        );
         assert!(!target.exists());
-        assert!(import_approved(&bundle, &approval, owner, &wire[..], || Some(100)).is_some());
+        // Approval disappeared while the handoff was being read.
+        assert!(
+            import_approved(&bundle, &approval, owner, &wire[..], || Some(100), || false)
+                .is_none()
+        );
+        let clock = std::cell::Cell::new(100);
+        assert!(
+            import_approved(
+                &bundle,
+                &approval,
+                owner,
+                &wire[..],
+                || Some(clock.replace(200)),
+                || true,
+            )
+            .is_none()
+        );
+        assert!(!target.exists());
+        assert!(
+            import_approved(&bundle, &approval, owner, &wire[..], || Some(100), || true)
+                .is_some()
+        );
         assert_eq!(fs::read_to_string(&target).unwrap(), pem);
-        assert!(import_approved(&bundle, &approval, owner, Unreadable, || Some(100)).is_none());
+        assert!(
+            import_approved(&bundle, &approval, owner, Unreadable, || Some(100), || true)
+                .is_none()
+        );
         assert_eq!(fs::read(key).unwrap(), key_before);
-        assert_eq!(fs::read(bundle.join("pending-device.json")).unwrap(), pending_before);
+        assert_eq!(
+            fs::read(bundle.join("pending-device.json")).unwrap(),
+            pending_before
+        );
         assert!(!bundle.join("activation-intent.json").exists());
     }
 }
