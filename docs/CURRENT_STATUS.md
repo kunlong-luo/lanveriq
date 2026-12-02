@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-PF-01 75dd74c0 15/15 SUCCESS；d7d68c4 Orval PASS；9ee59675 8/8 SUCCESS；4c5f264c Agent/boundary/core/合成 joint PASS；7c44dc2a 8/8 SUCCESS；4316010b 9/9 SUCCESS（普通无参数 GPUI 重启、双游标分页/清理/登出 PASS）。08d24595 ordinary import joint #46985072243 FAIL 保留。e1d0c02b core #46991401538 job 143859061549 原日志独立合成审核材料/TLS 激活/登出 PASS，joint #46991401414 job 143859061140 FAIL（缺 pin 窗口撤回同意后 pixel/exec 复合断言 :271，尚未粘贴）。49a49cbf 新增独立 L1 fixture 负测 #46992612967 job 143863391389 对应步骤 SUCCESS（完整 job 待验），不等于真实窗口 PASS。普通完整配对/导入/激活窗口及持久独立信任仍未完成，PF-01 BLOCKED；失败历史见 ACTIVE PLAN。
+PF-01 75dd74c0 15/15 SUCCESS；d7d68c4 Orval PASS；9ee59675 8/8 SUCCESS；4c5f264c Agent/boundary/core/合成 joint PASS；7c44dc2a 8/8 SUCCESS；4316010b 9/9 SUCCESS（普通 GPUI 重启、分页/清理/登出 PASS）。08d24595 ordinary import joint FAIL 保留；e1d0c02b core/browser PASS，joint #46991401414 FAIL（撤回同意复合断言 :271）。49a49cbf query boundary #46992612967 job 143863391389 全部 SUCCESS，7 项 fixture L1/50 Rust/2 实际 timeout 负测；0f5d5d15 docs/Next/RD-2/preview SUCCESS。本轮仅普通 import 验收窗口尺寸、局部像素锚点重获控件、撤回/恢复分段断言及锚点负测候选，CI 待验；不改产品授权或执行端。普通完整配对/导入/激活及持久独立信任未完成，PF-01 BLOCKED；历史见 ACTIVE PLAN。
 
 ## 证据、历史及维护
 

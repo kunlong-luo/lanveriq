@@ -17,6 +17,7 @@ on:
       - 'apps/desktop/tools/verify_gpui_readonly.py'
       - 'apps/desktop/tools/test_verify_gpui_readonly.py'
       - 'apps/desktop/tools/test_ordinary_recovery_smoke.py'
+      - 'apps/desktop/tools/ordinary_recovery_smoke.py'
       - 'apps/agent/src/transport.rs'
       - 'apps/agent/src/config.rs'
       - 'apps/agent/tests/fixtures/desktop-config-v1.txt'

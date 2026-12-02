@@ -99,6 +99,29 @@ class PublicHandoff(unittest.TestCase):
             stop.assert_called_once_with(process)
 
 
+class CheckboxBand(unittest.TestCase):
+    def sample(self, bands):
+        stride = fixture.STRIP_W * 3
+        pixels = bytearray(stride * fixture.STRIP_H)
+        for lo, hi in bands:
+            for y in range(lo, hi + 1):
+                pixels[y * stride:y * stride + 12] = b"\xff" * 12
+        return bytes(pixels)
+
+    def test_compact_first_band_not_lower_editor(self):
+        before = self.sample([])
+        after = self.sample([(400, 414), (440, 500)])
+        self.assertEqual(fixture.checkbox_band(before, after), (400, 414))
+        self.assertGreater(fixture.band_distance(before, after, (400, 414)), 1.0)
+        self.assertEqual(fixture.band_distance(before, before, (400, 414)), 0)
+
+    def test_missing_out_of_range_or_large_band_denied(self):
+        before = self.sample([])
+        for bands in ([], [(20, 35)], [(400, 450)], [(400, 400)]):
+            with self.subTest(bands=bands), self.assertRaises(AssertionError):
+                fixture.checkbox_band(before, self.sample(bands))
+
+
 class RedactedDiagnostics(unittest.TestCase):
     def test_exact_allowlist_only(self):
         valid = [

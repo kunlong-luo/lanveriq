@@ -28,7 +28,7 @@ def stage(name):
 def relay_stages(raw):
     # Do not relay arbitrary child output, traces, paths or exception text.
     for line in raw.splitlines():
-        if re.fullmatch(rb"PF01_RESTART_STAGE=(?:oci_setup|oci_account|oci_denied|oci_approved|cli_preflight|window_start|navigation|consent|agent_exec|window_done|import_consent|import_input_verified|import_submit|import_exec|import_leaf|import_verified)", line):
+        if re.fullmatch(rb"PF01_RESTART_STAGE=(?:oci_setup|oci_account|oci_denied|oci_approved|cli_preflight|window_start|navigation|consent|agent_exec|window_done|import_focus|import_checked|import_withdrawn|import_restored|import_consent|import_input_verified|import_submit|import_exec|import_leaf|import_verified)", line):
             print(line.decode("ascii"), flush=True)
         elif re.fullmatch(rb"PF01_RESTART_FAILURE=(?:ordinary_recovery_smoke|window_smoke|ui_interaction_smoke):[0-9]{1,5}", line):
             print(line.decode("ascii"), flush=True)
@@ -111,10 +111,12 @@ fi
 getent passwd "$1" >/dev/null
 printf '%s\n' PF01_RESTART_STAGE=oci_account
 run_window() {
+    screen='-screen 0 1280x800x24 -nolisten tcp'
+    case "$3" in import-*) screen='-screen 0 1280x1400x24 -nolisten tcp' ;; esac
     /usr/bin/setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs \
         /usr/bin/env -i HOME=/tmp PATH=/usr/bin:/bin LANG=C.UTF-8 \
         LANVERIQ_SYNTHETIC_PF01_ORDINARY_OCI=1 PYTHONDONTWRITEBYTECODE=1 \
-        /usr/bin/xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' \
+        /usr/bin/xvfb-run -a -s "$screen" \
         /usr/bin/dbus-run-session -- /usr/bin/python3 /mnt/desktop/tools/ordinary_recovery_smoke.py "$3"
 }
 printf '%s\n' PF01_RESTART_STAGE=oci_denied
@@ -213,6 +215,65 @@ def paste_verified_public_handoff(env, key, view, payload):
         stop(source)
 
 
+# Source layout: 200px sidebar + 24px content padding + 16px panel
+# padding. Sample the checkbox/label leading edge at native resolution.
+STRIP_X, STRIP_Y, STRIP_W, STRIP_H = 236, 20, 36, 1080
+
+
+def checkbox_band(before, after):
+    """Locate the first bounded changed band in the consent control strip.
+
+    No coordinate fallback or click scanning. A changed editor below the
+    checkbox cannot substitute for the compact leading checkbox band.
+    """
+    stride = STRIP_W * 3
+    assert len(before) == len(after) == stride * STRIP_H
+    rows = []
+    for y in range(STRIP_H):
+        offset = y * stride
+        changed = sum(
+            max(abs(before[i + c] - after[i + c]) for c in range(3)) >= 30
+            for i in range(offset, offset + stride, 3))
+        if changed >= 3:
+            rows.append(y)
+    assert rows
+    start = rows[0]
+    end = start
+    for y in rows[1:]:
+        if y > end + 2:
+            break
+        end = y
+    assert 3 <= end - start + 1 <= 32
+    assert 250 <= STRIP_Y + start <= STRIP_Y + end <= 1000
+    return start, end
+
+
+def band_distance(first, second, band):
+    start, end = band
+    stride = STRIP_W * 3
+    lo, hi = start * stride, (end + 1) * stride
+    assert len(first) == len(second) == stride * STRIP_H
+    return sum(abs(a - b) for a, b in zip(first[lo:hi], second[lo:hi])) / (hi - lo)
+
+
+def stable_checkbox_strip(wid, env):
+    previous = None
+
+    def settled():
+        nonlocal previous
+        current = subprocess.check_output(
+            ["/usr/bin/import", "-window", wid, "-crop",
+             f"{STRIP_W}x{STRIP_H}+{STRIP_X}+{STRIP_Y}", "+repage",
+             "-colorspace", "sRGB", "-depth", "8", "rgb:-"],
+            env=env, stderr=subprocess.DEVNULL, timeout=5)
+        assert len(current) == STRIP_W * STRIP_H * 3
+        stable = current == previous
+        previous = current
+        return current if stable else None
+
+    return wait_for(settled, seconds=8)
+
+
 def exercise(app, wid, env, geometry, approved, importing=False):
     trace = Path(env["HOME"]) / "ordinary-exec.trace"
 
@@ -228,8 +289,13 @@ def exercise(app, wid, env, geometry, approved, importing=False):
         assert app.poll() is None
         command(["/usr/bin/xdotool", "key", "--clearmodifiers", "--delay", "160", *keys], env)
 
+    tall = False
+
     def view():
-        return stable_pixels(wid, env, "620x580+260+20")
+        return stable_pixels(wid, env, "620x1080+260+20" if tall else "620x580+260+20")
+
+    def unchanged(expected):
+        assert commands() == expected, "unexpected Agent execution"
 
     command(["/usr/bin/xdotool", "windowsize", wid, "900", "620"], env)
     wait_for(lambda: geometry() == (900, 620))
@@ -260,18 +326,51 @@ def exercise(app, wid, env, geometry, approved, importing=False):
         bundle = Path(DATA) / "lanveriq/enrollment/agent"
         before_import = {p.name: p.read_bytes() for p in bundle.iterdir()}
         assert "client-leaf.pem" not in before_import
+        # Keep the actual recovery path unchanged. Enlarge only the import
+        # fixture so the consent control and new editor remain in view.
+        command(["/usr/bin/xdotool", "windowsize", wid, "900", "1120"], env)
+        wait_for(lambda: geometry() == (900, 1120))
+        tall = True
+        view()
         # Recovery clear, disabled pairing's clear, then import consent.
-        key("Tab", "Tab", "Tab", "space")
+        key("Tab", "Tab", "Tab")
+        before_import_view = view()
+        unchecked_strip = stable_checkbox_strip(wid, env)
+        unchanged(expected)
+        stage("import_focus")
+        key("space")
         consented_import = view()
-        assert distance(after, consented_import) > 0.1 and commands() == expected
-        # Separate the rerenders: withdrawal removes the editor, restoration
-        # creates a fresh one. Do not send focus traversal into the old view.
-        key("space")
+        unchanged(expected)
+        assert distance(before_import_view, consented_import) > 0.1
+        checked_strip = stable_checkbox_strip(wid, env)
+        band = checkbox_band(unchecked_strip, checked_strip)
+        assert band_distance(unchecked_strip, checked_strip, band) > 1.0
+        stage("import_checked")
+        # Click the same observed compact checkbox band, rather than sending
+        # Space to a potentially different focused widget after editor creation.
+        def toggle_observed_checkbox():
+            command(["/usr/bin/xdotool", "mousemove", "--window", wid,
+                     str(STRIP_X + 12), str(STRIP_Y + (band[0] + band[1]) // 2),
+                     "click", "1"], env)
+            command(["/usr/bin/xdotool", "mousemove", "5", "5"], env)
+
+        toggle_observed_checkbox()
         withdrawn_import = view()
-        assert distance(consented_import, withdrawn_import) > 0.1 and commands() == expected
-        key("space")
+        unchanged(expected)
+        withdrawn_strip = stable_checkbox_strip(wid, env)
+        assert distance(consented_import, withdrawn_import) > 0.1
+        assert band_distance(checked_strip, withdrawn_strip, band) > 1.0
+        assert band_distance(unchecked_strip, withdrawn_strip, band) < band_distance(checked_strip, withdrawn_strip, band)
+        assert {p.name: p.read_bytes() for p in bundle.iterdir()} == before_import
+        stage("import_withdrawn")
+        toggle_observed_checkbox()
         restored_import = view()
-        assert distance(withdrawn_import, restored_import) > 0.1 and commands() == expected
+        unchanged(expected)
+        restored_strip = stable_checkbox_strip(wid, env)
+        assert distance(withdrawn_import, restored_import) > 0.1
+        assert band_distance(withdrawn_strip, restored_strip, band) > 1.0
+        assert band_distance(checked_strip, restored_strip, band) < band_distance(unchecked_strip, restored_strip, band)
+        stage("import_restored")
         stage("import_consent")
         key("Tab")
         view()
