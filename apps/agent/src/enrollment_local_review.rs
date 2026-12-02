@@ -36,7 +36,7 @@ struct Approval {
     expires_unix: u64,
 }
 
-fn digest(value: &str) -> bool {
+pub(crate) fn digest(value: &str) -> bool {
     value.len() == 64
         && value
             .bytes()
@@ -65,6 +65,10 @@ fn parse_approval(bytes: &[u8], owner: u32, now: u64) -> Option<Approval> {
 }
 
 fn read_protected_approval(path: &Path) -> Option<Vec<u8>> {
+    read_protected_material(path, MAX_APPROVAL_BYTES)
+}
+
+pub(crate) fn read_protected_material(path: &Path, limit: usize) -> Option<Vec<u8>> {
     if !path.is_absolute() || fs::canonicalize(path).ok()? != path {
         return None;
     }
@@ -78,7 +82,7 @@ fn read_protected_approval(path: &Path) -> Option<Vec<u8>> {
                 || meta.nlink() != 1
                 || !matches!(meta.mode() & 0o7777, 0o644 | 0o444)
                 || meta.len() == 0
-                || meta.len() > MAX_APPROVAL_BYTES as u64
+                || meta.len() > limit as u64
             {
                 return None;
             }
@@ -89,13 +93,13 @@ fn read_protected_approval(path: &Path) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
     fs::File::open(path)
         .ok()?
-        .take(MAX_APPROVAL_BYTES as u64 + 1)
+        .take(limit as u64 + 1)
         .read_to_end(&mut bytes)
         .ok()?;
-    (bytes.len() <= MAX_APPROVAL_BYTES).then_some(bytes)
+    (bytes.len() <= limit).then_some(bytes)
 }
 
-fn current_seconds() -> Option<u64> {
+pub(crate) fn current_seconds() -> Option<u64> {
     Some(SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs())
 }
 

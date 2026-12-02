@@ -39,6 +39,12 @@ struct Args {
 enum AgentCommand {
     /// Inspect the standard user-owned enrollment store, offline and read-only.
     EnrollmentStatus,
+    /// Development-only, independently approved one-shot TLS loopback pairing.
+    EnrollmentPairLoopback {
+        /// Explicit consent; never substitutes for independent approval.
+        #[arg(long)]
+        confirm: bool,
+    },
     /// Import one independently approved public leaf offline; no activation.
     EnrollmentImportReviewedLeaf {
         /// Explicitly confirm this one offline import, not system authorization.
@@ -96,6 +102,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     home.as_deref(),
                 );
                 println!("{}", status.code());
+                Ok(())
+            }
+            AgentCommand::EnrollmentPairLoopback { confirm } => {
+                use lanveriq_agent::enrollment_local_pair::{
+                    distinct_anonymous_pipes, pair_local_loopback,
+                };
+                let data_home = std::env::var_os("XDG_DATA_HOME");
+                let home = std::env::var_os("HOME");
+                if !confirm
+                    || !distinct_anonymous_pipes()
+                    || !pair_local_loopback(
+                        confirm,
+                        data_home.as_deref(),
+                        home.as_deref(),
+                        std::io::stdin().lock(),
+                    )
+                    .await
+                {
+                    return Err("loopback pairing not confirmed; retain original identity".into());
+                }
+                println!("AWAITING_REVIEW");
                 Ok(())
             }
             AgentCommand::EnrollmentImportReviewedLeaf { confirm } => {
