@@ -42,10 +42,35 @@ class SyntheticConsoleBooleanFlagsTest(unittest.TestCase):
             with self.subTest(property=name):
                 # The disposable harness starts Spring once for default-OFF
                 # denials and again on the SAME PG18 DB for explicitly
-                # enabled Rust business + scoped Console reads.
-                self.assertEqual(script.count(f'--{name}="$CONSOLE_ENABLED"'), 2)
+                # enabled Rust business + scoped Console reads. The third
+                # Console auth occurrence belongs only to PF-01 pairing.
+                expected = 3 if name == "lanveriq.console.auth.enabled" else 2
+                self.assertEqual(script.count(f'--{name}="$CONSOLE_ENABLED"'), expected)
                 self.assertNotIn(f'--{name}="$CONSOLE_MODE"', script)
                 self.assertNotIn(f'--{name}=true', script)
+
+    def test_pf01_third_console_start_requires_disposable_hosted_runner(self):
+        script = HARNESS.read_text(encoding="utf-8")
+        self.assertIn('PAIRING_MODE="${LANVERIQ_SYNTHETIC_PF01_PAIRING:-0}"', script)
+        gate = script.split('PAIRING_MODE="', 1)[1].split('[[ "$OWNER_WEB_MODE"', 1)[0]
+        for required in ('"$PAIRING_MODE" == 0 ||', '"$PAIRING_MODE" == 1',
+                         '"$BRIDGE_MODE" == 1', '"$CONSOLE_MODE" == 1',
+                         '"$BUSINESS_MODE" == 0', '"$LINUX_CSR_MODE" == 0',
+                         '"${GITHUB_ACTIONS:-}" == true', '"${RUNNER_OS:-}" == Linux',
+                         '"${RUNNER_ENVIRONMENT:-}" == github-hosted'):
+            self.assertIn(required, gate)
+        branch = script.split('    # A separate opt-in run,', 1)[1].split(
+            'echo "PASS: disposable PF-01 HTTP pairing', 1)[0]
+        self.assertEqual(branch.count('--lanveriq.console.auth.enabled="$CONSOLE_ENABLED"'), 1)
+        self.assertIn('--lanveriq.enrollment.pairing-http-enabled=true', branch)
+        self.assertIn('--lanveriq.enrollment.console-http-enabled=true', branch)
+        self.assertEqual(script.count('--lanveriq.enrollment.pairing-http-enabled=true'), 1)
+        self.assertEqual(script.count('--lanveriq.enrollment.console-http-enabled=true'), 1)
+        production = (ROOT / "apps/server/src/main/resources/application.yml").read_text()
+        self.assertIn("pairing-http-enabled: false", production)
+        self.assertIn("console-http-enabled: false", production)
+        reference = (ROOT / "deploy/caddy/Caddyfile.reference").read_text()
+        self.assertIn('respond "Pairing not enabled in this reference configuration" 503', reference)
 
     def test_same_device_read_is_ci_only_and_disabled_by_default(self):
         script = HARNESS.read_text(encoding="utf-8")
