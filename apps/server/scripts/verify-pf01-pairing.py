@@ -137,6 +137,16 @@ token = receipt["token"]
 assert re.fullmatch(r"[A-Za-z0-9_-]{43}", token)
 parent = root / "lanveriq-pf01-pairing"
 parent.mkdir(mode=0o700)
+
+
+def rust_status(fingerprint, expected):
+    result = subprocess.run([rust, str(parent), ca, "--status"],
+                            input=json.dumps({"fingerprint": fingerprint}).encode(),
+                            capture_output=True, check=False, timeout=20)
+    assert result.returncode == 0 and result.stdout == expected + b"\n"
+
+
+rust_status(None, b"NOT_PREPARED")
 native_mode = os.environ.get("LANVERIQ_SYNTHETIC_PF01_NATIVE", "0")
 if native_mode not in ("0", "1"):
     raise SystemExit("FAIL: invalid native pairing mode")
@@ -236,6 +246,7 @@ assert uuid.UUID(device).version == 7 and identity["enrollment_state"] == "pendi
 # create a replacement key or perform an implicit second registration.
 before_key = hashlib.sha256(key.read_bytes()).digest()
 before_pending = pending.read_bytes()
+rust_status(None, b"AWAITING_REVIEW")
 reopened = subprocess.run([rust, str(parent), ca, "--inspect"], stdin=subprocess.DEVNULL,
                           capture_output=True, check=False, timeout=20)
 assert reopened.returncode == 0
@@ -343,6 +354,9 @@ rust_leaf("--import-leaf", signer_leaf, fingerprint, False)
 rust_leaf("--inspect-leaf", None, wrong_fp, False)
 rust_leaf("--inspect-leaf", None, fingerprint, True)
 assert leaf_fingerprint(leaf) == fingerprint
+rust_status(fingerprint, b"REVIEWED_LEAF")
+rust_status(None, b"RECONCILIATION_REQUIRED")
+rust_status(wrong_fp, b"RECONCILIATION_REQUIRED")
 assert hashlib.sha256(key.read_bytes()).digest() == before_key
 print("PASS: Rust public leaf import and fresh-process inspection; wrong issuer/fingerprint/device and overwrite denied")
 assert sql(f"SELECT enrollment_state FROM devices WHERE id='{device}'") == "pending_certificate"
@@ -379,6 +393,21 @@ rust_activation("--activate", fingerprint)
 rust_activation("--inspect-activation", wrong_fp)
 rust_activation("--inspect-activation", fingerprint,
                 b"PASS: historical activation observation reopened without networking")
+rust_status(fingerprint, b"HISTORICAL_ACCEPTANCE")
+rust_status(None, b"RECONCILIATION_REQUIRED")
+rust_status(wrong_fp, b"RECONCILIATION_REQUIRED")
+if native_mode == "1":
+    repo = Path(__file__).resolve().parents[3]
+    helper = repo / "apps/desktop/tools/recovery_live_smoke.py"
+    cmd = ["/usr/bin/xvfb-run", "-a", "-s", "-screen 0 1280x800x24 -nolisten tcp",
+           "/usr/bin/dbus-run-session", "--", "/usr/bin/python3", str(helper),
+           str(parent), ca]
+    observed = subprocess.run(cmd, input=json.dumps({"fingerprint": fingerprint}).encode(),
+                              capture_output=True, check=False, timeout=150)
+    marker = b"PASS: restarted native window observed original historical identity without networking"
+    if observed.returncode or marker not in observed.stdout:
+        raise SystemExit("FAIL: native restart status not confirmed")
+    print(marker.decode("ascii"), flush=True)
 assert intent_path.read_bytes() == intent and accepted_path.read_bytes() == accepted
 assert hashlib.sha256(key.read_bytes()).digest() == before_key
 print("PASS: Rust durable activation intent, exact ACK observation and offline reopen; duplicate refused")

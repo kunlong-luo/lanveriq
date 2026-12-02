@@ -7,6 +7,7 @@ pub mod review;
 pub mod probe_channel;
 pub mod enrollment_rehearsal;
 pub mod pairing_session;
+pub mod enrollment_recovery;
 use review::{Notice, NoticeReview};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

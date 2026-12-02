@@ -16,7 +16,8 @@ use lanveriq_desktop_gpui_candidate::{IdleInterval, Page, PackageReview, ThemePr
 use lanveriq_desktop_gpui_candidate::review::{runtime_review_gates, Notice, runtime_diagnostic};
 use lanveriq_desktop_gpui_candidate::host_identity::HostIdentity;
 use lanveriq_desktop_gpui_candidate::runtime_metadata::inspect_runtime;
-use lanveriq_desktop_gpui_candidate::probe_channel::{ProbeState, SessionMode, session_mode, request_once, request_rehearsal_once, request_pairing_once, request_credential_once, request_lifecycle_once};
+use lanveriq_desktop_gpui_candidate::probe_channel::{ProbeState, SessionMode, session_mode, request_once, request_rehearsal_once, request_pairing_once, request_credential_once, request_lifecycle_once, request_recovery_once};
+use lanveriq_desktop_gpui_candidate::enrollment_recovery::{RecoveryStatus, RecoveryView};
 use lanveriq_desktop_gpui_candidate::enrollment_rehearsal::Rehearsal;
 use lanveriq_desktop_gpui_candidate::pairing_session::{CredentialAction, PairingState};
 mod broker_client;
@@ -42,6 +43,7 @@ struct Desktop {
     pairing: PairingState,
     credential_action: CredentialAction,
     credential_lifecycle: bool,
+    recovery: RecoveryView,
     system_summary: SystemSummary,
     ime_probe: Option<Entity<InputState>>,
     appearance: ThemePreference,
@@ -80,6 +82,7 @@ impl Desktop {
             enrollment_rehearsal: Rehearsal::new(session == SessionMode::Rehearsal),
             pairing: PairingState::new(matches!(session, SessionMode::Pairing | SessionMode::Import | SessionMode::Activate | SessionMode::Lifecycle)),
             credential_lifecycle: session == SessionMode::Lifecycle,
+            recovery: RecoveryView::new(session == SessionMode::Recovery),
             credential_action: match session {
                 SessionMode::Import => CredentialAction::Import,
                 SessionMode::Activate => CredentialAction::Activate,
@@ -261,6 +264,7 @@ impl Render for Desktop {
                     this.plan_status = None;
                     this.local_probe.invalidate();
                     this.enrollment_rehearsal.cancel();
+                    if this.workspace.page() == Page::Enrollment { this.recovery.invalidate(); }
                     if this.credential_lifecycle && this.workspace.page() == Page::Enrollment {
                         this.pairing = PairingState::Consumed;
                     } else {
@@ -325,7 +329,42 @@ impl Render for Desktop {
                     })))
                 }))
             .when(self.inspecting, |content| content.child(hint("正在读取本机数据，旧结果已清空。", cx)));
-        if page == Page::Enrollment && self.pairing != PairingState::Unavailable {
+        if page == Page::Enrollment && self.recovery != RecoveryView::Unavailable {
+            let recovery = self.recovery;
+            content = content.child(panel(cx)
+                .child(section_title("重启身份核验 · 隔离候选"))
+                .child(hint("仅读取原有本地身份与历史回执，不联网、不生成密钥、不重新注册或激活。", cx))
+                .child(Checkbox::new("recovery-consent")
+                    .label("同意一次本地只读身份核验")
+                    .checked(recovery == RecoveryView::Consented)
+                    .disabled(!matches!(recovery, RecoveryView::Ready | RecoveryView::Consented))
+                    .on_change(cx.listener(|this, checked: &bool, _, cx| {
+                        this.recovery.consent(*checked);
+                        cx.notify();
+                    })))
+                .child(Label::new(recovery.label()))
+                .child(div().flex().flex_wrap().gap_2()
+                    .child(Button::new("recovery-inspect").primary().label("核验原有身份")
+                        .disabled(recovery != RecoveryView::Consented)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if !this.recovery.begin() { return; }
+                            cx.notify();
+                            cx.spawn(async move |this, cx| {
+                                let status: RecoveryStatus = cx.background_spawn(async { request_recovery_once() }).await;
+                                this.update(cx, |this, cx| {
+                                    this.recovery.finish(status);
+                                    cx.notify();
+                                }).ok();
+                            }).detach();
+                        })))
+                    .child(Button::new("recovery-clear").label("取消或清除结果")
+                        .disabled(!recovery.can_cancel())
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.recovery.cancel();
+                            cx.notify();
+                        }))))
+                .child(hint("历史激活成功不是当前在线证明；未确认时保留原身份并请管理员核对。", cx)));
+        } else if page == Page::Enrollment && self.pairing != PairingState::Unavailable {
             let pairing = self.pairing;
             let action = self.credential_action;
             content = content.child(panel(cx)

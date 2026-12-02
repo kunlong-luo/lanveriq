@@ -9,6 +9,7 @@ const REHEARSAL_REQUEST: &[u8] = b"LANVERIQ_SYNTHETIC_CSR_V1\n";
 const PAIRING_REQUEST: &[u8] = b"LANVERIQ_SYNTHETIC_PAIRING_V1\n";
 const IMPORT_REQUEST: &[u8] = b"LANVERIQ_SYNTHETIC_IMPORT_V1\n";
 const ACTIVATE_REQUEST: &[u8] = b"LANVERIQ_SYNTHETIC_ACTIVATE_V1\n";
+const RECOVERY_REQUEST: &[u8] = b"LANVERIQ_SYNTHETIC_STATUS_V1\n";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ProbeState {
@@ -62,7 +63,7 @@ impl ProbeState {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum SessionMode { Offline, Probe, Rehearsal, Pairing, Import, Activate, Lifecycle }
+pub enum SessionMode { Offline, Probe, Rehearsal, Pairing, Import, Activate, Lifecycle, Recovery }
 
 fn parse_mode(first: Option<&str>, extra: bool) -> SessionMode {
     if extra { return SessionMode::Offline; }
@@ -73,6 +74,7 @@ fn parse_mode(first: Option<&str>, extra: bool) -> SessionMode {
         Some("--local-synthetic-import") => SessionMode::Import,
         Some("--local-synthetic-activate") => SessionMode::Activate,
         Some("--local-synthetic-lifecycle") => SessionMode::Lifecycle,
+        Some("--local-synthetic-status") => SessionMode::Recovery,
         _ => SessionMode::Offline,
     }
 }
@@ -196,6 +198,11 @@ pub fn request_credential_once(action: crate::pairing_session::CredentialAction)
     }
 }
 
+/// One explicit read-only observation; the parent closes after the reply.
+pub fn request_recovery_once() -> crate::enrollment_recovery::RecoveryStatus {
+    crate::enrollment_recovery::RecoveryStatus::decode(&stdio_exchange(RECOVERY_REQUEST))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -209,7 +216,8 @@ mod tests {
         assert_eq!(parse_mode(Some("--local-synthetic-import"), false), SessionMode::Import);
         assert_eq!(parse_mode(Some("--local-synthetic-activate"), false), SessionMode::Activate);
         assert_eq!(parse_mode(Some("--local-synthetic-lifecycle"), false), SessionMode::Lifecycle);
-        for arg in ["--local-probe-session", "--local-enrollment-rehearsal", "--local-synthetic-pairing", "--local-synthetic-import", "--local-synthetic-activate", "--local-synthetic-lifecycle"] {
+        assert_eq!(parse_mode(Some("--local-synthetic-status"), false), SessionMode::Recovery);
+        for arg in ["--local-probe-session", "--local-enrollment-rehearsal", "--local-synthetic-pairing", "--local-synthetic-import", "--local-synthetic-activate", "--local-synthetic-lifecycle", "--local-synthetic-status"] {
             assert_eq!(parse_mode(Some(arg), true), SessionMode::Offline);
         }
         assert_eq!(parse_mode(Some("--local-enrollment-rehearsal=x"), false), SessionMode::Offline);

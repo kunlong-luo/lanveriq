@@ -8,6 +8,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             inspect_activation_observation, inspect_reviewed_leaf, reopen_pending_receipt,
             save_pending_receipt,
         },
+        enrollment_status::{ReviewedTrust, inspect_enrollment_status},
         transport::SyntheticPairingTransport,
     };
     use std::{
@@ -34,6 +35,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 && v != "--inspect-leaf"
                 && v != "--activate"
                 && v != "--inspect-activation"
+                && v != "--status"
         })
         || !parent.is_absolute()
         || fs::canonicalize(&parent)? != parent
@@ -68,6 +70,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .read_to_end(&mut input)?;
         if input.len() > 32768 {
             return Err("oversized public leaf input".into());
+        }
+        if mode == "--status" {
+            #[derive(serde::Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct StatusInput {
+                fingerprint: Option<String>,
+            }
+            let status: StatusInput = serde_json::from_slice(&input)?;
+            let trust = status
+                .fingerprint
+                .as_deref()
+                .map(|fingerprint| ReviewedTrust {
+                    issuer: &issuer,
+                    fingerprint,
+                });
+            println!("{}", inspect_enrollment_status(&bundle, trust).code());
+            return Ok(());
         }
         let input: LeafInput = serde_json::from_slice(&input)?;
         if mode == "--import-leaf" {

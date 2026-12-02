@@ -71,6 +71,9 @@ def validate(root=DESKTOP):
                 assert data.count(f"stdio_exchange({name}_REQUEST)") == 1
             assert '"--local-synthetic-import"' in data and '"--local-synthetic-activate"' in data
             assert '"--local-synthetic-lifecycle"' in data
+            assert '"--local-synthetic-status"' in data
+            assert 'b"LANVERIQ_SYNTHETIC_STATUS_V1\\n"' in data
+            assert data.count("stdio_exchange(RECOVERY_REQUEST)") == 1
             assert 'for _ in 0..32' in data and 'reader.read_exact(&mut byte)' in data
             for name in ("PAIRING", "IMPORT", "ACTIVATE"):
                 assert data.count(f"stdio_exchange_inner({name}_REQUEST, true)") == 1

@@ -8,6 +8,8 @@ on:
       - 'apps/desktop/tools/pairing_live_smoke.py'
       - 'apps/desktop/tools/credential_live_smoke.py'
       - 'apps/desktop/tools/lifecycle_live_smoke.py'
+      - 'apps/desktop/tools/recovery_live_smoke.py'
+      - 'apps/agent/src/enrollment_status.rs'
       - 'apps/desktop/tools/window_smoke.py'
       - 'apps/desktop/tools/enrollment_interaction_smoke.py'
       - 'apps/agent/src/enrollment_linux.rs'
