@@ -36,15 +36,16 @@ body_file = root / "pairing-response.json"
 
 
 def http(host, path, expected, payload=None, csrf=False, login=False, cert=None,
-         extra=()):
+         extra=(), session=None):
     cmd = ["curl", "--silent", "--show-error", "--noproxy", "*", "--http1.1",
            "--max-time", "15", "--tlsv1.3", "--tls-max", "1.3",
            "--cacert", ca, "--resolve", f"{host}:443:127.0.0.1",
            "-D", str(headers), "-o", str(body_file), "-w", "%{http_code}"]
+    jar, csrf_config = session if session is not None else (cookies, csrf_file)
     if host == console:
-        cmd += ["--cookie", str(cookies), "--cookie-jar", str(cookies)]
+        cmd += ["--cookie", str(jar), "--cookie-jar", str(jar)]
     if csrf:
-        cmd += ["--config", str(csrf_file), "-H", f"Origin: https://{console}",
+        cmd += ["--config", str(csrf_config), "-H", f"Origin: https://{console}",
                 "-H", "Sec-Fetch-Site: same-origin"]
     if cert:
         cmd += ["--cert", str(cert[0]), "--key", str(cert[1])]
@@ -66,11 +67,12 @@ def http(host, path, expected, payload=None, csrf=False, login=False, cert=None,
     return None
 
 
-def csrf():
-    value = http(console, "/api/v1/auth/csrf", 200)["csrfToken"]
+def csrf(session=None):
+    value = http(console, "/api/v1/auth/csrf", 200, session=session)["csrfToken"]
     if not re.fullmatch(r"[A-Za-z0-9_+/=-]{8,4096}", value):
         raise SystemExit("FAIL: invalid CSRF")
-    csrf_file.write_text('header = "X-CSRF-TOKEN: ' + value + '"\n')
+    config = session[1] if session is not None else csrf_file
+    config.write_text('header = "X-CSRF-TOKEN: ' + value + '"\n')
 
 
 def sql(query):
@@ -78,7 +80,7 @@ def sql(query):
                              "-d", "lanveriq", "-XAtq", "-v", "ON_ERROR_STOP=1",
                              "-c", query], capture_output=True, check=False)
     if result.returncode:
-        raise SystemExit("FAIL: read-only PostgreSQL assertion")
+        raise SystemExit("FAIL: isolated PostgreSQL fixture operation")
     return result.stdout.decode().strip()
 
 
@@ -124,12 +126,55 @@ else:
     csrf()
     assert http(console, "/api/v1/auth/session", 200)["login"] == "synthetic-owner"
     selection = http(console, "/api/v1/enrollments/selection", 200)
+# Only the core TLS fixture adds a second genuine authenticated account and
+# scope. Keep the existing browser/native fixture's one-device contract.
+# This DB has just been bootstrapped in the disposable pairing container.
+# Reuse its one-time synthetic password hash; never copy a real credential.
+other_session = None
+if browser is None:
+    assert sql("SELECT count(*) FROM users") == "1"
+    assert sql("SELECT count(*) FROM devices") == "0"
+    created = sql("""
+        WITH new_group AS (
+            INSERT INTO device_groups(name) VALUES ('SyntheticOutside') RETURNING id
+        ), new_user AS (
+            INSERT INTO users(normalized_login,password_hash)
+            SELECT 'synthetic-other-owner',password_hash FROM users
+            WHERE normalized_login='synthetic-owner' AND disabled_at IS NULL
+            RETURNING id
+        ), granted AS (
+            INSERT INTO user_role_scopes(user_id,role_id,device_group_id)
+            SELECT new_user.id,roles.id,new_group.id
+            FROM new_user CROSS JOIN new_group CROSS JOIN roles
+            WHERE roles.code='owner_security_admin'
+            RETURNING device_group_id,user_id
+        )
+        SELECT device_group_id::text || '|' || user_id::text FROM granted
+    """)
+    other_group, other_owner = (str(uuid.UUID(v)) for v in created.split("|"))
+    other_session = (root / "pairing-other-cookies", root / "pairing-other-csrf.curlrc")
+    other_session[0].touch(mode=0o600)
+    csrf(other_session)
+    http(console, "/api/v1/auth/login", 204,
+         "username=synthetic-other-owner&password=" + password,
+         csrf=True, login=True, session=other_session)
+    csrf(other_session)
+    assert http(console, "/api/v1/auth/session", 200,
+                session=other_session)["login"] == "synthetic-other-owner"
+    outside = http(console, "/api/v1/enrollments/selection", 200, session=other_session)
+    assert {g["id"] for g in outside["groups"]} == {other_group} and not outside["pending"]
 del password
 assert not selection["pending"]
 groups = [g for g in selection["groups"] if g["name"] == "SyntheticQA"]
 assert len(groups) == 1
 group = str(uuid.UUID(groups[0]["id"]))
 assert sql("SELECT count(*) FROM devices") == "0"
+if other_session is not None:
+    assert {g["id"] for g in http(console, "/api/v1/enrollments/selection", 200)["groups"]} == {group}
+    http(console, "/api/v1/enrollments", 404, {"group_id": other_group}, csrf=True)
+    http(console, "/api/v1/enrollments", 404, {"group_id": group},
+         csrf=True, session=other_session)
+    assert sql("SELECT count(*) FROM enrollment_tokens") == "0"
 receipt = (browser.issue(group) if browser else
            http(console, "/api/v1/enrollments", 201, {"group_id": group}, csrf=True))
 assert receipt["policy_notice_version"] == 1 and receipt["expires_in_seconds"] == 300
@@ -339,6 +384,13 @@ activation_path = f"/api/v1/devices/{device}/activate"
 http(agent, activation_path, 403, activation, cert=(signer_leaf, key))
 cert_path = f"/api/v1/devices/{device}/client-certificates"
 wrong = "0" * 64 if review["csrSha256"] != "0" * 64 else "1" * 64
+if other_session is not None:
+    outside = http(console, "/api/v1/enrollments/selection", 200, session=other_session)
+    assert not outside["pending"]
+    http(console, f"/api/v1/devices/{device}/enrollment-csr", 404, session=other_session)
+    http(console, cert_path, 404, {"csr_sha256": review["csrSha256"],
+         "certificate_chain_pem": signer_leaf.read_text()}, csrf=True, session=other_session)
+    assert sql("SELECT count(*) FROM device_credentials") == "0"
 if browser:
     browser.reject_wrong_digest(device, wrong, signer_leaf.read_text())
 else:
@@ -503,6 +555,122 @@ assert sql(f"SELECT enrollment_state FROM devices WHERE id='{device}'") == "acti
 assert sql(f"SELECT status FROM device_credentials WHERE device_id='{device}'") == "active"
 assert sql("SELECT count(*) FROM devices") == "1"
 assert sql("SELECT count(*) FROM enrollment_tokens WHERE consumed_at IS NOT NULL") == "1"
+
+if other_session is not None:
+    # Complete the core-only scope/expiry matrix after the original identity
+    # is active. All additional records and keys die with this fixture.
+    # Never advance the real clock or rewrite a live registration.
+    other_material = root / "pf01-other-identity"
+    other_material.mkdir(mode=0o700)
+    other_key = other_material / "key.pem"
+    other_csr = other_material / "request.pem"
+    generated = subprocess.run(
+        ["/usr/bin/openssl", "req", "-new", "-newkey", "ec",
+         "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-sha256",
+         "-keyout", str(other_key), "-out", str(other_csr),
+         "-subj", "/CN=Synthetic Outside Pending"],
+        capture_output=True, check=False, timeout=15)
+    assert generated.returncode == 0
+    assert stat.S_IMODE(other_key.stat().st_mode) == 0o600
+    other_public = other_csr.read_text()
+
+    def issue_other():
+        issued = http(console, "/api/v1/enrollments", 201,
+                      {"group_id": other_group}, csrf=True, session=other_session)
+        assert issued["policy_notice_version"] == 1 and issued["expires_in_seconds"] == 300
+        token_id = str(uuid.UUID(issued["token_id"]))
+        assert re.fullmatch(r"[A-Za-z0-9_-]{43}", issued["token"])
+        assert sql(f"SELECT (consumed_at IS NULL AND expires_at > CURRENT_TIMESTAMP)::int "
+                   f"FROM enrollment_tokens WHERE id='{token_id}'") == "1"
+        return token_id, issued["token"]
+
+    def request_for(secret):
+        return {"schema_version": 1, "token": secret, "agent_version": "0.1.0",
+                "os": {"family": "linux", "arch": "x86_64"}, "capabilities": {},
+                "csr_pem": other_public, "policy_notice_version": 1}
+
+    expired_id, expired_token = issue_other()
+    fresh_request = request_for(expired_token)
+    http(enroll, "/api/v1/devices/enroll", 400, dict(fresh_request, policy_notice_version=2))
+    http(enroll, "/api/v1/devices/enroll", 400, dict(fresh_request, csr_pem="invalid"))
+    assert sql(f"SELECT (consumed_at IS NULL)::int FROM enrollment_tokens WHERE id='{expired_id}'") == "1"
+    assert sql("SELECT count(*) FROM devices") == "1"
+    # Advance only the fixture row's expiry, not the system/server clock.
+    assert sql(f"UPDATE enrollment_tokens SET created_at=CURRENT_TIMESTAMP-INTERVAL '6 minutes', "
+               f"expires_at=CURRENT_TIMESTAMP-INTERVAL '1 second' "
+               f"WHERE id='{expired_id}' AND consumed_at IS NULL RETURNING id") == expired_id
+    http(enroll, "/api/v1/devices/enroll", 403, fresh_request)
+    assert sql(f"SELECT (consumed_at IS NULL AND expires_at < CURRENT_TIMESTAMP)::int "
+               f"FROM enrollment_tokens WHERE id='{expired_id}'") == "1"
+    assert sql("SELECT count(*) FROM devices") == "1"
+    del expired_token, fresh_request
+    print("PASS: actual TLS unused token rejects wrong notice/CSR without consumption; expired token rejected")
+
+    fresh_id, fresh_token = issue_other()
+    other_pending = http(enroll, "/api/v1/devices/enroll", 202, request_for(fresh_token))
+    del fresh_token
+    other_device = str(uuid.UUID(other_pending["device_id"]))
+    assert other_device != device and other_pending["enrollment_state"] == "pending_certificate"
+    assert sql(f"SELECT group_id::text FROM devices WHERE id='{other_device}'") == other_group
+    assert sql(f"SELECT (consumed_at IS NOT NULL)::int FROM enrollment_tokens WHERE id='{fresh_id}'") == "1"
+    other_selection = http(console, "/api/v1/enrollments/selection", 200, session=other_session)
+    assert {p["deviceId"] for p in other_selection["pending"]} == {other_device}
+    first_selection = http(console, "/api/v1/enrollments/selection", 200)
+    assert {g["id"] for g in first_selection["groups"]} == {group}
+    assert not first_selection["pending"]
+    other_review_path = f"/api/v1/devices/{other_device}/enrollment-csr"
+    other_cert_path = f"/api/v1/devices/{other_device}/client-certificates"
+    http(console, other_review_path, 404)
+    other_review = http(console, other_review_path, 200, session=other_session)
+    assert other_review["deviceId"] == other_device and other_review["groupId"] == other_group
+    assert other_review["publicPem"] == other_public
+    other_ext = other_material / "client.ext"
+    other_ext.write_text("basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\n"
+                         "extendedKeyUsage=clientAuth\nsubjectAltName=URI:urn:uuid:" + other_device + "\n")
+    other_leaf = other_material / "leaf.pem"
+    generated = subprocess.run(
+        ["/usr/bin/openssl", "x509", "-req", "-in", str(other_csr),
+         "-CA", str(pki / "approved-client-ca.crt"), "-CAkey", str(pki / "approved-client-ca.key"),
+         "-set_serial", "0x" + os.urandom(16).hex(), "-out", str(other_leaf),
+         "-days", "1", "-sha256", "-extfile", str(other_ext)],
+        capture_output=True, check=False, timeout=15)
+    assert generated.returncode == 0
+    other_registration = {"csr_sha256": other_review["csrSha256"],
+                          "certificate_chain_pem": other_leaf.read_text()}
+    http(console, other_cert_path, 404, other_registration, csrf=True)
+    assert sql(f"SELECT count(*) FROM device_credentials WHERE device_id='{other_device}'") == "0"
+    print("PASS: two real authenticated owners, distinct group identities; cross-group issue/read/register rejected")
+
+    # The second owner's own previously valid review must not survive CSR expiry.
+    assert sql(f"UPDATE device_enrollment_csrs "
+               f"SET requested_at=CURRENT_TIMESTAMP-INTERVAL '25 hours', "
+               f"pending_expires_at=CURRENT_TIMESTAMP-INTERVAL '1 second' "
+               f"WHERE device_id='{other_device}' RETURNING device_id") == other_device
+    http(console, other_review_path, 404, session=other_session)
+    http(console, other_cert_path, 404, other_registration, csrf=True, session=other_session)
+    assert not http(console, "/api/v1/enrollments/selection", 200, session=other_session)["pending"]
+    assert sql(f"DELETE FROM user_role_scopes WHERE user_id='{other_owner}' "
+               f"AND device_group_id='{other_group}' RETURNING user_id") == other_owner
+    assert not http(console, "/api/v1/enrollments/selection", 200, session=other_session)["groups"]
+    http(console, "/api/v1/enrollments", 404, {"group_id": other_group},
+         csrf=True, session=other_session)
+    http(console, other_cert_path, 404, other_registration, csrf=True, session=other_session)
+    assert sql(f"SELECT count(*) FROM device_credentials WHERE device_id='{other_device}'") == "0"
+    assert sql(f"SELECT enrollment_state FROM devices WHERE id='{other_device}'") == "pending_certificate"
+    assert sql(f"SELECT (reviewed_by IS NULL)::int FROM device_enrollment_csrs WHERE device_id='{other_device}'") == "1"
+    assert sql(f"SELECT count(*) FROM admin_access_log WHERE resource_id='{other_device}' "
+               f"AND action='device_certificate.register' AND outcome='allowed'") == "0"
+    assert sql("SELECT count(*) FROM devices") == "2"
+    assert sql("SELECT count(*) FROM device_credentials") == "1"
+    assert sql("SELECT count(*) FROM enrollment_tokens WHERE consumed_at IS NOT NULL") == "2"
+    assert sql(f"SELECT status FROM device_credentials WHERE device_id='{device}'") == "active"
+    assert hashlib.sha256(key.read_bytes()).digest() == before_key
+    assert pending.read_bytes() == before_pending
+    assert intent_path.read_bytes() == intent and accepted_path.read_bytes() == accepted
+    http(console, "/api/v1/auth/logout", 204, csrf=True, extra=("-X", "POST"), session=other_session)
+    http(console, "/api/v1/enrollments/selection", 401, session=other_session)
+    print("PASS: actual TLS expired CSR/stale review and revoked scope denied; original active identity unchanged")
+
 if browser:
     browser.finish(device)
 else:
