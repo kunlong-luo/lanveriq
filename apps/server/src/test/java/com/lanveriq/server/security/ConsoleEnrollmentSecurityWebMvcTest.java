@@ -28,7 +28,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 @WebMvcTest(controllers = ConsoleEnrollmentRestController.class)
-@Import({ConsoleEnrollmentHttpSecurityConfiguration.class, ConsoleEnrollmentSecurityWebMvcTest.Security.class})
+@Import({ConsoleEnrollmentRestController.class, ConsoleEnrollmentHttpSecurityConfiguration.class,
+        ConsoleEnrollmentSecurityWebMvcTest.Security.class})
 @TestPropertySource(properties = {"lanveriq.console.auth.enabled=true",
         "lanveriq.console.auth.origin=https://console.lanveriq.internal",
         "lanveriq.enrollment.console-http-enabled=true",
@@ -40,6 +41,7 @@ class ConsoleEnrollmentSecurityWebMvcTest {
     static class Security {}
 
     @Autowired MockMvc mvc;
+    @Autowired ConsoleEnrollmentRestController controller;
     @MockitoBean AdminAccountRepository accounts;
     @MockitoBean AuthenticatedEnrollmentTokenIssuer tokens;
     @MockitoBean ReviewedDeviceCertificateRegistrationService registration;
