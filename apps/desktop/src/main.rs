@@ -6,7 +6,7 @@ use gpui_kit::component::{
     IconName,
     checkbox::Checkbox,
     label::Label,
-    input::{Input, InputState},
+    input::{Input, InputState, InputContentType},
 };
 use gpui_kit::base::{SelectableText, StyledExt};
 use gpui_kit::*;
@@ -16,7 +16,7 @@ use lanveriq_desktop_gpui_candidate::{IdleInterval, Page, PackageReview, ThemePr
 use lanveriq_desktop_gpui_candidate::review::{runtime_review_gates, Notice, runtime_diagnostic};
 use lanveriq_desktop_gpui_candidate::host_identity::HostIdentity;
 use lanveriq_desktop_gpui_candidate::runtime_metadata::inspect_runtime;
-use lanveriq_desktop_gpui_candidate::probe_channel::{ProbeState, SessionMode, session_mode, request_once, request_rehearsal_once, request_pairing_once, request_credential_once, request_lifecycle_once, request_recovery_once};
+use lanveriq_desktop_gpui_candidate::probe_channel::{ProbeState, SessionMode, session_mode, request_once, request_rehearsal_once, request_pairing_once, request_credential_once, request_lifecycle_once, request_recovery_once, request_input_pairing_once, valid_pairing_input};
 use lanveriq_desktop_gpui_candidate::enrollment_recovery::{RecoveryStatus, RecoveryView};
 use lanveriq_desktop_gpui_candidate::enrollment_rehearsal::Rehearsal;
 use lanveriq_desktop_gpui_candidate::pairing_session::{CredentialAction, PairingState};
@@ -43,6 +43,9 @@ struct Desktop {
     pairing: PairingState,
     credential_action: CredentialAction,
     credential_lifecycle: bool,
+    input_lifecycle: bool,
+    pairing_input: Option<Entity<InputState>>,
+    pairing_input_invalid: bool,
     recovery: RecoveryView,
     system_summary: SystemSummary,
     ime_probe: Option<Entity<InputState>>,
@@ -80,8 +83,11 @@ impl Desktop {
             plan_unresolved: false,
             local_probe: ProbeState::new(session == SessionMode::Probe),
             enrollment_rehearsal: Rehearsal::new(session == SessionMode::Rehearsal),
-            pairing: PairingState::new(matches!(session, SessionMode::Pairing | SessionMode::Import | SessionMode::Activate | SessionMode::Lifecycle)),
-            credential_lifecycle: session == SessionMode::Lifecycle,
+            pairing: PairingState::new(matches!(session, SessionMode::Pairing | SessionMode::Import | SessionMode::Activate | SessionMode::Lifecycle | SessionMode::InputLifecycle)),
+            credential_lifecycle: matches!(session, SessionMode::Lifecycle | SessionMode::InputLifecycle),
+            input_lifecycle: session == SessionMode::InputLifecycle,
+            pairing_input: None,
+            pairing_input_invalid: false,
             recovery: RecoveryView::new(session == SessionMode::Recovery),
             credential_action: match session {
                 SessionMode::Import => CredentialAction::Import,
@@ -270,6 +276,15 @@ impl Render for Desktop {
                     } else {
                         this.pairing.cancel();
                     }
+                    // Only the explicitly gated input lifecycle owns a secret editor.
+                    this.pairing_input = if this.input_lifecycle && destination == Page::Enrollment
+                        && this.credential_action == CredentialAction::Pair && this.pairing == PairingState::Ready {
+                        Some(cx.new(|cx| InputState::new(window, cx)
+                            .placeholder("输入一次性配对凭据（43 字符）")
+                            .masked(true).context_menu(false).clean_on_escape()
+                            .validate(|value, _| value.len() <= 43 && value.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_'))))
+                    } else { None };
+                    this.pairing_input_invalid = false;
                     // Drop the entire editing entity on leaving About.
                     this.ime_probe = if destination == Page::About {
                         Some(cx.new(|cx| InputState::new(window, cx)
@@ -370,27 +385,55 @@ impl Render for Desktop {
             content = content.child(panel(cx)
                 .child(section_title(action.title()))
                 .when(self.credential_lifecycle, |panel| panel.child(Label::new(action.lifecycle_step())))
-                .child(hint(action.notice(), cx))
+                .child(hint(if self.input_lifecycle && action == CredentialAction::Pair {
+                    "仅限显式隔离测试。输入管理员提供的一次性凭据；仅提交公有 CSR，不上传私钥或资产，不启动 Agent。"
+                } else { action.notice() }, cx))
                 .child(Checkbox::new("pairing-consent")
                     .label(action.consent_label())
                     .checked(pairing == PairingState::Consented)
                     .disabled(!matches!(pairing, PairingState::Ready | PairingState::Consented))
-                    .on_change(cx.listener(|this, checked: &bool, _, cx| {
+                    .on_change(cx.listener(|this, checked: &bool, window, cx| {
                         this.pairing.consent(*checked);
+                        if !*checked {
+                            if let Some(input) = &this.pairing_input {
+                                input.update(cx, |state, cx| state.set_value("", window, cx));
+                            }
+                            this.pairing_input_invalid = false;
+                        }
                         cx.notify();
                     })))
+                .when_some(self.pairing_input.as_ref(), |panel, input| panel.child(
+                    Input::new(input).id("pairing-secret-input").aria_label("一次性配对凭据")
+                        .content_type(InputContentType::Password).disabled(pairing != PairingState::Consented)))
+                .when(self.pairing_input_invalid, |panel| panel.child(Label::new("请输入完整的 43 字符配对凭据。")))
                 .child(Label::new(action.label(pairing)))
                 .child(div().flex().flex_wrap().gap_2()
                     .child(Button::new("pairing-submit").primary().label(action.button())
                         .disabled(pairing != PairingState::Consented)
-                        .on_click(cx.listener(|this, _, _, cx| {
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            if this.pairing != PairingState::Consented { return; }
+                            let token = if this.input_lifecycle && this.credential_action == CredentialAction::Pair {
+                                let Some(input) = this.pairing_input.as_ref() else { return; };
+                                let value = input.read(cx).unmask_value().to_string();
+                                if !valid_pairing_input(&value) {
+                                    this.pairing_input_invalid = true;
+                                    input.update(cx, |state, cx| state.set_value("", window, cx));
+                                    cx.notify();
+                                    return;
+                                }
+                                input.update(cx, |state, cx| state.set_value("", window, cx));
+                                this.pairing_input = None;
+                                this.pairing_input_invalid = false;
+                                Some(value)
+                            } else { None };
                             if !this.pairing.begin() { return; }
                             let action = this.credential_action;
                             let lifecycle = this.credential_lifecycle;
                             cx.notify();
                             cx.spawn(async move |this, cx| {
                                 let outcome = cx.background_spawn(async move {
-                                    if lifecycle { request_lifecycle_once(action) }
+                                    if let Some(token) = token { request_input_pairing_once(&token) }
+                                    else if lifecycle { request_lifecycle_once(action) }
                                     else if action == CredentialAction::Pair { request_pairing_once() }
                                     else { request_credential_once(action) }
                                 }).await;
@@ -407,9 +450,13 @@ impl Render for Desktop {
                             }).detach();
                         })))
                     .child(Button::new("pairing-cancel").label("取消或清除结果")
-                        .disabled(!pairing.can_cancel())
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.pairing.cancel();
+                        .disabled(!pairing.can_cancel() && self.pairing_input.is_none())
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            if let Some(input) = this.pairing_input.take() {
+                                input.update(cx, |state, cx| state.set_value("", window, cx));
+                                this.pairing = PairingState::Consumed;
+                            } else { this.pairing.cancel(); }
+                            this.pairing_input_invalid = false;
                             cx.notify();
                         }))))
                 .child(hint("提交后取消只清除界面结果，不撤销服务器事务。未确认时保留原密钥并请管理员核对，不自动重试。待审不代表激活。", cx)));

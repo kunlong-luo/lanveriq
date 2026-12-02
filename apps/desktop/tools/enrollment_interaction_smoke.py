@@ -2,6 +2,7 @@
 """Private synthetic X11 consent-to-pipe smoke, not CSR generation or L3."""
 import os
 import select
+import subprocess
 import sys
 import time
 
@@ -12,7 +13,7 @@ REQUEST = b"LANVERIQ_SYNTHETIC_CSR_V1\n"
 
 
 def exercise(app, wid, env, geometry, scenario="positive", request=REQUEST, reply=b"PREPARED\n",
-             real_reply=None, expected_live=b"PENDING\n", retain_session=False, resume_session=False):
+             real_reply=None, expected_live=b"PENDING\n", retain_session=False, resume_session=False, pairing_token=None):
     if real_reply is not None and scenario != "positive":
         raise ValueError("live parent only for the explicit positive fixture")
     assert app.stdin is not None and app.stdout is not None
@@ -77,6 +78,13 @@ def exercise(app, wid, env, geometry, scenario="positive", request=REQUEST, repl
         raise RuntimeError("withdrawal did not change native content")
     key("space")
     no_request()
+    if pairing_token is not None:
+        # Only synthetic hosted X11 input. Token is passed by stdin, never argv.
+        key("Tab")
+        subprocess.run(["/usr/bin/xdotool", "type", "--clearmodifiers", "--file", "-"],
+                       env=env, input=pairing_token, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, check=True, timeout=10)
+        no_request()
     key("Tab", "Return")
     received = b""
     deadline = time.monotonic() + 8
@@ -84,7 +92,7 @@ def exercise(app, wid, env, geometry, scenario="positive", request=REQUEST, repl
         remaining = deadline - time.monotonic()
         if remaining <= 0 or not select.select([pipe], [], [], remaining)[0]:
             raise RuntimeError("explicit rehearsal did not produce complete request")
-        part = os.read(pipe, 32 - len(received))
+        part = os.read(pipe, min(32, len(request) - len(received)))
         if not part:
             raise RuntimeError("request pipe closed")
         received += part

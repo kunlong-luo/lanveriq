@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-PF-01 [944b23b1 联合 #46807689336](https://github.com/kunlong-luo/lanveriq/actions/runs/46807689336)、core #46807689375、browser #46807689337 SUCCESS；Agent/Polkit rustfmt FAIL，修复待验。共享执行层 df65cb9f L1/L2 PASS；有界输入及单次会话已通过同源隔离联合。新匿名管道/固定信任路径限制为源码候选；普通可信 IPC 对端认证、GPUI 输入与本机 NOT RUN。详见 ACTIVE PLAN。
+PF-01 [1d9925d2](https://github.com/kunlong-luo/lanveriq/commit/1d9925d2ce01d2e7478208d56b6921327544adfd) Agent/core/native joint/独立 native build 等 11 项 SUCCESS，Polkit 既有升级用例 FAIL。新增显式隔离 GPUI masked token 与匿名交付为源码候选，联合 CI 待验；普通可信 IPC、进程期限及本机 NOT RUN。详见 ACTIVE PLAN。
 
 ## 证据、历史及维护
 

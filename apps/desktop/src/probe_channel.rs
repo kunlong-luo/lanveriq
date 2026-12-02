@@ -2,7 +2,7 @@
 //! Ordinary launches stay offline; only fixed anonymous stdio messages cross
 //! the process boundary. No credential, file path, command or address fields.
 use crate::ServerDraft;
-use std::io::{Read, Write};
+use std::io::{IsTerminal, Read, Write};
 
 const REQUEST: &[u8] = b"LANVERIQ_LOCAL_PROBE_V1\n";
 const REHEARSAL_REQUEST: &[u8] = b"LANVERIQ_SYNTHETIC_CSR_V1\n";
@@ -63,7 +63,7 @@ impl ProbeState {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum SessionMode { Offline, Probe, Rehearsal, Pairing, Import, Activate, Lifecycle, Recovery }
+pub enum SessionMode { Offline, Probe, Rehearsal, Pairing, Import, Activate, Lifecycle, InputLifecycle, Recovery }
 
 fn parse_mode(first: Option<&str>, extra: bool) -> SessionMode {
     if extra { return SessionMode::Offline; }
@@ -74,6 +74,7 @@ fn parse_mode(first: Option<&str>, extra: bool) -> SessionMode {
         Some("--local-synthetic-import") => SessionMode::Import,
         Some("--local-synthetic-activate") => SessionMode::Activate,
         Some("--local-synthetic-lifecycle") => SessionMode::Lifecycle,
+        Some("--local-synthetic-input-lifecycle") => SessionMode::InputLifecycle,
         Some("--local-synthetic-status") => SessionMode::Recovery,
         _ => SessionMode::Offline,
     }
@@ -83,6 +84,12 @@ pub fn session_mode() -> SessionMode {
     let mut args = std::env::args_os().skip(1);
     let first = args.next();
     let mode = parse_mode(first.as_deref().and_then(|arg| arg.to_str()), args.next().is_some());
+    // Only the gated disposable parent enables secret-bearing UI. This is
+    // fixture gating, not authentication of a hostile same-user process.
+    if mode == SessionMode::InputLifecycle && (std::env::var("LANVERIQ_SYNTHETIC_PF01_UI_INPUT").as_deref() != Ok("1")
+        || std::io::stdin().is_terminal() || std::io::stdout().is_terminal()) {
+        return SessionMode::Offline;
+    }
     // Ordinary launches never perform even the host-identity file check.
     if mode == SessionMode::Offline || !matches!(crate::host_identity::inspect_host_identity(), crate::host_identity::HostIdentity::PopOs24Amd64 | crate::host_identity::HostIdentity::Other) {
         SessionMode::Offline
@@ -128,7 +135,7 @@ fn exchange_frame(mut writer: impl Write, mut reader: impl Read, request: &[u8])
     Vec::new()
 }
 
-fn stdio_exchange_inner(request: &'static [u8], framed: bool) -> Vec<u8> {
+fn stdio_exchange_inner(request: &[u8], framed: bool) -> Vec<u8> {
     let writer = std::io::stdout().lock();
     let reader = std::io::stdin().lock();
     if framed { exchange_frame(writer, reader, request) } else { exchange(writer, reader, request) }
@@ -136,6 +143,24 @@ fn stdio_exchange_inner(request: &'static [u8], framed: bool) -> Vec<u8> {
 
 fn stdio_exchange(request: &'static [u8]) -> Vec<u8> {
     stdio_exchange_inner(request, false)
+}
+
+pub fn valid_pairing_input(token: &str) -> bool {
+    token.len() == 43 && token.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
+}
+
+/// Only the explicit disposable input lifecycle may send this secret frame.
+/// No path, address, CA or other operation can be selected by the input.
+pub fn request_input_pairing_once(token: &str) -> crate::pairing_session::PairingState {
+    if session_mode() != SessionMode::InputLifecycle || !valid_pairing_input(token) {
+        return crate::pairing_session::PairingState::Rejected;
+    }
+    let mut frame = b"LANVERIQ_SYNTHETIC_INPUT_PAIRING_V1\n".to_vec();
+    frame.extend_from_slice(token.as_bytes());
+    frame.push(b'\n');
+    let reply = stdio_exchange_inner(&frame, true);
+    frame.fill(0);
+    decode_pairing(&reply)
 }
 
 pub fn request_lifecycle_once(action: crate::pairing_session::CredentialAction) -> crate::pairing_session::PairingState {
@@ -216,12 +241,23 @@ mod tests {
         assert_eq!(parse_mode(Some("--local-synthetic-import"), false), SessionMode::Import);
         assert_eq!(parse_mode(Some("--local-synthetic-activate"), false), SessionMode::Activate);
         assert_eq!(parse_mode(Some("--local-synthetic-lifecycle"), false), SessionMode::Lifecycle);
+        assert_eq!(parse_mode(Some("--local-synthetic-input-lifecycle"), false), SessionMode::InputLifecycle);
+        assert_eq!(parse_mode(Some("--local-synthetic-input-lifecycle"), true), SessionMode::Offline);
         assert_eq!(parse_mode(Some("--local-synthetic-status"), false), SessionMode::Recovery);
         for arg in ["--local-probe-session", "--local-enrollment-rehearsal", "--local-synthetic-pairing", "--local-synthetic-import", "--local-synthetic-activate", "--local-synthetic-lifecycle", "--local-synthetic-status"] {
             assert_eq!(parse_mode(Some(arg), true), SessionMode::Offline);
         }
         assert_eq!(parse_mode(Some("--local-enrollment-rehearsal=x"), false), SessionMode::Offline);
     }
+    #[test]
+    fn pairing_input_is_exact_ascii_without_trimming() {
+        let valid = format!("{}A", "A_-".repeat(14));
+        assert!(valid_pairing_input(&valid));
+        for invalid in ["", "short", &format!("{valid} "), &format!("{valid}\n"), &"é".repeat(43)] {
+            assert!(!valid_pairing_input(invalid));
+        }
+    }
+
     #[test]
     fn distinct_rehearsal_protocol_does_not_accept_probe_or_extra_data() {
         use crate::enrollment_rehearsal::Rehearsal;

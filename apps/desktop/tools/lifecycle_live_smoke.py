@@ -1,8 +1,9 @@
 """One continuous GPUI window, three explicit consent actions, disposable CI only.
 
 The authenticated Web registration fixture supplies token and reviewed public
-material through this trusted parent's bounded stdin. GPUI sees only fixed
-anonymous request/status messages and never receives secrets or paths.
+material through this trusted parent's bounded stdin. The disposable native
+input receives the token via X11 typing and returns it once on an anonymous
+pipe; reviewed trust and certificate paths remain outside GPUI.
 """
 import json
 import os
@@ -89,7 +90,7 @@ def main():
         for action in ("pair", "import", "activate"):
             body = read_input(action)
             if action == "pair":
-                mode, request, reply = None, b"LANVERIQ_SYNTHETIC_PAIRING_V1\n", b"PENDING\n"
+                mode, request, reply = None, b"LANVERIQ_SYNTHETIC_INPUT_PAIRING_V1\n" + body, b"PENDING\n"
                 marker = b"PASS: pending receipt saved with owner-private CSR bundle"
             else:
                 mode, request, reply, marker, _ = ACTIONS[action]
@@ -111,7 +112,8 @@ def main():
                 return reply
 
             exercise(*values, request=request, real_reply=live_reply, expected_live=reply,
-                     retain_session=True, resume_session=action != "pair")
+                     retain_session=True, resume_session=action != "pair",
+                     pairing_token=body[:-1] if action == "pair" else None)
             if not called:
                 raise RuntimeError("missing explicit action")
             completed.append(action)
@@ -121,7 +123,7 @@ def main():
         app = values[0]
         app.stdin.close()
 
-    smoke(evidence=False, credential_fixture="lifecycle", interaction=interaction)
+    smoke(evidence=False, credential_fixture="input-lifecycle", interaction=interaction)
     if completed != ["pair", "import", "activate"]:
         raise SystemExit("FAIL: incomplete native lifecycle")
 

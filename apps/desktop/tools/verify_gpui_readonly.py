@@ -56,8 +56,12 @@ def validate(root=DESKTOP):
             # Exactly the nonrelease inherited stdio protocol; no command,
             # path, secret, socket or user-supplied payload accepted.
             assert "std::process" not in data and "Command::new" not in data
-            assert data.count("std::env") == 1 and "std::env::args_os().skip(1)" in data
-            assert data.count("std::io::stdout()") == data.count("std::io::stdin()") == 1
+            assert data.count("std::env") == 2 and "std::env::args_os().skip(1)" in data
+            assert 'std::env::var("LANVERIQ_SYNTHETIC_PF01_UI_INPUT")' in data
+            assert data.count("std::io::stdout()") == data.count("std::io::stdin()") == 2
+            assert "std::io::stdin().is_terminal()" in data and "std::io::stdout().is_terminal()" in data
+            assert 'b"LANVERIQ_SYNTHETIC_INPUT_PAIRING_V1\\n"' in data
+            assert "valid_pairing_input(token)" in data and "SessionMode::InputLifecycle" in data
             assert 'b"LANVERIQ_LOCAL_PROBE_V1\\n"' in data and 'reader.take(32)' in data
             assert '"--local-probe-session"' in data
             assert '"--local-enrollment-rehearsal"' in data

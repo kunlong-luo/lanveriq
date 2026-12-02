@@ -68,11 +68,15 @@ def main(binary=BINARY, evidence=True, measure=None, interaction=None, probe_fix
                 started = time.monotonic_ns()
                 # Only one fixed synthetic fixture gets private anonymous stdio.
                 # No executable arguments or credentials from users.
-                assert credential_fixture in (None, "import", "activate", "lifecycle", "status")
+                assert credential_fixture in (None, "import", "activate", "lifecycle", "input-lifecycle", "status")
                 assert sum((probe_fixture, rehearsal_fixture, pairing_fixture, credential_fixture is not None)) <= 1
                 if probe_fixture or rehearsal_fixture or pairing_fixture or credential_fixture is not None:
                     assert not evidence and measure is None and interaction is not None
-                    flag = ("--local-synthetic-status" if credential_fixture == "status" else
+                    if credential_fixture == "input-lifecycle":
+                        assert os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+                        env["LANVERIQ_SYNTHETIC_PF01_UI_INPUT"] = "1"
+                    flag = ("--local-synthetic-input-lifecycle" if credential_fixture == "input-lifecycle" else
+                            "--local-synthetic-status" if credential_fixture == "status" else
                             "--local-synthetic-lifecycle" if credential_fixture == "lifecycle" else
                             "--local-synthetic-import" if credential_fixture == "import" else
                             "--local-synthetic-activate" if credential_fixture == "activate" else
