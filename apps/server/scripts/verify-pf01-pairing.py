@@ -632,6 +632,23 @@ elif os.environ.get("LANVERIQ_SYNTHETIC_PF01_ACTUAL_AGENT", "0") == "1":
     approval.chmod(0o600)
     # Synthetic approval is separate from the previous pairing/import
     # authority. No host /etc, Docker socket or issuer private key is mounted.
+    # Separate synthetic reviewer delivery from the registered public
+    # leaf and approved issuer, not from the activation policy.
+    review_delivery = root / "reviewed-status-approval.json"
+    review_pin_delivery = root / "reviewed-status-executable.sha256"
+    with review_delivery.open("x") as output:
+        json.dump({
+            "schema_version": 1,
+            "uid": os.getuid(),
+            "device_id": registered["deviceId"],
+            "leaf_sha256": registered["fingerprint"],
+            "issuer_pem_sha256": hashlib.sha256((pki / "approved-client-ca.crt").read_bytes()).hexdigest(),
+            "expires_unix": int(time.time()) + 240,
+        }, output)
+    review_delivery.chmod(0o600)
+    with review_pin_delivery.open("x") as output:
+        output.write(hashlib.sha256(executable.read_bytes()).hexdigest() + "\n")
+    review_pin_delivery.chmod(0o600)
     activation_bridge = executable.with_name("pf01-activate-bridge")
     assert activation_bridge.is_file() and activation_bridge.stat().st_uid == os.getuid()
     driver = """
@@ -715,8 +732,16 @@ provision(approved)
 # the activation approval or a fingerprint supplied by the local bundle.
 review = root / 'enrollment-review.json'
 assert not review.exists()
-reviewed = {k:approved[k] for k in ('schema_version','uid','device_id',
-                                  'leaf_sha256','issuer_pem_sha256','expires_unix')}
+reviewed = json.loads(pathlib.Path('/mnt/review-approval').read_bytes())
+review_pin = root / 'enrollment-reviewed-status.sha256'
+delivered_pin = pathlib.Path('/mnt/review-pin').read_bytes()
+assert delivered_pin == (digest+'\\n').encode('ascii')
+assert not review_pin.exists()
+def desktop_recovery(expected, snapshot):
+    out = subprocess.run(command[:-2]+['/mnt/activate-bridge','--recovery'],
+                         stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
+    assert out.returncode == 0 and not out.stderr and out.stdout == expected+b'\\n'
+    assert {p.name:p.read_bytes() for p in target.iterdir()} == snapshot
 def recovery(expected, snapshot, ordinary=False):
     operation = 'enrollment-status' if ordinary else 'enrollment-reviewed-status'
     out = subprocess.run(command[:-1]+[operation], stdin=subprocess.DEVNULL,
@@ -727,13 +752,27 @@ def review_provision(value):
     review.write_text(json.dumps(value))
     review.chmod(0o644)
 recovery(b'RECONCILIATION_REQUIRED', before)
+desktop_recovery(b'ReconciliationRequired', before)
+review_provision(approved)
+recovery(b'RECONCILIATION_REQUIRED', before)
 review_provision(reviewed)
 recovery(b'REVIEWED_LEAF', before)
+desktop_recovery(b'ReconciliationRequired', before)
+with review_pin.open('xb') as output:
+    output.write(b'0'*64+b'\\n')
+review_pin.chmod(0o644)
+desktop_recovery(b'ReconciliationRequired', before)
+review_pin.unlink()
+with review_pin.open('xb') as output:
+    output.write(delivered_pin)
+review_pin.chmod(0o644)
+desktop_recovery(b'ReviewedLeaf', before)
 recovery(b'RECONCILIATION_REQUIRED', before, ordinary=True)
 for key, value in [('uid',uid+1), ('device_id','00000000-0000-7000-8000-000000000001'),
                    ('leaf_sha256','0'*64), ('issuer_pem_sha256','0'*64), ('expires_unix',1)]:
     review_provision(dict(reviewed, **{key:value}))
     recovery(b'RECONCILIATION_REQUIRED', before)
+    desktop_recovery(b'ReconciliationRequired', before)
 review_provision(reviewed)
 review.chmod(0o666)
 recovery(b'RECONCILIATION_REQUIRED', before)
@@ -744,9 +783,11 @@ assert all((target/name).read_bytes() == value for name,value in before.items())
 assert set(p.name for p in target.iterdir()) == set(before) | {intent.name,accepted.name}
 after = {p.name:p.read_bytes() for p in target.iterdir()}
 recovery(b'HISTORICAL_ACCEPTANCE', after)
+desktop_recovery(b'HistoricalAcceptance', after)
 recovery(b'RECONCILIATION_REQUIRED', after, ordinary=True)
 review.unlink()
 recovery(b'RECONCILIATION_REQUIRED', after)
+desktop_recovery(b'ReconciliationRequired', after)
 again = call()
 assert again.returncode != 0 and not again.stdout
 assert desktop() == b'Unconfirmed\\n'
@@ -762,6 +803,8 @@ print('PASS: actual non-root Agent independent activation and repeat denial', fl
             "--security-opt", "no-new-privileges", "--pids-limit", "128", "--memory", "512m",
             "--mount", f"type=bind,src={executable},dst=/mnt/agent,readonly",
             "--mount", f"type=bind,src={activation_bridge},dst=/mnt/activate-bridge,readonly",
+            "--mount", f"type=bind,src={review_delivery},dst=/mnt/review-approval,readonly",
+            "--mount", f"type=bind,src={review_pin_delivery},dst=/mnt/review-pin,readonly",
             "--mount", f"type=bind,src={Path(ca).resolve()},dst=/mnt/ca,readonly",
             "--mount", f"type=bind,src={approval},dst=/mnt/approval,readonly",
             "--mount", f"type=bind,src={parent},dst=/mnt/data/lanveriq/enrollment",
@@ -772,11 +815,14 @@ print('PASS: actual non-root Agent independent activation and repeat denial', fl
             raise SystemExit("FAIL: actual independently approved Agent activation fixture")
         print(marker.decode("ascii").strip())
         print("PASS: same-source desktop activation bridge required separate executable pin and independent approval")
+        print("PASS: separate synthetic reviewer delivery and desktop historical recovery on the same TLS identity")
     finally:
         subprocess.run(["docker", "rm", "-f", name], stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, check=False, timeout=15)
         approval.unlink(missing_ok=True)
         issuer_copy.unlink(missing_ok=True)
+        review_delivery.unlink(missing_ok=True)
+        review_pin_delivery.unlink(missing_ok=True)
 else:
     rust_activation("--activate", fingerprint,
                     b"PASS: Rust exact activation accepted and durably recorded")
