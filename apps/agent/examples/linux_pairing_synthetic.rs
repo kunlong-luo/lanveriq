@@ -28,12 +28,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ca = PathBuf::from(args.next().ok_or("public trust root required")?);
     let mode = args.next();
     if args.next().is_some()
-        || mode
-            .as_deref()
-            .is_some_and(|v| {
-                v != "--inspect" && v != "--import-leaf" && v != "--inspect-leaf"
-                    && v != "--activate" && v != "--inspect-activation"
-            })
+        || mode.as_deref().is_some_and(|v| {
+            v != "--inspect"
+                && v != "--import-leaf"
+                && v != "--inspect-leaf"
+                && v != "--activate"
+                && v != "--inspect-activation"
+        })
         || !parent.is_absolute()
         || fs::canonicalize(&parent)? != parent
         || fs::metadata(&parent)?.mode() & 0o777 != 0o700
@@ -82,8 +83,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             if mode == "--activate" {
                 activate_reviewed_identity_once(
-                    true, &bundle, &issuer, &fs::read(ca)?, &input.fingerprint,
-                ).await?;
+                    true,
+                    &bundle,
+                    &issuer,
+                    &fs::read(ca)?,
+                    &input.fingerprint,
+                )
+                .await?;
                 println!("PASS: Rust exact activation accepted and durably recorded");
                 return Ok(());
             }

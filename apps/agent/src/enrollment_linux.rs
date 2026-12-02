@@ -624,14 +624,23 @@ pub async fn activate_reviewed_identity_once(
     }
     let owner = private_bundle_owner(bundle)?;
     inspect_reviewed_leaf(bundle, issuer_ca, expected_fingerprint)?;
-    for name in [ACTIVATION_INTENT, ACTIVATION_ACCEPTED, INTENT_STAGE, ACCEPTED_STAGE] {
+    for name in [
+        ACTIVATION_INTENT,
+        ACTIVATION_ACCEPTED,
+        INTENT_STAGE,
+        ACCEPTED_STAGE,
+    ] {
         require_absent(&bundle.join(name))?;
     }
     let pending = reopen_pending_receipt(bundle)?;
     let request = ActivationRequest::synthetic(pending.device_id);
     let mut identity = private_material(&bundle.join(LEAF_NAME), owner, 16384)?;
     identity.push(b'\n');
-    identity.extend(private_material(&bundle.join(KEY_NAME), owner, MAX_KEY_BYTES)?);
+    identity.extend(private_material(
+        &bundle.join(KEY_NAME),
+        owner,
+        MAX_KEY_BYTES,
+    )?);
     let transport = AgentTlsTransport::local_activation(server_ca, &identity, expected_fingerprint)
         .map_err(|_| PendingCustodyError::UnsafeBundle)?;
     drop(identity);
@@ -704,7 +713,10 @@ mod tests {
             leaf_sha256: "a".repeat(64),
         };
         publish_activation_record(root.path(), ACTIVATION_INTENT, INTENT_STAGE, &record).unwrap();
-        assert!(publish_activation_record(root.path(), ACTIVATION_INTENT, INTENT_STAGE, &record).is_err());
+        assert!(
+            publish_activation_record(root.path(), ACTIVATION_INTENT, INTENT_STAGE, &record)
+                .is_err()
+        );
         assert!(require_absent(&root.path().join(ACTIVATION_INTENT)).is_err());
         assert!(require_absent(&root.path().join(ACTIVATION_ACCEPTED)).is_ok());
     }
