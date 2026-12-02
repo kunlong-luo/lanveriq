@@ -94,6 +94,11 @@ jobs:
           python3 -m unittest discover -s scripts -p 'test_*.py'
       - name: Core L1 component tests, typecheck and build (standard report)
         run: python3 tools/check.py unit web
+      - name: Verify generated Next.js declarations stay untracked
+        run: |
+          test -f apps/web/next-env.d.ts
+          test -z "$(git ls-files -- apps/web/next-env.d.ts)"
+          git check-ignore -q apps/web/next-env.d.ts
       - name: Smoke-test actual production Next.js preview HTTP routes
         working-directory: apps/web
         run: node scripts/verify-built-pages.mjs

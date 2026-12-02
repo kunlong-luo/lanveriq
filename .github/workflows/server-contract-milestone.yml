@@ -79,6 +79,7 @@ jobs:
           cd apps/web
           test "$(pnpm --version)" = "12.23.0"
           pnpm install --frozen-lockfile
+          pnpm exec next typegen
           pnpm exec tsc --noEmit --project tsconfig.contract.json
       - name: Upload generated typechecked client (never deploy)
         uses: actions/upload-artifact@v4

@@ -41,3 +41,6 @@ Tests for touched source, local compile/type/lint, formatting and secrets checks
 
 ## Security
 No hardcoded secrets, private employee data in fixtures, hidden monitoring, insecure TLS, database credentials in frontend, or network-public PostgreSQL. CI tokens minimal permissions; production logs redacted.
+
+### Next.js 生成声明文件（2026-12-03）
+`apps/web/next-env.d.ts`、`.next/`、`*.tsbuildinfo` 是本地/CI 生成物，不提交、不手改；保留 tsconfig include。`pnpm typecheck` 先 `next typegen` 再 `tsc --noEmit`；独立 Orval 契约 CI 也先 typegen。开发/构建由 Next 自动重建声明；不将开发与构建生成路径差异当业务源码。CI 检查文件生成且 Git 未追踪。不改变任何运行时授权或 PF-01 验收。

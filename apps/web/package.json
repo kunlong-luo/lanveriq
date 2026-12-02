@@ -14,7 +14,7 @@
     "accept:local": "python3 scripts/local-owner-web.py run",
     "build": "next build",
     "start": "next start --hostname 127.0.0.1 --port 3100",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "verify:routes": "node scripts/verify-route-contract.mjs"
   },
