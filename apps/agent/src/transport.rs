@@ -958,8 +958,7 @@ impl SyntheticPairingTransport {
         if origin != ENROLL_ORIGIN || ca_pem.is_empty() || ca_pem.len() > 16384 {
             return Err(PairingError::InvalidTrust);
         }
-        let ca = reqwest::Certificate::from_pem(ca_pem)
-            .map_err(|_| PairingError::InvalidTrust)?;
+        let ca = reqwest::Certificate::from_pem(ca_pem).map_err(|_| PairingError::InvalidTrust)?;
         let client = reqwest::Client::builder()
             .tls_backend_rustls()
             .tls_certs_only([ca])
@@ -968,26 +967,40 @@ impl SyntheticPairingTransport {
             .no_proxy()
             .tls_version_min(reqwest::tls::Version::TLS_1_3)
             .tls_version_max(reqwest::tls::Version::TLS_1_3)
-            .resolve("enroll.lanveriq.internal",
-                std::net::SocketAddr::from(([127, 0, 0, 1], 443)))
+            .resolve(
+                "enroll.lanveriq.internal",
+                std::net::SocketAddr::from(([127, 0, 0, 1], 443)),
+            )
             .retry(reqwest::retry::never())
             .connect_timeout(Duration::from_secs(5))
             .timeout(Duration::from_secs(12))
             .pool_max_idle_per_host(0)
-            .build().map_err(|_| PairingError::InvalidTrust)?;
+            .build()
+            .map_err(|_| PairingError::InvalidTrust)?;
         Ok(Self { client })
     }
 
     /// One deliberate submission. No persistence or automatic token replay.
     /// A lost response may already have consumed the token; preserve the
     /// original private bundle and reconcile with the administrator instead.
-    pub async fn submit(self, approved: bool, token: &str, notice: i64,
-                        public_csr: &str) -> Result<PendingPairingReceipt, PairingError> {
-        if !approved || notice < 1 || token.len() != 43
-            || !token.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
+    pub async fn submit(
+        self,
+        approved: bool,
+        token: &str,
+        notice: i64,
+        public_csr: &str,
+    ) -> Result<PendingPairingReceipt, PairingError> {
+        if !approved
+            || notice < 1
+            || token.len() != 43
+            || !token
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
             || public_csr.len() > 16384
             || !public_csr.starts_with("-----BEGIN CERTIFICATE REQUEST-----")
-            || !public_csr.trim_end().ends_with("-----END CERTIFICATE REQUEST-----")
+            || !public_csr
+                .trim_end()
+                .ends_with("-----END CERTIFICATE REQUEST-----")
             || public_csr.contains("PRIVATE KEY")
             || std::env::consts::OS != "linux"
             || !matches!(std::env::consts::ARCH, "x86_64" | "aarch64")
@@ -999,23 +1012,49 @@ impl SyntheticPairingTransport {
             "csr_pem": public_csr, "agent_version": env!("CARGO_PKG_VERSION"),
             "os": {"family":"linux", "arch":std::env::consts::ARCH},
             "capabilities": {}
-        })).map_err(|_| PairingError::InvalidRequest)?;
-        if body.len() > 32768 { return Err(PairingError::InvalidRequest); }
-        let mut response = self.client.post(format!("{ENROLL_ORIGIN}/api/v1/devices/enroll"))
-            .header(CONTENT_TYPE, "application/json").body(body).send().await
+        }))
+        .map_err(|_| PairingError::InvalidRequest)?;
+        if body.len() > 32768 {
+            return Err(PairingError::InvalidRequest);
+        }
+        let mut response = self
+            .client
+            .post(format!("{ENROLL_ORIGIN}/api/v1/devices/enroll"))
+            .header(CONTENT_TYPE, "application/json")
+            .body(body)
+            .send()
+            .await
             .map_err(|_| PairingError::Unconfirmed)?;
         let status = response.status().as_u16();
-        if status == 400 || status == 403 { return Err(PairingError::Rejected); }
-        if status != 202 || !response.headers().get(CONTENT_TYPE)
-            .and_then(|v|v.to_str().ok()).is_some_and(|v|v.starts_with("application/json"))
-            || !response.headers().get(reqwest::header::CACHE_CONTROL)
-                .and_then(|v|v.to_str().ok()).is_some_and(|v|v.split(',').any(|p|p.trim().eq_ignore_ascii_case("no-store")))
+        if status == 400 || status == 403 {
+            return Err(PairingError::Rejected);
+        }
+        if status != 202
+            || !response
+                .headers()
+                .get(CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .is_some_and(|v| v.starts_with("application/json"))
+            || !response
+                .headers()
+                .get(reqwest::header::CACHE_CONTROL)
+                .and_then(|v| v.to_str().ok())
+                .is_some_and(|v| {
+                    v.split(',')
+                        .any(|p| p.trim().eq_ignore_ascii_case("no-store"))
+                })
         {
             return Err(PairingError::Unconfirmed);
         }
         let mut bytes = Vec::new();
-        while let Some(chunk) = response.chunk().await.map_err(|_| PairingError::Unconfirmed)? {
-            if bytes.len() + chunk.len() > MAX_RESPONSE_BYTES { return Err(PairingError::Unconfirmed); }
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|_| PairingError::Unconfirmed)?
+        {
+            if bytes.len() + chunk.len() > MAX_RESPONSE_BYTES {
+                return Err(PairingError::Unconfirmed);
+            }
             bytes.extend_from_slice(&chunk);
         }
         parse_pairing_receipt(status, &bytes)
@@ -1032,7 +1071,12 @@ mod pairing_receipt_tests {
             "schema_version":1, "device_id":device, "enrollment_state":"pending_certificate",
             "server_time":"2026-12-02T01:00:00Z", "request_id":Uuid::now_v7()
         });
-        assert_eq!(parse_pairing_receipt(202, &serde_json::to_vec(&body).unwrap()).unwrap().device_id,device);
+        assert_eq!(
+            parse_pairing_receipt(202, &serde_json::to_vec(&body).unwrap())
+                .unwrap()
+                .device_id,
+            device
+        );
         for status in [200, 201, 302, 400, 403, 429, 503] {
             assert!(parse_pairing_receipt(status, &serde_json::to_vec(&body).unwrap()).is_err());
         }
@@ -1044,9 +1088,15 @@ mod pairing_receipt_tests {
     }
     #[test]
     fn no_arbitrary_or_plaintext_origin_is_accepted() {
-        for origin in ["http://enroll.lanveriq.internal","https://agent.lanveriq.internal","https://evil.example"] {
-            assert!(matches!(SyntheticPairingTransport::new(origin,b"invalid"),
-                Err(PairingError::InvalidTrust)));
+        for origin in [
+            "http://enroll.lanveriq.internal",
+            "https://agent.lanveriq.internal",
+            "https://evil.example",
+        ] {
+            assert!(matches!(
+                SyntheticPairingTransport::new(origin, b"invalid"),
+                Err(PairingError::InvalidTrust)
+            ));
         }
     }
 }
