@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-PF-01 19aa1aec 12 项 CI SUCCESS（独立真实 browser/native/core TLS、Linux 跨 runner 回归）；[4ac07eb6](https://github.com/kunlong-luo/lanveriq/commit/4ac07eb6746e828ac952c1f58fb241983930f4a4) Rust 待审核身份持久化/重开、[b796b63a](https://github.com/kunlong-luo/lanveriq/commit/b796b63a9e54b4a2accbc3277fcccad91fc36cb1) 同次 Web+GPUI 联合验收、[f7ebe3ee](https://github.com/kunlong-luo/lanveriq/commit/f7ebe3ee94501bd7a937c62641ed9d0d398a7580) rustfmt 修复，最新 CI 待验。普通产品/本机 NOT RUN，G-08 OPEN。详见 ACTIVE PLAN。
+PF-01 19aa1aec 12 项 CI SUCCESS（独立真实 browser/native/core TLS、Linux 跨 runner 回归）；[4ac07eb6](https://github.com/kunlong-luo/lanveriq/commit/4ac07eb6746e828ac952c1f58fb241983930f4a4) Rust 待审核身份持久化/重开、[b796b63a](https://github.com/kunlong-luo/lanveriq/commit/b796b63a9e54b4a2accbc3277fcccad91fc36cb1) 同次 Web+GPUI 联合验收、[f7ebe3ee](https://github.com/kunlong-luo/lanveriq/commit/f7ebe3ee94501bd7a937c62641ed9d0d398a7580) rustfmt 修复，Agent 格式修复后新增 custody 单测 FAIL，cf6db54a 修复候选待验；combined CI 待验。普通产品/本机 NOT RUN，G-08 OPEN。详见 ACTIVE PLAN。
 
 ## 证据、历史及维护
 
