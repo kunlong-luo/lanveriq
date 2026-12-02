@@ -135,13 +135,19 @@ mod tests {
         ));
         for (value, notice) in [("short", 1), (&token[..], 0), ("invalid!", 1)] {
             assert!(matches!(
-                execution.pair_synthetic_once(true, value, notice, b"").await,
-                Err(EnrollmentExecutionError::Pairing(PairingError::InvalidRequest))
+                execution
+                    .pair_synthetic_once(true, value, notice, b"")
+                    .await,
+                Err(EnrollmentExecutionError::Pairing(
+                    PairingError::InvalidRequest
+                ))
             ));
         }
         assert!(matches!(
             execution.pair_synthetic_once(true, &token, 1, b"").await,
-            Err(EnrollmentExecutionError::Pairing(PairingError::InvalidTrust))
+            Err(EnrollmentExecutionError::Pairing(
+                PairingError::InvalidTrust
+            ))
         ));
         assert!(!bundle.exists());
         assert_eq!(execution.status(None), EnrollmentStatus::NotPrepared);

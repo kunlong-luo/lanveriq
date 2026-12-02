@@ -2,7 +2,9 @@
 #[cfg(target_os = "linux")]
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    use lanveriq_agent::{enrollment_execution::EnrollmentExecution, enrollment_status::ReviewedTrust};
+    use lanveriq_agent::{
+        enrollment_execution::EnrollmentExecution, enrollment_status::ReviewedTrust,
+    };
     use std::{
         fs,
         io::{BufRead, Read},
