@@ -148,6 +148,159 @@ jobs:
           test ! -e /etc/lanveriq-agent/agent.toml
           echo 'PASS: missing/malformed/writable/symlink/wrong pin and substituted executable rejected; no service or identity writes'
           OCI
+      - name: PF-01 actual offline import with independent approval (networkless disposable OCI)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(id -u)" -ne 0
+          fixture=$(mktemp -d "$RUNNER_TEMP/pf01-review.XXXXXXXX")
+          image="lanveriq-pf01-review-ci:$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          trap 'docker image rm "$image" >/dev/null 2>&1 || true; rm -rf -- "$fixture"' EXIT
+          target=$(cargo +1.100.0 metadata --locked --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
+          test -x "$target/debug/lanveriq-agent"
+          install -m 0755 "$target/debug/lanveriq-agent" "$fixture/agent"
+          # Use the existing pinned Ubuntu base. Package acquisition is only
+          # for the throwaway test image, never in the networkless runtime.
+          docker build -q -t "$image" - <<'DOCKER'
+          FROM ubuntu@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
+          RUN apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=15 -o APT::Update::Error-Mode=any update && apt-get -o Acquire::Retries=3 install -y --no-install-recommends openssl python3 && rm -rf /var/lib/apt/lists/*
+          DOCKER
+          timeout --kill-after=5s 120s docker run --rm -i --network none \
+            --cap-drop ALL --cap-add CHOWN --cap-add SETUID --cap-add SETGID \
+            --cap-add DAC_OVERRIDE --cap-add FOWNER \
+            --security-opt no-new-privileges --pids-limit 128 --memory 512m \
+            --mount "type=bind,src=$fixture/agent,dst=/mnt/agent,readonly" \
+            "$image" /bin/bash -s <<'OCI'
+          set -Eeuo pipefail
+          umask 077
+          test "$(id -u)" -eq 0
+          test ! -e /etc/lanveriq-agent
+          test ! -d /run/systemd/system
+          install -m 0755 /mnt/agent /usr/bin/lanveriq-agent
+          install -d -m 0755 /etc/lanveriq-agent
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, subprocess, time
+
+          uid = 65534
+          data = pathlib.Path("/tmp/pf01-review-data")
+          parent = data / "lanveriq/enrollment"
+          bundle = parent / "agent"
+          bundle.mkdir(parents=True, mode=0o700)
+          for directory in (data, data / "lanveriq", parent, bundle):
+              directory.chmod(0o700)
+              os.chown(directory, uid, uid)
+          device = "00000000-0000-7000-8000-000000000001"
+          request = "00000000-0000-7000-8000-000000000002"
+          key = bundle / "device-p256-private.pem"
+          csr = bundle / "device-p256-request.pem"
+          pending = bundle / "pending-device.json"
+          issuer = parent / "reviewed-client-ca.pem"
+          approval = pathlib.Path("/etc/lanveriq-agent/enrollment-review.json")
+          leaf = pathlib.Path("/tmp/pf01-reviewed-public.pem")
+          ca_key = pathlib.Path("/tmp/pf01-synthetic-ca-key.pem")
+          ext = pathlib.Path("/tmp/pf01-review.ext")
+          target = bundle / "client-leaf.pem"
+
+          def openssl(*args):
+              return subprocess.run(["/usr/bin/openssl", *map(str, args)],
+                                    env={}, capture_output=True, check=True,
+                                    timeout=10).stdout
+
+          # Construct synthetic historical receipt fixture only. Real receipt
+          # acquisition is covered separately by the existing TLS joint.
+          openssl("req", "-new", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
+                  "-nodes", "-sha256", "-subj", "/CN=PF01 Synthetic Review",
+                  "-keyout", key, "-out", csr)
+          pending.write_text(json.dumps({"receipt": {"schema_version": 1,
+              "device_id": device, "request_id": request,
+              "enrollment_state": "pending_certificate",
+              "server_time": "2026-12-02T00:00:00Z"},
+              "csr_sha256": hashlib.sha256(csr.read_bytes()).hexdigest()}))
+          openssl("req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
+                  "-nodes", "-days", "1", "-sha256", "-subj", "/CN=PF01 Synthetic Issuer",
+                  "-keyout", ca_key, "-out", issuer, "-addext",
+                  "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign")
+          ext.write_text("basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\n"
+                         "extendedKeyUsage=clientAuth\nsubjectAltName=URI:urn:uuid:" + device + "\n")
+          openssl("x509", "-req", "-in", csr, "-CA", issuer, "-CAkey", ca_key,
+                  "-set_serial", "1", "-days", "1", "-sha256", "-extfile", ext, "-out", leaf)
+          ca_key.unlink()
+          for path in (key, csr, pending, issuer):
+              path.chmod(0o600)
+              os.chown(path, uid, uid)
+          before = {p: p.read_bytes() for p in (key, csr, pending, issuer)}
+          fingerprint = hashlib.sha256(openssl("x509", "-in", leaf, "-outform", "DER")).hexdigest()
+          material = json.dumps({"fingerprint": fingerprint, "pem": leaf.read_text()}).encode()
+          approved = {"schema_version": 1, "uid": uid, "device_id": device,
+                      "leaf_sha256": fingerprint,
+                      "issuer_pem_sha256": hashlib.sha256(issuer.read_bytes()).hexdigest(),
+                      "expires_unix": int(time.time()) + 300}
+
+          def agent(args, body=b""):
+              return subprocess.run(["/usr/bin/setpriv", "--reuid=65534", "--regid=65534",
+                  "--clear-groups", "--no-new-privs", "/usr/bin/env", "-i",
+                  "XDG_DATA_HOME=" + str(data), "/usr/bin/lanveriq-agent", *args],
+                  input=body, capture_output=True, check=False, timeout=10)
+
+          def unchanged():
+              assert all(p.read_bytes() == value for p, value in before.items())
+              assert not (bundle / "activation-intent.json").exists()
+              assert not (bundle / "activation-accepted.json").exists()
+              assert not (bundle / ".client-leaf.staging").exists()
+
+          def deny(body=material, confirm=True):
+              args = ["enrollment-import-reviewed-leaf"] + (["--confirm"] if confirm else [])
+              out = agent(args, body)
+              assert out.returncode != 0 and not out.stdout
+              unchanged()
+
+          def provision(value):
+              approval.write_text(json.dumps(value))
+              approval.chmod(0o644)
+
+          status = agent(["enrollment-status"])
+          assert status.returncode == 0 and status.stdout == b"AWAITING_REVIEW\n"
+          deny()
+          assert not target.exists()
+          provision(approved)
+          deny(confirm=False)
+          for field, bad in (("uid", 65533), ("device_id", request),
+                             ("leaf_sha256", "0" * 64), ("issuer_pem_sha256", "0" * 64),
+                             ("expires_unix", int(time.time()) - 1)):
+              provision(dict(approved, **{field: bad}))
+              deny()
+              assert not target.exists()
+          provision(approved)
+          approval.chmod(0o666)
+          deny()
+          approval.chmod(0o644)
+          moved = approval.with_suffix(".saved")
+          approval.rename(moved)
+          approval.symlink_to(moved)
+          deny()
+          approval.unlink()
+          moved.rename(approval)
+          deny(b'{"fingerprint":"' + b'0'*64 + b'","pem":"invalid"}')
+          deny(material + b"{}")
+          assert not target.exists()
+          out = agent(["enrollment-import-reviewed-leaf", "--confirm"], material)
+          assert out.returncode == 0 and out.stdout == b"REVIEWED_LEAF\n" and not out.stderr
+          assert target.read_bytes() == leaf.read_bytes()
+          assert target.stat().st_uid == uid and target.stat().st_mode & 0o777 == 0o600
+          unchanged()
+          deny()
+          assert target.read_bytes() == leaf.read_bytes()
+          # Offline status cannot claim reviewed trust from the new leaf alone.
+          status = agent(["enrollment-status"])
+          assert status.returncode == 0 and status.stdout == b"RECONCILIATION_REQUIRED\n"
+          assert not pathlib.Path("/etc/lanveriq-agent/agent.toml").exists()
+          print("PASS: actual non-root offline import requires independent approval and preserves identity; duplicate denied")
+          PY
+          OCI
       - name: Preserve committed Cargo.lock
         uses: actions/upload-artifact@v4
         with:

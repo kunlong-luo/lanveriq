@@ -333,15 +333,13 @@ mod tests {
         let pending_before = fs::read(bundle.join("pending-device.json")).unwrap();
         approval.device_id = uuid::Uuid::now_v7();
         assert!(
-            import_approved(&bundle, &approval, owner, Unreadable, || Some(100), || true)
-                .is_none()
+            import_approved(&bundle, &approval, owner, Unreadable, || Some(100), || true).is_none()
         );
         approval.device_id = device;
         let saved = approval.issuer_pem_sha256.clone();
         approval.issuer_pem_sha256 = "0".repeat(64);
         assert!(
-            import_approved(&bundle, &approval, owner, Unreadable, || Some(100), || true)
-                .is_none()
+            import_approved(&bundle, &approval, owner, Unreadable, || Some(100), || true).is_none()
         );
         approval.issuer_pem_sha256 = saved;
         let mut wrong = serde_json::from_slice::<serde_json::Value>(&wire).unwrap();
@@ -358,14 +356,12 @@ mod tests {
             .is_none()
         );
         assert!(
-            import_approved(&bundle, &approval, owner, Unreadable, || Some(200), || true)
-                .is_none()
+            import_approved(&bundle, &approval, owner, Unreadable, || Some(200), || true).is_none()
         );
         assert!(!target.exists());
         // Approval disappeared while the handoff was being read.
         assert!(
-            import_approved(&bundle, &approval, owner, &wire[..], || Some(100), || false)
-                .is_none()
+            import_approved(&bundle, &approval, owner, &wire[..], || Some(100), || false).is_none()
         );
         let clock = std::cell::Cell::new(100);
         assert!(
@@ -381,13 +377,11 @@ mod tests {
         );
         assert!(!target.exists());
         assert!(
-            import_approved(&bundle, &approval, owner, &wire[..], || Some(100), || true)
-                .is_some()
+            import_approved(&bundle, &approval, owner, &wire[..], || Some(100), || true).is_some()
         );
         assert_eq!(fs::read_to_string(&target).unwrap(), pem);
         assert!(
-            import_approved(&bundle, &approval, owner, Unreadable, || Some(100), || true)
-                .is_none()
+            import_approved(&bundle, &approval, owner, Unreadable, || Some(100), || true).is_none()
         );
         assert_eq!(fs::read(key).unwrap(), key_before);
         assert_eq!(
