@@ -6,6 +6,7 @@ use std::io::{Read, Write};
 
 const REQUEST: &[u8] = b"LANVERIQ_LOCAL_PROBE_V1\n";
 const REHEARSAL_REQUEST: &[u8] = b"LANVERIQ_SYNTHETIC_CSR_V1\n";
+const PAIRING_REQUEST: &[u8] = b"LANVERIQ_SYNTHETIC_PAIRING_V1\n";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ProbeState {
@@ -59,13 +60,14 @@ impl ProbeState {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum SessionMode { Offline, Probe, Rehearsal }
+pub enum SessionMode { Offline, Probe, Rehearsal, Pairing }
 
 fn parse_mode(first: Option<&str>, extra: bool) -> SessionMode {
     if extra { return SessionMode::Offline; }
     match first {
         Some("--local-probe-session") => SessionMode::Probe,
         Some("--local-enrollment-rehearsal") => SessionMode::Rehearsal,
+        Some("--local-synthetic-pairing") => SessionMode::Pairing,
         _ => SessionMode::Offline,
     }
 }
@@ -122,6 +124,21 @@ pub fn request_rehearsal_once() -> crate::enrollment_rehearsal::Rehearsal {
     decode_rehearsal(&stdio_exchange(REHEARSAL_REQUEST))
 }
 
+fn decode_pairing(reply: &[u8]) -> crate::pairing_session::PairingState {
+    use crate::pairing_session::PairingState;
+    match reply {
+        b"PENDING\n" => PairingState::Pending,
+        b"REJECTED\n" => PairingState::Rejected,
+        _ => PairingState::Unconfirmed,
+    }
+}
+
+/// The explicit test parent owns the single token and trust root. This
+/// fixed message carries no token, path, address or identity.
+pub fn request_pairing_once() -> crate::pairing_session::PairingState {
+    decode_pairing(&stdio_exchange(PAIRING_REQUEST))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -131,7 +148,8 @@ mod tests {
         assert_eq!(parse_mode(None, false), SessionMode::Offline);
         assert_eq!(parse_mode(Some("--local-probe-session"), false), SessionMode::Probe);
         assert_eq!(parse_mode(Some("--local-enrollment-rehearsal"), false), SessionMode::Rehearsal);
-        for arg in ["--local-probe-session", "--local-enrollment-rehearsal"] {
+        assert_eq!(parse_mode(Some("--local-synthetic-pairing"), false), SessionMode::Pairing);
+        for arg in ["--local-probe-session", "--local-enrollment-rehearsal", "--local-synthetic-pairing"] {
             assert_eq!(parse_mode(Some(arg), true), SessionMode::Offline);
         }
         assert_eq!(parse_mode(Some("--local-enrollment-rehearsal=x"), false), SessionMode::Offline);
@@ -151,6 +169,23 @@ mod tests {
         }
         assert_eq!(decode(b"PREPARED\n"), ProbeState::Rejected);
     }
+    #[test]
+    fn pairing_reply_is_exact_pending_or_fail_closed() {
+        use crate::pairing_session::PairingState;
+        for (reply, expected) in [
+            (&b"PENDING\n"[..], PairingState::Pending),
+            (&b"REJECTED\n"[..], PairingState::Rejected),
+            (&b"ACTIVE\n"[..], PairingState::Unconfirmed),
+            (&b"PREPARED\n"[..], PairingState::Unconfirmed),
+            (&b"PENDING\nEXTRA"[..], PairingState::Unconfirmed),
+            (&b""[..], PairingState::Unconfirmed),
+        ] {
+            let mut written = Vec::new();
+            assert_eq!(decode_pairing(&exchange(&mut written, reply, PAIRING_REQUEST)), expected);
+            assert_eq!(written, PAIRING_REQUEST);
+        }
+    }
+
     #[test]
     fn ordinary_launch_and_unvalidated_draft_cannot_start() {
         assert!(!ProbeState::new(false).begin(ServerDraft::ValidOffline));

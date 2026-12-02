@@ -62,6 +62,10 @@ def validate(root=DESKTOP):
             assert '"--local-probe-session"' in data
             assert '"--local-enrollment-rehearsal"' in data
             assert 'b"LANVERIQ_SYNTHETIC_CSR_V1\\n"' in data
+            assert '"--local-synthetic-pairing"' in data
+            assert 'b"LANVERIQ_SYNTHETIC_PAIRING_V1\\n"' in data
+            assert 'decode_pairing(&stdio_exchange(PAIRING_REQUEST))' in data
+            assert data.count("stdio_exchange(PAIRING_REQUEST)") == 1
         elif path != pathlib.Path("src/runtime_metadata.rs"):
             assert "std::process" not in data and "Command::new" not in data and "std::env" not in data, path
             assert "std::io::stdin()" not in data and "std::io::stdout()" not in data

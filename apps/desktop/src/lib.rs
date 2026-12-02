@@ -6,6 +6,7 @@ use host_identity::HostIdentity;
 pub mod review;
 pub mod probe_channel;
 pub mod enrollment_rehearsal;
+pub mod pairing_session;
 use review::{Notice, NoticeReview};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
