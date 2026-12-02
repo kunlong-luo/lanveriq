@@ -562,8 +562,20 @@ class PostgreSqlCertificateRegistrationIT {
                           AND action='device_certificate.register'
                         """).setParameter("id", pending.deviceId()).getSingleResult()).longValue());
             }
+            String wrongDigest = review.csrSha256().equals("0".repeat(64))
+                    ? "1".repeat(64) : "0".repeat(64);
+            assertThrows(AccessDeniedException.class, () ->
+                    transaction().execute(ignored ->
+                            registrar.registerForReviewedCsr(pending.deviceId(), wrongDigest, validLeaf)));
+            assertEquals(0L, ((Number) manager.createNativeQuery("""
+                    SELECT COUNT(*) FROM device_credentials WHERE device_id=:id
+                    """).setParameter("id", pending.deviceId()).getSingleResult()).longValue());
+            assertEquals(1L, ((Number) manager.createNativeQuery("""
+                    SELECT COUNT(*) FROM admin_access_log WHERE resource_id=:id
+                      AND action='device_enrollment_csr.read' AND outcome='allowed'
+                    """).setParameter("id", pending.deviceId()).getSingleResult()).longValue());
             var registered = transaction().execute(ignored ->
-                    registrar.register(pending.deviceId(), validLeaf));
+                    registrar.registerForReviewedCsr(pending.deviceId(), review.csrSha256(), validLeaf));
             assertThrows(AccessDeniedException.class, () ->
                     transaction().execute(ignored -> registrar.prepareReview(pending.deviceId())));
             assertNotNull(registered);
