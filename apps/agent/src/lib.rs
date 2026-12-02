@@ -1,9 +1,11 @@
 //! AGT-01 idle lifecycle and AGT-02 isolated synthetic SQLite state.
-//! Explicit Linux-only offline CSR file preparation exists, but no actual
-//! enrollment/activation runtime, live collection, network or recording.
+//! Explicit opt-in Linux enrollment components and offline status inspection.
+//! The default service does not invoke enrollment or activation.
 pub mod config;
 #[cfg(target_os = "linux")]
 pub mod enrollment_linux;
+#[cfg(target_os = "linux")]
+pub mod enrollment_status;
 pub mod first_pin_review;
 pub mod heartbeat_credential_pin;
 pub mod heartbeat_reconciliation;
