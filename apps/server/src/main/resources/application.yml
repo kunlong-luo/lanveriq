@@ -97,6 +97,9 @@ lanveriq:
   # An independent default-OFF console-only operational summary route.
   monitoring:
     overview-http-enabled: ${LANVERIQ_MONITORING_OVERVIEW_HTTP_ENABLED:false}
+  # PF-01 synthetic console enrollment only; no pairing ingress or signer.
+  enrollment:
+    console-http-enabled: false
   device-revocation:
     enabled: ${LANVERIQ_DEVICE_REVOCATION_ENABLED:false}
   # RD-2 release lock, not an enableable feature flag. RustDesk OSS is a

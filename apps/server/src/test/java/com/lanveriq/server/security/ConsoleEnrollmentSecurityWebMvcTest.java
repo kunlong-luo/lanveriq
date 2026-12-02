@@ -1,0 +1,127 @@
+package com.lanveriq.server.security;
+
+import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import com.lanveriq.server.enrollment.AuthenticatedEnrollmentTokenIssuer;
+import com.lanveriq.server.enrollment.ConsoleEnrollmentRestController;
+import com.lanveriq.server.enrollment.EnrollmentTokenIssuer;
+import com.lanveriq.server.enrollment.ReviewedDeviceCertificateRegistrationService;
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+@WebMvcTest(controllers = ConsoleEnrollmentRestController.class)
+@Import({ConsoleEnrollmentHttpSecurityConfiguration.class, ConsoleEnrollmentSecurityWebMvcTest.Security.class})
+@TestPropertySource(properties = {"lanveriq.console.auth.enabled=true",
+        "lanveriq.console.auth.origin=https://console.lanveriq.internal",
+        "lanveriq.enrollment.console-http-enabled=true",
+        "lanveriq.enrollment.notice-version=9",
+        "lanveriq.client-cert-registration.enabled=true"})
+class ConsoleEnrollmentSecurityWebMvcTest {
+    @TestConfiguration(proxyBeanMethods = false)
+    @EnableWebSecurity
+    static class Security {}
+
+    @Autowired MockMvc mvc;
+    @MockitoBean AdminAccountRepository accounts;
+    @MockitoBean AuthenticatedEnrollmentTokenIssuer tokens;
+    @MockitoBean ReviewedDeviceCertificateRegistrationService registration;
+
+    private UsernamePasswordAuthenticationToken admin() {
+        UUID id = UUID.randomUUID();
+        AdminPrincipal principal = mock(AdminPrincipal.class);
+        when(principal.isEnabled()).thenReturn(true);
+        when(principal.userId()).thenReturn(id);
+        when(principal.sessionVersion()).thenReturn(3L);
+        when(accounts.findById(id)).thenReturn(Optional.of(
+                new AdminAccount(id, "synthetic-admin", "mock-hash", null, 3L)));
+        return UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of());
+    }
+
+    private MockHttpServletRequestBuilder issue(UUID group) {
+        return post("/api/v1/enrollments").secure(true)
+                .header("Host", "console.lanveriq.internal")
+                .header("Origin", "https://console.lanveriq.internal")
+                .contentType("application/json").content("{\"group_id\":\"" + group + "\"}");
+    }
+
+    @Test void noSessionOrMissingCsrfCannotIssue() throws Exception {
+        UUID group = UUID.randomUUID();
+        mvc.perform(issue(group).with(csrf())).andExpect(status().isUnauthorized());
+        mvc.perform(issue(group).with(authentication(admin()))).andExpect(status().isForbidden());
+        verifyNoInteractions(tokens, registration);
+    }
+
+    @Test void authorizedIssueUsesServerNoticeAndFixedTtlAndNoStore() throws Exception {
+        UUID group = UUID.randomUUID();
+        var issued = mock(EnrollmentTokenIssuer.IssuedToken.class);
+        when(issued.id()).thenReturn(UUID.randomUUID());
+        when(issued.plaintext()).thenReturn("synthetic-token");
+        when(issued.lifetime()).thenReturn(Duration.ofMinutes(5));
+        when(tokens.issue(group, 9L, Duration.ofMinutes(5))).thenReturn(issued);
+        mvc.perform(issue(group).with(authentication(admin())).with(csrf()))
+                .andExpect(status().isCreated()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.token").value("synthetic-token"))
+                .andExpect(jsonPath("$.policy_notice_version").value(9))
+                .andExpect(jsonPath("$.expires_in_seconds").value(300));
+        verify(tokens).issue(group, 9L, Duration.ofMinutes(5));
+    }
+
+    @Test void scopeDenialAndWrongHostDoNotDiscloseGroup() throws Exception {
+        UUID group = UUID.randomUUID();
+        when(tokens.issue(group, 9L, Duration.ofMinutes(5))).thenThrow(new AccessDeniedException("synthetic"));
+        mvc.perform(issue(group).with(authentication(admin())).with(csrf()))
+                .andExpect(status().isNotFound()).andExpect(content().string(""));
+        mvc.perform(issue(group).header("Host", "agent.lanveriq.internal")
+                .with(authentication(admin())).with(csrf())).andExpect(status().isForbidden());
+        verify(tokens, times(1)).issue(group, 9L, Duration.ofMinutes(5));
+    }
+
+    @Test void reviewAndRegistrationUseExactDeviceAndDigest() throws Exception {
+        UUID device = UUID.randomUUID();
+        var auth = admin();
+        String digest = "a".repeat(64);
+        when(registration.prepareReview(device)).thenReturn(new ReviewedDeviceCertificateRegistrationService.ReviewRequest(
+                device, UUID.randomUUID(), "public-csr", digest, "b".repeat(64)));
+        mvc.perform(get("/api/v1/devices/{id}/enrollment-csr", device).secure(true)
+                .header("Host", "console.lanveriq.internal").with(authentication(auth)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.csrSha256").value(digest));
+        when(registration.registerForReviewedCsr(device, digest, "public-leaf"))
+                .thenReturn(new ReviewedDeviceCertificateRegistrationService.RegisteredCertificate(
+                        device, "c".repeat(64), java.time.Instant.parse("2027-01-01T00:00:00Z")));
+        mvc.perform(post("/api/v1/devices/{id}/client-certificates", device).secure(true)
+                .header("Host", "console.lanveriq.internal")
+                .header("Origin", "https://console.lanveriq.internal").with(authentication(auth)).with(csrf())
+                .contentType("application/json").content("{\"csr_sha256\":\"" + digest
+                        + "\",\"certificate_chain_pem\":\"public-leaf\"}"))
+                .andExpect(status().isCreated());
+        verify(registration).registerForReviewedCsr(device, digest, "public-leaf");
+    }
+
+    @Test void insecureTransportAndOversizeBodyAreRejected() throws Exception {
+        UUID group = UUID.randomUUID();
+        var auth = admin();
+        mvc.perform(issue(group).secure(false).with(authentication(auth)).with(csrf()))
+                .andExpect(status().isForbidden());
+        mvc.perform(issue(group).content("x".repeat(65537)).with(authentication(auth)).with(csrf()))
+                .andExpect(status().isPayloadTooLarge());
+        verifyNoInteractions(tokens, registration);
+    }
+}

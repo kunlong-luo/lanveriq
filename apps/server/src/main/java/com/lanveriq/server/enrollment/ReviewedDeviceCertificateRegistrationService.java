@@ -11,10 +11,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Strictly opt-in internal-only registrar. It is not a certificate authority.
+ * Strictly opt-in registrar. It is not a certificate authority.
  * Only an authenticated server-side admin principal can review/register a
  * signed public leaf against an independently provisioned client CA.
- * No HTTP endpoint exists. Never accept the trust root from request JSON.
+ * Only a separately gated console adapter may call it. Never accept the trust root from request JSON.
  */
 @Service
 @ConditionalOnProperty(prefix = "lanveriq.client-cert-registration", name = "enabled",
@@ -42,6 +42,20 @@ public class ReviewedDeviceCertificateRegistrationService {
         repository.registerReviewed(adminId, deviceId, verified);
         return new RegisteredCertificate(deviceId, verified.fingerprint(),
                 verified.expiresAt());
+    }
+
+    /** Bind the submitted leaf to the exact public CSR independently reviewed by the operator. */
+    @Transactional
+    public RegisteredCertificate registerForReviewedCsr(UUID deviceId, String expectedCsrSha256,
+                                                        String signedPublicChainPem) {
+        if (expectedCsrSha256 == null || !expectedCsrSha256.matches("[0-9a-f]{64}")) {
+            throw new IllegalArgumentException("Invalid CSR digest");
+        }
+        var review = prepareReview(deviceId);
+        if (!review.csrSha256().equals(expectedCsrSha256)) {
+            throw new AccessDeniedException("CSR review binding mismatch");
+        }
+        return register(deviceId, signedPublicChainPem);
     }
 
     /** Internal, audited public CSR handoff to the scoped offline reviewer. */
