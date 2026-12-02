@@ -13,6 +13,7 @@ on:
       - 'apps/server/src/main/java/com/lanveriq/server/enrollment/**'
       - 'apps/agent/examples/linux_pairing_synthetic.rs'
       - 'apps/agent/src/transport.rs'
+      - 'apps/agent/src/enrollment_linux.rs'
   workflow_dispatch:
 permissions:
   contents: read

@@ -3,10 +3,13 @@
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     use lanveriq_agent::{
-        enrollment_linux::{create_offline_p256_csr, reopen_pending_receipt, save_pending_receipt},
+        enrollment_linux::{
+            create_offline_p256_csr, import_reviewed_leaf, inspect_reviewed_leaf,
+            reopen_pending_receipt, save_pending_receipt,
+        },
         transport::SyntheticPairingTransport,
     };
-    use std::{fs, io::BufRead, os::unix::fs::MetadataExt, path::PathBuf};
+    use std::{fs, io::{BufRead, Read}, os::unix::fs::MetadataExt, path::PathBuf};
 
     if std::env::var("GITHUB_ACTIONS").as_deref() != Ok("true")
         || std::env::var("RUNNER_ENVIRONMENT").as_deref() != Ok("github-hosted")
@@ -19,7 +22,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ca = PathBuf::from(args.next().ok_or("public trust root required")?);
     let mode = args.next();
     if args.next().is_some()
-        || mode.as_deref().is_some_and(|v| v != "--inspect")
+        || mode.as_deref().is_some_and(|v| {
+            v != "--inspect" && v != "--import-leaf" && v != "--inspect-leaf"
+        })
         || !parent.is_absolute()
         || fs::canonicalize(&parent)? != parent
         || fs::metadata(&parent)?.mode() & 0o777 != 0o700
@@ -28,9 +33,38 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("invalid private pairing parent".into());
     }
     let bundle = parent.join("agent");
-    if mode.is_some() {
-        reopen_pending_receipt(&bundle)?;
-        println!("PASS: original pending identity reopened without networking");
+    if let Some(mode) = mode {
+        if mode == "--inspect" {
+            reopen_pending_receipt(&bundle)?;
+            println!("PASS: original pending identity reopened without networking");
+            return Ok(());
+        }
+        // CI-only: use the independently provisioned public fixture issuer,
+        // not the external TLS root or a CA selected by the input JSON.
+        let issuer = parent.parent().ok_or("fixture root required")?
+            .join("pki/approved-client-ca.crt");
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct LeafInput {
+            fingerprint: String,
+            pem: Option<String>,
+        }
+        let mut input = Vec::new();
+        std::io::stdin().lock().take(32769).read_to_end(&mut input)?;
+        if input.len() > 32768 {
+            return Err("oversized public leaf input".into());
+        }
+        let input: LeafInput = serde_json::from_slice(&input)?;
+        if mode == "--import-leaf" {
+            import_reviewed_leaf(&bundle, input.pem.ok_or("public leaf required")?.as_bytes(),
+                &issuer, &input.fingerprint)?;
+        } else {
+            if input.pem.is_some() {
+                return Err("unexpected inspection material".into());
+            }
+            inspect_reviewed_leaf(&bundle, &issuer, &input.fingerprint)?;
+        }
+        println!("PASS: reviewed public leaf verified without networking");
         return Ok(());
     }
     let mut token = String::new();

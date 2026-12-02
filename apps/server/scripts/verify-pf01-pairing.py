@@ -91,48 +91,18 @@ def leaf_fingerprint(source):
     return hashlib.sha256(public_openssl("x509", "-in", source, "-outform", "DER")).hexdigest()
 
 
-def deliver_reviewed_leaf(source, destination, trusted_ca, private_key, device, expected):
-    # Independent public issuer trust and the exact authenticated review receipt
-    # are both required. The signer output is outside the client key bundle.
-    # This is an isolated fixture transfer, not a production import API.
-    material = source.read_bytes()
-    if (not 0 < len(material) <= 16384
-            or material.count(b"-----BEGIN CERTIFICATE-----") != 1
-            or not material.startswith(b"-----BEGIN CERTIFICATE-----")
-            or not material.rstrip().endswith(b"-----END CERTIFICATE-----")
-            or b"PRIVATE KEY" in material
-            or not re.fullmatch(r"[0-9a-f]{64}", expected)
-            or leaf_fingerprint(source) != expected):
-        raise ValueError("reviewed fingerprint not confirmed")
-    public_openssl("verify", "-purpose", "sslclient", "-CAfile", trusted_ca,
-                   "-no-CApath", "-no-CAstore", source)
-    san = public_openssl("x509", "-in", source, "-noout", "-ext", "subjectAltName")
-    if [line.strip() for line in san.decode("ascii").splitlines()] != [
-            "X509v3 Subject Alternative Name:", "URI:urn:uuid:" + device]:
-        raise ValueError("wrong leaf device binding")
-    if public_openssl("x509", "-in", source, "-pubkey", "-noout") != public_openssl(
-            "pkey", "-in", private_key, "-pubout"):
-        raise ValueError("wrong leaf key binding")
-    # Exclusive creation: never overwrite any existing public leaf or key.
-    # The private CI directory is already owner-only.
-    fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, "wb") as out:
-        out.write(material)
-        out.flush()
-        os.fsync(out.fileno())
-    directory = os.open(destination.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        os.fsync(directory)
-    finally:
-        os.close(directory)
-
-
-def expect_delivery_rejected(*args):
-    try:
-        deliver_reviewed_leaf(*args)
-    except (ValueError, FileExistsError):
-        return
-    raise AssertionError("unverified or duplicate public leaf was accepted")
+def rust_leaf(mode, source, expected, success):
+    body = {"fingerprint": expected}
+    if source is not None:
+        body["pem"] = source.read_text()
+    result = subprocess.run([rust, str(parent), ca, mode],
+                            input=json.dumps(body).encode(),
+                            capture_output=True, check=False, timeout=20)
+    if success:
+        assert result.returncode == 0
+        assert b"PASS: reviewed public leaf verified without networking" in result.stdout
+    else:
+        assert result.returncode != 0
 
 
 http(console, "/api/v1/enrollments/selection", 401)
@@ -253,20 +223,33 @@ registered = (browser.register(device, signer_leaf.read_text()) if browser else
                                             "certificate_chain_pem": signer_leaf.read_text()}, csrf=True))
 assert registered["deviceId"] == device
 fingerprint = registered["fingerprint"]
-issuer = pki / "approved-client-ca.crt"
 wrong_fp = "0" * 64 if fingerprint != "0" * 64 else "1" * 64
-expect_delivery_rejected(signer_leaf, leaf, issuer, key, device, wrong_fp)
+rust_leaf("--import-leaf", signer_leaf, wrong_fp, False)
 assert not leaf.exists()
-# A different valid leaf under the same CA must not be imported, even when
-# its own fingerprint is provided: the pending device/key binding fails.
 other = pki / "agent.crt"
-expect_delivery_rejected(other, leaf, issuer, key, device, leaf_fingerprint(other))
+rust_leaf("--import-leaf", other, leaf_fingerprint(other), False)
 assert not leaf.exists()
-deliver_reviewed_leaf(signer_leaf, leaf, issuer, key, device, fingerprint)
+# A valid independently signed leaf for the same key but a different issuer
+# cannot pass even if its caller supplies its own correct fingerprint.
+wrong_issuer_leaf = root / "wrong-issuer-reviewed-leaf.crt"
+wrong_signed = subprocess.run(["openssl", "x509", "-req", "-in", str(csr),
+                               "-CA", str(pki / "proxy-ca.crt"),
+                               "-CAkey", str(pki / "proxy-ca.key"),
+                               "-set_serial", "0x" + os.urandom(16).hex(),
+                               "-out", str(wrong_issuer_leaf), "-days", "1",
+                               "-sha256", "-extfile", str(extensions)],
+                              capture_output=True, check=False)
+assert wrong_signed.returncode == 0
+rust_leaf("--import-leaf", wrong_issuer_leaf, leaf_fingerprint(wrong_issuer_leaf), False)
+assert not leaf.exists()
+rust_leaf("--import-leaf", signer_leaf, fingerprint, True)
 assert stat.S_IMODE(leaf.stat().st_mode) == 0o600
-expect_delivery_rejected(signer_leaf, leaf, issuer, key, device, fingerprint)
+rust_leaf("--import-leaf", signer_leaf, fingerprint, False)
+rust_leaf("--inspect-leaf", None, wrong_fp, False)
+rust_leaf("--inspect-leaf", None, fingerprint, True)
 assert leaf_fingerprint(leaf) == fingerprint
-print("PASS: verified public leaf delivery, wrong fingerprint/device and overwrite denied")
+assert hashlib.sha256(key.read_bytes()).digest() == before_key
+print("PASS: Rust public leaf import and fresh-process inspection; wrong issuer/fingerprint/device and overwrite denied")
 assert sql(f"SELECT enrollment_state FROM devices WHERE id='{device}'") == "pending_certificate"
 assert sql(f"SELECT status FROM device_credentials WHERE device_id='{device}'") == "pending"
 http(agent, activation_path, 403, activation,

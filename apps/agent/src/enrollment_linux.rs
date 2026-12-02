@@ -6,6 +6,7 @@
 //! A dedicated service-owned parent directory and OpenSSL 3 are prerequisites.
 //! This is mode-0600 file custody, NOT a hardware-backed/non-exportable key.
 use crate::transport::{PendingPairingReceipt, parse_pairing_receipt};
+use rustls_pki_types::{CertificateDer, pem::PemObject};
 use serde::{Deserialize, Serialize};
 use sha2::Digest;
 use std::fs::{self, DirBuilder, File, OpenOptions};
@@ -380,6 +381,159 @@ pub fn reopen_pending_receipt(bundle: &Path) -> Result<PendingPairingReceipt, Pe
     parse_pairing_receipt(202, &wire).map_err(|_| PendingCustodyError::Unconfirmed)
 }
 
+const LEAF_NAME: &str = "client-leaf.pem";
+const LEAF_STAGE: &str = ".client-leaf.staging";
+
+fn leaf_digest(pem: &[u8]) -> Result<String, PendingCustodyError> {
+    let text = std::str::from_utf8(pem).map_err(|_| PendingCustodyError::UnsafeBundle)?;
+    if pem.len() > 16384
+        || !text.starts_with("-----BEGIN CERTIFICATE-----")
+        || !text.trim_end().ends_with("-----END CERTIFICATE-----")
+        || text.matches("-----BEGIN ").count() != 1
+        || text.matches("-----END ").count() != 1
+        || text.contains("PRIVATE KEY")
+    {
+        return Err(PendingCustodyError::UnsafeBundle);
+    }
+    let der = CertificateDer::from_pem_slice(pem).map_err(|_| PendingCustodyError::UnsafeBundle)?;
+    Ok(format!("{:x}", sha2::Sha256::digest(der.as_ref())))
+}
+
+fn public_output(args: &[&str]) -> Result<Vec<u8>, PendingCustodyError> {
+    let out = Command::new(OPENSSL)
+        .args(args)
+        .env_clear()
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .map_err(|_| PendingCustodyError::UnsafeBundle)?;
+    if !out.status.success() || out.stdout.len() > 4096 {
+        return Err(PendingCustodyError::UnsafeBundle);
+    }
+    Ok(out.stdout)
+}
+
+fn check_reviewed_leaf(
+    bundle: &Path,
+    leaf: &Path,
+    trusted_ca: &Path,
+    expected_fingerprint: &str,
+) -> Result<(), PendingCustodyError> {
+    let pending = reopen_pending_receipt(bundle)?;
+    let owner = private_bundle_owner(bundle)?;
+    let pem = private_material(leaf, owner, 16384)?;
+    if leaf_digest(&pem)? != expected_fingerprint {
+        return Err(PendingCustodyError::UnsafeBundle);
+    }
+    // The caller provisions the issuer independently. Never trust a CA
+    // bundled with the reviewed leaf or obtained from its HTTP response.
+    let ca = private_material(trusted_ca, owner, 16384)?;
+    leaf_digest(&ca)?;
+    if !trusted_ca.is_absolute()
+        || fs::canonicalize(trusted_ca).map_err(|_| PendingCustodyError::UnsafeBundle)?
+            != trusted_ca
+    {
+        return Err(PendingCustodyError::UnsafeBundle);
+    }
+    let ca_path = trusted_ca.to_str().ok_or(PendingCustodyError::UnsafeBundle)?;
+    let leaf_path = leaf.to_str().ok_or(PendingCustodyError::UnsafeBundle)?;
+    run(&[
+        "verify",
+        "-purpose",
+        "sslclient",
+        "-CAfile",
+        ca_path,
+        "-no-CApath",
+        "-no-CAstore",
+        leaf_path,
+    ])
+    .map_err(|_| PendingCustodyError::UnsafeBundle)?;
+    let san = public_output(&["x509", "-in", leaf_path, "-noout", "-ext", "subjectAltName"])?;
+    let expected_san = format!(
+        "X509v3 Subject Alternative Name:\nURI:urn:uuid:{}",
+        pending.device_id
+    );
+    let actual_san = std::str::from_utf8(&san)
+        .map_err(|_| PendingCustodyError::UnsafeBundle)?
+        .lines()
+        .map(str::trim)
+        .collect::<Vec<_>>()
+        .join("\n");
+    if actual_san != expected_san
+        || public_output(&["x509", "-in", leaf_path, "-pubkey", "-noout"])?
+            != public_key(&bundle.join(KEY_NAME), false)?
+    {
+        return Err(PendingCustodyError::UnsafeBundle);
+    }
+    Ok(())
+}
+
+/// Explicit, offline public-leaf import. The expected fingerprint must come
+/// from independently authenticated administrator review, and trusted_ca
+/// from separate local issuer custody. This function authenticates neither
+/// the administrator nor the initial CA provisioning. No activation or send.
+pub fn import_reviewed_leaf(
+    bundle: &Path,
+    pem: &[u8],
+    trusted_ca: &Path,
+    expected_fingerprint: &str,
+) -> Result<(), PendingCustodyError> {
+    private_bundle_owner(bundle)?;
+    reopen_pending_receipt(bundle)?;
+    if leaf_digest(pem)? != expected_fingerprint {
+        return Err(PendingCustodyError::UnsafeBundle);
+    }
+    let stage = bundle.join(LEAF_STAGE);
+    let target = bundle.join(LEAF_NAME);
+    if fs::symlink_metadata(&target).is_ok() {
+        return Err(PendingCustodyError::AlreadyExists);
+    }
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&stage)
+        .map_err(|_| PendingCustodyError::AlreadyExists)?;
+    file.write_all(pem)
+        .and_then(|_| file.sync_all())
+        .map_err(|_| PendingCustodyError::Io)?;
+    drop(file);
+    if let Err(error) = check_reviewed_leaf(bundle, &stage, trusted_ca, expected_fingerprint) {
+        fs::remove_file(&stage).map_err(|_| PendingCustodyError::Io)?;
+        File::open(bundle)
+            .and_then(|f| f.sync_all())
+            .map_err(|_| PendingCustodyError::Io)?;
+        return Err(error);
+    }
+    fs::hard_link(&stage, &target).map_err(|_| PendingCustodyError::AlreadyExists)?;
+    fs::remove_file(&stage).map_err(|_| PendingCustodyError::Io)?;
+    File::open(bundle)
+        .and_then(|f| f.sync_all())
+        .map_err(|_| PendingCustodyError::Io)?;
+    Ok(())
+}
+
+/// Recheck the original pending key, receipt and imported public leaf on
+/// demand. Does not claim that an activated credential is currently valid
+/// on the server. Interrupted imports require administrator reconciliation.
+pub fn inspect_reviewed_leaf(
+    bundle: &Path,
+    trusted_ca: &Path,
+    expected_fingerprint: &str,
+) -> Result<(), PendingCustodyError> {
+    private_bundle_owner(bundle)?;
+    match fs::symlink_metadata(bundle.join(LEAF_STAGE)) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        _ => return Err(PendingCustodyError::Unconfirmed),
+    }
+    check_reviewed_leaf(
+        bundle,
+        &bundle.join(LEAF_NAME),
+        trusted_ca,
+        expected_fingerprint,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -392,6 +546,17 @@ mod tests {
             .permissions(fs::Permissions::from_mode(0o700))
             .tempdir()
             .unwrap()
+    }
+
+    #[test]
+    fn malformed_or_private_pem_cannot_be_imported() {
+        for pem in [
+            &b""[..],
+            &b"-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----"[..],
+            &b"-----BEGIN CERTIFICATE-----\ninvalid\n-----END CERTIFICATE-----"[..],
+        ] {
+            assert!(leaf_digest(pem).is_err());
+        }
     }
 
     #[test]
