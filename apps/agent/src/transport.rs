@@ -984,10 +984,7 @@ fn single_loopback_ca(ca_pem: &[u8]) -> Result<reqwest::Certificate, ()> {
         return Err(());
     }
     let mut certs = CertificateDer::pem_slice_iter(text.as_bytes());
-    let der = certs
-        .next()
-        .ok_or(())?
-        .map_err(|_| ())?;
+    let der = certs.next().ok_or(())?.map_err(|_| ())?;
     if der.is_empty() || certs.next().is_some() {
         return Err(());
     }

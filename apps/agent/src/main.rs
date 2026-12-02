@@ -146,7 +146,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     )
                     .await
                 {
-                    return Err("loopback activation not confirmed; retain original identity".into());
+                    return Err(
+                        "loopback activation not confirmed; retain original identity".into(),
+                    );
                 }
                 println!("HISTORICAL_ACCEPTANCE");
                 Ok(())

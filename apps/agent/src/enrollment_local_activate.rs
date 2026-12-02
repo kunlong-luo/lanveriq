@@ -4,7 +4,9 @@ use crate::{
     enrollment_execution::EnrollmentExecution,
     enrollment_linux::{private_material, reopen_pending_receipt},
     enrollment_local_review::{current_seconds, digest, read_protected_material},
-    enrollment_status::{EnrollmentStatus, ReviewedTrust, inspect_enrollment_status, local_bundle_path},
+    enrollment_status::{
+        EnrollmentStatus, ReviewedTrust, inspect_enrollment_status, local_bundle_path,
+    },
 };
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -37,14 +39,8 @@ fn sha(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
-fn parse_approval(
-    bytes: &[u8],
-    owner: u32,
-    bundle: &Path,
-    now: u64,
-) -> Option<ActivationApproval> {
-    if bytes.len() > 4096
-        || bytes.iter().copied().find(|b| !b.is_ascii_whitespace()) != Some(b'{')
+fn parse_approval(bytes: &[u8], owner: u32, bundle: &Path, now: u64) -> Option<ActivationApproval> {
+    if bytes.len() > 4096 || bytes.iter().copied().find(|b| !b.is_ascii_whitespace()) != Some(b'{')
     {
         return None;
     }
@@ -67,20 +63,15 @@ fn parse_approval(
 }
 
 impl ActivationApproval {
-    fn permits(
-        &self,
-        bundle: &Path,
-        issuer: &Path,
-        server_ca: &[u8],
-        now: u64,
-    ) -> bool {
+    fn permits(&self, bundle: &Path, issuer: &Path, server_ca: &[u8], now: u64) -> bool {
         self.expires_unix > now
             && !server_ca.is_empty()
             && server_ca.len() <= 16384
             && sha(server_ca) == self.server_ca_sha256
             && private_material(issuer, self.uid, 16384)
                 .is_ok_and(|bytes| sha(&bytes) == self.issuer_pem_sha256)
-            && reopen_pending_receipt(bundle).is_ok_and(|pending| pending.device_id == self.device_id)
+            && reopen_pending_receipt(bundle)
+                .is_ok_and(|pending| pending.device_id == self.device_id)
             && inspect_enrollment_status(
                 bundle,
                 Some(ReviewedTrust {
@@ -162,8 +153,7 @@ pub async fn activate_local_loopback(
     };
     activate_approved(&bundle, &approval, &ca, reader, current_seconds, || {
         read_protected_material(Path::new(APPROVAL), 4096).is_some_and(|value| value == bytes)
-            && read_protected_material(Path::new(SERVER_CA), 16384)
-                .is_some_and(|value| value == ca)
+            && read_protected_material(Path::new(SERVER_CA), 16384).is_some_and(|value| value == ca)
     })
     .await
     .is_some()
@@ -217,9 +207,18 @@ mod tests {
             );
         }
         let mut import_only = valid;
-        import_only.as_object_mut().unwrap().remove("server_ca_sha256");
+        import_only
+            .as_object_mut()
+            .unwrap()
+            .remove("server_ca_sha256");
         assert!(
-            parse_approval(&serde_json::to_vec(&import_only).unwrap(), 1000, bundle, 100).is_none()
+            parse_approval(
+                &serde_json::to_vec(&import_only).unwrap(),
+                1000,
+                bundle,
+                100
+            )
+            .is_none()
         );
     }
 

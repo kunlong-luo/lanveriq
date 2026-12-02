@@ -606,6 +606,118 @@ assert not (bundle / "activation-intent.json").exists()
 if native_mode == "1":
     native_credential_action("activate", {"fingerprint": fingerprint},
                              b"PASS: actual native consent triggered durable Rust activation")
+elif os.environ.get("LANVERIQ_SYNTHETIC_PF01_ACTUAL_AGENT", "0") == "1":
+    # Reuse the already isolated actual pairing fixture image. Independently
+    # approve this exact reviewed identity only now, after server registration.
+    assert browser_mode == "0" and os.getuid() != 0
+    assert os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+    assert os.environ.get("RUNNER_OS") == "Linux"
+    issuer_copy = parent / "reviewed-client-ca.pem"
+    assert not issuer_copy.exists()
+    issuer_copy.write_bytes((pki / "approved-client-ca.crt").read_bytes())
+    issuer_copy.chmod(0o600)
+    approval = root / "activation-loopback-approval.json"
+    config = {
+        "schema_version": 1,
+        "uid": os.getuid(),
+        "device_id": device,
+        "bundle_path_sha256": hashlib.sha256(b"/mnt/data/lanveriq/enrollment/agent").hexdigest(),
+        "leaf_sha256": fingerprint,
+        "issuer_pem_sha256": hashlib.sha256(issuer_copy.read_bytes()).hexdigest(),
+        "server_ca_sha256": hashlib.sha256(Path(ca).read_bytes()).hexdigest(),
+        "expires_unix": int(time.time()) + 120,
+    }
+    assert not approval.exists()
+    approval.write_text(json.dumps(config))
+    approval.chmod(0o600)
+    # Synthetic approval is separate from the previous pairing/import
+    # authority. No host /etc, Docker socket or issuer private key is mounted.
+    driver = """
+import json, os, pathlib, subprocess, sys
+assert os.getuid() == 0
+root = pathlib.Path('/etc/lanveriq-agent')
+policy = root / 'enrollment-activate-loopback.json'
+ca = root / 'enrollment-activate-server-ca.pem'
+assert not policy.exists() and not ca.exists()
+ca.write_bytes(pathlib.Path('/mnt/ca').read_bytes())
+ca.chmod(0o644)
+approved = json.loads(pathlib.Path('/mnt/approval').read_bytes())
+uid = approved['uid']
+gid = int(sys.argv[1])
+assert uid > 0 and gid > 0
+parent = pathlib.Path('/mnt/data/lanveriq/enrollment')
+assert parent.stat().st_uid == uid and parent.stat().st_mode & 0o777 == 0o700
+target = parent / 'agent'
+before = {p.name:p.read_bytes() for p in target.iterdir()}
+intent = target / 'activation-intent.json'
+accepted = target / 'activation-accepted.json'
+assert not intent.exists() and not accepted.exists()
+command = ['/usr/bin/setpriv', '--reuid='+str(uid), '--regid='+str(gid),
+           '--clear-groups', '--no-new-privs', '/usr/bin/env', '-i',
+           'XDG_DATA_HOME=/mnt/data', '/mnt/agent', 'enrollment-activate-loopback']
+def call(body=b'ACTIVATE\\n', confirm=True):
+    return subprocess.run(command+(['--confirm'] if confirm else []),
+                          input=body, capture_output=True, timeout=25)
+def deny(body=b'ACTIVATE\\n', confirm=True):
+    out = call(body, confirm)
+    assert out.returncode != 0 and not out.stdout
+    assert {p.name:p.read_bytes() for p in target.iterdir()} == before
+def provision(value):
+    policy.write_text(json.dumps(value))
+    policy.chmod(0o644)
+deny()
+# Import approval, even with all its correct original fields, is not
+# activation approval. Wrong operation schema must be denied.
+provision({k:approved[k] for k in ('schema_version','uid','device_id',
+                                 'leaf_sha256','issuer_pem_sha256','expires_unix')})
+deny()
+provision(approved)
+deny(confirm=False)
+for key, value in [('uid',uid+1), ('device_id','00000000-0000-7000-8000-000000000001'),
+                   ('bundle_path_sha256','0'*64), ('leaf_sha256','0'*64),
+                   ('issuer_pem_sha256','0'*64), ('server_ca_sha256','0'*64),
+                   ('expires_unix',1)]:
+    provision(dict(approved, **{key:value}))
+    deny()
+provision(approved)
+policy.chmod(0o666)
+deny()
+policy.chmod(0o644)
+deny(b'ACTIVATE')
+deny(b'ACTIVATE\\nextra')
+out = call()
+assert out.returncode == 0 and out.stdout == b'HISTORICAL_ACCEPTANCE\\n' and not out.stderr
+assert intent.is_file() and accepted.is_file()
+assert all((target/name).read_bytes() == value for name,value in before.items())
+assert set(p.name for p in target.iterdir()) == set(before) | {intent.name,accepted.name}
+after = {p.name:p.read_bytes() for p in target.iterdir()}
+again = call()
+assert again.returncode != 0 and not again.stdout
+assert {p.name:p.read_bytes() for p in target.iterdir()} == after
+print('PASS: actual non-root Agent independent activation and repeat denial', flush=True)
+"""
+    name = f"lanveriq-pf01-activate-{run_id}-{attempt}"
+    try:
+        result = subprocess.run([
+            "docker", "run", "--rm", "-i", "--name", name, "--network", "host",
+            "--cap-drop", "ALL", "--cap-add", "SETUID", "--cap-add", "SETGID",
+            "--cap-add", "DAC_OVERRIDE", "--cap-add", "FOWNER",
+            "--security-opt", "no-new-privileges", "--pids-limit", "128", "--memory", "512m",
+            "--mount", f"type=bind,src={executable},dst=/mnt/agent,readonly",
+            "--mount", f"type=bind,src={Path(ca).resolve()},dst=/mnt/ca,readonly",
+            "--mount", f"type=bind,src={approval},dst=/mnt/approval,readonly",
+            "--mount", f"type=bind,src={parent},dst=/mnt/data/lanveriq/enrollment",
+            image, "/usr/bin/python3", "-c", driver, str(os.getgid()),
+        ], input=b"", capture_output=True, check=False, timeout=90)
+        marker = b"PASS: actual non-root Agent independent activation and repeat denial\n"
+        if result.returncode or result.stdout != marker:
+            raise SystemExit("FAIL: actual independently approved Agent activation fixture")
+        print(marker.decode("ascii").strip())
+    finally:
+        subprocess.run(["docker", "rm", "-f", name], stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, check=False, timeout=15)
+        approval.unlink(missing_ok=True)
+        issuer_copy.unlink(missing_ok=True)
 else:
     rust_activation("--activate", fingerprint,
                     b"PASS: Rust exact activation accepted and durably recorded")
