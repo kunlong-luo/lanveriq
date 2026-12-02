@@ -11,6 +11,9 @@ on:
       - 'apps/server/src/main/resources/application.yml'
       - 'apps/agent/examples/linux_pairing_synthetic.rs'
       - 'apps/agent/src/enrollment_linux.rs'
+      - 'apps/agent/src/enrollment_execution.rs'
+      - 'apps/agent/src/enrollment_input.rs'
+      - 'apps/agent/src/enrollment_status.rs'
       - 'apps/agent/src/transport.rs'
   workflow_dispatch:
 permissions:

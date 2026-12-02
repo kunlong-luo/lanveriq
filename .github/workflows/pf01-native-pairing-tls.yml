@@ -13,6 +13,8 @@ on:
       - 'apps/desktop/tools/window_smoke.py'
       - 'apps/desktop/tools/enrollment_interaction_smoke.py'
       - 'apps/agent/src/enrollment_linux.rs'
+      - 'apps/agent/src/enrollment_execution.rs'
+      - 'apps/agent/src/enrollment_input.rs'
       - 'apps/web/src/staged-*.tsx'
       - 'apps/web/src/lib/staged-*.ts'
       - 'apps/web/scripts/install-synthetic-pf01-fixture.mjs'
