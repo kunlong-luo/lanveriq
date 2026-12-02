@@ -1094,7 +1094,7 @@ PY
         [[ "$ENROLL_PROXY_PIN" != "$LANVERIQ_CADDY_UPSTREAM_CLIENT_DER_SHA256" ]] || exit 1
         java -jar "$ROOT/apps/server/build/libs/lanveriq-server-0.1.0-SNAPSHOT.jar" \
             --spring.profiles.active=agent-upstream-mtls-acceptance \
-            --lanveriq.console.auth.enabled=true \
+            --lanveriq.console.auth.enabled="$CONSOLE_ENABLED" \
             --lanveriq.console.auth.origin=https://console.lanveriq.internal \
             --lanveriq.enrollment.console-http-enabled=true \
             --lanveriq.enrollment.pairing-http-enabled=true \
