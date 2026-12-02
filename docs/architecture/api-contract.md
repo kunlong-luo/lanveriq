@@ -108,6 +108,8 @@ Response after DB commit:
 
 ### V0.1 one-use enrollment (selected manual certificate issuance pilot)
 
+**PF-01 staged pairing implementation:** [a054b36e](https://github.com/kunlong-luo/lanveriq/commit/a054b36e8c8296863a21f0bebbcae4e5aab5d562) provides the exact POST below behind `lanveriq.enrollment.pairing-http-enabled=false` by default, a dedicated enrollment upstream TLS pin/host, approved configured notice version, 32 KiB fixed body and bounded single-node rate/concurrency. The request's platform/capabilities are syntax-checked only, not trusted or stored as inventory. Returns 202 with the five fields below, 400 malformed/stale configured notice, 403 untrusted ingress or unavailable token/transaction conflict, 413 size, 429 limit; no-store and no secret echo. [0f51a0e7](https://github.com/kunlong-luo/lanveriq/commit/0f51a0e73339c6bffc63938a622e210517cb03b8) consumes only strict pending v7 receipts on a single explicit disposable loopback request, no retry/redirect/system trust. Full TLS routing, GPUI, receipt custody, published OpenAPI and combined L2 are not yet accepted.
+
 `POST /api/v1/devices/enroll` request (to enrollment host; no Agent mTLS certificate yet):
 ~~~json
 {
