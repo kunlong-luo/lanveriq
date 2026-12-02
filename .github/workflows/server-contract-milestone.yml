@@ -62,8 +62,11 @@ jobs:
           install: true
           require-lockfile: true
           cache: false
-      - name: Verify Node 24.22.3 patched runtime (fail closed)
-        run: test "$(node --version)" = "v24.22.3"
+      - name: Verify locked Node and pnpm toolchain (fail closed)
+        working-directory: apps/server/contract-client-check
+        run: |
+          test "$(node --version)" = "v24.22.3"
+          test "$(pnpm --version)" = "12.23.0"
       - name: Generate actual Orval client and check TypeScript
         working-directory: apps/server/contract-client-check
         run: pnpm verify
@@ -74,6 +77,7 @@ jobs:
           mkdir -p apps/web/.generated-contract/model
           cp -a apps/server/contract-client-check/generated/. apps/web/.generated-contract/
           cd apps/web
+          test "$(pnpm --version)" = "12.23.0"
           pnpm install --frozen-lockfile
           pnpm exec tsc --noEmit --project tsconfig.contract.json
       - name: Upload generated typechecked client (never deploy)

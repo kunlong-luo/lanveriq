@@ -2,7 +2,8 @@
 
 Only the **real Springdoc-generated** `../build/contracts/openapi.json` is accepted
 as input. Run the Java 25 / Gradle `test` task first, then from this
-directory run `pnpm install --frozen-lockfile` against the committed
+directory use the same locked pnpm 12.23.0 as the canonical Web package and
+run `pnpm install --frozen-lockfile` against the committed
 `pnpm-lock.yaml`, followed by `pnpm verify`.
 
 This temporary build-only harness uses the mature Orval 8 Fetch + TanStack
