@@ -100,6 +100,7 @@ lanveriq:
   # PF-01 synthetic console enrollment only; no pairing ingress or signer.
   enrollment:
     console-http-enabled: false
+    pairing-http-enabled: false
   device-revocation:
     enabled: ${LANVERIQ_DEVICE_REVOCATION_ENABLED:false}
   # RD-2 release lock, not an enableable feature flag. RustDesk OSS is a

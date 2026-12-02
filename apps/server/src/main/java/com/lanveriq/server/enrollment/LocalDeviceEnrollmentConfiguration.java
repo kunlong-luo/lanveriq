@@ -79,7 +79,8 @@ class LocalDeviceEnrollmentConfiguration {
             throw new IllegalStateException("Local enrollment requires explicit personal development and dedicated offline configuration");
         }
         for (String flag : List.of("lanveriq.bootstrap.enabled",
-                "lanveriq.console.auth.enabled", "lanveriq.agent.ingress.assertions-enabled",
+                "lanveriq.console.auth.enabled", "lanveriq.enrollment.console-http-enabled",
+                "lanveriq.enrollment.pairing-http-enabled", "lanveriq.agent.ingress.assertions-enabled",
                 "lanveriq.agent.activation.http-enabled", "lanveriq.agent.heartbeat.http-enabled",
                 "lanveriq.agent.inventory.http-enabled", "lanveriq.agent.credential-epoch.http-enabled",
                 "lanveriq.device-directory.enabled", "lanveriq.device-directory.http-enabled",
