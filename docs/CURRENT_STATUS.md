@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-PF-01 3aff72a8/0ace43e3 native joint、core/intent-only/规范凭据 PASS；395becd7 core #46840647503/custody #46840647820 PASS。3b9ad170 boundary/docs PASS，Agent #46841203749 E0603（CLI test 私有 parser），本轮保留私有 API 修复并扩展实际 CLI 负测。actual returned joint、真实期限及普通 GPUI build RUNNING；独立 trust pin 未部署，可信写入/本机 NOT RUN。详见 ACTIVE PLAN。
+PF-01 [82735f1e Agent/CLI #46841697719](https://github.com/kunlong-luo/lanveriq/actions/runs/46841697719)、[actual returned joint #46839339224](https://github.com/kunlong-luo/lanveriq/actions/runs/46839339224)、[真实期限 #46839801286](https://github.com/kunlong-luo/lanveriq/actions/runs/46839801286)、[3b9ad170 joint #46841203742](https://github.com/kunlong-luo/lanveriq/actions/runs/46841203742) SUCCESS。新增同 SHA 实际 Agent/ordinary desktop query networkless OCI 正负测待验；独立 host trust pin、普通可信写入与本机 NOT RUN。详见 ACTIVE PLAN。
 
 ## 证据、历史及维护
 

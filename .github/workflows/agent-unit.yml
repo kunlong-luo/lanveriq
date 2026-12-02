@@ -4,6 +4,9 @@ on:
   push:
     paths:
       - 'apps/agent/**'
+      - 'apps/desktop/src/runtime_metadata.rs'
+      - 'apps/desktop/src/host_identity.rs'
+      - 'apps/desktop/src/enrollment_recovery.rs'
       - 'apps/desktop/broker/transaction.rs'
       - 'apps/desktop/broker/apt_plan.rs'
       - 'apps/desktop/broker/apt_executor.rs'
@@ -15,6 +18,9 @@ on:
   pull_request:
     paths:
       - 'apps/agent/**'
+      - 'apps/desktop/src/runtime_metadata.rs'
+      - 'apps/desktop/src/host_identity.rs'
+      - 'apps/desktop/src/enrollment_recovery.rs'
       - 'apps/desktop/broker/transaction.rs'
       - 'apps/desktop/broker/apt_plan.rs'
       - 'apps/desktop/broker/apt_executor.rs'
@@ -56,6 +62,91 @@ jobs:
         run: python3 ../../tools/check.py unit agent
       - name: Test nonrelease local heartbeat session profile
         run: cargo +1.100.0 test --locked --example local_heartbeat_session
+      - name: PF-01 actual Agent and ordinary desktop query (networkless disposable OCI)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(id -u)" -ne 0
+          fixture=$(mktemp -d "$RUNNER_TEMP/pf01-status.XXXXXXXX")
+          trap 'rm -rf -- "$fixture"' EXIT
+          cargo +1.100.0 build --locked --bin lanveriq-agent
+          target=$(cargo +1.100.0 metadata --locked --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
+          install -m 0755 "$target/debug/lanveriq-agent" "$fixture/agent"
+          sha256sum "$fixture/agent" | cut -d ' ' -f1 > "$fixture/pin"
+          rustc +1.100.0 --edition=2024 --crate-name desktop_status_query --crate-type rlib ../desktop/src/lib.rs -o "$fixture/libdesktop_status_query.rlib"
+          cat > "$fixture/query.rs" <<'RS'
+          fn main() {
+              println!("{:?}", desktop_status_query::runtime_metadata::inspect_local_enrollment());
+          }
+          RS
+          rustc +1.100.0 --edition=2024 --extern desktop_status_query="$fixture/libdesktop_status_query.rlib" "$fixture/query.rs" -o "$fixture/query"
+          # Only the disposable container gets root-owned fixture files.
+          # No package manager, service startup, device keys or product approval.
+          docker run --rm -i --network none --cap-drop ALL \
+            --cap-add CHOWN --cap-add SETUID --cap-add SETGID \
+            --security-opt no-new-privileges \
+            --mount "type=bind,src=$fixture/agent,dst=/mnt/agent,readonly" \
+            --mount "type=bind,src=$fixture/pin,dst=/mnt/pin,readonly" \
+            --mount "type=bind,src=$fixture/query,dst=/mnt/query,readonly" \
+            ubuntu@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b /bin/bash -s <<'OCI'
+          set -Eeuo pipefail
+          test "$(id -u)" -eq 0
+          test ! -e /usr/bin/lanveriq-agent
+          test ! -e /etc/lanveriq-agent
+          test ! -d /run/systemd/system
+          data=/tmp/pf01-status-data
+          install -d -m 0700 -o 65534 -g 65534 "$data"
+          install -d -m 0755 /etc/lanveriq-agent
+          install -m 0755 /mnt/agent /usr/bin/lanveriq-agent
+          pin=/etc/lanveriq-agent/enrollment-status.sha256
+          query() {
+            local expected=$1 actual
+            actual=$(/usr/bin/setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
+              /usr/bin/env -i XDG_DATA_HOME="$data" /mnt/query)
+            test "$actual" = "$expected"
+          }
+          query Unconfirmed
+          install -m 0644 /mnt/pin "$pin"
+          query ReconciliationRequired
+          test ! -e "$data/lanveriq"
+          install -d -m 0700 -o 65534 -g 65534 "$data/lanveriq" "$data/lanveriq/enrollment"
+          query NotPrepared
+          test ! -e "$data/lanveriq/enrollment/agent"
+          echo 'PASS: ordinary desktop connector invoked exact real non-root Agent, no identity created'
+          chmod 0755 "$data/lanveriq/enrollment"
+          query ReconciliationRequired
+          chmod 0700 "$data/lanveriq/enrollment"
+          chmod 0666 "$pin"
+          query Unconfirmed
+          chmod 0644 "$pin"
+          printf 'invalid\n' > "$pin"
+          query Unconfirmed
+          printf '%064d\n' 0 > "$pin"
+          query Unconfirmed
+          rm "$pin"
+          ln -s /mnt/pin "$pin"
+          query Unconfirmed
+          rm "$pin"
+          install -m 0644 /mnt/pin "$pin"
+          rm /usr/bin/lanveriq-agent
+          ln -s /mnt/agent /usr/bin/lanveriq-agent
+          query Unconfirmed
+          rm /usr/bin/lanveriq-agent
+          # Mismatched executable would produce a valid-looking status and
+          # leave a marker if incorrectly launched. It must never execute.
+          printf '#!/bin/sh\nprintf x > /tmp/pf01-unapproved-executed\nprintf "NOT_PREPARED\\n"\n' > /usr/bin/lanveriq-agent
+          chmod 0755 /usr/bin/lanveriq-agent
+          query Unconfirmed
+          test ! -e /tmp/pf01-unapproved-executed
+          install -m 0755 /mnt/agent /usr/bin/lanveriq-agent
+          query NotPrepared
+          test ! -e "$data/lanveriq/enrollment/agent"
+          test ! -e /etc/lanveriq-agent/agent.toml
+          echo 'PASS: missing/malformed/writable/symlink/wrong pin and substituted executable rejected; no service or identity writes'
+          OCI
       - name: Preserve committed Cargo.lock
         uses: actions/upload-artifact@v4
         with:
