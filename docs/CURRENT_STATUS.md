@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-PF-01 75dd74c0 15/15 workflows SUCCESS；d7d68c4 Orval 完整构建/类型契约 PASS；9ee59675 8/8 SUCCESS。4c5f264c boundary #46869128464、Agent #46869128374、core #46869128514、joint #46869128511 job 143418309769 SUCCESS（实际三次原生明确操作及重启，仍合成父进程）。7c44dc2a core #46869856102 job 143420843783 原日志确认独立合成 reviewer 交付与同一 TLS 身份恢复 PASS，browser SUCCESS，joint 待验。0b77dbb1 docs/Next/Server/RD-2/preview SUCCESS，真实分页 #46870601479 RUNNING。本轮新增 networkless OCI 普通无参数 GPUI 重启、缺 pin 拒绝与真实固定 Agent exec trace 候选，CI 待验；不写真实宿主机。普通完整配对/导入/激活窗口、持久独立信任交付、浏览器分页、本机仍未完成，PF-01 BLOCKED。此前失败/取消见 ACTIVE PLAN。
+PF-01 75dd74c0 15/15 workflows SUCCESS；d7d68c4 Orval 完整构建/类型契约 PASS；9ee59675 8/8 SUCCESS。4c5f264c boundary #46869128464、Agent #46869128374、core #46869128514、joint #46869128511 job 143418309769 SUCCESS（实际三次原生明确操作及重启，仍合成父进程）。7c44dc2a core #46869856102 job 143420843783 原日志确认独立合成 reviewer 交付与同一 TLS 身份恢复 PASS，browser SUCCESS，joint 待验。0b77dbb1 docs/Next/Server/RD-2/preview SUCCESS，真实分页 #46870601479 job 143423437363 FAIL：双游标/清选择/撤权 PASS、清理后原 scope HTTP/no-store 断言失败，原因待查。本轮新增 networkless OCI 普通无参数 GPUI 重启、缺 pin 拒绝与真实固定 Agent exec trace 候选，CI 待验；不写真实宿主机。普通完整配对/导入/激活窗口、持久独立信任交付、浏览器分页、本机仍未完成，PF-01 BLOCKED。此前失败/取消见 ACTIVE PLAN。
 
 ## 证据、历史及维护
 
