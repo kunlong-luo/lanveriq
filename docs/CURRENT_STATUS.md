@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-**2026-12-03 维护者批准 PF-01 产品优先/分层结项。** 停止逐轮像素调试；保留安全负测、已有准确 SHA 的分层证据及失败，native visual joint 改 milestone 主动触发，普通交互集中验收，非 L3。4316010b 9/9 SUCCESS（普通重启、分页/登出）；31fdc3c8 8/10 SUCCESS，joint FAIL；12428abf joint #46995135522 FAIL（同意后输入等待超时），旧失败保留。7a6dbbb5 新 Agent 独立 observation-only 历史记录/30天开发候选期限、GPUI 独立 pin 固定只读桥接；boundary #46996200747 job 143876166126 SUCCESS（18 mutation/9 fixture/51 Rust/2 timeout），c52437d3 Agent #46996648796 job 143877773135 SUCCESS（105核心单测、独立离线导入/恢复负测；前驱 Rustfmt FAIL 保留），core #46996648711 RUNNING；不延长动作批准、不授予 ReviewedLeaf/激活/服务。本轮补实际合成 history record/pin 独立交付及撤回/错绑负测候选，CI 待验；普通配对输入改明确同意后计时、撤回清除，源码/负测待 CI；普通完整操作待验，PF-01 BLOCKED、71/100、Gate 0/10；失败历史及退出条件见 ACTIVE PLAN。
+**2026-12-03 维护者批准 PF-01 产品优先/分层结项及本机普通交互观察。** 停止逐轮像素调试；4316010b 普通重启、分页/登出 PASS，旧 ordinary import joint FAIL 保留。c52437d3 Agent #46996648796 105 核心单测/实际导入负测 SUCCESS，core #46996648711 job 143877910502 独立 history 材料交付、撤回短期批准后历史核验/错绑拒绝/实际激活/登出 PASS，browser #46996648677 job 143877906810 SUCCESS；b776b3f5 boundary #46997004689 job 143879021199 19 mutation/9 fixture/51 Rust/2 timeout SUCCESS，native candidate #46997004144 仍 RUNNING（依赖/供应链 jobs PASS）。本机先普通无参数启动、只读核验与可用控件同意/撤回观察；真实注册/宿主信任变更未授权，隔离完整业务仍需准备材料及验收，NOT RUN。PF-01 BLOCKED，71/100、Gate 0/10；本机操作卡、准确证据及历史失败见 ACTIVE PLAN。
 
 ## 证据、历史及维护
 

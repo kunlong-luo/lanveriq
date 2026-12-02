@@ -156,7 +156,20 @@
 - [12428abf joint #46995135522](https://github.com/kunlong-luo/lanveriq/actions/runs/46995135522) job 143872385845 最终 FAIL，23:37:25Z denied 窗口 import_consent 后 window_smoke.py:33 wait_for；未到 input_verified/cancel/approved，保留旧失败，按批准新策略不再重复像素调试。c52437d3 Agent Rustfmt/保持有效批准下 replay denial 修复已提交，CI 待验。
 - 同一 PF-01 产品功能模块：普通配对不再进入注册页即创建 masked editor/开始120秒期限（等待管理员及读取告知不消耗 UI 输入时限）；核验 NotPrepared 且明确同意后复用统一 editor/timer，撤回立即清除输入实体和 deadline，旧 timer 按 deadline equality 失效；原 120s 上限、输入规范、一次提交、独立短期授权、服务端 token TTL、离页/取消/迟到结果拒绝不变。合成 input lifecycle 仍保持原 page-entry 测试，未加自动执行/网络/依赖。新增源码边界变异负测；工程手册与测试策略记录批准的 milestone 规则。未本地构建，新精确 SHA native/boundary 待验；持久材料 L2 与普通完整操作仍不认定 PASS。
 - [c52437d3 Agent #46996648796](https://github.com/kunlong-luo/lanveriq/actions/runs/46996648796) job 143877773135 最终 SUCCESS：原日志 105/105 核心 Rust、history_is_bounded_and_cannot_be_used_as_import_approval PASS、实际 non-root 独立离线导入/重复拒绝、same-source reviewed recovery bridge PASS；其他 Agent 测试/Clippy/格式检查随完整 workflow 成功。core #46996648711 与 browser #46996648677 RUNNING；Server #46996648641、Next #46996648621、docs #46996648739、RD-2 #46996648673、preview #46996648658 SUCCESS。7a6dbbb5 core #46996200732/APT #46996200724、ad3fa3d7 core #46996513616/browser #46996513427 被后续提交 CANCELLED，保留、不能作 PASS。12428abf core #46995135558/browser #46995135511 最终 SUCCESS，native 仍待验。最新 b776b3f5 普通配对 UI 源码与测试变化，boundary #46997004689 job 143879021199/native #46997004144 RUNNING；不声称 UI 通过。现已停止叠加功能提交，等待现有安全链在各自精确 SHA 完成，下一轮收敛证据而非重复视觉调试。
-- **PF-01 BLOCKED，下一步：** 核实新 Agent/真实 core history 交付与普通输入时限/源边界编译，整理一次集中业务验收所需独立合成材料/操作和清理。仅在具备实际先决条件后请求一次获批普通客户端所有人观察；不回到像素脚本循环。G-05 冻结，不进入 PF-02，无本机操作。
+- [c52437d3 core #46996648711](https://github.com/kunlong-luo/lanveriq/actions/runs/46996648711) job 143877910502 SUCCESS，原日志 independently delivered historical observation after action approval withdrawal; denied promotion and mismatches、实际独立激活/重复拒绝、同源 bridge、durable ACK/offline reopen、scoped registration/logout PASS；[browser #46996648677](https://github.com/kunlong-luo/lanveriq/actions/runs/46996648677) job 143877906810 SUCCESS，原日志实际双游标/撤权/恢复列表/登出、Web issue/review/registration/same Rust identity activation PASS。新 history L2 合成材料交付子项 PASS（既有 TLS 容器，不等于独立组织批准或 networkless 实证）。同 SHA Windows #46996648807、custody #46996648728 SUCCESS；APT #46996648733 CANCELLED。b776b3f5 [boundary #46997004689](https://github.com/kunlong-luo/lanveriq/actions/runs/46997004689) job 143879021199 SUCCESS，原日志19 mutation、9 fixture、51 Rust pass/4 ignored、2 actual timeout PASS。native #46997004144 dependency 143879019912/supply-chain 143879020112 SUCCESS，candidate 143879020203 RUNNING；不认定实际窗口 PASS。5027e36d docs/Next/RD-2/preview 四项 SUCCESS。
+- **维护者 2026-12-03 本机观察决策：** 自动化安全/后端验收由研发负责，普通 GUI 交互由所有人一次集中操作补齐。现有 host 信任与专用隔离 enrollment bundle 状态未核实；本轮允许普通无参数启动与只读状态观察，不授予新真实注册、安装、系统信任、CA 或服务授权。先使用下述单一启动命令确认可用状态；仅在当前核验明确允许时观察输入框出现/撤回同意清除（可输入无效公有占位字符串，不提交），记录结果；未确认/需要管理员核对则停止，不要求手工生成 pin/JSON 或更改现有身份。后续若需完整配对→审核→导入→激活→重启，须预先准备独立批准的合成隔离环境和自动化清理，不能直接在现有真实身份上演练。所有人观察不是独立 L3，未运行项目不得记 PASS。
+- **PF-01 BLOCKED，下一步：** 根据所有人只读启动/状态反馈，提供一次集中隔离业务验收（不得要求逐项输入路径/UUID/密码）；核实 native candidate 最终结果，保留已通过安全证据及旧失败；通过后更新结项，G-05 冻结，不进入 PF-02。
+ 
+#### 本机普通 GPUI 观察入口（2026-12-03，未执行）
+从现有本机仓库根目录，普通用户执行一次（保留本机改动，不强制清理）：
+ 
+```bash
+git pull --ff-only origin main &&
+cargo +1.100.0 run --locked --offline --manifest-path apps/desktop/Cargo.toml
+```
+ 
+打开设备注册 → 勾选同意一次本地只读身份核验 → 核验原有身份。记下状态文字；若显示尚未准备身份或原待审核身份已核验，只观察对应配对或导入控件的同意/撤回及输入框清除，不点击提交。若状态未确认/需要管理员核对则停止。退出后反馈是否启动、状态文字、可用控件的交互结果；无实际凭据、私钥、指纹或完整 JSON。启动失败仅反馈错误摘要，不安装依赖或修改系统信任。以上仅本机 readiness/交互观察，不等于完整注册验收。
+
 - 71/100，PF 0/8，MVP 16/16（限定），Gate 0/10；G-05 FROZEN/A-03 BLOCKED、G-01～10 OPEN，生产及正式发行 OFF。不进入 PF-02。
 
 ### 正式发行工作（暂缓，不豁免）
