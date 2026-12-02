@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-PF-01 Agent/CLI、实际回传/期限、3b9ad170 joint/native、ordinary query OCI SUCCESS；8a43224e joint #46845758716 SUCCESS，core #46845758375 撤权429 FAIL 保留。1536105b Server/docs/Next PASS，core #46847133504/joint #46847133361 RUNNING。本轮 Web 单叶公有交付/规范 token 校验候选待验；独立信任、普通写入及本机 NOT RUN。详见 ACTIVE PLAN。
+PF-01 Agent/CLI、实际回传/期限、ordinary query OCI PASS；1536105b 独立撤权/过期 core #46847133504、joint #46847133361 SUCCESS。c807d437 Web/Server/docs PASS，公有交付 browser/joint RUNNING。本轮实际 Agent 独立 root approval 离线单叶导入源码候选，未部署批准记录或 issuer；普通 GPUI 写入连接、注册/激活及本机 NOT RUN。详见 ACTIVE PLAN。
 
 ## 证据、历史及维护
 

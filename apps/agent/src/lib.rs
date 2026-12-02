@@ -9,6 +9,8 @@ pub mod enrollment_input;
 #[cfg(target_os = "linux")]
 pub mod enrollment_linux;
 #[cfg(target_os = "linux")]
+pub mod enrollment_local_review;
+#[cfg(target_os = "linux")]
 pub mod enrollment_status;
 pub mod first_pin_review;
 pub mod heartbeat_credential_pin;

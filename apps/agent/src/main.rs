@@ -39,6 +39,12 @@ struct Args {
 enum AgentCommand {
     /// Inspect the standard user-owned enrollment store, offline and read-only.
     EnrollmentStatus,
+    /// Import one independently approved public leaf offline; no activation.
+    EnrollmentImportReviewedLeaf {
+        /// Explicitly confirm this one offline import, not system authorization.
+        #[arg(long)]
+        confirm: bool,
+    },
     /// Collect only Linux OS/CPU/RAM once and stage it in the SQLite outbox.
     Once {
         /// Absolute path to the existing-parent SQLite outbox file.
@@ -90,6 +96,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     home.as_deref(),
                 );
                 println!("{}", status.code());
+                Ok(())
+            }
+            AgentCommand::EnrollmentImportReviewedLeaf { confirm } => {
+                use std::io::IsTerminal;
+                let data_home = std::env::var_os("XDG_DATA_HOME");
+                let home = std::env::var_os("HOME");
+                let stdin = std::io::stdin();
+                if stdin.is_terminal()
+                    || !lanveriq_agent::enrollment_local_review::import_local_reviewed_leaf(
+                        confirm,
+                        data_home.as_deref(),
+                        home.as_deref(),
+                        stdin.lock(),
+                    )
+                {
+                    return Err("offline import not confirmed; retain original identity".into());
+                }
+                println!("REVIEWED_LEAF");
                 Ok(())
             }
             AgentCommand::Once {

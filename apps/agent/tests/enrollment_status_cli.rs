@@ -43,6 +43,16 @@ fn explicit_status_is_redacted_read_only_and_does_not_accept_path_or_config() {
         return;
     }
     status(base, b"NOT_PREPARED\n");
+    for args in [
+        &["enrollment-import-reviewed-leaf"][..],
+        &["enrollment-import-reviewed-leaf", "--confirm"][..],
+        &["enrollment-import-reviewed-leaf", "--confirm", "--issuer", "/tmp/ca"][..],
+    ] {
+        let out = cli(base, args);
+        assert!(!out.status.success());
+        assert!(out.stdout.is_empty());
+        assert!(!parent.join("agent").exists());
+    }
     let bundle = parent.join("agent");
     assert!(!bundle.exists());
     create_offline_p256_csr(&bundle).unwrap();

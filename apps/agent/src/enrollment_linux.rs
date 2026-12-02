@@ -256,7 +256,7 @@ fn private_bundle_owner(bundle: &Path) -> Result<u32, PendingCustodyError> {
     Ok(owner)
 }
 
-fn private_material(path: &Path, owner: u32, max: u64) -> Result<Vec<u8>, PendingCustodyError> {
+pub(crate) fn private_material(path: &Path, owner: u32, max: u64) -> Result<Vec<u8>, PendingCustodyError> {
     let meta = fs::symlink_metadata(path).map_err(|_| PendingCustodyError::UnsafeBundle)?;
     if !meta.is_file()
         || meta.uid() != owner
