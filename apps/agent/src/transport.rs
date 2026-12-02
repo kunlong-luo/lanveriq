@@ -916,7 +916,7 @@ pub enum PairingError {
 }
 
 /// Only a server-created pending identity, not a certificate or activation.
-#[derive(Debug, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct PendingPairingReceipt {
     schema_version: u32,
@@ -926,7 +926,7 @@ pub struct PendingPairingReceipt {
     pub request_id: Uuid,
 }
 
-fn parse_pairing_receipt(status: u16, bytes: &[u8]) -> Result<PendingPairingReceipt, PairingError> {
+pub(crate) fn parse_pairing_receipt(status: u16, bytes: &[u8]) -> Result<PendingPairingReceipt, PairingError> {
     if status == 403 || status == 400 {
         return Err(PairingError::Rejected);
     }

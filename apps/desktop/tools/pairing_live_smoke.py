@@ -66,7 +66,7 @@ def main():
                 or receipt.stat().st_uid != os.getuid()
                 or not 0 < receipt.stat().st_size <= 2048):
             raise RuntimeError("private pending receipt not confirmed")
-        data = json.loads(receipt.read_bytes())
+        data = json.loads(receipt.read_bytes())["receipt"]
         if (data.get("schema_version") != 1 or
                 data.get("enrollment_state") != "pending_certificate" or
                 uuid.UUID(data["device_id"]).version != 7):

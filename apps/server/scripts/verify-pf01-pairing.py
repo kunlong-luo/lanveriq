@@ -189,9 +189,19 @@ key = bundle / "device-p256-private.pem"
 csr = bundle / "device-p256-request.pem"
 pending = bundle / "pending-device.json"
 assert all(stat.S_IMODE(p.stat().st_mode) == 0o600 for p in (key, csr, pending))
-identity = json.loads(pending.read_bytes())
+identity = json.loads(pending.read_bytes())["receipt"]
 device = str(uuid.UUID(identity["device_id"]))
 assert uuid.UUID(device).version == 7 and identity["enrollment_state"] == "pending_certificate"
+# A fresh process must reopen the exact persisted pending record, never
+# create a replacement key or perform an implicit second registration.
+before_key = hashlib.sha256(key.read_bytes()).digest()
+before_pending = pending.read_bytes()
+reopened = subprocess.run([rust, str(parent), ca, "--inspect"], stdin=subprocess.DEVNULL,
+                          capture_output=True, check=False, timeout=20)
+assert reopened.returncode == 0
+assert b"PASS: original pending identity reopened without networking" in reopened.stdout
+assert hashlib.sha256(key.read_bytes()).digest() == before_key and pending.read_bytes() == before_pending
+print("PASS: fresh Rust process reopens original private pending identity")
 assert sql("SELECT count(*) FROM devices") == "1"
 assert sql(f"SELECT enrollment_state FROM devices WHERE id='{device}'") == "pending_certificate"
 assert sql("SELECT count(*) FROM device_credentials") == "0"
