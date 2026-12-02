@@ -103,19 +103,111 @@ fn query(which: Query) -> Option<String> {
 // with disposable fixture programs; no generic command interface is exposed.
 #[cfg(target_os = "linux")]
 fn bounded_query(args: &[&str]) -> Option<String> {
+    bounded_query_inner(args, None)
+}
+
+#[cfg(target_os = "linux")]
+fn bounded_query_inner(args: &[&str], data_home: Option<&std::ffi::OsStr>) -> Option<String> {
     use std::io::Read;
     use std::process::{Command, Stdio};
-    let mut child = Command::new("/usr/bin/timeout")
-        .args(["--kill-after=1s", "3s"]).args(args)
+    let mut command = Command::new("/usr/bin/timeout");
+    command.args(["--kill-after=1s", "3s"]).args(args)
         .env_clear().env("LANG", "C").env("PATH", "/usr/bin:/bin")
-        .current_dir("/").stdin(Stdio::null()).stderr(Stdio::null()).stdout(Stdio::piped())
-        .spawn().ok()?;
+        .current_dir("/").stdin(Stdio::null()).stderr(Stdio::null()).stdout(Stdio::piped());
+    if let Some(value) = data_home {
+        command.env("XDG_DATA_HOME", value);
+    }
+    let mut child = command.spawn().ok()?;
     let mut bytes = Vec::new();
     let read = child.stdout.take().map(|out| out.take(4097).read_to_end(&mut bytes));
     // Always reap the timeout process, even if reading fails or exceeds the cap.
     let status = child.wait().ok()?;
     if !status.success() || !matches!(read, Some(Ok(_))) || bytes.len() > 4096 { return None; }
     String::from_utf8(bytes).ok()
+}
+
+// Root-owned fixed path is a local OS trust boundary, not publisher
+// attestation. An independently provisioned root-owned digest is mandatory;
+// this candidate never provisions or updates that digest or any executable.
+#[cfg(target_os = "linux")]
+fn protected_file(path: &std::path::Path, executable: bool) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    if !path.is_absolute() { return false; }
+    for (index, item) in path.ancestors().enumerate() {
+        let Ok(meta) = std::fs::symlink_metadata(item) else { return false; };
+        if meta.uid() != 0 || meta.mode() & 0o022 != 0 { return false; }
+        if index == 0 {
+            if !meta.is_file() || meta.mode() & 0o7000 != 0
+                || (executable && meta.mode() & 0o111 == 0) {
+                return false;
+            }
+        } else if !meta.is_dir() { return false; }
+    }
+    true
+}
+
+#[cfg(target_os = "linux")]
+fn valid_status_pin(raw: &str) -> Option<&str> {
+    let value = raw.strip_suffix('\n')?;
+    (value.len() == 64 && value.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)))
+        .then_some(value)
+}
+
+fn decode_local_status(raw: &str) -> crate::enrollment_recovery::RecoveryStatus {
+    use crate::enrollment_recovery::RecoveryStatus::*;
+    match raw {
+        "NOT_PREPARED\n" => NotPrepared,
+        "AWAITING_REVIEW\n" => AwaitingReview,
+        "RECONCILIATION_REQUIRED\n" => ReconciliationRequired,
+        _ => Unconfirmed,
+    }
+}
+
+/// Only called from an explicit, consented ordinary-page action. No shell,
+/// user-supplied command, fingerprint, CA, path or service authorization.
+/// Root-managed installation and pin updates must be independently authorized;
+/// a missing or mismatched pin never falls back to a legacy binary.
+pub fn inspect_local_enrollment() -> crate::enrollment_recovery::RecoveryStatus {
+    use crate::enrollment_recovery::RecoveryStatus::Unconfirmed;
+    #[cfg(target_os = "linux")]
+    {
+        use std::{io::Read, path::{Path, PathBuf}};
+        if !matches!(inspect_host_identity(), HostIdentity::PopOs24Amd64 | HostIdentity::Other) {
+            return Unconfirmed;
+        }
+        let binary = Path::new("/usr/bin/lanveriq-agent");
+        let pin = Path::new("/etc/lanveriq-agent/enrollment-status.sha256");
+        if !protected_file(binary, true) || !protected_file(pin, false) {
+            return Unconfirmed;
+        }
+        let mut raw = String::new();
+        let Ok(file) = std::fs::File::open(pin) else { return Unconfirmed; };
+        if file.take(66).read_to_string(&mut raw).is_err() { return Unconfirmed; }
+        let Some(expected) = valid_status_pin(&raw) else { return Unconfirmed; };
+        let Some(digest) = bounded_query(&["/usr/bin/sha256sum", "--", "/usr/bin/lanveriq-agent"]) else {
+            return Unconfirmed;
+        };
+        if digest != format!("{expected}  /usr/bin/lanveriq-agent\n") {
+            return Unconfirmed;
+        }
+        // Pass only the resolved absolute XDG data root, not the ambient
+        // environment, PATH, private trust, credential or configuration.
+        let data = match std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
+            Some(value) => PathBuf::from(value),
+            None => match std::env::var_os("HOME") {
+                Some(value) if !value.is_empty() => PathBuf::from(value).join(".local/share"),
+                _ => return Unconfirmed,
+            },
+        };
+        if !data.is_absolute() { return Unconfirmed; }
+        // Recheck fixed file metadata. Host-root/package updates are outside
+        // this read-only boundary; this is not a signed package attestation.
+        if !protected_file(binary, true) || !protected_file(pin, false) { return Unconfirmed; }
+        bounded_query_inner(&["/usr/bin/lanveriq-agent", "enrollment-status"], Some(data.as_os_str()))
+            .as_deref().map(decode_local_status).unwrap_or(Unconfirmed)
+    }
+    #[cfg(not(target_os = "linux"))]
+    { Unconfirmed }
 }
 
 #[cfg(target_os = "linux")]
@@ -159,6 +251,30 @@ pub fn inspect_runtime() -> (HostIdentity, RuntimeMetadata) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn local_status_never_elevates_unreviewed_or_remote_claims() {
+        use crate::enrollment_recovery::RecoveryStatus::*;
+        assert_eq!(decode_local_status("NOT_PREPARED\n"), NotPrepared);
+        assert_eq!(decode_local_status("AWAITING_REVIEW\n"), AwaitingReview);
+        assert_eq!(decode_local_status("RECONCILIATION_REQUIRED\n"), ReconciliationRequired);
+        for raw in ["", "ACTIVE\n", "REVIEWED_LEAF\n", "HISTORICAL_ACCEPTANCE\n",
+                    "ACTIVATION_UNCONFIRMED\n", "AWAITING_REVIEW\nextra", "NOT_PREPARED"] {
+            assert_eq!(decode_local_status(raw), Unconfirmed);
+        }
+    }
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn status_pin_requires_exact_canonical_digest() {
+        let good = format!("{}\n", "a".repeat(64));
+        assert_eq!(valid_status_pin(&good), Some(good.trim_end()));
+        for raw in ["", &"a".repeat(64), &format!("{}\n", "A".repeat(64)),
+                    &format!("{good}extra"), &format!("{}\r\n", "a".repeat(64))] {
+            assert!(valid_status_pin(raw).is_none());
+        }
+        assert!(!protected_file(std::path::Path::new("relative"), true));
+        assert!(!protected_file(std::path::Path::new("/"), true));
+        assert!(!protected_file(std::path::Path::new("/dev/null"), false));
+    }
     #[test]
     fn package_allowlist_rejects_ambiguous_state() {
         assert_eq!(package("install ok installed|0.1.0~dev1"), "preview_candidate");

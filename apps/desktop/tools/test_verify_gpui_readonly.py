@@ -64,6 +64,19 @@ class GPUIReadonlyTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             guard.validate(self.root)
 
+    def test_local_status_requires_fixed_digest_and_command(self):
+        for old, new in (
+            ('Path::new("/etc/lanveriq-agent/enrollment-status.sha256")', 'Path::new("/tmp/pin")'),
+            ('["/usr/bin/lanveriq-agent", "enrollment-status"]', '["/usr/bin/lanveriq-agent", "send"]'),
+            ("meta.uid() != 0", "meta.uid() != 1000"),
+        ):
+            path = self.root / "src/runtime_metadata.rs"
+            original = path.read_text()
+            self.mutate("src/runtime_metadata.rs", old, new)
+            with self.assertRaises(AssertionError):
+                guard.validate(self.root)
+            path.write_text(original)
+
     def test_process_refresh_rejected(self):
         self.mutate("src/system_summary.rs", "RefreshKind::new()", "RefreshKind::new_all()")
         with self.assertRaises(AssertionError):

@@ -48,7 +48,17 @@ def validate(root=DESKTOP):
             assert '"/usr/bin/dpkg-query"' in data and '"/usr/bin/systemctl"' in data
             assert '"--kill-after=1s", "3s"' in data and "out.take(4097)" in data
             assert ".env_clear()" in data and ".stderr(Stdio::null())" in data
-            assert data.count("std::fs") == 1 and 'std::fs::symlink_metadata("/usr/local/bin/lanveriq-agent")' in data
+            assert data.count("std::fs") == 3 and 'std::fs::symlink_metadata("/usr/local/bin/lanveriq-agent")' in data
+            assert 'Path::new("/usr/bin/lanveriq-agent")' in data
+            assert 'Path::new("/etc/lanveriq-agent/enrollment-status.sha256")' in data
+            assert '["/usr/bin/sha256sum", "--", "/usr/bin/lanveriq-agent"]' in data
+            assert '["/usr/bin/lanveriq-agent", "enrollment-status"]' in data
+            assert "meta.uid() != 0" in data and "meta.mode() & 0o022 != 0" in data
+            assert "meta.mode() & 0o7000 != 0" in data and "path.ancestors()" in data
+            assert "file.take(66)" in data and "valid_status_pin(&raw)" in data
+            assert 'digest != format!("{expected}  /usr/bin/lanveriq-agent\\n")' in data
+            assert data.index("digest != format!") < data.index('bounded_query_inner(&["/usr/bin/lanveriq-agent", "enrollment-status"]')
+            assert 'command.env("XDG_DATA_HOME", value)' in data
             assert not any(t in data for t in ('"/bin/sh"', '"/bin/bash"', '"sudo"', '"start"', '"stop"', '"enable"', '"install"', '"daemon-reload"'))
         else:
             assert "std::fs" not in data, path
@@ -88,9 +98,11 @@ def validate(root=DESKTOP):
             assert "std::process" not in data and "Command::new" not in data and "std::env" not in data, path
             assert "std::io::stdin()" not in data and "std::io::stdout()" not in data
         else:
-            assert data.count("std::env") == 3
+            assert data.count("std::env") == 5
             for name in ("XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "WAYLAND_DISPLAY"):
                 assert f'std::env::var("{name}")' in data
+            for name in ("XDG_DATA_HOME", "HOME"):
+                assert f'std::env::var_os("{name}")' in data
     assert (root / "src/broker_client.rs").is_file()
     main = (root / "src/main.rs").read_text()
     assert '.disabled(true).tooltip("未获独立授权，当前不可操作")' in main

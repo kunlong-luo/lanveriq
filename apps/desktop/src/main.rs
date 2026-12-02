@@ -15,7 +15,7 @@ use lanveriq_desktop_gpui_candidate::{IdleInterval, Page, PackageReview, ThemePr
 
 use lanveriq_desktop_gpui_candidate::review::{runtime_review_gates, Notice, runtime_diagnostic};
 use lanveriq_desktop_gpui_candidate::host_identity::HostIdentity;
-use lanveriq_desktop_gpui_candidate::runtime_metadata::inspect_runtime;
+use lanveriq_desktop_gpui_candidate::runtime_metadata::{inspect_local_enrollment, inspect_runtime};
 use lanveriq_desktop_gpui_candidate::probe_channel::{ProbeState, SessionMode, session_mode, request_once, request_rehearsal_once, request_pairing_once, request_credential_once, request_lifecycle_once, request_recovery_once, request_input_pairing_once, valid_pairing_input};
 use lanveriq_desktop_gpui_candidate::enrollment_recovery::{RecoveryStatus, RecoveryView};
 use lanveriq_desktop_gpui_candidate::enrollment_rehearsal::Rehearsal;
@@ -48,6 +48,7 @@ struct Desktop {
     pairing_input_invalid: bool,
     pairing_input_deadline: Option<std::time::Instant>,
     recovery: RecoveryView,
+    ordinary_recovery: bool,
     system_summary: SystemSummary,
     ime_probe: Option<Entity<InputState>>,
     appearance: ThemePreference,
@@ -90,7 +91,8 @@ impl Desktop {
             pairing_input: None,
             pairing_input_invalid: false,
             pairing_input_deadline: None,
-            recovery: RecoveryView::new(session == SessionMode::Recovery),
+            recovery: RecoveryView::new(matches!(session, SessionMode::Recovery | SessionMode::Offline)),
+            ordinary_recovery: session == SessionMode::Offline,
             credential_action: match session {
                 SessionMode::Import => CredentialAction::Import,
                 SessionMode::Activate => CredentialAction::Activate,
@@ -371,8 +373,10 @@ impl Render for Desktop {
         if page == Page::Enrollment && self.recovery != RecoveryView::Unavailable {
             let recovery = self.recovery;
             content = content.child(panel(cx)
-                .child(section_title("重启身份核验 · 隔离候选"))
-                .child(hint("仅读取原有本地身份与历史回执，不联网、不生成密钥、不重新注册或激活。", cx))
+                .child(section_title(if self.ordinary_recovery { "本地身份核验" } else { "重启身份核验 · 隔离候选" }))
+                .child(hint(if self.ordinary_recovery {
+                    "仅在系统已独立配置可信 Agent 摘要时执行只读核验。未配置或不匹配将停止；不生成密钥、不联网、不注册。"
+                } else { "仅读取原有本地身份与历史回执，不联网、不生成密钥、不重新注册或激活。" }, cx))
                 .child(Checkbox::new("recovery-consent")
                     .label("同意一次本地只读身份核验")
                     .checked(recovery == RecoveryView::Consented)
@@ -387,9 +391,12 @@ impl Render for Desktop {
                         .disabled(recovery != RecoveryView::Consented)
                         .on_click(cx.listener(|this, _, _, cx| {
                             if !this.recovery.begin() { return; }
+                            let ordinary = this.ordinary_recovery;
                             cx.notify();
                             cx.spawn(async move |this, cx| {
-                                let status: RecoveryStatus = cx.background_spawn(async { request_recovery_once() }).await;
+                                let status: RecoveryStatus = cx.background_spawn(async move {
+                                    if ordinary { inspect_local_enrollment() } else { request_recovery_once() }
+                                }).await;
                                 this.update(cx, |this, cx| {
                                     this.recovery.finish(status);
                                     cx.notify();
@@ -402,7 +409,8 @@ impl Render for Desktop {
                             this.recovery.cancel();
                             cx.notify();
                         }))))
-                .child(hint("历史激活成功不是当前在线证明；未确认时保留原身份并请管理员核对。", cx)));
+                .child(hint("历史激活成功不是当前在线证明；未确认时保留原身份并请管理员核对。", cx))
+                .when(self.ordinary_recovery, |panel| panel.child(hint("正式注册、证书导入与激活仍未开放；不自动安装 Agent 或信任材料。", cx))));
         } else if page == Page::Enrollment && self.pairing != PairingState::Unavailable {
             let pairing = self.pairing;
             let action = self.credential_action;

@@ -18,7 +18,7 @@
 
 2026-11-26 跨 runner PG18 恢复 L2 [#45742025955 三 job SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45742025955) 将自动验收 18→19，总分 70→71（同一 GitHub 管理域，非独立 L3）。实体机 DR 与签名 APT/安装准备均不加分；原始证据及历史失败见[修订前固定评分](https://github.com/kunlong-luo/lanveriq/blob/87c83ec02fa50510774e0a3caea30883ea915850/docs/planning/project-scorecard.md)及[发布门禁](release-gap-register.md)。
 
-**本机 16/16（限定本机），WEB-UI-01 DONE：** 详细证据与 NOT RUN 见[本机任务账本](local-mvp-tasks.md)。G-05 FROZEN（Gate OPEN）；PF-01 1d9925d2 隔离执行/重启联合 PASS，GPUI 输入 3aff72a8 原生联合 PASS，intent-only 26c0ff78 core PASS、旧 rustfmt FAIL 后 0ace43e3 Agent PASS；0ace43e3 期限/短值联合 PASS，实际回传及真实期限/取消负测待验，规范凭据/JSON 拒绝待验、实际 Agent 只读入口候选；普通入口未验收，PF 0/8。详见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。独立 L3 和发行许可未取得，71/100 不变。
+**本机 16/16（限定本机），WEB-UI-01 DONE：** 详细证据与 NOT RUN 见[本机任务账本](local-mvp-tasks.md)。G-05 FROZEN（Gate OPEN）；PF-01 1d9925d2 隔离执行/重启联合 PASS，GPUI 输入 3aff72a8 原生联合 PASS，intent-only 26c0ff78 core PASS、旧 rustfmt FAIL 后 0ace43e3 Agent PASS；0ace43e3 期限/短值联合 PASS，实际回传及真实期限/取消负测待验，规范凭据/JSON 拒绝待验、实际 Agent/GPUI 只读入口候选（独立 root 摘要未部署）；普通入口未验收，PF 0/8。详见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。独立 L3 和发行许可未取得，71/100 不变。
 
 **2026-12-02 优化规划：** 长期目标 90/100（18+14+20+14+10+14），非性能实测、非发行阈值；按 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[性能规范](../testing/strategy.md#performance)逐项取得证据。安装/安全需独立批准，当前仍 71/100。
 

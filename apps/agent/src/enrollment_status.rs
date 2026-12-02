@@ -207,7 +207,9 @@ mod tests {
         );
         assert_eq!(
             local_bundle_path(None, Some(OsStr::new("/home/user"))),
-            Some(PathBuf::from("/home/user/.local/share/lanveriq/enrollment/agent"))
+            Some(PathBuf::from(
+                "/home/user/.local/share/lanveriq/enrollment/agent"
+            ))
         );
         assert!(local_bundle_path(Some(OsStr::new("relative")), None).is_none());
         assert!(local_bundle_path(None, Some(OsStr::new("relative"))).is_none());
