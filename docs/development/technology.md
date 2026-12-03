@@ -20,7 +20,7 @@
 | 服务端数据库 | PostgreSQL 18.7（真实 Testcontainers 合成 L2 7/7 CI SUCCESS）、Flyway、Hibernate/JPA；可选 Redis/Lettuce **默认 OFF** | PostgreSQL 是唯一规范存储；Redis 仅可用于 best-effort TTL 提示/健康检查，不作持久 ACK、设备身份或权限源 |
 | Web 控制台 | **Next.js 16.4.5 App Router + React 19.2.0 + TypeScript 7.0.2 + Node 24.22.3（6/6 CI PASS）+ pnpm 12.23.0** | `apps/web` 是唯一 Next.js 主前端（`@lanveriq/web`，本地 3100）；原 Vite 源码已删除，仅存 Git 历史。独立的 `apps/web-next` 已撤销；当前 UI 无正式认证/真实设备接口。 |
 | 组件与状态 | **Base UI React 1.9.0** + 项目内可维护的 shadcn-style 源码组件、Tailwind 4.3.3、Lucide 1.61.0、TanStack Query 5.105.0 | 当前已安装；不要把 Radix、Motion、TanStack Table、Sonner、Zustand、Recharts 等**尚未安装**的候选写成已完成 |
-| 类型生成 | Springdoc 3.2.1（同 Boot4.2 CI SUCCESS） → **Orval（后端 CI 契约候选）** → Fetch/TanStack Query、锁定 Next 依赖类型校验 | 已在合成契约检查跑通过；正式 Next.js 不挂载真实 API hooks；见 [NXT-20](frontend-backend-directory-nxt20.md) |
+| 类型生成 | Springdoc 3.2.1（同 Boot4.2 CI SUCCESS） → **Orval 8.44.0（Web 开发依赖，CI 契约候选）** → Fetch/TanStack Query、锁定 Next 依赖类型校验 | 已在合成契约检查跑通过；正式 Next.js 不挂载真实 API hooks；见 [NXT-20](frontend-backend-directory-nxt20.md) |
 | 浏览器实时通信 | Spring WebSocket + WSS 方案（同源、管理员会话、RBAC）、React Query 收到提示后 refetch | **设计已选，真实 WSS 业务链路未上线**；不用于 Agent 数据 ACK |
 | HTTPS ingress | **Caddy**、独立 console/enroll/agent 主机、专用 CA 与上游 mTLS | 合成验证曾通过，**参考 Caddyfile 禁止直接生产使用**；真实 CA 与网络隔离另审 |
 | Linux 桌面客户端（**本机 12/12 PASS，迁移后 CI PASS**） | apps/desktop：GPUI Kit 0.11.0 / GPUI 0.3.14 / Rust 1.100，七入口原生只读工作区 | 安装、提权、配置写入、签名分发、自启全部未实现；独立 L3 NOT RUN。见 [ADR-0014](../architecture/adrs/0014-gpui-desktop-candidate.md) |

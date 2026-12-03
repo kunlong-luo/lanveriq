@@ -201,6 +201,7 @@ export const retiredRepositoryPaths = [
   'apps/server/mvnw',
   'pom.xml',
   'mvnw',
+  'apps/server/contract-client-check',
   'apps/server/config/application-local.example.yml',
   'docs/development/backend-gradle-reference.md',
   'docs/development/pagevela-reference.md',

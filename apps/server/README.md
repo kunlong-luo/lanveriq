@@ -13,7 +13,7 @@
 | `src/main/resources/` | application 默认安全设置、Flyway schema 迁移 |
 | `src/test/`、`src/integrationTest/`（如存在） | 单元/隔离 PostgreSQL18 Testcontainers 集成和安全负测 |
 | `scripts/` | Linux/Caddy/PG18/Chromium 合成验收、回退/诊断工具；不能直接用于生产部署 |
-| `contract-client-check/` | 与 Next.js TypeScript 客户端保持一致的 OpenAPI 契约验证 |
+| `build/contracts/openapi.json` | Springdoc 测试生成的真实契约；客户端生成/类型检查统一在 [Web](../web/README.md) |
 
 ## 已证明什么，仍未批准什么
 

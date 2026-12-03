@@ -19,4 +19,6 @@
 | `docs/development/standards.md`（配置历史流水） | [完整配置审计、SHA、CI、失败](https://github.com/kunlong-luo/lanveriq/blob/250e2a871bc39c7bc693e8f8ee3d318c72453c49/docs/development/standards.md) | [现行规范](../../development/standards.md) |
 | `docs/README.md`（旧验收导航流水） | [原文](https://github.com/kunlong-luo/lanveriq/blob/250e2a871bc39c7bc693e8f8ee3d318c72453c49/docs/README.md) | [文档导航](../../README.md) |
 
+| `apps/server/contract-client-check/`（退休独立 Node 工程） | [原目录固定 SHA](https://github.com/kunlong-luo/lanveriq/tree/0927cf14648614d0297bc6c524aff36afa829205/apps/server/contract-client-check) | [Web 契约入口](../../../apps/web/README.md) |
+
 保留唯一的独立测试、安全拒绝、旧 CI FAIL 和反例报告在 `docs/development/`、`docs/testing/`、`docs/security/`、[历史验收账本](../../planning/release-readiness-2026-11-13.md) 和 [GitHub Actions](https://github.com/kunlong-luo/lanveriq/actions)；未以标题相似为由删除证据。被移除的旧计划不再允许相对链接或复活为现行执行指南，文档 CI 全目录检查链接。**v0.1 NOT RELEASE READY。**

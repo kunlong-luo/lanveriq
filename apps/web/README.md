@@ -18,6 +18,10 @@
 
 按[本机执行卡](../../docs/operations/mvp13-local-owner-web.md)保存既有私有连接参数、配置受信 CA；从旧临时入口退出并恢复后，在本目录一次性 `pnpm dev:setup` 启用固定 loopback 开发入口。启动 IDEA 专用 Local Web 后端，然后 `pnpm dev`（`dev:local` 为别名）直接运行当前源码的 Next.js dev server，支持热更新，不再构建归档、不在日常启动/退出时改 Caddyfile。Ctrl+C 只停止前端，空闲时还须停止专用后端；固定 Caddy API 路由在后端运行期间仍可访问且受真实认证/RBAC 保护。需关闭入口、切换安全验收或更新代理契约时先 `pnpm dev:off`，正式报告 `pnpm accept:local`。普通 `pnpm dev:preview` 与 build/Pages 永远断开；`pnpm dev:temporary` 保留旧短时验收启动模式。不得修改生产默认或其他 CA/mTLS。
 
+## API 契约检查（仅开发与 CI）
+
+后端真实 Springdoc 契约由 `cd apps/server && ./gradlew test` 生成。在 `apps/web` 下执行 `pnpm install --frozen-lockfile`、`pnpm api:verify`（或分别 `pnpm api:generate`、`pnpm api:typecheck`）。Orval 8.44.0 为开发依赖，[配置](contract-check/orval.config.mjs)只读取同仓真实生成 JSON；输出 `.generated-contract/` 已忽略且不挂载到生产路由。严格 generated-only TypeScript 检查保留 skipLibCheck=false，再使用现行 Next.js 依赖和 tsconfig.contract.json 检查跨应用类型；保留 Fetch/TanStack Query、认证 mutation、两个分页 header marker 和敏感字段拒绝。依赖安装构建脚本仅允许现行审查的 esbuild；单一 Web 锁文件。现有 [契约 CI](../../.github/workflows/server-contract-milestone.yml) 负责 Java 与 Web 跨应用验收，产物仅 CI 归档，不发布。原独立后端 Node 工程已退休，真实业务请求实现不改。
+
 ## 开发者本地预览（不是终端安装）
 
 要求 Node.js 24、Corepack/pnpm 12；在本目录运行：

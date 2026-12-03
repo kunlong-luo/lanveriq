@@ -43,3 +43,5 @@
 **下一步仍是**实际 Agent→mTLS→Spring Boot→PostgreSQL→Next.js 合成设备业务闭环以及 G-05 官方发行信任、APT 防回退高水位和 Pop!_OS COSMIC L3；独立 WORM/法务/SRE 等 Gate 均 OPEN。**v0.1 NOT RELEASE READY，生产联网/采集/远控/自动恢复/CA OFF。**
 
 **2026-12-03 配置/文档治理：** 退休 local 示例与旧 Gradle 示例移出工作树；现行 backend-stack 轻量兼容索引，standards 与 docs 首页精简并固定原文，IDEA 版本校正。原始证据见[归档索引](archive/README.md)。保护退休路径不复活；本机私有忽略配置、独立安全验收、有效 ADR 和历史失败不删除。完整 CI 待复核；不是 PF-01 结项或生产许可。
+
+**契约工程收敛：** 8434f32d 的真实生成/双层类型验证及五项 Web/RD-2 CI 已通过；原契约上传隐藏目录 FAIL 保留。旧 `apps/server/contract-client-check/` 九文件已移除，单一 Web 锁及 [contract-check](../../apps/web/contract-check/orval.config.mjs)，修复后的完整 CI 待复核。原内容见[归档索引](archive/README.md)。

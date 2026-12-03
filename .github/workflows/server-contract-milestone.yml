@@ -76,6 +76,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: lanveriq-v01-milestone-orval-${{ github.sha }}
-          path: apps/web/.generated-contract/
+          path: apps/web/.generated-contract/**/*.ts
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
