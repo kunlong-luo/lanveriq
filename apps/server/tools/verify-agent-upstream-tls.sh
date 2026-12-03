@@ -1833,6 +1833,12 @@ PY
                     printf '%s\n' "$GITHUB_SHA" > "$handoff_dir/source-commit.txt"
                     printf '%s\n' "$GITHUB_RUN_ID" > "$handoff_dir/source-run.txt"
                     hostname > "$handoff_dir/source-host.txt"
+                    source_boot_id="$(cat /proc/sys/kernel/random/boot_id)"
+                    [[ "$source_boot_id" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$ && -s "$handoff_dir/source-host.txt" ]] || {
+                        echo "FAIL: source runner boot identity unavailable" >&2
+                        exit 1
+                    }
+                    printf '%s' "$source_boot_id" | sha256sum | awk '{print $1}' > "$handoff_dir/source-boot-id.sha256"
                     chmod 600 "$handoff_dir"/*
                     echo "PASS: disposable PG18 archive staged for second CI runner; same GitHub admin, NOT independent custody."
                 fi

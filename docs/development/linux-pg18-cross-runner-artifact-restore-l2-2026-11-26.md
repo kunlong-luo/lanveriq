@@ -29,3 +29,5 @@ NOT PROVEN: physical host custody, separate admin/KMS/WORM, SRE signoff, product
 ## 下一项真实退出条件（所有 NOT RUN）
 
 依照[唯一备份运行手册](../operations/backup.md)与 [Issue #6](https://github.com/kunlong-luo/lanveriq/issues/6)，由安全/法务事先批准隔离实验环境及数据，在实际**不同物理主机/独立运维域**上完成备份保管、外部回执/高水位验证、完整恢复和故障注入；独立 SRE/安全/法务签收权限矩阵、介质/钥匙托管、源/目标主机证据、原始恢复日志、RPO/RTO 与回滚记录。**G-01–G-10 全部 OPEN，生产联网、采集、自动恢复、远控、安装和 CA 签发继续 OFF；v0.1 NOT RELEASE READY。**
+
+**2026-12-03 回归及隔离标识修正（新 CI PENDING）：** [ebc7ba69 / Linux #47069028913](https://github.com/kunlong-luo/lanveriq/actions/runs/47069028913) 源事务与 Rust→Chromium SUCCESS，接收 job 144125285709 FAIL，明确为 `source/receiver host separation mismatch`（原始 hostname 值未披露，不能断言确切相同或为空）。保留旧失败与历史 PASS；现行源码在同一 run 的七文件交接中保留非空 hostname 元数据，新增 Linux kernel boot ID SHA-256，严格校验 UUID 格式并拒绝相同 boot digest；不同 hostname 不能替代不同 boot identity。源/接收 SHA、run、文件权限、归档/行指纹、网络隔离均不变。新负例及同名不同 boot 的合成路径测试不接触 Docker。该证据仅区分 Linux 启动实例，不证明不同物理主机、独立运维域、真实 RPO/RTO 或生产许可；G-02/G-08 OPEN。

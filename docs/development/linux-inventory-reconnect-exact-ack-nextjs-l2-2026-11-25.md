@@ -18,7 +18,7 @@
 | 3. 真实断网 | [Linux Batch A 驱动](../../apps/server/tools/verify-agent-upstream-tls.sh) 实际停止 Caddy，Rust revision 2 发送网络失败；SQLite pending 跨重启逐字节相同 | 无伪 ACK、无自动重试、PG18 current 仍为 revision 1 |
 | 4. 明确恢复发送 | 驱动恢复本机 Caddy，额外显式 `recovered` Rust 测试阶段读取 **原有 SQLite revision 2**、发真实 mTLS POST；只接受准确 device/snapshot/revision 的 Spring ACK | Rust pending 清空、last revision=2，重启一致；原请求私有 JSON 可与 PG18 snapshot UUID 和 revision 精确匹配 |
 | 5. 防误放后续队列 | 只在隔离环境新增未提交的 revision 3；之后分别令**同一凭据**在 PG18 过期、吊销，尝试发送 | 真实 HTTP 拒绝、revision 3 在 SQLite 重启后仍待发送；PG18 current 仍精确为 revision 2 |
-| 6. 真后台读刷新 | [Chromium/Playwright L2](../../apps/server/tools/verify-synthetic-rust-chain-browser.py) 不跳过 CA/TLS；先核对同一 source revision 2 的 DB 快照和白名单字段，经原 Spring 当前管理员组角色读，再按真实页面**「手动刷新」**并等待真实 HTTP 响应 | React DOM 只显示一个 authorized device，跨组 404、登出清空 DOM 和 API 401；刷新不是自动轮询 |
+| 6. 真后台读刷新 | [Chromium/Playwright L2](../../tools/verify-synthetic-rust-chain-browser.py) 不跳过 CA/TLS；先核对同一 source revision 2 的 DB 快照和白名单字段，经原 Spring 当前管理员组角色读，再按真实页面**「手动刷新」**并等待真实 HTTP 响应 | React DOM 只显示一个 authorized device，跨组 404、登出清空 DOM 和 API 401；刷新不是自动轮询 |
 
 **强制隔离边界：** `GITHUB_ACTIONS=true`、`RUNNER_OS=Linux`、`LANVERIQ_SYNTHETIC_INVENTORY_CHAIN=1`、`LANVERIQ_SYNTHETIC_LINUX_READONLY_SAMPLE=1`；固定合成 UUID、仅本地 Docker PG18/Caddy、`/tmp` 私有请求和 NSS 临时信任根。正式 Agent 不接入此示例、后台采样或可恢复的定时器；Next.js 页面仅由 CI 在 build 前临时安装，工作树不出现正式身份/采集路由。
 

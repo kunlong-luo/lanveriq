@@ -1,6 +1,7 @@
 """Synthetic-only tests for the same-admin PG18 archive evidence guard."""
 
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -129,10 +130,13 @@ class CrossRunnerBindingTests(unittest.TestCase):
         script = Path(__file__).resolve().parents[1] / "apps/server/tools/verify-pg18-cross-runner-recovery.sh"
         host = subprocess.check_output(["hostname"], text=True).strip()
         sha = "a" * 40
+        boot_digest = hashlib.sha256(Path("/proc/sys/kernel/random/boot_id").read_text().strip().encode()).hexdigest()
+        other_boot_digest = hashlib.sha256(b"synthetic-other-boot").hexdigest()
         fields = {
             "source-commit.txt": sha,
             "source-run.txt": "12345",
-            "source-host.txt": host + "-synthetic-other",
+            "source-host.txt": host,
+            "source-boot-id.sha256": other_boot_digest,
             "source-fingerprint.sha256": "b" * 64,
         }
         cases = [
@@ -140,8 +144,13 @@ class CrossRunnerBindingTests(unittest.TestCase):
             ("source-commit.txt", "invalid", "source commit binding mismatch"),
             ("source-run.txt", "12346", "source workflow run binding mismatch"),
             ("source-run.txt", "invalid", "source workflow run binding mismatch"),
-            ("source-host.txt", host, "source/receiver host separation mismatch"),
-            ("source-host.txt", "", "source/receiver host separation mismatch"),
+            ("source-host.txt", "", "source/receiver hostname metadata missing"),
+            ("source-boot-id.sha256", "invalid", "source/receiver boot identity format mismatch"),
+            ("source-boot-id.sha256", "", "source/receiver boot identity format mismatch"),
+            ("source-boot-id.sha256", boot_digest, "source/receiver boot identity separation mismatch"),
+            # Same hostname with distinct boot identity may reach archive verification,
+            # but the intentionally invalid archive must still stop it before Docker.
+            ("source-host.txt", host, None),
             ("source-fingerprint.sha256", "invalid", "source row fingerprint format mismatch"),
         ]
         for name, value, reason in cases:
@@ -168,8 +177,12 @@ class CrossRunnerBindingTests(unittest.TestCase):
                            PATH=str(bin_dir) + os.pathsep + os.environ["PATH"])
                 result = subprocess.run(["bash", str(script), str(handoff)],
                                         env=env, capture_output=True, text=True, timeout=10)
-                self.assertEqual(result.returncode, 1, result.stderr)
-                self.assertEqual(result.stderr.strip(), "FAIL: " + reason)
+                if reason is None:
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertIn("local PG18 archive evidence refused", result.stderr)
+                else:
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertEqual(result.stderr.strip(), "FAIL: " + reason)
                 self.assertEqual(result.stdout, "")
                 self.assertNotIn("DOCKER_MUST_NOT_RUN", result.stderr)
 

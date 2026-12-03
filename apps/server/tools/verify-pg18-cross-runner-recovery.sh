@@ -15,12 +15,12 @@ dir="$1"
     echo "FAIL: disposable handoff directory missing or linked" >&2
     exit 1
 }
-[[ "$(find "$dir" -mindepth 1 -maxdepth 1 -print | wc -l)" -eq 6 ]] || {
+[[ "$(find "$dir" -mindepth 1 -maxdepth 1 -print | wc -l)" -eq 7 ]] || {
     echo "FAIL: CI handoff contains extra or missing files" >&2
     exit 1
 }
 for name in synthetic-pg18-recovery.dump synthetic-pg18-recovery.evidence.json \
-            source-fingerprint.sha256 source-commit.txt source-run.txt source-host.txt; do
+            source-fingerprint.sha256 source-commit.txt source-run.txt source-host.txt source-boot-id.sha256; do
     file="$dir/$name"
     [[ -f "$file" && ! -L "$file" && "$(stat -c %h "$file")" == 1 ]] || {
         echo "FAIL: missing, linked or multiply-linked CI handoff file" >&2
@@ -31,8 +31,9 @@ done
 source_sha="$(cat "$dir/source-commit.txt")"
 source_run="$(cat "$dir/source-run.txt")"
 source_host="$(cat "$dir/source-host.txt")"
+source_boot_digest="$(cat "$dir/source-boot-id.sha256")"
 expected="$(cat "$dir/source-fingerprint.sha256")"
-# Keep every original binding condition. Report the failing field, never
+# Keep source/run binding and require distinct kernel boot identity. Report only the failing field, never
 # its value (including host identifiers or archive/row digests).
 [[ "$source_sha" =~ ^[a-f0-9]{40}$ && "$source_sha" == "$GITHUB_SHA" ]] || {
     echo "FAIL: source commit binding mismatch" >&2
@@ -43,8 +44,22 @@ expected="$(cat "$dir/source-fingerprint.sha256")"
     exit 1
 }
 receiver_host="$(hostname)"
-[[ -n "$source_host" && -n "$receiver_host" && "$source_host" != "$receiver_host" ]] || {
-    echo "FAIL: source/receiver host separation mismatch" >&2
+[[ -n "$source_host" && -n "$receiver_host" ]] || {
+    echo "FAIL: source/receiver hostname metadata missing" >&2
+    exit 1
+}
+# Hostnames may be reused across disposable runner instances. A distinct
+# kernel boot ID is required even when hostnames differ. This is not
+# independent physical-host attestation or custody.
+receiver_boot_id="$(cat /proc/sys/kernel/random/boot_id)"
+[[ "$receiver_boot_id" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$ &&
+   "$source_boot_digest" =~ ^[a-f0-9]{64}$ ]] || {
+    echo "FAIL: source/receiver boot identity format mismatch" >&2
+    exit 1
+}
+receiver_boot_digest="$(printf '%s' "$receiver_boot_id" | sha256sum | awk '{print $1}')"
+[[ "$source_boot_digest" != "$receiver_boot_digest" ]] || {
+    echo "FAIL: source/receiver boot identity separation mismatch" >&2
     exit 1
 }
 [[ "$expected" =~ ^[a-f0-9]{64}$ ]] || {

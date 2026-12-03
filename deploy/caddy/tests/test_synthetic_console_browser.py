@@ -11,7 +11,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 HARNESS = ROOT / "apps/server/tools/verify-agent-upstream-tls.sh"
 WORKFLOW = ROOT / ".github/workflows/console-https-synthetic.yml"
-BROWSER = ROOT / "apps/server/tools/verify-synthetic-console-browser.py"
+BROWSER = ROOT / "tools/verify-synthetic-console-browser.py"
 REFERENCE = ROOT / "deploy/caddy/Caddyfile.reference"
 
 
