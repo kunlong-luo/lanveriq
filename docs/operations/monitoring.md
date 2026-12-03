@@ -24,3 +24,7 @@ Track active WSS connections, rejected Origin/auth/scope upgrades, slow-consumer
 
 ## Auditability
 Record admin data search/export/playback, denied access, enrollment, policy changes and retention deletion. Deny unaudited raw file access to video.
+
+## Private service health
+
+Use the existing local read-only smoke probe for ordinary HTTP loopback only. It rejects redirects, non-JSON, duplicate status, non-UP, component/detail disclosure, and anonymous device reads; never emits raw response bodies. Actuator UP is service/dependency health, not a device status, permission check, release approval, or full transaction acceptance. Do not expose management routes through Caddy. Any future container readiness/liveness, resource/retention settings and log collector require real topology and load evidence; avoid restarting a healthy process merely because optional Redis is down. See [deployment](../architecture/deployment.md).

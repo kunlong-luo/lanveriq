@@ -75,3 +75,5 @@ Redis 复用现有 `spark-redis`（默认 loopback 6379、逻辑库 0），`LANV
 日志统一 application.yml：INFO，Boot 默认控制台格式，SQL/绑定/提取与 HTTP wire 日志关闭，Lettuce/PG JDBC WARN；无默认日志文件。如本机确需文件，先准备仅当前用户可访问的 XDG state 日志目录，再通过 Spring Boot `LOGGING_FILE_NAME` 显式指定绝对路径；滚动 10MB、7 个日周期、归档总量 100MB（不是当前文件的硬磁盘上限）。未来 prod 保留 ECS JSON stdout 格式，生产 guard 仍拒绝启动。不得记录密码、token、Cookie、私钥、CSR 原文、设备原始材料；运行日志不替代事务审计，日志级别设置不等同于已证明全部代码脱敏。依据 [Boot 日志规范](https://docs.spring.io/spring-boot/reference/features/logging.html)；参考 [Merchivra 工程规范（固定参考 SHA）](https://github.com/kunlong-luo/merchivra/blob/771fb18a31895050131b4799fcf5c59e91c646e6/docs/governance/engineering-standards.md)，保留 Lanveriq 专有安全边界与现有环境变量契约。
 
 Redis 隔离集成验收：复用 `integrationTest`，`RedisSharedAclIT` 使用一次性官方 Redis 8.2.11 Alpine 容器和随机合成 ACL 凭据、真实 Lettuce 与现有 hint bean，验证 90 秒上限、真实过期、跨项目 GET/SET 拒绝、ACL DRYRUN 危险命令拒绝及错误认证降级。它不启动共享 `spark-redis`，不等于实际主机 ACL 验收。普通 `test` 仍不启动容器。
+
+私有 health：现有 `bash tools/verify-local-server.sh [port]` 仅用于普通本机 HTTP 回环服务，200/JSON UP 且无组件详情，随后匿名设备列表必须 403；拒绝 curlrc、代理、跳转、非 JSON、重复字段、超限响应；不打印原文。mTLS 独立验收，不允许为探针关闭 TLS。无应用生产 Dockerfile/Compose，正式容器拓扑仍待独立批准。

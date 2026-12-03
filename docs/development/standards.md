@@ -50,6 +50,8 @@
 
 **OpenAPI/Orval 契约治理（2026-12-03）：** 参考 [Merchivra 生成生命周期](https://github.com/kunlong-luo/merchivra/blob/e5710a3e155027e5d3b8b44b0647437985691e85/apps/web/scripts/ensure-orval-generated.mjs) 的单一入口、GET query/POST mutation、生成物防漂移；Lanveriq 仅一份 Springdoc 实际生成契约，不复制静态多域 JSON 或生成缓存。复用 Server 校验器作为 api:generate 前置，拒绝非内部引用与非唯一 Cookie 认证替代项；CI 强制 fresh test、双层真实 typecheck、生成物未跟踪。DTO 断言在既有 typecheck.ts 集中，generated-client.ts 保留实际 hook 及 DTO 桥接，禁止以文本标记代替类型。普通/owner 运行时实现、路由与认证不变，不提前发布候选客户端。
 
+**Docker/私有 health 准入（2026-12-03）：** 参考 Merchivra 多阶段构建、非 root、最小运行依赖、固定端点/超时/JSON 探针。Lanveriq 未批准 Server/Web 容器拓扑，不新增 Dockerfile/Compose 或直接复制跨容器 HTTP；保留现有 RustDesk/GPUI 隔离 fixture。复用本机 verify-local-server.sh，固定 HTTP loopback、禁 curlrc/代理/跳转、5s/64KiB、严格 200/JSON UP 且仅 status/标准 groups，匿名设备 GET 必须 403，拒绝详情、重复字段和超限；无响应原文。未来容器非 root/最小能力/私有网络/明确可写目录/镜像 provenance/日志及资源预算须单独验收，mTLS 不降级，管理端口不公开；生产仍 OFF。
+
 ## Naming
 Rust: snake_case modules, PascalCase types; Java: conventional packages such as `com.lanveriq.server.devices`; frontend: feature folders and explicitly named hooks/components. API resources kebab-case; JSON field names snake_case across server and agent with documented mapping in TS client. UUID device/event identifiers, UTC timestamps.
 
