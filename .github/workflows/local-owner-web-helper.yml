@@ -5,10 +5,10 @@ on:
     paths:
       - 'apps/web/tools/local-owner-web.py'
       - 'apps/web/tools/test_local_owner_web.py'
-      - 'apps/web/tools/local-owner-heartbeat.py'
-      - 'apps/web/tools/test_local_owner_heartbeat.py'
-      - 'apps/web/tools/local-owner-renewal.py'
-      - 'apps/web/tools/test_local_owner_renewal.py'
+      - 'tools/local-owner-heartbeat.py'
+      - 'tools/test_local_owner_heartbeat.py'
+      - 'tools/local-owner-renewal.py'
+      - 'tools/test_local_owner_renewal.py'
       - '.github/workflows/local-owner-web-helper.yml'
 permissions:
   contents: read
@@ -23,8 +23,8 @@ jobs:
       - name: Test renderer, denial checks and recovery guards (no host writes)
         run: |
           python3 apps/web/tools/test_local_owner_web.py
-          python3 apps/web/tools/test_local_owner_heartbeat.py
-          python3 apps/web/tools/test_local_owner_renewal.py
+          python3 tools/test_local_owner_heartbeat.py
+          python3 tools/test_local_owner_renewal.py
       - name: Adapt actual Caddy 2.11.9 syntax in disposable container (no host network)
         run: |
           set -euo pipefail
@@ -123,7 +123,7 @@ jobs:
           import importlib.util
           from pathlib import Path
           import sys
-          spec = importlib.util.spec_from_file_location("heartbeat", Path("apps/web/tools/local-owner-heartbeat.py"))
+          spec = importlib.util.spec_from_file_location("heartbeat", Path("tools/local-owner-heartbeat.py"))
           heartbeat = importlib.util.module_from_spec(spec)
           spec.loader.exec_module(heartbeat)
           device = "00000000-0000-7000-8000-000000000001"
@@ -149,7 +149,7 @@ jobs:
           import importlib.util
           from pathlib import Path
           import sys
-          spec = importlib.util.spec_from_file_location("heartbeat", Path("apps/web/tools/local-owner-heartbeat.py"))
+          spec = importlib.util.spec_from_file_location("heartbeat", Path("tools/local-owner-heartbeat.py"))
           heartbeat = importlib.util.module_from_spec(spec)
           spec.loader.exec_module(heartbeat)
           device = "00000000-0000-7000-8000-000000000001"
@@ -164,7 +164,7 @@ jobs:
           import importlib.util
           from pathlib import Path
           import sys
-          spec = importlib.util.spec_from_file_location("renewal", Path("apps/web/tools/local-owner-renewal.py"))
+          spec = importlib.util.spec_from_file_location("renewal", Path("tools/local-owner-renewal.py"))
           renewal = importlib.util.module_from_spec(spec)
           spec.loader.exec_module(renewal)
           password = renewal.hb.local_database_password(Path(sys.argv[1]))
@@ -198,7 +198,7 @@ jobs:
           import importlib.util
           from pathlib import Path
           import sys
-          spec = importlib.util.spec_from_file_location("renewal", Path("apps/web/tools/local-owner-renewal.py"))
+          spec = importlib.util.spec_from_file_location("renewal", Path("tools/local-owner-renewal.py"))
           renewal = importlib.util.module_from_spec(spec)
           spec.loader.exec_module(renewal)
           password = renewal.hb.local_database_password(Path(sys.argv[1]))

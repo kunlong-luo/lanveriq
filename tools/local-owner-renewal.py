@@ -16,7 +16,7 @@ spec = importlib.util.spec_from_file_location("heartbeat", Path(__file__).with_n
 hb = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hb)
 require = hb.require
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[1]
 SERVER = ROOT / "apps/server"
 HEX = re.compile(r"[0-9a-f]{64}")
 
@@ -327,7 +327,8 @@ def main():
 def dispatch(args):
     require(hb.web.command("git", "-C", str(ROOT), "branch", "--show-current").strip() == b"main"
             and not hb.web.command("git", "-C", str(ROOT), "status", "--porcelain",
-                 "--untracked-files=normal", "--", "apps/server", "apps/agent", "apps/web/tools"),
+                 "--untracked-files=normal", "--", "apps/server", "apps/agent", "apps/web/tools",
+                  "tools/local-owner-heartbeat.py", "tools/local-owner-renewal.py"),
             "RENEWAL_REVIEW_LOCAL_SOURCE_CHANGES_FIRST")
     data = hb.xdg("XDG_DATA_HOME", ".local/share")
     config = hb.xdg("XDG_CONFIG_HOME", ".config")

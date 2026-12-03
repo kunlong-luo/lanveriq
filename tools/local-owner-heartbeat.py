@@ -20,7 +20,7 @@ import subprocess
 import sys
 import uuid
 
-spec = importlib.util.spec_from_file_location("owner_web", Path(__file__).with_name("local-owner-web.py"))
+spec = importlib.util.spec_from_file_location("owner_web", Path(__file__).resolve().parents[1] / "apps/web/tools/local-owner-web.py")
 web = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(web)
 require = web.require
@@ -288,7 +288,7 @@ def discover_profile():
 
 def clean_renewal_store(database, device):
     """Read-only evidence for first-use renewal. Never open a live WAL."""
-    inspector_path = (Path(__file__).resolve().parents[2] / "agent/tools/linux"
+    inspector_path = (Path(__file__).resolve().parents[1] / "apps/agent/tools/linux"
                       / "inspect-local-heartbeat-readiness.py")
     inspector_spec = importlib.util.spec_from_file_location("heartbeat_readiness", inspector_path)
     inspector = importlib.util.module_from_spec(inspector_spec)
@@ -426,8 +426,7 @@ def dispatch(args):
     sha = web.command("git", "-C", str(root), "rev-parse", "HEAD").decode().strip()
     require(web.command("git", "-C", str(root), "branch", "--show-current").strip() == b"main",
             "Expected main branch")
-    for name in ("local-owner-web.py", "local-owner-heartbeat.py"):
-        rel = "apps/web/tools/" + name
+    for rel in ("apps/web/tools/local-owner-web.py", "tools/local-owner-heartbeat.py"):
         require(web.command("git", "-C", str(root), "show", f"{sha}:{rel}")
                 == (root / rel).read_bytes(), "Use committed helpers only")
     require(not web.command("git", "-C", str(root), "status", "--porcelain",

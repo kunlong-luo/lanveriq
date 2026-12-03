@@ -24,6 +24,8 @@
 
 共享 PG18 同管理域归档证据校验及单测归 `tools/pg_backup_evidence.py`、`tools/test_pg_backup_evidence.py`；实际 Server TLS 与 CI 恢复入口、数据库指纹 SQL 保持原位。摘要校验不等于独立签名、WORM、恢复授权；跨 runner 与物理演练的安全边界不合并。
 
+跨应用本机心跳与续期验收入口及配套测试归根 `tools/`（`local-owner-heartbeat.py`、`local-owner-renewal.py`）；复用 Web 专属 Caddy helper 和 Agent SQLite 只读诊断，保留提交绑定、私有文件、显式授权、互斥与恢复边界。普通 Web `pnpm dev`/`accept:local` 入口保持原位，真实证书续期或主机变更仍需单独批准。
+
 ## Naming
 Rust: snake_case modules, PascalCase types; Java: conventional packages such as `com.lanveriq.server.devices`; frontend: feature folders and explicitly named hooks/components. API resources kebab-case; JSON field names snake_case across server and agent with documented mapping in TS client. UUID device/event identifiers, UTC timestamps.
 
