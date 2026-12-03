@@ -1,16 +1,16 @@
 > **2026-11-22 ACTIVE RULE LINKS:** [Engineering playbook](../governance/engineering-playbook.md), [DoD](../planning/definition-of-done.md), [CURRENT_STATUS](../CURRENT_STATUS.md), and [release gaps](../planning/release-gap-register.md) govern future work. Old component status is historical; production OFF. v0.1 NOT RELEASE READY.
 
-# Monorepo 目录与工程约定（2026-11-21 当前源码）
+# Monorepo 目录与工程约定（2026-12-03 当前源码）
 
 **当前仓库已包含可编译代码**，不再是只有文档的脚手架。主线：
-- `apps/server/`：Java 25/Spring Boot 4.1.2/Gradle Groovy，Hibernate/JPA + Flyway + PostgreSQL 18；API/Agent 入口仍需要逐项安全验收。
+- `apps/server/`：Java 25/Spring Boot 4.2.0/Gradle Groovy，Hibernate/JPA + Flyway + PostgreSQL 18；API/Agent 入口仍需要逐项安全验收。
 - `apps/agent/`：Rust/Cargo、SQLx SQLite/Reqwest/mTLS 源码；运行时仍为空闲循环，不能宣称实际注册或采集已上线。
 - `apps/web/`：**唯一主线前端**，Next.js 16.4.5 App Router / React 19 / Tailwind4 / Base UI React/shadcn-style 源码组件；GitHub Pages 是断开式静态预览。
 - **历史迁移：**旧 Vite 前端已于 NXT-23 从代码树删除，Next.js 于 NXT-24 从临时 `apps/web-next/` 目录移入 `apps/web/`。目前既无第二套 Web UI，也无 Vite 代理；历史源码仅可在 Git 历史中查阅。参见 [唯一 Web 路径验收](nextjs-path-rename-nxt24-2026-11-21.md)。
 - `deploy/caddy/`：安全边界与合成参考配置，不是已批准的生产 ingress。
-- `docs/`：技术决议、方案/实施状态、测试证据、运维和安全法律审批。**不要把尚未创建的 `apps/desktop`、独立 `crates/`、`packages/ui`、`compose.yaml` 画成实际项目结构。**
+- `docs/`：技术决议、方案/实施状态、测试证据、运维和安全法律审批。`apps/desktop/` 已是唯一 GPUI 原生桌面入口。不要把尚未核实存在的独立 `crates/`、`packages/ui`、`compose.yaml` 画成实际项目结构。
 
-**主线计划：**[v0.1 批次 A–E](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)，[L1/L2/L3 测试](../testing/strategy.md)，[协议和库选择](../architecture/device-communication-stack.md)。直接 main 的变更要有真实结果和可回退记录；生产前另审分支保护与签名流程。
+**主线计划：**[ACTIVE PLAN PF-01～08](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)，[L1/L2/L3 测试](../testing/strategy.md)，[协议和库选择](../architecture/device-communication-stack.md)。直接 main 的变更要有真实结果和可回退记录；生产前另审分支保护与签名流程。
 
 ## Naming
 Rust: snake_case modules, PascalCase types; Java: conventional packages such as `com.lanveriq.server.devices`; frontend: feature folders and explicitly named hooks/components. API resources kebab-case; JSON field names snake_case across server and agent with documented mapping in TS client. UUID device/event identifiers, UTC timestamps.
@@ -22,7 +22,7 @@ Rust: snake_case modules, PascalCase types; Java: conventional packages such as 
 - G-02 不是采用某个开源组件就自动闭环。必须验证底层管理员无法回退/删除外部高水位，执行真备份恢复及权限否定测试；详见 [ADR-0012](../architecture/adrs/0012-independent-fido-witness-object-lock.md)、[C18f 选型与验收](../security/independent-worm-provider-evaluation-d4-c18f-2026-11-22.md)。原 C18c/d 的 AWS 代码和 CI 只保留历史证据，不是当前依赖。
 
 ## Java backend build
-**Gradle 9.8.2 Wrapper**, Groovy DSL `build.gradle`, Spring Boot Gradle plugin **4.1.2**, Java 25 toolchain and JaCoCo 0.8.16. Start with one `apps/server` Gradle module; Java domain packages stay logical modules. Use **Spring Data JPA/Hibernate** as the only direct application persistence API; use JPA native SQL for PostgreSQL-specific event/inventory operations within explicit transactions, and Flyway for schema migrations. No direct `spring-boot-starter-jdbc`. **Do not introduce Maven, a second Java build system or all dependencies from the unrelated IoT reference.** See [backend stack](backend-stack.md) and [Gradle reference](backend-gradle-reference.md).
+**Gradle 9.9.2 Wrapper**, Groovy DSL `build.gradle`, Spring Boot Gradle plugin **4.2.0**, Java 25 toolchain and JaCoCo 0.8.16. Start with one `apps/server` Gradle module; Java domain packages stay logical modules. Use **Spring Data JPA/Hibernate** as the only direct application persistence API; use JPA native SQL for PostgreSQL-specific event/inventory operations within explicit transactions, and Flyway for schema migrations. No direct `spring-boot-starter-jdbc`. **Do not introduce Maven, a second Java build system or all dependencies from the unrelated IoT reference.** See [backend stack](backend-stack.md) and [Gradle reference](backend-gradle-reference.md).
 
 ## Mandatory reuse-first engineering policy
 **The maintainer requires all future Lanveriq design, implementation and code review to start from a mature existing solution, rather than write a generic utility by default.** Prioritize standard platform/database capabilities, official SDKs, then actively maintained open-source dependencies; use bespoke code only for our business rules or a documented incompatibility. For UUIDs use PostgreSQL 18 `uuidv7()` (server), Rust `uuid` crate (Agent) and browser `crypto.randomUUID()` for disposable UI IDs. Do not reimplement randomness/UUID encodings. See [policy](reuse-first-policy.md) and [root AGENTS.md](../../AGENTS.md). Library adoption reduces low-level testing, **not** our integration/security/durability obligations.
@@ -44,3 +44,18 @@ No hardcoded secrets, private employee data in fixtures, hidden monitoring, inse
 
 ### Next.js 生成声明文件（2026-12-03）
 `apps/web/next-env.d.ts`、`.next/`、`*.tsbuildinfo` 是本地/CI 生成物，不提交、不手改；保留 tsconfig include。`pnpm typecheck` 先 `next typegen` 再 `tsc --noEmit`；独立 Orval 契约 CI 也先 typegen。开发/构建由 Next 自动重建声明；不将开发与构建生成路径差异当业务源码。CI 检查文件生成且 Git 未追踪。不改变任何运行时授权或 PF-01 验收。
+
+## 官方配置基线审计（2026-12-03）
+
+维护者要求按后端、Web、桌面端顺序采用上游配置惯例；本轮限定构建配置与规范同步，不修改 PF-01 业务、认证、真实注册、安装或生产门禁。审计基线 `8a7380d2`。以下“已配置”是源码事实，不等于测试 PASS。
+
+| 范围 | 源码已配置 / 本轮变更 | 后续验证 |
+| --- | --- | --- |
+| Java/Gradle | Java 25 toolchain、Wrapper 9.9.2 + SHA-256、JUnit Platform、Boot BOM；`b5afcc96` 显式 JavaCompile UTF-8 | exact SHA CI 待核实；依赖验证、配置缓存兼容、构建缓存收益另审，不盲目启用 |
+| Spring Boot | 公共 application.yml 保持 loopback、graceful、forward headers none、Secure/HttpOnly/SameSite、JPA open-in-view=false、ddl-auto=validate、Flyway validate、Actuator health only；显式 test 与专用 mTLS acceptance profile 保留 | dev/test/prod 普通环境规划与专用合成验收边界分别审计；不得默认激活 test、复制 fixture 凭据或删除专用 TLS profile；连接池/事务/关闭超时需实测 |
+| Web | strict TS、Next plugin、next typegen、生成声明忽略、private、pnpm 12.23.0、standalone 与断开 Pages 分离；`8e709d9e` 声明 Node 24.x engines | exact SHA CI 待核实；ESLint/typedRoutes 及依赖锁定兼容另审；不可让生产 build 识别 owner 路由或绕过类型错误 |
+| Desktop | GPUI Kit/GPUI 精确锁、Cargo.lock 摘要、publish=false；`857c866a` 设置 Rust 1.100 为政策工具链下限（不是更老版本 MSRV 实验证明） | exact SHA CI 待核实；rustup 项目工具链、fmt/Clippy 与 XDG 应用图标接入后续核查，不修改锁、包身份或安装权限 |
+
+官方依据：[Spring 外部配置](https://docs.spring.io/spring-boot/reference/features/external-config.html)、[Spring profiles](https://docs.spring.io/spring-boot/reference/features/profiles.html)、[Gradle Wrapper](https://docs.gradle.org/current/userguide/gradle_wrapper.html)、[Gradle CompileOptions](https://docs.gradle.org/current/dsl/org.gradle.api.tasks.compile.CompileOptions.html)、[Next.js TypeScript](https://nextjs.org/docs/app/api-reference/config/typescript)、[Next.js production checklist](https://nextjs.org/docs/app/guides/production-checklist)、[npm engines](https://docs.npmjs.com/files/package.json/#engines)、[Cargo manifest](https://doc.rust-lang.org/cargo/reference/manifest.html)、[rustup overrides](https://rust-lang.github.io/rustup/overrides.html)、[freedesktop Desktop Entry](https://specifications.freedesktop.org/desktop-entry/latest/recognized-keys)、[Icon Theme](https://specifications.freedesktop.org/icon-theme/latest/)。
+
+不根据上游示例自动开放 Actuator、Swagger、代理信任、CORS 或 TLS 降级；不自动迁移真实数据库、安装/启用 systemd 或修改宿主机。CI、构建和本机验收未确认前不提高工程评分，不将配置调整算作 PF-01 DONE；G-05 FROZEN、PF-02 未进入，全部 release Gates OPEN。
