@@ -1,3 +1,4 @@
+import json
 import subprocess
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -265,6 +266,117 @@ class PF01LifecycleTests(unittest.TestCase):
             self.assertFalse(check.pf01_rehearsal_allowed({**env, key:"invalid"}, 1000, 1000))
         self.assertFalse(check.pf01_rehearsal_allowed(env, 0, 0))
         self.assertFalse(check.pf01_rehearsal_allowed(env, 1000, 0))
+
+
+class PF01PostgresTests(unittest.TestCase):
+    def setUp(self):
+        self.session = "a"*32
+        self.cid = "b"*64
+        self.password = Path("/tmp/fixture/postgres-password")
+        self.calls = []
+        self.db = check.PF01Postgres(self.session, self.password, self.docker)
+        self.exists = False
+        self.info = {"Id": self.cid, "Name": "/" + self.db.name,
+                     "Config": {"Labels": {check.PF01_SESSION_LABEL: self.session},
+                                "Image": check.PF01_POSTGRES_IMAGE},
+                     "HostConfig": {"NetworkMode": "none", "PortBindings": {},
+                                    "Privileged": False, "Tmpfs": {check.PF01_PGDATA_ROOT:"rw"}},
+                     "Mounts": [{"Type":"bind", "Source":str(self.password),
+                                 "Destination":"/run/secrets/synthetic-password", "RW":False}]}
+
+    def docker(self, args, *, timeout=15):
+        self.calls.append(args)
+        if args[:2] == ("container","ls"):
+            return self.cid if self.exists else ""
+        if args[:2] == ("container","inspect"):
+            return json.dumps([self.info])
+        if args[:2] == ("container","create"):
+            self.exists = True
+            return self.cid
+        if args[:2] == ("container","rm"):
+            self.exists = False
+        if "psql" in args:
+            return "lanveriq|180007"
+        return ""
+
+    def test_exact_create_start_ready_and_cleanup(self):
+        cleanup = check.PF01Cleanup()
+        self.db.create(cleanup)
+        create = next(c for c in self.calls if c[:2] == ("container","create"))
+        self.assertIn("--network", create)
+        self.assertEqual(create[create.index("--network")+1], "none")
+        self.assertNotIn("--publish", create)
+        self.assertIn("--pull=never", create)
+        self.assertEqual(create[-1], "postgres:18.7")
+        self.assertTrue(self.db.ready())
+        self.assertEqual(cleanup.close(), {"postgresql":"PASS"})
+        self.assertIn(("container","rm","--force","--volumes",self.cid), self.calls)
+        self.assertFalse(self.exists)
+
+    def test_existing_name_never_removed(self):
+        self.exists = True
+        cleanup = check.PF01Cleanup()
+        with self.assertRaises(ValueError):
+            self.db.create(cleanup)
+        self.assertEqual(cleanup.close(), {})
+        self.assertFalse(any(c[:2] == ("container","rm") for c in self.calls))
+
+    def test_wrong_owner_or_replacement_is_not_removed(self):
+        cleanup = check.PF01Cleanup()
+        self.db.create(cleanup)
+        self.info["Config"]["Labels"][check.PF01_SESSION_LABEL] = "c"*32
+        self.assertEqual(cleanup.close(), {"postgresql":"FAIL"})
+        self.assertTrue(self.exists)
+        self.assertFalse(any(c[:2] == ("container","rm") for c in self.calls))
+
+    def test_wrong_isolation_stops_before_start(self):
+        for host in ({"NetworkMode":"host"}, {"PortBindings":{"5432/tcp":[{}]}},
+                     {"Tmpfs":{}}, {"Privileged":True}):
+            with self.subTest(host=host):
+                original = self.info["HostConfig"].copy()
+                self.info["HostConfig"].update(host)
+                cleanup = check.PF01Cleanup()
+                self.db.created_id = None
+                self.calls.clear()
+                with self.assertRaises(ValueError):
+                    self.db.create(cleanup)
+                self.assertFalse(any(c[:2] == ("container","start") for c in self.calls))
+                self.assertEqual(cleanup.close(), {"postgresql":"PASS"})
+                self.info["HostConfig"] = original
+
+    def test_persistent_volume_or_writable_mount_rejected(self):
+        original = self.info["Mounts"]
+        for mounts in (original + [{"Type":"volume","Destination":"/var/lib/postgresql"}],
+                       [{**original[0],"RW":True}]):
+            self.info["Mounts"] = mounts
+            with self.assertRaises(ValueError):
+                self.db.verify_configuration(self.info)
+
+    def test_lost_create_response_still_cleans_owned_container(self):
+        def lost(args, *, timeout=15):
+            result = self.docker(args, timeout=timeout)
+            if args[:2] == ("container","create"):
+                raise subprocess.TimeoutExpired(args, timeout)
+            return result
+        self.db.docker = lost
+        cleanup = check.PF01Cleanup()
+        with self.assertRaises(subprocess.TimeoutExpired):
+            self.db.create(cleanup)
+        self.assertEqual(cleanup.close(), {"postgresql":"PASS"})
+        self.assertFalse(self.exists)
+
+    def test_failed_list_is_not_absence(self):
+        self.db.docker = Mock(side_effect=subprocess.CalledProcessError(1, "docker"))
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.db.absent()
+
+    def test_fixed_socket_and_redacted_command_result(self):
+        with patch("check.subprocess.run", return_value=SimpleNamespace(stdout="ok\n")) as run:
+            self.assertEqual(check.pf01_docker(("container","ls")), "ok")
+            args, kwargs = run.call_args
+            self.assertEqual(args[0], ("/usr/bin/docker","--host","unix:///var/run/docker.sock","container","ls"))
+            self.assertTrue(kwargs["check"])
+            self.assertNotIn("DOCKER_HOST", kwargs["env"])
 
 
 if __name__ == "__main__":

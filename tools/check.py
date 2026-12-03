@@ -6,8 +6,10 @@ import os
 from pathlib import Path
 import pwd
 import re
+import secrets
 import subprocess
 import tempfile
+import time
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -313,6 +315,144 @@ def pf01_lifecycle_rehearsal(sha):
     return pf01_lifecycle_result(sha, work, cleanup)
 
 
+# Same PostgreSQL version as the existing real upstream TLS fixture. This
+# adapter is an isolated CI rehearsal, not the persistent business database.
+PF01_POSTGRES_IMAGE = "postgres:18.7"
+PF01_SESSION_LABEL = "org.lanveriq.pf01.rehearsal"
+PF01_PGDATA_ROOT = "/var/lib/postgresql"
+
+
+def pf01_docker(args, *, timeout=15):
+    # Explicit local runner socket, no inherited DOCKER_HOST/context or
+    # caller-supplied command. Never emit inspect, credentials or child output.
+    result = subprocess.run(("/usr/bin/docker", "--host", "unix:///var/run/docker.sock", *args),
+                            capture_output=True, text=True, check=True, timeout=timeout,
+                            env={"PATH": "/usr/bin:/bin", "LANG": "C"})
+    if len(result.stdout) > 65536:
+        raise ValueError("oversized container response")
+    return result.stdout.strip()
+
+
+class PF01Postgres:
+    """Own a single fixed, networkless synthetic PostgreSQL container."""
+    def __init__(self, session, password_file, docker=pf01_docker):
+        if not re.fullmatch(r"[0-9a-f]{32}", session):
+            raise ValueError("invalid fixture session")
+        self.session = session
+        self.name = "lanveriq-pf01-pg-" + session
+        self.password_file = password_file
+        self.docker = docker
+        self.created_id = None
+
+    def lookup(self):
+        # A successful empty list, not an arbitrary inspect failure, proves
+        # absence at the time of this query.
+        rows = self.docker(("container", "ls", "--all", "--no-trunc",
+                            "--filter", "name=^/" + self.name + "$", "--format", "{{.ID}}"))
+        if not rows:
+            return None
+        if not re.fullmatch(r"[0-9a-f]{64}", rows):
+            raise ValueError("ambiguous container identity")
+        details = json.loads(self.docker(("container", "inspect", rows)))
+        if not isinstance(details, list) or len(details) != 1:
+            raise ValueError("ambiguous container inspection")
+        info = details[0]
+        if (info.get("Id") != rows or info.get("Name") != "/" + self.name
+                or info.get("Config", {}).get("Labels", {}).get(PF01_SESSION_LABEL) != self.session
+                or (self.created_id is not None and self.created_id != rows)):
+            raise ValueError("container ownership mismatch")
+        return info
+
+    def verify_configuration(self, info):
+        host = info["HostConfig"]
+        if (host.get("NetworkMode") != "none" or host.get("PortBindings")
+                or host.get("Privileged") is not False
+                or set(host.get("Tmpfs") or {}) != {PF01_PGDATA_ROOT}
+                or info["Config"].get("Image") != PF01_POSTGRES_IMAGE):
+            raise ValueError("unexpected database isolation configuration")
+        # Image-declared volumes must be replaced with tmpfs. Permit only the
+        # session's readonly password mount and the explicitly fixed tmpfs.
+        binds = [m for m in info["Mounts"] if m.get("Type") == "bind"]
+        others = [m for m in info["Mounts"] if m.get("Type") != "bind"]
+        if (len(binds) != 1 or binds[0].get("Source") != str(self.password_file)
+                or binds[0].get("Destination") != "/run/secrets/synthetic-password"
+                or binds[0].get("RW") is not False
+                or any(m.get("Type") != "tmpfs" or m.get("Destination") != PF01_PGDATA_ROOT
+                       for m in others)):
+            raise ValueError("unexpected database mounts")
+
+    def create(self, cleanup):
+        if self.lookup() is not None:
+            raise ValueError("fixture name already occupied")
+        # Register before create so a lost create response cannot skip
+        # cleanup of a subsequently visible, exactly labelled resource.
+        cleanup.register("postgresql", self.remove, self.absent)
+        created = self.docker(("container", "create", "--pull=never", "--name", self.name,
+            "--label", PF01_SESSION_LABEL + "=" + self.session,
+            "--network", "none", "--security-opt", "no-new-privileges",
+            "--tmpfs", PF01_PGDATA_ROOT + ":rw,nosuid,nodev,noexec,size=256m",
+            "--mount", "type=bind,src=" + str(self.password_file) +
+            ",dst=/run/secrets/synthetic-password,readonly",
+            "--env", "POSTGRES_DB=lanveriq", "--env", "POSTGRES_USER=lanveriq",
+            "--env", "POSTGRES_PASSWORD_FILE=/run/secrets/synthetic-password",
+            PF01_POSTGRES_IMAGE), timeout=30)
+        if not re.fullmatch(r"[0-9a-f]{64}", created):
+            raise ValueError("invalid create result")
+        self.created_id = created
+        info = self.lookup()
+        if info is None:
+            raise ValueError("created container not found")
+        self.verify_configuration(info)
+        self.docker(("container", "start", self.created_id), timeout=30)
+
+    def ready(self):
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            try:
+                # The TCP check is inside the networkless container; the SQL
+                # query uses its private local Unix socket, no host connection.
+                self.docker(("container", "exec", self.created_id, "pg_isready",
+                             "-h", "127.0.0.1", "-U", "lanveriq", "-d", "lanveriq"), timeout=5)
+                value = self.docker(("container", "exec", self.created_id, "psql",
+                    "-U", "lanveriq", "-d", "lanveriq", "-XAtq", "-v", "ON_ERROR_STOP=1",
+                    "-c", "SELECT current_database(), current_setting('server_version_num')"), timeout=5)
+                return value == "lanveriq|180007"
+            except subprocess.CalledProcessError:
+                time.sleep(1)
+        return False
+
+    def remove(self):
+        info = self.lookup()
+        if info is not None:
+            self.docker(("container", "rm", "--force", "--volumes", info["Id"]), timeout=30)
+
+    def absent(self):
+        return self.lookup() is None
+
+
+def pf01_postgres_rehearsal(sha):
+    cleanup = PF01Cleanup()
+
+    def work():
+        directory = tempfile.TemporaryDirectory(prefix="lanveriq-pf01-pg-")
+        root = Path(directory.name)
+        cleanup.register("workspace", directory.cleanup, lambda: absent_path(root))
+        if root.stat().st_uid != os.getuid() or root.stat().st_mode & 0o077:
+            return False
+        password = root / "postgres-password"
+        with os.fdopen(os.open(password, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                              0o600), "w") as out:
+            out.write(secrets.token_hex(24))
+        db = PF01Postgres(secrets.token_hex(16), password)
+        db.create(cleanup)
+        return db.ready()
+
+    data = pf01_lifecycle_result(sha, work, cleanup)
+    data["kind"] = "PF01_POSTGRES_LIFECYCLE_REHEARSAL_ONLY"
+    data["postgresql_scope"] = "NETWORKLESS_SYNTHETIC_ONLY"
+    return data
+
+
 def pf01_rehearsal_allowed(env, uid, euid):
     return (uid == euid and ci_allowed(env, uid)
             and env.get("RUNNER_ENVIRONMENT") == "github-hosted"
@@ -325,12 +465,13 @@ def main():
     commands.add_parser("status", help="Read-only local listener status (default)")
     commands.add_parser("pf01-preflight", help="Read-only candidate VM metadata; never authorizes or starts PF-01")
     commands.add_parser("pf01-lifecycle-rehearsal", help="Hosted Linux CI only: verify owned dummy child and private workspace cleanup")
+    commands.add_parser("pf01-postgres-rehearsal", help="Hosted Linux CI only: verify networkless temporary PostgreSQL lifecycle")
     unit = commands.add_parser("unit", help="Core L1 commands on isolated non-root GitHub Actions only")
     unit.add_argument("scope", choices=tuple(SUITES))
     args = parser.parse_args()
     if args.action == "unit" and not ci_allowed(os.environ, os.getuid()):
         parser.error("Core runner is for isolated CI; use native component commands for local unit work")
-    if args.action == "pf01-lifecycle-rehearsal" and not pf01_rehearsal_allowed(
+    if args.action in ("pf01-lifecycle-rehearsal", "pf01-postgres-rehearsal") and not pf01_rehearsal_allowed(
             os.environ, os.getuid(), os.geteuid()):
         parser.error("PF-01 lifecycle rehearsal is isolated hosted Linux CI only")
     sha = source()
@@ -338,10 +479,11 @@ def main():
         if os.environ.get("GITHUB_SHA") != sha:
             parser.error("Checked-out SHA does not match CI source")
         result = run_unit(args.scope, sha)
-    elif args.action == "pf01-lifecycle-rehearsal":
+    elif args.action in ("pf01-lifecycle-rehearsal", "pf01-postgres-rehearsal"):
         if os.environ.get("GITHUB_SHA") != sha:
             parser.error("Checked-out SHA does not match CI source")
-        result = pf01_lifecycle_rehearsal(sha)
+        result = (pf01_lifecycle_rehearsal(sha) if args.action == "pf01-lifecycle-rehearsal"
+                  else pf01_postgres_rehearsal(sha))
     elif args.action == "pf01-preflight":
         try:
             home = pwd.getpwuid(os.getuid()).pw_dir

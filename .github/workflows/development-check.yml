@@ -1,4 +1,4 @@
-name: Unified development check contract (unit only)
+name: Unified development check and isolated PF-01 lifecycle
 on:
   push:
     paths:
@@ -24,3 +24,14 @@ jobs:
       - run: python3 tools/check.py status
       - name: Verify real scoped dummy child and workspace cleanup (no services or VM approval)
         run: python3 tools/check.py pf01-lifecycle-rehearsal
+  postgres-lifecycle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Prepare the existing synthetic PostgreSQL image version
+        run: /usr/bin/docker --host unix:///var/run/docker.sock pull postgres:18.7
+      - name: Verify actual networkless PostgreSQL 18.7 and owned resource cleanup
+        run: python3 tools/check.py pf01-postgres-rehearsal
