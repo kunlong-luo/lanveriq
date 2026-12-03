@@ -2,6 +2,8 @@
 name = "lanveriq-desktop-gpui-candidate"
 version = "0.1.0"
 edition = "2024"
+# Require the current reviewed CI toolchain; older toolchains are unverified.
+rust-version = "1.100"
 publish = false
 
 # Standalone, disposable source candidate. Not part of product distribution.
