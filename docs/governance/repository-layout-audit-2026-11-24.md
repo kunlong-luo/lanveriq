@@ -109,3 +109,20 @@
 **Orval 复验与 Docker/私有 health 准入（2026-12-03）：** 7b16f889 七项最终 SUCCESS（Chromium #47085949711）；0a56fa89 九项 SUCCESS（contract #47086528656、Server #47086528788、Web #47086528663、owner build #47086528601、native #47086528823、Pages #47086528772、docs #47086528804、RD-2 #47086528738、preview #47086528726）。核对 Merchivra e5710a3e Server/Web Dockerfile、healthcheck.cjs、Compose：多阶段/非 root/私有端点和严格健康检查可复用规范，Lanveriq 实际应用容器拓扑未批准，不照搬其 HTTP 内部服务地址或新建生产配置。原 RustDesk pilot/lab 与 GPUI OCI 保留。加固现有本机 health shell：curl --disable 首选项、noproxy、http-only、5s/64KiB、端口位数界限，严格 HTTP 200 与 JSON media/status UP，仅允许 status/标准 groups，重复键/组件详情拒绝、原匿名设备 GET 403 不变，固定提示不输出响应原文；合成 HTTP fixture 新增正负/恶意 curlrc/超限/跳转测试，不接触真实服务。安装/监控/部署/Server README/标准同步未来非 root、权限、资源、日志、私有网络、mTLS、回滚准入；修正无任何 compose 的过时陈述。无新增文件/目录/依赖，CI PENDING；真实部署、共享 DB/Redis、日志 NOT RUN；PF-01 BLOCKED、G-05 FROZEN、71/100、生产/发行 OFF。
 
 同批自查：357957bb 生成补丁时 Bash `$'\n'` 被 JavaScript 字符串 replacement 误解释，重复插入脚本后缀；独立修复 health_meta 的两处行分割，保持单一 Python 校验及设备请求，原提交保留，修复 CI PENDING。
+
+## 本轮基础工程治理收尾（2026-12-03）
+
+复核 15c0289b（tree 436e8af0）完整未截断 Git tree：1046 blob、113 目录；registry 111 baseline 目录 + 2 已登记迁移目录、7 根文件、252 baseline 文档 + 1 登记文件。原生治理 #47087989635 job 144189095856 `PASS: canonical documents, ALL docs local links, release boundaries and directory inventory verified`；Server #47087989033 job 144189137946 实际 health probe 10 tests PASS、Gradle BUILD SUCCESSFUL、13 FIDO source-time 必测证据 PASS；RD-2 #47087989659 SUCCESS。357957bb 治理 #47087928706、RD-2 #47087928797、Web #47087929360、preview #47087928843 SUCCESS，Server #47087928833 CANCELLED（原字符串替换缺陷及修复保留，不算 PASS）。根 tools、四应用 tools、deploy/*/tools/tests 208 tracked blobs，无相同 SHA；无旧 web-next、应用 scripts、server contract-client-check、第二库 initializer、application-local/upstream-mtls 或 tracked next-env.d.ts；5 个 application YAML（base/dev/test/prod/mtls）、唯一 Web pnpm lock，Rust 主 crate 与独立 IPC/集成 fixture 锁按职责保留。未证明全部语义等价或本机忽略文件不存在，不因无 CI 引用删除人工/安全证据工具。
+
+| 基础治理范围 | 已取得的功能证据 |
+| --- | --- |
+| 单持久库、共享 Redis、日志、Profile | 08e6ef4f 七 CI SUCCESS；真实共享实例未验 |
+| 有效属性 guard、Gradle Wrapper | 96d5ac46 五 CI SUCCESS；独立依赖审信未验 |
+| PG 权限与备份 | 7f8e8da7 五 CI SUCCESS；真实备份/RPO/RTO 未验 |
+| Redis ACL 隔离 | 99235140 #47085250914 SUCCESS，12 类至少 152 tests（无 fail/error/skip）；非宿主实例 |
+| Next/TypeScript | 7b16f889 七 CI SUCCESS |
+| Springdoc/Orval | 0a56fa89 九 CI SUCCESS |
+| Docker 准入与私有 health | 15c0289b 三 CI SUCCESS；未建应用容器拓扑 |
+| 全仓路径/退役/生成文件 | 15c0289b 治理 PASS；完整 tree 复核 |
+
+本轮 12 项基础治理范围的功能证据齐备，收尾仅修改现有权威文档（新 CI PENDING），不另设持续治理阶段。以工程评分现行尺度复评仍 71/100（15+12+19+13+9+3），不重复给已验 L1/L2、文档或准入规范加分；G-01～10 OPEN，G-05 FROZEN，A-03/PF-01 BLOCKED，PF 0/8。剩余真实宿主 DB/Redis/日志、可信依赖审信、负载性能、生产容器/回滚、独立 L3 与签收归原任务/Gate，均非本轮 PASS。下一步回归 ACTIVE PLAN 的唯一 PF-01，按维护者批准分层完成普通配对/审核/导入/激活与持久历史核验；不提前 PF-02、不解冻 G-05、不新增生产权限。此次无新增文件、目录、依赖，无真实宿主操作。
