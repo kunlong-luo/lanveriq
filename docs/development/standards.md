@@ -20,7 +20,7 @@
 
 应用专属构建、诊断与测试工具统一放在 `apps/<app>/tools/`；仓库级治理、跨应用联合验收及共享开发工具放在根 `tools/`；基础设施工具随 `deploy/<component>/`。维护者已批准 Web/Server 统一 `tools/`（旧 `scripts/` 禁止复活），全仓治理检查已归根 `tools/`。应用工具按现有职责保留，剩余跨应用/数据库工具按真实调用图分组迁移，不按扩展名或无 CI 直接引用批量删除；package.json 的 scripts 字段是标准命令入口，不受目录命名限制。迁移须同步调用入口、相对路径、锁与安全断言、路径登记和实际 CI，旧历史命令以固定 SHA 为准。
 
-本机 PostgreSQL 初始化的公共容器/维护库管理员/PG18/SCRAM 预检归 `tools/local-postgres-common.sh`；仅供两个既有交互式初始化入口复用，source 不执行操作。保留 Server 专属 SQL 及两种独立写入/恢复策略，禁止将初始化挂到启动、Gradle、CI 或部署；CI 仅语法与合成替身负测。
+本机 PostgreSQL 初始化的公共容器/维护库管理员/PG18/SCRAM 预检归 `tools/local-postgres-common.sh`；供唯一持久库初始化及设备只读预检复用，source 不执行操作。保留 Server 专属 SQL 及固定写入/恢复策略，禁止将初始化挂到启动、Gradle、CI 或部署；CI 仅语法与合成替身负测。
 
 共享 PG18 同管理域归档证据校验及单测归 `tools/pg_backup_evidence.py`、`tools/test_pg_backup_evidence.py`；CI 跨 runner 恢复接收入口归根 `tools/verify-pg18-cross-runner-recovery.sh`；跨应用 TLS 生产者归根 `tools/verify-agent-upstream-tls.sh`；Server 专属数据库指纹 SQL 保留原位。摘要校验不等于独立签名、WORM、恢复授权；跨 runner 与物理演练的安全边界不合并。
 
@@ -39,6 +39,8 @@
 **统一基础配置（2026-12-03）：** 参考 [Merchivra 工程规范（固定参考 SHA）](https://github.com/kunlong-luo/merchivra/blob/771fb18a31895050131b4799fcf5c59e91c646e6/docs/governance/engineering-standards.md) 的共享基础设施、每项目独立库和 LOG-01。公共 application.yml 统一 JDBC、Redis（一个现有实例、逻辑库 0、项目键前缀、单一显式开关默认 OFF）与 Boot-managed SLF4J/Logback INFO；禁止 SQL/绑定/提取、HTTP wire、完整敏感请求日志，默认 stdout，显式文件滚动 10MB/7 日周期/100MB 归档上限，prod 保留 ECS stdout 但拒绝启动。真实凭据不进 Git；现有 test fixture 仅个人开发，真实数据前另行审计/备份/轮换。禁止共享另一项目的库、角色、密码或清空 Redis，键前缀不是 ACL；事务审计与运行日志分离。保留现有 LANVERIQ_* 契约，不照搬 Merchivra 的独立 test profile 语义或生产接入。实际配置元数据、继承、退役路径与拒绝条件由现有测试验证；真实 Redis/日志采集及生产容量仍待验。
 
 **配置启动边界（2026-12-03）：** 参考 Merchivra 的 Boot Binder 早期校验，复用既有 dev/test 及 mtls 叠加目标 guard。Redis 启用时仅接受本机 127.0.0.1:6379/DB0、外部非空密码、关闭 repositories；拒绝 URL、Sentinel、Cluster 替代目标，健康开关必须与业务开关一致。绑定错误固定分类，不附原始异常或配置值。独立合成 mtls 与 prod 既有边界不变；此为属性检查，不是连接、ACL 或日志脱敏的实测证明。
+
+**Gradle 基线复核（2026-12-03）：** 现有 settings.gradle 已集中 Maven Central 并 FAIL_ON_PROJECT_REPOS，插件仓库独立；Java 25、Boot BOM、UTF-8、全量弃用警告和 Test 禁止输出缓存均已具备。常规 Server unit 在首次执行 gradlew 前增加与专项审计一致的固定官方 9.8.2 Wrapper JAR SHA-256 校验；发行版仍为 9.9.2 且保留分发摘要。未经可信二进制审查不更新 Wrapper JAR，不自动引入镜像、依赖候选校验元数据或全局缓存。此项不是独立供应链认证。
 
 ## Naming
 Rust: snake_case modules, PascalCase types; Java: conventional packages such as `com.lanveriq.server.devices`; frontend: feature folders and explicitly named hooks/components. API resources kebab-case; JSON field names snake_case across server and agent with documented mapping in TS client. UUID device/event identifiers, UTC timestamps.

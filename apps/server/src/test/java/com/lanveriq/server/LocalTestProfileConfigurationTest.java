@@ -3,6 +3,7 @@ package com.lanveriq.server;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.util.List;
 import java.util.Map;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.core.io.ClassPathResource;
@@ -51,7 +52,7 @@ class LocalTestProfileConfigurationTest {
         var enabled = valid().withProperty("lanveriq.redis.enabled", "true")
                 .withProperty("spring.data.redis.password", "synthetic-only");
         assertDoesNotThrow(() -> LocalTestProfileConfiguration.requireLocalTarget(enabled));
-        for (var entry : Map.ofEntries(
+        for (var entry : List.of(
                 Map.entry("spring.data.redis.host", "other.invalid"),
                 Map.entry("spring.data.redis.port", "6380"),
                 Map.entry("spring.data.redis.port", "invalid-secret-canary"),
@@ -62,7 +63,7 @@ class LocalTestProfileConfigurationTest {
                 Map.entry("spring.data.redis.sentinel.master", "other"),
                 Map.entry("spring.data.redis.sentinel.nodes[0]", "other.invalid:26379"),
                 Map.entry("spring.data.redis.cluster.nodes[0]", "other.invalid:6379"),
-                Map.entry("management.health.redis.enabled", "false")).entrySet()) {
+                Map.entry("management.health.redis.enabled", "false"))) {
             var invalid = valid().withProperty("lanveriq.redis.enabled", "true")
                     .withProperty("spring.data.redis.password", "synthetic-only")
                     .withProperty(entry.getKey(), entry.getValue());
