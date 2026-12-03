@@ -22,6 +22,19 @@ class GPUIReadonlyTests(unittest.TestCase):
         self.assertIn(old, source)
         target.write_text(source.replace(old, new))
 
+    def test_import_focus_requires_observed_pending_and_explicit_consent(self):
+        for old, new in (
+            ('if this.recovery != RecoveryView::Observed(RecoveryStatus::AwaitingReview) { return; }', 'if false { return; }'),
+            ('if *checked && this.ordinary_import == PairingState::Consented && this.import_input.is_none()', 'if this.import_input.is_none()'),
+            ('input.update(cx, |state, cx| state.focus(window, cx));', '// editor focus omitted'),
+        ):
+            path = self.root / "src/main.rs"
+            original = path.read_text()
+            self.mutate("src/main.rs", old, new)
+            with self.assertRaises(AssertionError):
+                guard.validate(self.root)
+            path.write_text(original)
+
     def test_reviewed_source(self):
         self.assertIn("PASS", guard.validate(self.root))
 

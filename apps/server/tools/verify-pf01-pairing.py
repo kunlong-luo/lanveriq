@@ -582,7 +582,7 @@ if native_mode == "1":
         input=fingerprint.encode("ascii"), capture_output=True, check=False, timeout=250)
     import_marker = b"PASS: ordinary no-argument GPUI offline import denied without pin, cancelled with pin, accepted with pin; original pending bundle unchanged"
     for line in ordinary_import.stdout.splitlines():
-        if re.fullmatch(rb"PF01_RESTART_STAGE=(?:host_preflight|host_material|host_container|oci_setup|oci_account|oci_denied|oci_cancel|oci_approved|cli_preflight|window_start|navigation|consent|agent_exec|window_done|import_focus|import_consent|import_cancel_start|import_cancel_verified|import_input_verified|import_submit|import_exec|import_leaf|import_verified)|PF01_RESTART_FAILURE=(?:ordinary_recovery_smoke|window_smoke|ui_interaction_smoke):[0-9]{1,5}|PF01_RESTART_OCI_EXIT=-?[0-9]{1,3}", line):
+        if re.fullmatch(rb"PF01_RESTART_STAGE=(?:host_preflight|host_material|host_container|oci_setup|oci_account|oci_denied|oci_cancel|oci_approved|cli_preflight|window_start|navigation|consent|agent_exec|window_done|import_focus|import_consent|import_clipboard_ready|import_paste_sent|import_copy_sent|import_cancel_start|import_cancel_verified|import_input_verified|import_submit|import_exec|import_leaf|import_verified)|PF01_RESTART_FAILURE=(?:ordinary_recovery_smoke|window_smoke|ui_interaction_smoke):[0-9]{1,5}|PF01_RESTART_OCI_EXIT=-?[0-9]{1,3}", line):
             print(line.decode("ascii"), flush=True)
     if ordinary_import.returncode or ordinary_import.stdout.splitlines().count(import_marker) != 1:
         raise SystemExit("FAIL: ordinary offline import window not confirmed")

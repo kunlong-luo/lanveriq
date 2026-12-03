@@ -154,6 +154,11 @@ def validate(root=DESKTOP):
     assert 'if this.ordinary_recovery && *checked && this.pairing == PairingState::Consented' in main
     assert 'if this.ordinary_recovery && this.recovery != RecoveryView::Observed(RecoveryStatus::NotPrepared) { return; }' in main
     assert main.count('this.start_pairing_input(window, cx);') == 2
+    import_panel = main.split('Checkbox::new("ordinary-import-consent")', 1)[1].split('Button::new("ordinary-import-submit")', 1)[0]
+    assert 'if this.recovery != RecoveryView::Observed(RecoveryStatus::AwaitingReview) { return; }' in import_panel
+    assert import_panel.index('if *checked && this.ordinary_import == PairingState::Consented && this.import_input.is_none()') < import_panel.index('input.update(cx, |state, cx| state.focus(window, cx));') < import_panel.index('this.import_input = Some(input);')
+    assert import_panel.count('state.focus(window, cx)') == 1
+    assert 'std::time::Duration::from_secs(120)' in import_panel
     assert 'this.pairing_input = None;\n                                this.pairing_input_deadline = None;' in main
     assert 'if this.pairing_input_deadline == Some(deadline)' in main
     assert 'if !this.pairing_input_deadline.is_some_and(|deadline| std::time::Instant::now() < deadline)' in main

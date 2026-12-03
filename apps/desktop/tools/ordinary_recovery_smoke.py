@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-from ui_interaction_smoke import stable_pixels, distance
+from ui_interaction_smoke import stable_pixels, read_pixels, distance
 from window_smoke import main as smoke, command, wait_for, stop
 
 REPO = Path(__file__).resolve().parents[3]
@@ -29,7 +29,7 @@ def stage(name):
 def relay_stages(raw):
     # Do not relay arbitrary child output, traces, paths or exception text.
     for line in raw.splitlines():
-        if re.fullmatch(rb"PF01_RESTART_STAGE=(?:oci_setup|oci_account|oci_denied|oci_cancel|oci_approved|cli_preflight|window_start|navigation|consent|agent_exec|window_done|import_focus|import_consent|import_cancel_start|import_cancel_verified|import_input_verified|import_submit|import_exec|import_leaf|import_verified)", line):
+        if re.fullmatch(rb"PF01_RESTART_STAGE=(?:oci_setup|oci_account|oci_denied|oci_cancel|oci_approved|cli_preflight|window_start|navigation|consent|agent_exec|window_done|import_focus|import_consent|import_clipboard_ready|import_paste_sent|import_copy_sent|import_cancel_start|import_cancel_verified|import_input_verified|import_submit|import_exec|import_leaf|import_verified)", line):
             print(line.decode("ascii"), flush=True)
         elif re.fullmatch(rb"PF01_RESTART_FAILURE=(?:ordinary_recovery_smoke|window_smoke|ui_interaction_smoke):[0-9]{1,5}", line):
             print(line.decode("ascii"), flush=True)
@@ -201,7 +201,7 @@ def clipboard_owner(env, payload):
         raise
 
 
-def paste_verified_public_handoff(env, key, view, payload):
+def paste_verified_public_handoff(env, key, unchanged, payload):
     # Paste via the existing native input control, then copy it back. Replace
     # the selection with a different sentinel before copy: a no-op copy
     # cannot accidentally pass by reading the original paste source.
@@ -209,13 +209,16 @@ def paste_verified_public_handoff(env, key, view, payload):
     source = clipboard_owner(env, payload)
     sentinel = None
     try:
+        stage("import_clipboard_ready")
         key("ctrl+v")
-        view()
+        unchanged()
+        stage("import_paste_sent")
         sentinel = clipboard_owner(env, b"PF01_PUBLIC_CLIPBOARD_SENTINEL")
         key("ctrl+a", "ctrl+c")
+        stage("import_copy_sent")
         wait_for(lambda: clipboard_read(env) == payload, seconds=8)
         key("End")
-        view()
+        unchanged()
     finally:
         stop(sentinel)
         stop(source)
@@ -306,19 +309,20 @@ def exercise(app, wid, env, geometry, approved, importing=False, cancelling=Fals
         unchanged(expected)
         stage("import_focus")
         key("space")
-        consented_import = view()
+        time.sleep(0.35)
+        consented_import = read_pixels(wid, env, "620x1080+260+20")
         unchanged(expected)
         assert distance(before_import_view, consented_import) > 0.1
         stage("import_consent")
-        key("Tab")
-        view()
+        # Explicit consent now focuses the actual editor. Do not advance
+        # focus again or require stable pixels from a blinking caret.
         public_leaf = Path("/mnt/public-leaf").read_text()
         der = subprocess.check_output(["/usr/bin/openssl", "x509", "-in", "/mnt/public-leaf",
                                        "-outform", "DER"], timeout=10)
         handoff = json.dumps({"fingerprint": hashlib.sha256(der).hexdigest(),
                               "pem": public_leaf}, separators=(",", ":")).encode("ascii")
         assert len(handoff) <= 32768
-        paste_verified_public_handoff(env, key, view, handoff)
+        paste_verified_public_handoff(env, key, lambda: unchanged(expected), handoff)
         assert commands() == expected
         stage("import_input_verified")
         if cancelling:

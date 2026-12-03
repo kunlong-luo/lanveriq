@@ -42,16 +42,18 @@ class PublicHandoff(unittest.TestCase):
             if not predicate():
                 raise RuntimeError("synthetic bounded wait failed")
 
+        unchanged = Mock()
         with patch.multiple(fixture, clipboard_owner=Mock(side_effect=own),
                             clipboard_read=Mock(side_effect=lambda _: clipboard),
                             wait_for=Mock(side_effect=wait), stop=Mock()) as _:
             try:
-                fixture.paste_verified_public_handoff(env, key, lambda: None, PUBLIC)
+                fixture.paste_verified_public_handoff(env, key, unchanged, PUBLIC)
             except RuntimeError:
                 outcome = False
             else:
                 outcome = True
             stopped = [call.args[0] for call in fixture.stop.call_args_list]
+        self.assertEqual(unchanged.call_count, 2 if outcome else (0 if fail_on == ("ctrl+v",) else 1))
         self.assertEqual(len(owners), 1 if fail_on == ("ctrl+v",) else 2)
         self.assertEqual(stopped, [owners[1] if len(owners) == 2 else None, owners[0]])
         return outcome, keys
@@ -131,6 +133,9 @@ class RedactedDiagnostics(unittest.TestCase):
     def test_exact_allowlist_only(self):
         valid = [
             b"PF01_RESTART_STAGE=import_consent",
+            b"PF01_RESTART_STAGE=import_clipboard_ready",
+            b"PF01_RESTART_STAGE=import_paste_sent",
+            b"PF01_RESTART_STAGE=import_copy_sent",
             b"PF01_RESTART_STAGE=oci_cancel",
             b"PF01_RESTART_STAGE=import_cancel_start",
             b"PF01_RESTART_STAGE=import_cancel_verified",

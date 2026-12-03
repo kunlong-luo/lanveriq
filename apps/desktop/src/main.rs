@@ -622,10 +622,14 @@ impl Render for Desktop {
                         if this.recovery != RecoveryView::Observed(RecoveryStatus::AwaitingReview) { return; }
                         this.ordinary_import.consent(*checked);
                         if *checked && this.ordinary_import == PairingState::Consented && this.import_input.is_none() {
-                            this.import_input = Some(cx.new(|cx| InputState::new(window, cx)
+                            let input = cx.new(|cx| InputState::new(window, cx)
                                 .placeholder("粘贴单行公有证书交付 JSON")
                                 .context_menu(false).clean_on_escape()
-                                .validate(|value, _| value.len() <= 32768 && value.bytes().all(|b| (b' '..=b'~').contains(&b)))));
+                                .validate(|value, _| value.len() <= 32768 && value.bytes().all(|b| (b' '..=b'~').contains(&b))));
+                            // The newly created editor is the next user task.
+                            // Focus is presentation only; never paste or submit automatically.
+                            input.update(cx, |state, cx| state.focus(window, cx));
+                            this.import_input = Some(input);
                             let duration = std::time::Duration::from_secs(120);
                             let deadline = std::time::Instant::now() + duration;
                             this.import_deadline = Some(deadline);
