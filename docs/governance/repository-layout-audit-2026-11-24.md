@@ -50,4 +50,12 @@
 
 首轮路径门禁 77955199 的 #47033978696 FAIL：将 Next.js 合法 `[id]` 动态路由误判为通配符。修复允许仅 `apps/web/src/app/` 内框架合法参数/捕获路由段，仍拒绝任意通配符；新增动态/捕获路由及 Markdown 命名负测，保留原失败。修复 CI 待核实。
 
-**工具归属迁移（维护者批准）：** 第一阶段 bd6bcb23 将仓库级文档治理检查及单测移至根 `tools/`，治理 #47034946460 SUCCESS；全仓 git grep 只输出文件路径的引用审计完成。第二阶段将剩余 35 Server + 33 Web 工具文件同层移到各自 `tools/`，同步工作流、Java/Python/Node/Shell 调用、package.json 命令、相对文档链接和登记；旧 `apps/web/scripts/`、`apps/server/scripts/` 禁止复活，固定历史 SHA 不改。完整第二阶段 CI 待核实；尚未把所有数据库、跨应用联合验收工具移到根目录，不宣称完成全部分类或废弃脚本去重。
+**工具归属迁移（维护者批准）：** 第一阶段 bd6bcb23 将仓库级文档治理检查及单测移至根 `tools/`，治理 #47034946460 SUCCESS；全仓 git grep 只输出文件路径的引用审计完成。第二阶段将剩余 35 Server + 33 Web 工具文件同层移到各自 `tools/`，同步工作流、Java/Python/Node/Shell 调用、package.json 命令、相对文档链接和登记；旧 `apps/web/scripts/`、`apps/server/scripts/` 禁止复活，固定历史 SHA 不改。第二阶段功能 SHA [5a1db0d0](https://github.com/kunlong-luo/lanveriq/commit/5a1db0d07f604102232d2ef8874f402422cb2b12) 的 19 项 push 工作流已核对：17 SUCCESS（含治理 [#47035864300](https://github.com/kunlong-luo/lanveriq/actions/runs/47035864300)、Server unit #47035864328、Web unit #47035864244、契约 #47035864296、PF-01 TLS/browser #47035864277/#47035864363），1 FAIL（[Linux Batch A #47035864411](https://github.com/kunlong-luo/lanveriq/actions/runs/47035864411)，恢复 job 144013729231：`source SHA/run/runner-host/fingerprint mismatch`；其 PG18 事务与 Rust→Chromium 两 job SUCCESS），1 RUNNING（MVP-13 HTTPS #47035864290，查询时）。恢复脚本已正确定位并执行，联合身份/摘要条件中的具体失败项尚未定位；不得将其归因于目录移动或放宽安全断言。完整 CI 尚未通过。 尚未完成数据库/跨应用分类或废弃工具去重。
+
+
+### 剩余工具职责审查（只读源码证据，迁移 NOT RUN）
+
+- 数据库：`setup-local-postgres.sh` 与 `setup-local-enrollment-postgres.sh` 共享现有容器、PG18、SCRAM 和受限角色检查，但前者允许经明确同意的部分创建恢复、后者拒绝任何既有测试角色/库。只提取不改变授权的公共检查，不合并两种写入策略；SQL、Flyway 和 Server 专属验证保持单一权威。
+- 恢复：`pg_backup_evidence.py` 与其单测为同管理域归档校验；CI 跨 runner 恢复和 G-08 物理隔离演练具有不同的许可、主机、网络与证据边界。先定位上述红灯，再审查生产者、消费者、指纹 SQL、workflow 路径过滤及历史引用；仅共享纯校验，不合并实际恢复入口。
+- 联合验收：Web `local-owner-renewal.py` 已复用 `local-owner-heartbeat.py`，后者已复用 `local-owner-web.py`。Server TLS/浏览器联合验证与这些 owner 入口存在跨应用依赖；按真实调用图迁移，保留既有用户命令及权限边界。Agent SQLite 离线只读诊断与 Server 证书/数据库预检目的不同，不因命名相似而删除。
+- 删除与结项：先全仓扫描 CI/代码/文档/手工入口及相对路径，再进行小批次源码迁移、负测、完整受影响 CI 与登记同步。当前仅完成上述候选审查，未迁移或删除脚本、未新增目录/文档；工程 71/100，G-05 FROZEN、PF-01 BLOCKED、生产及正式发行门禁关闭。
