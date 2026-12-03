@@ -120,9 +120,8 @@ class SyntheticConsoleBooleanFlagsTest(unittest.TestCase):
         self.assertNotIn('curl -k', script)
         self.assertNotIn('curl --insecure', script)
 
-    def test_http2_requires_explicit_tls_only_loopback_acceptance_profile(self):
-        fixture = (ROOT / "apps/server/src/main/resources/"
-                   "application-agent-upstream-mtls-acceptance.yml").read_text(encoding="utf-8")
+    def test_http2_requires_explicit_tls_only_loopback_acceptance_overlay(self):
+        fixture = (ROOT / "apps/server/config/acceptance/upstream-mtls.yml").read_text(encoding="utf-8")
         production = (ROOT / "apps/server/src/main/resources/"
                       "application.yml").read_text(encoding="utf-8")
         self.assertIn("  address: 127.0.0.1", fixture)
@@ -133,7 +132,8 @@ class SyntheticConsoleBooleanFlagsTest(unittest.TestCase):
         self.assertIn("    enabled-protocols: TLSv1.3", fixture)
         self.assertNotIn("  http2:\n    enabled: true", production)
         script = HARNESS.read_text(encoding="utf-8")
-        self.assertIn("--spring.profiles.active=agent-upstream-mtls-acceptance", script)
+        self.assertEqual(3, script.count("--spring.config.additional-location=file:$ROOT/apps/server/config/acceptance/upstream-mtls.yml"))
+        self.assertNotIn("--spring.profiles.active=agent-upstream-mtls-acceptance", script)
         self.assertIn("== 1.1", script)
         self.assertIn("== 2", script)
 
