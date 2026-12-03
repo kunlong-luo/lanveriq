@@ -17,7 +17,7 @@
 python3 apps/web/scripts/local-owner-heartbeat.py doctor
 ```
 
-凭据续期及最终隔离 CI 已通过（本机为所有人报告）；无需再运行 doctor。普通 IDEA 配置不变；之后使用既有 [MVP-14 Web](mvp14-local-owner-web.md) 专用 IDEA Local Web、pnpm dev 环境，复用已获准的 agent-upstream-mtls-acceptance（TLS1.3、client-auth=need、已批准 LANVERIQ_CADDY_UPSTREAM_CLIENT_DER_SHA256、canonical LANVERIQ_AGENT_INGRESS_EXPECTED_HOST=agent.lanveriq.internal），仅在专用 IDEA 临时启用 LANVERIQ_AGENT_INGRESS_ASSERTIONS_ENABLED、LANVERIQ_AGENT_CREDENTIAL_EPOCH_HTTP_ENABLED、LANVERIQ_AGENT_HEARTBEAT_HTTP_ENABLED；原普通配置保持 false。核对有效 JVM 参数、loopback、其他业务 OFF。工具不控制共享 IDEA 进程或更改默认 application.yml。
+凭据续期及最终隔离 CI 已通过（本机为所有人报告）；无需再运行 doctor。普通 IDEA 配置不变；之后使用既有 [MVP-14 Web](mvp14-local-owner-web.md) 专用 IDEA Local Web、pnpm dev 环境，复用已获准的 [外部 mTLS 验收配置](../../apps/server/config/acceptance/upstream-mtls.yml)（2026-12-03 起：Active profiles=`test`，Working directory=`apps/server`，专用 Program arguments=`--spring.config.additional-location=file:./config/acceptance/upstream-mtls.yml`；TLS1.3、client-auth=need、原已批准 LANVERIQ_CADDY_UPSTREAM_CLIENT_DER_SHA256、canonical host 保持不变；旧专项 Profile 禁止使用），仅在专用 IDEA 临时启用 LANVERIQ_AGENT_INGRESS_ASSERTIONS_ENABLED、LANVERIQ_AGENT_CREDENTIAL_EPOCH_HTTP_ENABLED、LANVERIQ_AGENT_HEARTBEAT_HTTP_ENABLED；原普通配置保持 false。核对有效 JVM 参数、loopback、其他业务 OFF。工具不控制共享 IDEA 进程或更改默认 application.yml。
 
 ## 一次性本机续期（已 OWNER_REPORTED_PASS；以下保留历史操作，不再执行）
 

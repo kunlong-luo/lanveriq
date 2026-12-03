@@ -6,6 +6,8 @@
 
 # DB-ROLE-01 · PostgreSQL 18 migrator/runtime isolation (synthetic acceptance only)
 
+> **2026-12-03 current launch contract:** `1716ec6a` removes the bundled acceptance profile. `PostgreSqlRoleSeparationIT.runtimeSpring()` supplies explicit in-process arguments: web type NONE, Flyway and SQL init disabled, Hibernate validate, exact disposable PostgreSQL URL and runtime-only login. The original historical profile references and evidence below describe the November SHA, not an instruction to activate a retired profile. New CI is pending; no production grants or migration secret are approved.
+
 **Status: isolated privilege rehearsal. NOT production role provisioning, not a release gate approval.**  
 Functional scope: `apps/server/src/integrationTest/java/com/lanveriq/server/security/PostgreSqlRoleSeparationIT.java` and `application-db-runtime-separation-acceptance.yml`. No production password, production role or connected DB is created/modified by this work. Issue #5 stays OPEN; v0.1 is NOT RELEASE READY.
 
@@ -36,7 +38,7 @@ After migration, the owner explicitly grants runtime **SELECT** on a small set o
 
 **The example grants are deliberately INCOMPLETE and not suitable for a production application.** Most real API writes, logging and authorization flows are not yet privilege-mapped under a low-privilege account. The test does not claim a full application can run against these grants. The migration role is not a superuser; only the disposable bootstrap account can create SQL roles.
 
-## Separate Spring acceptance profile
+## Historical Spring acceptance profile (retired; use the current integration test above)
 
 `spring.profiles.active=db-runtime-separation-acceptance` loads a deliberately non-HTTP, **Flyway-disabled** Spring Boot configuration:
 

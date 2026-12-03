@@ -42,6 +42,8 @@
 
 **连接池有界行为：** 独立两连接临时池三轮饱和/超时/归还/恢复（b0edbe95）PG18 #47026680444 SUCCESS，实际 1002/1000/1000ms、全部恢复；应用池及生产参数未变，不是业务负载容量证明。详见[工程标准](development/standards.md)。
 
+**持久化安全：** 5d3ec798 的 Flyway 初始化、Hibernate 分页保护、事务局部超时回滚与原设置恢复，六项隔离 CI SUCCESS（含 PG18 #47027109642）；未设置生产全局超时或声称性能达标。详见[工程标准](development/standards.md)。
+
 ## 证据、历史及维护
 
 FIDO D4-C10、早期 NXT-28、旧合成测试 `2368163e588e6e94f74a748bdc6e162b9c4c6b9a` 与首轮失败，均保存在 [历史完整账本](planning/release-readiness-2026-11-13.md)、日期报告、[CHANGELOG](../CHANGELOG.md) 及 GitHub Actions；**它们不是当前生产批准**。技术决议按 [文档生命周期](governance/document-lifecycle.md) 维护，新功能必须先有真实**功能 SHA + run ID + PASS** 才更新本页；未执行标 **NOT RUN**。
