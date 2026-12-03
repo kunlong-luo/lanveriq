@@ -26,8 +26,17 @@ spring:
     url: ${LANVERIQ_DB_URL:jdbc:postgresql://127.0.0.1:5432/lanveriq}
     username: ${LANVERIQ_DB_USER:lanveriq}
     password: ${LANVERIQ_DB_PASSWORD:}
+    hikari:
+      # Stable, non-sensitive identity for existing in-process pool metrics.
+      # Leave pool sizing and timeouts at upstream defaults until measured.
+      pool-name: lanveriq-postgresql
+      register-mbeans: false
+      allow-pool-suspension: false
   jpa:
     open-in-view: false
+    show-sql: false
+    properties:
+      hibernate.generate_statistics: false
     hibernate:
       ddl-auto: validate
   flyway:

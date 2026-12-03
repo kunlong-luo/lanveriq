@@ -98,6 +98,37 @@ class PostgreSqlConsoleSecurityWiringIT {
     private AdminAccountRepository adminAccounts;
 
     @Test
+    void postgresPoolBaselinePreservesSafeDefaults() throws Exception {
+        var dataSource = context.getBean(javax.sql.DataSource.class);
+        var pool = dataSource.unwrap(com.zaxxer.hikari.HikariDataSource.class);
+        assertEquals("lanveriq-postgresql", pool.getPoolName());
+        assertFalse(pool.isRegisterMbeans());
+        assertFalse(pool.isAllowPoolSuspension());
+        var factory = context.getBean(jakarta.persistence.EntityManagerFactory.class)
+                .unwrap(org.hibernate.SessionFactory.class);
+        assertFalse(factory.getStatistics().isStatisticsEnabled());
+        assertFalse(context.getEnvironment().getProperty("spring.jpa.show-sql", Boolean.class, true));
+        // Actual PG18 connection acquisition; no fixture credentials, URLs,
+        // SQL text, or identifiers in the baseline output.
+        long start = System.nanoTime();
+        try (var connection = dataSource.getConnection()) {
+            long elapsedMicros = java.util.concurrent.TimeUnit.NANOSECONDS
+                    .toMicros(System.nanoTime() - start);
+            assertTrue(connection.isValid(5));
+            var state = pool.getHikariPoolMXBean();
+            assertNotNull(state);
+            assertTrue(state.getActiveConnections() >= 1);
+            assertTrue(pool.getMaximumPoolSize() >= pool.getMinimumIdle());
+            System.out.printf(java.util.Locale.ROOT,
+                    "POOL_BASELINE max=%d minIdle=%d acquireTimeoutMs=%d validationTimeoutMs=%d idleTimeoutMs=%d maxLifetimeMs=%d active=%d idle=%d waiting=%d sampleAcquireUs=%d%n",
+                    pool.getMaximumPoolSize(), pool.getMinimumIdle(), pool.getConnectionTimeout(),
+                    pool.getValidationTimeout(), pool.getIdleTimeout(), pool.getMaxLifetime(),
+                    state.getActiveConnections(), state.getIdleConnections(),
+                    state.getThreadsAwaitingConnection(), elapsedMicros);
+        }
+    }
+
+    @Test
     void actuatorOnlyDiscoversReadOnlyHealth() {
         assertEquals("none", context.getEnvironment().getProperty("management.endpoints.access.default"));
         assertEquals("read-only", context.getEnvironment().getProperty("management.endpoints.access.max-permitted"));

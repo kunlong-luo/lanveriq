@@ -58,6 +58,12 @@ jacoco {
     toolVersion = '0.8.16'
 }
 
+// Test reports are execution evidence, not reusable task-output cache artifacts.
+// Local compilation may opt into Build Cache without caching any Test suite.
+tasks.withType(Test).configureEach {
+    outputs.doNotCacheIf('Lanveriq test evidence requires execution') { true }
+}
+
 tasks.named('test') {
     useJUnitPlatform()
     // Preserve Spring test-context root causes in synthetic-only CI logs.
