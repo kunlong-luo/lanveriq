@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+REPOSITORY = Path(__file__).resolve().parents[3]
 RESOURCES = ROOT / "src/main/resources"
 OVERLAY = RESOURCES / "application-mtls.yml"
 ROLE_IT = ROOT / "src/integrationTest/java/com/lanveriq/server/security/PostgreSqlRoleSeparationIT.java"
@@ -47,7 +48,7 @@ class DbRoleSeparationProfileTest(unittest.TestCase):
             "${LANVERIQ_CADDY_UPSTREAM_CLIENT_DER_SHA256}",
         ):
             self.assertIn(setting, text)
-        script = (ROOT / "tools/verify-agent-upstream-tls.sh").read_text(encoding="utf-8")
+        script = (REPOSITORY / "tools/verify-agent-upstream-tls.sh").read_text(encoding="utf-8")
         self.assertEqual(3, script.count("--spring.profiles.active=mtls"))
         self.assertNotIn("--spring.profiles.active=agent-upstream-mtls-acceptance", script)
 
