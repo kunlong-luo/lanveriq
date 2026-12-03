@@ -25,8 +25,7 @@ if [[ "$role" == 'f' && "$db" == 'f' ]]; then
 elif [[ "$role" == 'f' && "$db" == 't' ]]; then
     fail 'Database lanveriq exists without the role; stop and inspect manually. No changes made.'
 else
-    safe_role="$(query "SELECT NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolreplication AND NOT rolbypassrls FROM pg_roles WHERE rolname = 'lanveriq'")"
-    [[ "$safe_role" == 't' ]] || fail 'Existing lanveriq role has unexpected cluster privileges; manual review required.'
+    local_pg_require_restricted_role
     if [[ "$db" == 'f' ]]; then
         login="$(query "SELECT rolcanlogin FROM pg_roles WHERE rolname = 'lanveriq'")"
         [[ "$login" == 'f' ]] || fail 'Existing lanveriq role can already log in, but the database is absent; manual review required.'
@@ -38,6 +37,7 @@ else
     fi
 fi
 
+local_pg_require_restricted_role
 owner="$(query "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = 'lanveriq'")"
 [[ "$owner" == 'lanveriq' ]] || fail 'The existing database is not owned by lanveriq; do not modify it.'
 public_closed="$(query "SELECT datacl IS NOT NULL AND NOT EXISTS (SELECT 1 FROM aclexplode(datacl) WHERE grantee = 0) FROM pg_database WHERE datname = 'lanveriq'")"
@@ -54,6 +54,7 @@ if [[ "$public_closed" != 't' ]]; then
     [[ "$public_closed" == 't' ]] || fail 'PUBLIC database privilege still present; stop before enabling LOGIN.'
 fi
 if [[ "$login" == 't' ]]; then
+    local_pg_require_scram_role_password
     printf 'lanveriq already exists and can log in. No password was changed.\n'
     printf 'Use the existing password with LANVERIQ_DB_PASSWORD in your Java backend configuration.\n'
     exit 0
@@ -66,8 +67,8 @@ printf 'Enter a NEW strong database password twice at the hidden psql prompts.\n
 docker exec -it "$CONTAINER" psql -X -v ON_ERROR_STOP=1 \
     -U "$ADMIN" -d postgres -c '\password lanveriq'
 
-hash_ok="$(query "SELECT COALESCE(rolpassword LIKE 'SCRAM-SHA-256$%', FALSE) FROM pg_authid WHERE rolname = 'lanveriq'")"
-[[ "$hash_ok" == 't' ]] || fail 'SCRAM password was not stored; role remains NOLOGIN. Check the password setup before retrying.'
+local_pg_require_restricted_role
+local_pg_require_scram_role_password
 docker exec -i "$CONTAINER" psql -X -w -v ON_ERROR_STOP=1 \
     -U "$ADMIN" -d postgres -c 'ALTER ROLE lanveriq LOGIN;'
 

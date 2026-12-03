@@ -48,3 +48,19 @@ local_pg_preflight() {
     [[ "$(query 'SHOW password_encryption')" == scram-sha-256 ]] ||
         fail 'Expected PostgreSQL SCRAM password encryption.'
 }
+
+# Fixed, read-only checks for the single local business role. Never print a
+# password verifier or a role membership list; never repair grants here.
+local_pg_require_restricted_role() {
+    [[ "$(query "SELECT NOT r.rolsuper AND NOT r.rolcreatedb AND NOT r.rolcreaterole
+        AND NOT r.rolreplication AND NOT r.rolbypassrls
+        AND NOT EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.member = r.oid)
+        FROM pg_roles r WHERE r.rolname = 'lanveriq'")" == t ]] ||
+        fail 'Unexpected lanveriq role privileges or memberships; manual security review required.'
+}
+
+local_pg_require_scram_role_password() {
+    [[ "$(query "SELECT COALESCE(rolpassword LIKE 'SCRAM-SHA-256$%', FALSE)
+        FROM pg_authid WHERE rolname = 'lanveriq'")" == t ]] ||
+        fail 'Expected existing SCRAM password verifier; manual security review required.'
+}

@@ -42,6 +42,8 @@
 
 **Gradle 基线复核（2026-12-03）：** 现有 settings.gradle 已集中 Maven Central 并 FAIL_ON_PROJECT_REPOS，插件仓库独立；Java 25、Boot BOM、UTF-8、全量弃用警告和 Test 禁止输出缓存均已具备。常规 Server unit 在首次执行 gradlew 前增加与专项审计一致的固定官方 9.8.2 Wrapper JAR SHA-256 校验；发行版仍为 9.9.2 且保留分发摘要。未经可信二进制审查不更新 Wrapper JAR，不自动引入镜像、依赖候选校验元数据或全局缓存。此项不是独立供应链认证。
 
+**PostgreSQL 权限复核（2026-12-03）：** 唯一持久库初始化显式 NOBYPASSRLS；现有及新建本机 `lanveriq` 角色检查五类集群特权与直接角色成员关系，既有 LOGIN 角色及新密码设置后均只核对 SCRAM verifier 布尔结果，不读取/显示摘要原文。失败停止，绝不自动 REVOKE 角色成员关系、重置密码或操作其他数据库；已有库所有权/PUBLIC 检查保留。本机 owner 兼 Flyway 的开发约束不等于生产 runtime/migrator 权限分离；原隔离角色集成测试仍保留。HikariCP 池大小/超时保留实测前默认；不重复建设已有原生 PG18 备份/恢复链路，生产独立托管及 RPO/RTO 未验。
+
 ## Naming
 Rust: snake_case modules, PascalCase types; Java: conventional packages such as `com.lanveriq.server.devices`; frontend: feature folders and explicitly named hooks/components. API resources kebab-case; JSON field names snake_case across server and agent with documented mapping in TS client. UUID device/event identifiers, UTC timestamps.
 

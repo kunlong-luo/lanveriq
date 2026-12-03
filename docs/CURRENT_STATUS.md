@@ -36,7 +36,7 @@
 
 **2026-12-03 工程配置维护：** dev/test/prod 三种普通环境（prod 拒绝启动），专项 mTLS 已收敛到 application-mtls.yml（显式 test,mtls / dev,mtls 或隔离 CI mtls）；数据库角色仍用进程内参数；Boot 4.2 forwarded 属性与两 ingress guard 修复（40f2f4ee）8/8 隔离 CI SUCCESS，含 unit #47029722244、PF-01 TLS/browser #47029722235/#47029722324、Caddy/PG18 #47029722264、docs #47029722251。原 TLS/断链失败保留；Gradle 缓存、Actuator、HikariCP 安全基线、查询预算、饱和与事务局部回滚的完整 SHA/CI 见[工程标准](development/standards.md)与其固定历史原文；依赖校验仍未审信、未证生产容量。新增配置元数据自动检查 45853ec2 经同源码 b00450ce 单元 #47030501060 SUCCESS，原单元取消保留。这不是 PF-01 结项或生产许可。
 
-**工程目录与配置治理：** 四应用 tools 统一；公共数据库/心跳/续期/Chromium/恢复/TLS 编排归根 tools。08e6ef4f 七项 CI SUCCESS；8070ec20 五 SUCCESS/Server FAIL（负例重复 Map 键），修复测试并强化常规 Wrapper 摘要检查，CI PENDING。真实 Redis/日志 NOT RUN；生产 OFF。详见[工程标准](development/standards.md)及[目录审计](governance/repository-layout-audit-2026-11-24.md)。
+**工程目录与配置治理：** 四应用 tools 统一；公共数据库/心跳/续期/Chromium/恢复/TLS 编排归根 tools。96d5ac46 五项 CI SUCCESS（Redis 负例/Wrapper）；强化单库角色特权、成员关系与 SCRAM 检查，CI PENDING。实际数据库/Redis/日志 NOT RUN；生产 OFF。详见[工程标准](development/standards.md)及[目录审计](governance/repository-layout-audit-2026-11-24.md)。
 
 ## 证据、历史及维护
 

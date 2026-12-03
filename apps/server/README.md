@@ -68,7 +68,7 @@ Gradle 在 `apps/server` 下，不在仓库根目录。需要带数据库启动 
 
 ### 统一数据库、Redis 与日志
 
-仅一个持久业务库 `lanveriq`、同名受限角色；dev/test 从 application.yml 继承同一 JDBC/角色，dev 外部密码、test 保留已批准的个人开发 fixture；真实业务数据进入前须审计、备份、轮换公开 fixture，禁止在持久业务库运行破坏性合成测试。旧第二注册测试库初始化入口退休，不再创建第二库；已有旧库/角色不自动删、迁、合。CI 仍使用隔离 disposable PostgreSQL 与独立最小权限角色；Agent SQLite 保留。
+仅一个持久业务库 `lanveriq`、同名受限角色；dev/test 从 application.yml 继承同一 JDBC/角色，dev 外部密码、test 保留已批准的个人开发 fixture；真实业务数据进入前须审计、备份、轮换公开 fixture，禁止在持久业务库运行破坏性合成测试。旧第二注册测试库初始化入口退休，不再创建第二库；已有旧库/角色不自动删、迁、合。CI 仍使用隔离 disposable PostgreSQL 与独立最小权限角色；Agent SQLite 保留。唯一初始化入口对已有及新建本机角色校验非超级用户、无 createdb/createrole/replication/bypassrls 及无直接角色成员关系，已有 LOGIN 或启用 LOGIN 前必须有 SCRAM verifier；失败停止人工复核，不自动改角色授权或已有密码。本机开发 owner 可运行 Flyway，不是正式生产运行角色。
 
 Redis 复用现有 `spark-redis`（默认 loopback 6379、逻辑库 0），`LANVERIQ_REDIS_ENABLED` 单一显式开关默认 false，连接由 Boot/Lettuce 管理；`lanveriq:v0_1:` 键前缀仅命名隔离，不能代替 ACL。共享实例禁止 FLUSHALL/FLUSHDB；不存登录态、权限、心跳事实或审计。密码由 `LANVERIQ_REDIS_PASSWORD` 外部注入，真实连接及 ACL 尚待授权验收。dev/test（含 mtls 叠加）启用 Redis 时在普通 Bean 初始化前由 Boot Binder 校验实际属性：固定 loopback:6379/DB0、非空外部密码、禁用 repositories、无 URL/Sentinel/Cluster 目标替代，健康开关与业务开关一致；失败仅固定分类，不输出原始配置或异常。关闭 Redis 不要求密码或连接。
 

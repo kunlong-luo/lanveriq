@@ -51,6 +51,8 @@ Back up PostgreSQL database, application configuration and policy versions, inte
 ## PostgreSQL
 Use a consistent PostgreSQL-aware backup (`pg_dump` for small pilot, verified WAL/PITR tooling if warranted) and restore to an isolated test instance. Don't back up PostgreSQL by casually copying live data directory. Record PostgreSQL version, migration version, backup timestamp and integrity. Encryption at rest and limited access are mandatory.
 
+**2026-12-03 单库治理补充：** 本机持久业务备份范围为 `lanveriq`，不得顺手导出共享实例的其他项目库或角色密码；PG 版本、Flyway、归档完整性、所有者私有权限及隔离恢复需核对。现有合成恢复与独立物理演练入口保留，不新增自动备份/原地覆盖脚本；真实数据备份与恢复须另获授权，Redis 短 TTL 提示不作为业务事实备份，Agent SQLite 按独立端点耐久性边界处理。
+
 ## Media
 Independent video disk/NAS backup only where policy permits. Ensure restore reconciles media files to PostgreSQL manifest; missing video must surface as lost/unavailable, not valid recording. Separate retention/backup expiry and legal hold.
 

@@ -44,7 +44,7 @@ class ProvisioningSqlTest(unittest.TestCase):
     def test_creates_only_login_disabled_database_owner(self):
         sql = active_sql()
         self.assertIn("CREATE ROLE lanveriq\n    NOLOGIN", sql)
-        for policy in ("NOSUPERUSER", "NOCREATEDB", "NOCREATEROLE", "NOREPLICATION"):
+        for policy in ("NOSUPERUSER", "NOCREATEDB", "NOCREATEROLE", "NOREPLICATION", "NOBYPASSRLS"):
             self.assertIn(policy, sql)
         self.assertIn("REVOKE ALL ON DATABASE lanveriq FROM PUBLIC;", sql)
         self.assertLess(sql.index("END\n$lanveriq_preflight$;"),
@@ -164,6 +164,54 @@ echo PREFLIGHT_OK
                     self.assertNotIn("PREFLIGHT_OK", result.stdout)
         source = Path(__file__).with_name("setup-local-postgres.sh").read_text()
         self.assertIn("local_pg_preflight", source)
+
+    def test_fixed_role_checks_reject_missing_or_unexpected_evidence(self):
+        fixture = """
+set -euo pipefail
+source "$1"
+query() {
+    case "$1" in
+        *pg_auth_members*)
+            [[ "$1" == *"m.member = r.oid"* && "$1" == *"r.rolname = 'lanveriq'"* &&
+               "$1" == *"NOT r.rolsuper"* && "$1" == *"NOT r.rolcreatedb"* &&
+               "$1" == *"NOT r.rolcreaterole"* && "$1" == *"NOT r.rolreplication"* &&
+               "$1" == *"NOT r.rolbypassrls"* ]] || exit 98
+            printf '%s\\n' "$ROLE_OK" ;;
+        *pg_authid*)
+            [[ "$1" == *"COALESCE(rolpassword LIKE 'SCRAM-SHA-256"* &&
+               "$1" == *"rolname = 'lanveriq'"* ]] || exit 98
+            printf '%s\\n' "$SCRAM_OK" ;;
+        *) exit 98 ;;
+    esac
+}
+local_pg_require_restricted_role
+local_pg_require_scram_role_password
+echo ROLE_OK
+"""
+        for role, scram in (("t", "t"), ("f", "t"), ("", "t"),
+                            ("t", "f"), ("t", ""), ("unexpected", "t")):
+            with self.subTest(role=role, scram=scram):
+                result = subprocess.run(
+                    ["bash", "-c", fixture, "role-test", str(self.HELPER)],
+                    env={**os.environ, "ROLE_OK": role, "SCRAM_OK": scram},
+                    capture_output=True, text=True, timeout=5,
+                )
+                if role == scram == "t":
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.strip(), "ROLE_OK")
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("manual security review", result.stderr)
+                    self.assertNotIn("ROLE_OK", result.stdout)
+
+    def test_provisioning_checks_roles_before_recovery_and_login(self):
+        source = Path(__file__).with_name("setup-local-postgres.sh").read_text()
+        self.assertLess(source.index("local_pg_require_restricted_role"),
+                        source.index("'RECOVER lanveriq'"))
+        self.assertLess(source.index("local_pg_require_scram_role_password"),
+                        source.index("lanveriq already exists and can log in"))
+        self.assertIn("local_pg_require_restricted_role\nlocal_pg_require_scram_role_password\ndocker exec", source)
+        self.assertNotIn("FROM pg_authid", source)
 
     def test_confirmation_requires_exact_operation_token(self):
         fixture = 'set -euo pipefail; source "$1"; local_pg_confirm Review "RECOVER lanveriq"; echo APPROVED'
