@@ -1,0 +1,15 @@
+# Reserved production configuration; NOT authorization to start or deploy.
+# OrdinaryEnvironmentConfiguration rejects prod before normal bean creation.
+# No local fixture credentials, migration, or HTTP listener in this reserved profile.
+spring:
+  main:
+    web-application-type: none
+  datasource:
+    url: ${LANVERIQ_DB_URL}
+    username: ${LANVERIQ_DB_USER}
+    password: ${LANVERIQ_DB_PASSWORD}
+  flyway:
+    enabled: false
+  sql:
+    init:
+      mode: never

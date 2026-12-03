@@ -1,0 +1,11 @@
+# Explicit developer environment; no bundled test password or administrator fixture.
+# Existing personal test/acceptance startup commands continue to use test.
+server:
+  address: 127.0.0.1
+  port: ${LANVERIQ_HTTP_PORT:18081}
+
+spring:
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:5432/lanveriq
+    username: lanveriq
+    password: ${LANVERIQ_DB_PASSWORD}
