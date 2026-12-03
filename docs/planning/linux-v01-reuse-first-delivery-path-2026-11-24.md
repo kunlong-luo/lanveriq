@@ -183,6 +183,19 @@
 
 **bcbde1cd 分层验收复核（2026-12-04）：** 查询 5/6 workflows SUCCESS；[boundary #47218709955](https://github.com/kunlong-luo/lanveriq/actions/runs/47218709955) job 144654929125 原始日志 24 源码负测、12 夹具测试（精确新 owner、无 owner、原 owner no-op、读取时 owner 变更、复制前 owner 丢失均 PASS）、53 Rust PASS/4 ignored、2 实际 timeout PASS；文档 #47218709976 job 144654930928、Next #47218710051 job 144654930201 治理步骤均 SUCCESS，RD-2 #47218710000、preview #47218709961 SUCCESS。原生 [#47218710075](https://github.com/kunlong-luo/lanveriq/actions/runs/47218710075) 当次查询 RUNNING，supply-chain job 144654930504 SUCCESS，dependency-audit 144654930054 与 candidate 144654930591 当时未完成，X11 当时未执行。后续实际查询 dependency-audit SUCCESS；candidate 144654930591 的 offline model/build、实际隔离 X11 窗口与合成 consent/late reply 三步骤 SUCCESS，masked input cancellation/deadline 步骤当时 RUNNING；再次查询 candidate 144654930591 此步骤已 SUCCESS，实际键盘导航/主题/缩放、合成探测/CSR、取消/迟到结果与 bounded interaction/runtime/ELF 证据步骤均 SUCCESS；优化 Release profile（非发行证据）RUNNING，后续 optimized ELF/package/performance、隔离 Weston 与最终 license job 尚待结果。完整 native workflow 仍未结束，不称 PASS。文档收尾 cb8014c4 4/4 SUCCESS（docs #47219410277、Next #47219410250、RD-2 #47219410201、preview #47219410479）；后续纯文档 6fe101fe 4/4 SUCCESS（docs #47219736382、Next #47219736275、RD-2 #47219736317、preview #47219736383）。查询 bcbde1cd、cb8014c4、6fe101fe 均无新 workflow_dispatch；未取得普通导入证据。唯一后续判据：先取得该功能基线原生最终结果，再决定一次 manual-only 联合复验；若仍卡在输入回读，不再逐轮改像素夹具，按既有维护者批准的分层策略准备集中隔离人工交互方案及准确授权、退出和清理条件，未取得证据不结项。当前查询无新 workflow_dispatch。本次仅同步证据，产品源码/授权/评分不变。
 
+#### PF-01 剩余验收退出决策（2026-12-04，预案，非新授权）
+
+最新纯文档 d1868368 4/4 SUCCESS（docs #47220545430、Next #47220545730、RD-2 #47220545416、preview #47220545493）；功能 bcbde1cd 原生 #47218710075 仍优化构建 RUNNING，新 joint 无记录。此后仅在 CI 最终状态、实际业务结果或决策改变时更新，不为同一 RUNNING 状态连续写 LIVE 文档。
+
+| 条件 | 下一步与退出边界 |
+| --- | --- |
+| 原生 CI 最终 SUCCESS | 保留既有 manual-only milestone，由维护者一次触发 main，核对 functional SHA 与 fixture 差异；不得用文档 CI 代替。 |
+| 新 joint SUCCESS | 核实普通无参数导入缺 pin 拒绝、取消不执行、批准后 exact leaf、原 bundle 不变、激活/历史/清理的实际标记；区分 synthetic native 三动作与普通 GPUI 连续操作，未覆盖项仍 NOT RUN。 |
+| 新 joint 在输入回读再次 FAIL | 停止以像素/键盘/剪贴板调试为关键路径；保留 FAIL，依据 AGENTS 已批准的分层原则，提出一次独立可销毁开发 VM 的所有人集中观察，先取得明确环境/作用域授权，不能把此预案当成已批准或已准备环境。 |
+| 实际安全/产品行为 FAIL | 按最小产品修复与相关自动负测处理，不由人工观察代替安全证据，不结项。 |
+
+集中观察的**准备与退出要求（NOT RUN）**：复用现有 PF-01 synthetic fixture 的材料校验及独立批准模型，单一隔离 PG18、临时 Web/TLS、非 root Agent、普通无参数 GPUI、仅合成设备；VM 与宿主现有身份、系统信任、数据库及网络隔离，不直接在所有人现有系统运行 hosted-only 工具，不移除其检查。先实现并验收可销毁环境的准备、最小临时批准和自动清理入口，再安排一轮操作；未取得环境与范围批准前不执行。观察同一合成设备的 Web 发起 → 普通 GPUI 明确同意配对 → Web CSR 审核、公有证书交付 → 普通 GPUI 导入（缺批准拒绝/撤回不执行/批准成功）→ 明确同意激活 → 重启后独立历史观察；只记录功能 SHA、环境、各动作 PASS/FAIL/NOT RUN 和脱敏状态，不收集私钥/凭据/完整 JSON。独立安全证据仍由现有 L1/L2 exact-scope 负测、数据库与证书绑定、重放/撤权及清理验证支撑；观察不能替代它们或 L3。最后确认原宿主未改、隔离进程/材料/临时批准已清除及 VM 销毁，异常即停止并保留 FAIL/NOT RUN。此处没有新 VM、脚本、安装、真实联网或 trust 授权；仅明确退出条件。PF-01 未结项、71/100，G-05 FROZEN，PF-02 未开始，发行 OFF。
+
 #### 本机普通 GPUI 观察入口（2026-12-03，已观察；后续隔离验收未执行）
 下列原操作卡已完成首次观察（身份未确认时按原规则停止），仅保留为历史/后续确有必要时使用；当前无需重跑。从现有本机仓库根目录，普通用户执行一次（保留本机改动，不强制清理）：
  
