@@ -62,6 +62,9 @@ on:
       - 'apps/server/src/main/java/com/lanveriq/server/enrollment/FirstPinReviewStepUpVerifier.java'
       - 'apps/server/src/main/java/com/lanveriq/server/enrollment/DenyAllFirstPinReviewStepUpVerifier.java'
       - 'apps/server/build.gradle'
+      - 'apps/server/src/main/java/com/lanveriq/server/redis/**'
+      - 'apps/server/src/main/java/com/lanveriq/server/LocalTestProfileConfiguration.java'
+      - 'apps/server/src/integrationTest/java/com/lanveriq/server/RedisSharedAclIT.java'
       - 'apps/server/src/test/java/com/lanveriq/server/security/ConsoleSessionBrowserFlowWebMvcTest.java'
       - 'apps/server/src/main/java/com/lanveriq/server/security/ConsoleSessionSecurityConfiguration.java'
       - 'apps/server/src/integrationTest/java/com/lanveriq/server/security/PostgreSqlConsoleSecurityWiringIT.java'
@@ -116,13 +119,13 @@ jobs:
         run: echo '3b8a25775a69158b5ad2b1d17a80a88dc7b40a352a73eb27d06c612a7ce68e98  gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
       - name: Confirm isolated Docker engine is available
         run: docker info --format 'Docker server {{.ServerVersion}}'
-      - name: Run Testcontainers PostgreSQL 18.7 Flyway + real transaction tests
+      - name: Run Testcontainers PostgreSQL 18.7 and Redis ACL integration tests
         working-directory: apps/server
         # Always execute test methods in this dispatched run; no cached test
         # outputs can substitute for fresh database and lock evidence.
         run: ./gradlew --no-build-cache --rerun-tasks integrationTest --stacktrace
       # A zero-exit Gradle task alone does not prove each security gate ran.
-      # Require real Gradle JUnit XML for all eleven Testcontainers classes,
+      # Require real Gradle JUnit XML for all eleven PG18 classes and Redis ACL,
       # the PostgreSQL 18.7/Flyway assertion, and all critical negative cases, including Console servlet security,
       # including first-admin bootstrap and session-audit atomic rollback.
       - name: Fail closed if mandatory PostgreSQL tests were skipped or missing
@@ -131,6 +134,9 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: apps/server
         run: python3 tools/assert-postgres18-junit.py build/test-results/integrationTest
+      - name: Record synthetic Redis image provenance
+        if: always()
+        run: docker image inspect redis:8.2.11-alpine --format 'Redis image ID: {{.Id}}; repository digests: {{json .RepoDigests}}'
       - name: Record synthetic PostgreSQL image and commit provenance
         if: always()
         run: |

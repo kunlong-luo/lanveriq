@@ -53,11 +53,13 @@ class OrdinaryEnvironmentConfigurationTest {
     void devAndLayeredMtlsReuseTheRedisTargetGuard() {
         assertDoesNotThrow(() -> OrdinaryEnvironmentConfiguration.requireAllowedEnvironment(
                 dev().withProperty("lanveriq.redis.enabled", "true")
+                        .withProperty("spring.data.redis.username", "lanveriq")
                         .withProperty("spring.data.redis.password", "synthetic-only")));
         assertThrows(IllegalStateException.class, () -> OrdinaryEnvironmentConfiguration.requireAllowedEnvironment(
                 dev().withProperty("lanveriq.redis.enabled", "true")));
         assertThrows(IllegalStateException.class, () -> OrdinaryEnvironmentConfiguration.requireAllowedEnvironment(
                 mtls("dev", "mtls").withProperty("lanveriq.redis.enabled", "true")
+                        .withProperty("spring.data.redis.username", "lanveriq")
                         .withProperty("spring.data.redis.password", "synthetic-only")
                         .withProperty("spring.data.redis.url", "redis://other.invalid:6379")));
     }
@@ -213,6 +215,7 @@ class OrdinaryEnvironmentConfigurationTest {
             assertThat(env.getProperty("spring.data.redis.host")).isEqualTo("127.0.0.1");
             assertThat(env.getProperty("spring.data.redis.port", Integer.class)).isEqualTo(6379);
             assertThat(env.getProperty("spring.data.redis.database", Integer.class)).isZero();
+            assertThat(env.getProperty("spring.data.redis.username")).isEqualTo("lanveriq");
             assertThat(env.getProperty("spring.data.redis.repositories.enabled", Boolean.class)).isFalse();
             assertThat(env.getProperty("lanveriq.redis.enabled", Boolean.class)).isFalse();
             assertThat(env.getProperty("management.health.redis.enabled", Boolean.class)).isFalse();

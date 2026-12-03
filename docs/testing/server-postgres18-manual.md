@@ -207,3 +207,6 @@ on the reviewed SHA shown above, rather than rerunning the old failed SHA. It co
 58 cases without failures/skips, all seven exact JUnit class identities and mandatory cases,
 plus the recorded `postgres:18.6` image provenance. Keep HTTPS/browser/session
 and Rust Agent gates independent regardless of the outcome.
+
+
+**2026-12-03 integration suite extension:** `RedisSharedAclIT` adds a disposable Redis 8.2.11 Alpine container to the existing opt-in integration suite, independently of all eleven PG18 classes. JUnit evidence requires the exact ACL/TTL/cross-key/authentication refusal case; no real shared Redis endpoint or credentials. CI captures Redis image provenance. A successful run does not prove production ACL or authentication; ordinary unit tests remain container-free.

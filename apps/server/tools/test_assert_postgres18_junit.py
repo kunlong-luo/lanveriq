@@ -43,6 +43,15 @@ def synthetic_reports(directory: Path, *, omit=None, skipped=None,
 
 
 class PostgresEvidenceGateTest(unittest.TestCase):
+    def test_redis_acl_actual_integration_case_is_mandatory(self):
+        cls = "RedisSharedAclIT"
+        method = "restrictedUserCanOnlyUseExpiringHintsAndDeniedCredentialsDegrade"
+        for kind in ("omit", "skipped", "failure"):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as tmp:
+                synthetic_reports(Path(tmp), **{kind: (cls, method)})
+                self.assertIn("Missing mandatory test: " + cls + "." + method,
+                              verify_reports(Path(tmp)))
+
     def test_v30_acquisition_ledger_mandatory_pg18_evidence(self):
         cls = "PostgreSqlFidoMdsAcquisitionReceiptIT"
         self.assertEqual(8, minimums[cls])

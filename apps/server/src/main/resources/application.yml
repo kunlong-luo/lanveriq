@@ -18,6 +18,7 @@ spring:
       host: ${LANVERIQ_REDIS_HOST:127.0.0.1}
       port: ${LANVERIQ_REDIS_PORT:6379}
       database: 0
+      username: ${LANVERIQ_REDIS_USERNAME:lanveriq}
       password: ${LANVERIQ_REDIS_PASSWORD:}
       timeout: 1s
       connect-timeout: 1s

@@ -122,7 +122,9 @@ Bash shell used to start Java, read the configured Redis password into
 `LANVERIQ_REDIS_PASSWORD` using `read -rsp` and export it, then set
 `LANVERIQ_REDIS_ENABLED=true` before `./gradlew bootRun`. No Redis password
 must be committed, echoed in logs, or copied from public examples.
-For dev/test, the early Boot configuration guard requires the effective Redis target to be 127.0.0.1:6379/DB0 with a nonblank external password when enabled, no alternative URL/Sentinel/Cluster configuration, repositories disabled and the health gate consistent. This is configuration validation, not proof of actual server authentication or ACL.
+For dev/test, the early Boot configuration guard requires the effective Redis target to be 127.0.0.1:6379/DB0 with ACL username `lanveriq` (default `LANVERIQ_REDIS_USERNAME`), a nonblank independent external password when enabled, no alternative URL/Sentinel/Cluster configuration, repositories disabled and the health gate consistent. This is configuration validation, not proof of actual server authentication or ACL.
+
+**ACL candidate (separate administrator approval required):** the `lanveriq` user may access only `~lanveriq:v0_1:device-refetch:*`, with no Pub/Sub channels and a deny-by-default command set (`GET`, `SET`, `PING`, `HELLO`, `INFO`, `CLIENT SETINFO`, `CLIENT SETNAME` for the reviewed fixture). Never grant `+@all`, key enumeration, database switching, configuration or flush commands. A key prefix alone is not enforcement. Verify exact client/health compatibility and ACL with the existing instance before enabling; do not copy synthetic credentials or change any other user. See [Redis ACL guidance](https://redis.io/docs/latest/operate/oss_and_stack/management/security/acl/).
 
 The shared Redis image is configured with `allkeys-lru`. Cache misses and
 loss of hints must always trigger authorized PostgreSQL/REST reconciliation;

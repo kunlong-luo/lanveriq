@@ -13,9 +13,10 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 
-# Bind evidence to all eleven Java Testcontainers classes and Gradle XML paths.
+# Bind evidence to eleven PG18 and one Redis Testcontainers classes and Gradle XML paths.
 # A duplicate simple class name in another package is not database evidence.
 PACKAGES = {
+    "RedisSharedAclIT": "com.lanveriq.server",
     "PostgreSqlEventIngestionIT": "com.lanveriq.server.events",
     "PostgreSqlDeviceActivationIT": "com.lanveriq.server.events",
     "PostgreSqlDeviceInventoryIT": "com.lanveriq.server.events",
@@ -29,9 +30,10 @@ PACKAGES = {
     "PostgreSqlFidoMdsAcquisitionReceiptIT": "com.lanveriq.server.security",
 }
 
-# Minimum discovered tests in eleven independent Testcontainers classes.
+# Minimum discovered tests in independent PG18 and Redis Testcontainers classes.
 # Review increases when acceptance cases are added; never lower to hide skips.
 MIN_COUNTS = {
+    "RedisSharedAclIT": 1,
     "PostgreSqlEventIngestionIT": 20,
     "PostgreSqlDeviceActivationIT": 5,
     "PostgreSqlDeviceInventoryIT": 11,
@@ -48,6 +50,7 @@ MIN_COUNTS = {
 # Independent mandatory negative/transaction evidence. A future suite may
 # contain additional tests, but none of these gates may disappear silently.
 REQUIRED_CASES = {
+    "RedisSharedAclIT": {"restrictedUserCanOnlyUseExpiringHintsAndDeniedCredentialsDegrade"},
     "PostgreSqlFidoMdsAcquisitionReceiptIT": {
         "v30SourceBoundAcquisitionPersistsDbHashesAndExactlyOneAudit",
         "v30RejectsReplaySkippedSequenceSwappedSourceAndMutatedOrTruncatedHistory",
@@ -376,7 +379,7 @@ def main() -> int:
     except ValueError as error:
         print("PG18 EVIDENCE BLOCKED: " + str(error), file=sys.stderr)
         return 1
-    print(f"PG18 synthetic JUnit evidence verified: all {len(PACKAGES)} "
+    print(f"PG18/Redis synthetic JUnit evidence verified: all {len(PACKAGES)} "
           f"Testcontainers classes, at least {sum(MIN_COUNTS.values())} "
           "passing tests including separate migrator/runtime PG18 privileges; "
           "no failed, errored or skipped cases.")

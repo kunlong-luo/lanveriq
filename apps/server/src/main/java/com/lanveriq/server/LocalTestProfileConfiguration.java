@@ -55,6 +55,7 @@ class LocalTestProfileConfiguration {
                     "127.0.0.1".equals(binder.bind("spring.data.redis.host", String.class).orElse("127.0.0.1"))
                     && binder.bind("spring.data.redis.port", Integer.class).orElse(6379) == 6379
                     && binder.bind("spring.data.redis.database", Integer.class).orElse(0) == 0
+                    && "lanveriq".equals(binder.bind("spring.data.redis.username", String.class).orElse(""))
                     && !binder.bind("spring.data.redis.password", String.class).orElse("").isBlank()
                     && !binder.bind("spring.data.redis.repositories.enabled", Boolean.class).orElse(false)
                     && !binder.bind("spring.data.redis.url", String.class).isBound()

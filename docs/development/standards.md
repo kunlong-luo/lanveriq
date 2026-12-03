@@ -44,6 +44,8 @@
 
 **PostgreSQL 权限复核（2026-12-03）：** 唯一持久库初始化显式 NOBYPASSRLS；现有及新建本机 `lanveriq` 角色检查五类集群特权与直接角色成员关系，既有 LOGIN 角色及新密码设置后均只核对 SCRAM verifier 布尔结果，不读取/显示摘要原文。失败停止，绝不自动 REVOKE 角色成员关系、重置密码或操作其他数据库；已有库所有权/PUBLIC 检查保留。本机 owner 兼 Flyway 的开发约束不等于生产 runtime/migrator 权限分离；原隔离角色集成测试仍保留。HikariCP 池大小/超时保留实测前默认；不重复建设已有原生 PG18 备份/恢复链路，生产独立托管及 RPO/RTO 未验。
 
+**共享 Redis ACL（2026-12-03）：** 仅一个既有私有实例，dev/test 启用时固定项目专属用户 `lanveriq`、非空独立外部密码、DB0、loopback:6379；拒绝 default/其他项目用户名。ACL 最小候选：`~lanveriq:v0_1:device-refetch:*`、GET/SET、连接握手与 health INFO 所需命令；禁全局扫描/清空/配置/ACL 管理/切库/PubSub，不给 `+@all`。90s TTL、唯一 UUID hint 值、故障降级不改。现有 integrationTest 追加真实 disposable Redis 8.2.11 ACL、Lettuce、跨项目键拒绝、TTL/认证失败负例，现有 JUnit 证据门禁强制该类，CI 记录镜像摘要；不新增工作流/目录/运行依赖。真实共享实例 ACL、密码及连接验收仍 NOT RUN；未自动修改 Redis 用户或服务。依据 [Redis ACL](https://redis.io/docs/latest/operate/oss_and_stack/management/security/acl/)。
+
 ## Naming
 Rust: snake_case modules, PascalCase types; Java: conventional packages such as `com.lanveriq.server.devices`; frontend: feature folders and explicitly named hooks/components. API resources kebab-case; JSON field names snake_case across server and agent with documented mapping in TS client. UUID device/event identifiers, UTC timestamps.
 
