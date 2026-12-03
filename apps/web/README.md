@@ -53,3 +53,6 @@ pnpm dev:preview
 请以[当前 UI 规范](../../docs/development/frontend-design-system.md)、[工程规范](../../docs/development/standards.md)、[协议定义](../../docs/architecture/api-contract.md)、[唯一事实入口](../../docs/CURRENT_STATUS.md)、[发布门禁](../../docs/planning/release-gap-register.md)为准。历史 NXT-02～24 的运行记录按日期保留在 `docs/testing/`、`docs/development/`，不是现行部署说明。
 
 **生产 Web 登录/设备管理 OPEN；v0.1 NOT RELEASE READY。**
+
+
+TypeScript 工程约束：唯一 `tsconfig.json` 包含 `next.config.ts`、所有 `src/**/*.ts`/`tsx`（包括 owner-only 和测试）、Next 生成声明；普通构建不纳入 Orval 生成根，独立契约检查保留。现有 `test_runtime_isolation.mjs` 使用锁定 TypeScript AST 解析器核对实际解析的 root 文件和严格选项，CI 在 typegen/build 后再次核对；实际编译仍由 `pnpm typecheck` 和 Next build 执行。不另建 Vite/Pages TypeScript 配置、不以 exclude 隐藏受保护源码类型错误，不改变运行时隔离。生成物仍不提交。

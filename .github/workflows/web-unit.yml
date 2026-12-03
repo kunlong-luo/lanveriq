@@ -97,6 +97,10 @@ jobs:
           python3 -m unittest discover -s tools -p 'test_*.py'
       - name: Core L1 component tests, typecheck and build (standard report)
         run: python3 tools/check.py unit web
+      - name: Verify TypeScript root coverage after actual Next.js typegen and build
+        working-directory: apps/web
+        run: |
+          node --test --test-name-pattern='real canonical Next.js typecheck covers source roots' tools/test_runtime_isolation.mjs
       - name: Verify generated Next.js declarations stay untracked
         run: |
           test -f apps/web/next-env.d.ts

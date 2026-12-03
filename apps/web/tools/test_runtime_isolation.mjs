@@ -3,7 +3,9 @@ import test from 'node:test';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { verifyRuntimeIsolation } from './verify-runtime-isolation.mjs';
+import { verifyRuntimeIsolation, verifyTypeScriptCoverage } from './verify-runtime-isolation.mjs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // Synthetic files are created in a disposable tree, never inside the real
 // checked-in App Router; tests do not execute imported code or use network.
@@ -159,3 +161,69 @@ test('normal routes cannot reach the staged enrollment write panel or transport'
     assert.throws(()=>verifyRuntimeIsolation(root),/Protected staged Console module reachable/);
   }
 });
+
+function typecheckFixture(t) {
+  const {root, write} = fixture(t);
+  const config = {
+    compilerOptions: {
+      strict: true, noEmit: true, isolatedModules: true,
+      module: 'esnext', moduleResolution: 'bundler', jsx: 'react-jsx',
+      paths: { '@/*': ['./src/*'] },
+    },
+    include: ['next-env.d.ts', 'next.config.ts', 'src/**/*.ts', 'src/**/*.tsx',
+      '.next/types/**/*.ts', '.next/dev/types/**/*.ts'],
+    exclude: ['node_modules'],
+  };
+  const save = () => write('tsconfig.json', JSON.stringify(config));
+  write('next.config.ts', 'export default {}');
+  write('next-env.d.ts', 'export {}');
+  write('src/app/page.owner.tsx', 'export default function Owner(){return null}');
+  write('src/isolated.test.ts', 'export {}');
+  write('.next/types/routes.d.ts', 'export {}');
+  write('.next/dev/types/routes.d.ts', 'export {}');
+  write('.generated-contract/client.ts', 'export {}');
+  save();
+  return {root, config, save};
+}
+
+test('typecheck covers owner routes, tests, Next config and generated declarations', t => {
+  const {root} = typecheckFixture(t);
+  const result = verifyTypeScriptCoverage(root);
+  assert.ok(result.checkedSources >= 4);
+  assert.ok(result.checkedRoots >= result.checkedSources + 4);
+});
+
+test('typecheck rejects excluded owner routes, tests and generated declarations', t => {
+  for (const excluded of ['src/**/*.owner.tsx', 'src/**/*.test.ts',
+      'next.config.ts', '.next/dev/types/**']) {
+    const {root, config, save} = typecheckFixture(t);
+    config.exclude.push(excluded);
+    save();
+    assert.throws(() => verifyTypeScriptCoverage(root), /omits required roots/);
+  }
+});
+
+test('typecheck rejects weakened options, aliases and mixed contract roots', t => {
+  for (const [key, value] of [['strict', false], ['noEmit', false],
+      ['noCheck', true], ['strictNullChecks', false], ['noImplicitAny', false]]) {
+    const {root, config, save} = typecheckFixture(t);
+    config.compilerOptions[key] = value;
+    save();
+    assert.throws(() => verifyTypeScriptCoverage(root), /strict typecheck options weakened/);
+  }
+  const {root, config, save} = typecheckFixture(t);
+  config.compilerOptions.paths = {'@/*': ['./other/*']};
+  save();
+  assert.throws(() => verifyTypeScriptCoverage(root), /source alias changed/);
+  config.compilerOptions.paths = {'@/*': ['./src/*']};
+  config.include.push('.generated-contract/**/*.ts');
+  save();
+  assert.throws(() => verifyTypeScriptCoverage(root), /separate contract typecheck/);
+});
+
+test('real canonical Next.js typecheck covers source roots', () => {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  const result = verifyTypeScriptCoverage(root);
+  assert.ok(result.checkedSources > 0);
+});
+

@@ -46,6 +46,8 @@
 
 **共享 Redis ACL（2026-12-03）：** 仅一个既有私有实例，dev/test 启用时固定项目专属用户 `lanveriq`、非空独立外部密码、DB0、loopback:6379；拒绝 default/其他项目用户名。ACL 最小候选：`~lanveriq:v0_1:device-refetch:*`、GET/SET、连接握手与 health INFO 所需命令；禁全局扫描/清空/配置/ACL 管理/切库/PubSub，不给 `+@all`。90s TTL、唯一 UUID hint 值、故障降级不改。现有 integrationTest 追加真实 disposable Redis 8.2.11 ACL、Lettuce、跨项目键拒绝、TTL/认证失败负例，现有 JUnit 证据门禁强制该类，CI 记录镜像摘要；不新增工作流/目录/运行依赖。真实共享实例 ACL、密码及连接验收仍 NOT RUN；未自动修改 Redis 用户或服务。依据 [Redis ACL](https://redis.io/docs/latest/operate/oss_and_stack/management/security/acl/)。
 
+**Next.js 类型检查覆盖（2026-12-03）：** 参考 Merchivra 771fb18a 配置覆盖及生成物规则，不复制其 Vite/Pages 双工程。Lanveriq 唯一 tsconfig 增加 next.config.ts；保持 strict/noEmit/isolatedModules、全 src（含 owner-only/测试）、Next 生成声明及原 alias；现有锁定 TS AST parser 解析 root 列表，拒绝漏检、关闭严格选项或普通根混入契约生成物，CI 在实际 typegen/build 后再核对。真正编译仍由锁定 TypeScript 7 和 Next 执行，parser 不代替编译、import graph 或路由验收；不新增配置文件/依赖，不改变运行时隔离。
+
 ## Naming
 Rust: snake_case modules, PascalCase types; Java: conventional packages such as `com.lanveriq.server.devices`; frontend: feature folders and explicitly named hooks/components. API resources kebab-case; JSON field names snake_case across server and agent with documented mapping in TS client. UUID device/event identifiers, UTC timestamps.
 

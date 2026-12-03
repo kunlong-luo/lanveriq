@@ -168,3 +168,56 @@ export function verifyRuntimeIsolation(root) {
   for (const start of starts) visit(realpathSync(start), []);
   return { checkedEntries: starts.length, checkedModules: seen.size };
 }
+
+/**
+ * Check resolved TypeScript root coverage using the existing locked TS AST
+ * parser. The actual project compiler still runs via pnpm typecheck/build.
+ * Owner-only routes and tests must remain typechecked even though the
+ * runtime import-graph gate keeps them out of ordinary preview routes.
+ */
+export function verifyTypeScriptCoverage(root) {
+  const project = realpathSync(resolve(root));
+  const configPath = join(project, 'tsconfig.json');
+  const raw = ts.readConfigFile(configPath, ts.sys.readFile);
+  if (raw.error) throw new Error('Cannot read canonical Next.js tsconfig');
+  const parsed = ts.parseJsonConfigFileContent(raw.config, ts.sys, project, {}, configPath);
+  if (parsed.errors.length) throw new Error('Invalid canonical Next.js tsconfig');
+  const options = parsed.options;
+  if (options.strict !== true || options.noEmit !== true ||
+      options.isolatedModules !== true || options.noCheck === true ||
+      options.allowJs === true || options.strictNullChecks === false ||
+      options.noImplicitAny === false) {
+    throw new Error('Canonical Next.js strict typecheck options weakened');
+  }
+  if (JSON.stringify(options.paths) !== JSON.stringify({ '@/*': ['./src/*'] })) {
+    throw new Error('Canonical Next.js source alias changed');
+  }
+  const required = ['next-env.d.ts', 'next.config.ts', 'src/**/*.ts', 'src/**/*.tsx',
+    '.next/types/**/*.ts', '.next/dev/types/**/*.ts'];
+  if (!required.every(pattern => raw.config.include?.includes(pattern))) {
+    throw new Error('Canonical Next.js typecheck include patterns missing');
+  }
+  const roots = new Set(parsed.fileNames.map(file => resolve(file)));
+  const sourceFiles = ts.sys.readDirectory(join(project, 'src'), ['.ts', '.tsx']);
+  if (!sourceFiles.length || !existsSync(join(project, 'next.config.ts'))) {
+    throw new Error('Canonical Next.js typecheck source missing');
+  }
+  const requiredFiles = [...sourceFiles, join(project, 'next.config.ts')];
+  const nextEnv = join(project, 'next-env.d.ts');
+  if (existsSync(nextEnv)) requiredFiles.push(nextEnv);
+  for (const folder of ['.next/types', '.next/dev/types']) {
+    requiredFiles.push(...ts.sys.readDirectory(join(project, folder), ['.ts', '.tsx']));
+  }
+  const missing = requiredFiles.filter(file => !roots.has(resolve(file)));
+  if (missing.length) {
+    throw new Error('Next.js typecheck omits required roots: ' +
+      missing.map(file => relative(project, file).replaceAll('\\', '/')).sort().join(', '));
+  }
+  for (const folder of ['.generated-contract', 'contract-check']) {
+    if ([...roots].some(file => within(file, join(project, folder)))) {
+      throw new Error('Generated contract roots must stay in the separate contract typecheck');
+    }
+  }
+  return { checkedSources: sourceFiles.length, checkedRoots: roots.size };
+}
+
