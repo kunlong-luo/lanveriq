@@ -136,7 +136,8 @@ jobs:
         run: python3 tools/assert-postgres18-junit.py build/test-results/integrationTest
       - name: Record synthetic Redis image provenance
         if: always()
-        run: docker image inspect redis:8.2.11-alpine --format 'Redis image ID: {{.Id}}; repository digests: {{json .RepoDigests}}'
+        run: |
+          docker image inspect redis:8.2.11-alpine --format 'Redis image ID: {{.Id}}; repository digests: {{json .RepoDigests}}'
       - name: Record synthetic PostgreSQL image and commit provenance
         if: always()
         run: |
