@@ -19,7 +19,10 @@
     "start": "next start --hostname 127.0.0.1 --port 3100",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
-    "verify:routes": "node scripts/verify-route-contract.mjs"
+    "verify:routes": "node scripts/verify-route-contract.mjs",
+    "api:generate": "orval --config contract-check/orval.config.mjs",
+    "api:typecheck": "tsc --noEmit --project contract-check/tsconfig.generated.json && next typegen && tsc --noEmit --project tsconfig.contract.json",
+    "api:verify": "pnpm api:generate && pnpm api:typecheck && node contract-check/verify-generated.mjs"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
@@ -37,6 +40,7 @@
     "tailwindcss": "4.3.3",
     "typescript": "7.0.2",
     "typescript-ast": "npm:typescript@6.0.3",
-    "vitest": "5.0.5"
+    "vitest": "5.0.5",
+    "orval": "8.44.0"
   }
 }

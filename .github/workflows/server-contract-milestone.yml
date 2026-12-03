@@ -8,7 +8,9 @@ on:
       - main
     paths:
       - '.github/workflows/server-contract-milestone.yml'
-      - 'apps/server/contract-client-check/**'
+      - 'apps/web/package.json'
+      - 'apps/web/pnpm-lock.yaml'
+      - 'apps/web/pnpm-workspace.yaml'
       - 'apps/server/scripts/verify-generated-openapi.py'
       - 'apps/web/contract-check/**'
       - 'apps/web/tsconfig.contract.json'
@@ -58,33 +60,22 @@ jobs:
         with:
           version: '12.23.0'
           runtime: node@24.22.3
-          working-directory: apps/server/contract-client-check
+          working-directory: apps/web
           install: true
           require-lockfile: true
           cache: false
       - name: Verify locked Node and pnpm toolchain (fail closed)
-        working-directory: apps/server/contract-client-check
+        working-directory: apps/web
         run: |
           test "$(node --version)" = "v24.22.3"
           test "$(pnpm --version)" = "12.23.0"
-      - name: Generate actual Orval client and check TypeScript
-        working-directory: apps/server/contract-client-check
-        run: pnpm verify
-      - name: Verify generated React Query client against locked canonical Next.js
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p apps/web/.generated-contract/model
-          cp -a apps/server/contract-client-check/generated/. apps/web/.generated-contract/
-          cd apps/web
-          test "$(pnpm --version)" = "12.23.0"
-          pnpm install --frozen-lockfile
-          pnpm exec next typegen
-          pnpm exec tsc --noEmit --project tsconfig.contract.json
+      - name: Generate actual Orval client and check both strict and cross-app types
+        working-directory: apps/web
+        run: pnpm api:verify
       - name: Upload generated typechecked client (never deploy)
         uses: actions/upload-artifact@v4
         with:
           name: lanveriq-v01-milestone-orval-${{ github.sha }}
-          path: apps/server/contract-client-check/generated/
+          path: apps/web/.generated-contract/
           if-no-files-found: error
           retention-days: 14
