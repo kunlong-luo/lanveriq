@@ -383,6 +383,17 @@ test('rejects the retired recovery entrypoint and accepts the shared path', t =>
   assert.equal(verifyRetiredToolReferences(root, [workflow]), true);
 });
 
+test('rejects retired cross-application TLS and session entrypoints', t => {
+  const { root, write } = fixture(t);
+  const file = '.github/workflows/console-https-synthetic.yml';
+  for (const name of ['verify-agent-upstream-tls.sh', 'verify-synthetic-console-session.sh']) {
+    write(file, 'run: bash apps/server/tools/' + name);
+    assert.throws(() => verifyRetiredToolReferences(root, [file]), /Retired tool reference in tracked source/);
+    write(file, 'run: bash tools/' + name);
+    assert.equal(verifyRetiredToolReferences(root, [file]), true);
+  }
+});
+
 test('checks all tracked executable references in the real repository', () => {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   assert.equal(verifyTrackedToolReferences(root), true);

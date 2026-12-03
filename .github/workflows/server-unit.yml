@@ -11,6 +11,8 @@ on:
       - 'deploy/caddy/tests/**'
       - 'tools/check.py'
       - 'tools/local-postgres-common.sh'
+      - 'tools/verify-agent-upstream-tls.sh'
+      - 'tools/verify-synthetic-console-session.sh'
       - 'tools/pg_backup_evidence.py'
       - 'tools/test_pg_backup_evidence.py'
       - '.github/workflows/server-unit.yml'
@@ -21,6 +23,8 @@ on:
       - 'deploy/caddy/tests/**'
       - 'tools/check.py'
       - 'tools/local-postgres-common.sh'
+      - 'tools/verify-agent-upstream-tls.sh'
+      - 'tools/verify-synthetic-console-session.sh'
       - 'tools/pg_backup_evidence.py'
       - 'tools/test_pg_backup_evidence.py'
       - '.github/workflows/server-unit.yml'
@@ -65,13 +69,13 @@ jobs:
       - name: Validate manual PostgreSQL script syntax (do not execute integration)
         run: bash -n apps/server/tools/verify-postgres18.sh
       - name: Validate manual Spring upstream TLS script syntax (no TLS/Docker execution)
-        run: bash -n apps/server/tools/verify-agent-upstream-tls.sh
+        run: bash -n tools/verify-agent-upstream-tls.sh
       - name: Verify Caddy Docker command prefix (source regression only, no Docker/TLS)
         run: python3 -m unittest discover -s deploy/caddy/tests -p 'test_*.py'
       - name: Syntax-check manual Caddy mTLS acceptance harness only (no Docker or TLS)
         run: |
           bash -n deploy/caddy/tests/verify-reference.sh
-          bash -n apps/server/tools/verify-synthetic-console-session.sh
+          bash -n tools/verify-synthetic-console-session.sh
           python3 -m py_compile deploy/caddy/tests/synthetic-mtls-backend.py
       - name: Verify official Gradle Wrapper binary
         working-directory: apps/server

@@ -107,7 +107,7 @@ jobs:
           done
           test "$ready" = 1
           python3 -m py_compile apps/server/tools/pf01_browser_fixture.py apps/server/tools/verify-pf01-pairing.py apps/desktop/tools/ordinary_recovery_smoke.py
-          bash apps/server/tools/verify-agent-upstream-tls.sh
+          bash tools/verify-agent-upstream-tls.sh
       - name: Remove disposable ordinary restart fixture image
         if: always()
         run: docker image rm "lanveriq-pf01-ordinary-ci:$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" || true

@@ -8,7 +8,7 @@
 - 本阶段功能 SHA [`b31f45ef`](https://github.com/kunlong-luo/lanveriq/commit/b31f45efe1972b3bfedb9961bc39cbc5f7a11e4f)；[Linux Batch A #45742025955 **三个 job SUCCESS**](https://github.com/kunlong-luo/lanveriq/actions/runs/45742025955)。**只有精确功能 SHA 的源任务、PG18 事务任务、独立接收任务均 SUCCESS 且原生日志实际出现接收端 PASS，才能把 L2 改成 PASS。**
 - 源任务沿用真实 Rust SQLite → TLS1.3 双 mTLS → Spring/JPA → PG18 WAL/SIGKILL → 原生 `pg_dump -Fc` → 本 runner `pg_restore` → 无 Web Spring/JPA。源库验收之后，显式 GitHub CI-only 开关将**仅合成**备份、同域证据 JSON、源码 SHA、run ID、源 runner hostname、完整库存与 Flyway 指纹交给 Actions artifact（保留 1 日）；没有真实员工数据、私有 CA 或生产数据授权。
 - 接收任务是**另一个 GitHub 托管 Ubuntu runner 任务**，通过 `actions/download-artifact` 取得该 run 的备份，并调用 [专用接收脚本](../../tools/verify-pg18-cross-runner-recovery.sh)，在全新、无网络、无端口发布的 PostgreSQL 18.7 OCI 中使用 `pg_restore --exit-on-error --single-transaction`。严格匹配来源 SHA/run、不同 runner hostname、文件集合、同域 JSON/字节完整性；使用[共享的完整行 SQL](../../apps/server/tools/pg18-inventory-canonical-fingerprint.sql) 比对 current/interfaces/addresses/volumes/Flyway，并要求实际库存及迁移历史非空。再重启数据库并再次对比；失败时不切流、销毁临时实例。
-- 本增量没有新增同类型加密单测或云厂商 SDK；复用原生 PostgreSQL、Docker 与 Actions artifact。源脚本 [`verify-agent-upstream-tls.sh`](../../apps/server/tools/verify-agent-upstream-tls.sh) 的默认运行不导出归档；所有新交接仅在明确 CI 开关下启用。
+- 本增量没有新增同类型加密单测或云厂商 SDK；复用原生 PostgreSQL、Docker 与 Actions artifact。源脚本 [`verify-agent-upstream-tls.sh`](../../tools/verify-agent-upstream-tls.sh) 的默认运行不导出归档；所有新交接仅在明确 CI 开关下启用。
 
 ## 原生 CI 实测结果
 

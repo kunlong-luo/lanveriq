@@ -38,8 +38,8 @@ jobs:
       - name: Verify Caddy image exposes explicit CLI (no listener or TLS)
         run: docker run --rm --network none caddy:2.11.7 caddy version
       - name: Validate manual TLS fixture syntax without execution
-        run: bash -n apps/server/tools/verify-agent-upstream-tls.sh
+        run: bash -n tools/verify-agent-upstream-tls.sh
       - name: Run real Caddy to Spring/Tomcat two-way mTLS and PG18 checks
         env:
           LANVERIQ_SYNTHETIC_CADDY_BRIDGE: '1'
-        run: bash apps/server/tools/verify-agent-upstream-tls.sh
+        run: bash tools/verify-agent-upstream-tls.sh

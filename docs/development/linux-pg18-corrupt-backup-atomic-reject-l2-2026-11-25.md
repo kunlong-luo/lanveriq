@@ -10,7 +10,7 @@
 
 ## 在现有全链脚本中新增的实际负测
 
-入口：[verify-agent-upstream-tls.sh](../../apps/server/tools/verify-agent-upstream-tls.sh)。仅在一次性 Ubuntu Linux 合成环境，复用 PostgreSQL 原生 `pg_dump`/`pg_restore`/`psql`、`sha256sum` 和 Python 标准库。
+入口：[verify-agent-upstream-tls.sh](../../tools/verify-agent-upstream-tls.sh)。仅在一次性 Ubuntu Linux 合成环境，复用 PostgreSQL 原生 `pg_dump`/`pg_restore`/`psql`、`sha256sum` 和 Python 标准库。
 
 1. 从**已经成功恢复验证**的 PostgreSQL 18 自定义备份复制两份 0600 私有坏夹具：`PGDMP` 头被破坏；以及截取原档的一半。原归档哈希保持不变，坏归档与原哈希必须不同。
 2. 对坏头调用原生 `pg_restore --list`，必须由真实格式错误拒绝，不能拿参数错误/容器不可用冒充拒绝。

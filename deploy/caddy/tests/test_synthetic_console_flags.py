@@ -11,7 +11,7 @@ import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
-HARNESS = ROOT / "apps/server/tools/verify-agent-upstream-tls.sh"
+HARNESS = ROOT / "tools/verify-agent-upstream-tls.sh"
 SPRING_SECURITY = ROOT / "apps/server/src/main/java/com/lanveriq/server/security"
 FLAGS = (
     "lanveriq.console.auth.enabled",
@@ -190,8 +190,7 @@ class SyntheticConsoleBooleanFlagsTest(unittest.TestCase):
                 self.assertIn("new NullRequestCache()", source)
                 self.assertIn(".requestCache(", source)
                 self.assertIn("SessionCreationPolicy.IF_REQUIRED", source)
-        flow = (ROOT / "apps/server/tools/"
-                "verify-synthetic-console-session.sh").read_text(encoding="utf-8")
+        flow = (ROOT / "tools/verify-synthetic-console-session.sh").read_text(encoding="utf-8")
         self.assertIn("anonymous status unexpectedly created session before CSRF", flow)
         self.assertLess(flow.index("anonymous status unexpectedly created session"),
                         flow.index('CSRF="$(read_csrf)"'))
@@ -216,8 +215,7 @@ class SyntheticConsoleBooleanFlagsTest(unittest.TestCase):
                 source = (SPRING_SECURITY / name).read_text(encoding="utf-8")
                 self.assertIn("response.setStatus(", source)
                 self.assertNotIn("response.sendError(", source)
-        manual = (ROOT / "apps/server/tools/"
-                  "verify-synthetic-console-session.sh").read_text(encoding="utf-8")
+        manual = (ROOT / "tools/verify-synthetic-console-session.sh").read_text(encoding="utf-8")
         self.assertIn("assert_direct_401() {", manual)
         self.assertEqual(manual.count("assert_direct_401"), 7)
         self.assertIn("cache-control:", manual)

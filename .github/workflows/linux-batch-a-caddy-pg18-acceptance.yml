@@ -12,12 +12,12 @@ on:
       - 'apps/server/build.gradle'
       - 'apps/server/src/test/java/com/lanveriq/server/security/ConsoleSessionBrowserFlowWebMvcTest.java'
       - '.github/workflows/linux-batch-a-caddy-pg18-acceptance.yml'
-      - 'apps/server/tools/verify-agent-upstream-tls.sh'
+      - 'tools/verify-agent-upstream-tls.sh'
       - 'tools/pg_backup_evidence.py'
       - 'apps/server/tools/pg18-inventory-canonical-fingerprint.sql'
       - 'tools/verify-pg18-cross-runner-recovery.sh'
       - 'tools/test_pg_backup_evidence.py'
-      - 'apps/server/tools/verify-synthetic-console-session.sh'
+      - 'tools/verify-synthetic-console-session.sh'
       - 'tools/verify-synthetic-rust-chain-browser.py'
       - 'tools/verify-synthetic-console-browser.py'
       - 'tools/test_verify_synthetic_static_boundary.py'
@@ -115,8 +115,8 @@ jobs:
           docker run --rm --network none caddy:2.11.7 caddy version
           openssl version
           java -version
-          bash -n apps/server/tools/verify-agent-upstream-tls.sh
-          bash -n apps/server/tools/verify-synthetic-console-session.sh
+          bash -n tools/verify-agent-upstream-tls.sh
+          bash -n tools/verify-synthetic-console-session.sh
       - name: Install isolated Playwright/Chromium with private NSS trust
         run: |
           set -euo pipefail
@@ -203,7 +203,7 @@ jobs:
           done
           [[ "$ready" == 1 ]] || { echo "FAIL: isolated Next.js route did not become ready"; exit 1; }
           python3 apps/web/tools/verify-synthetic-nextjs-origin.py
-          bash apps/server/tools/verify-agent-upstream-tls.sh
+          bash tools/verify-agent-upstream-tls.sh
           {
             echo "### Single-device full-chain synthetic acceptance"
             echo "- Source SHA: $GITHUB_SHA"

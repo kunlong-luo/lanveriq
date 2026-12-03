@@ -6,7 +6,7 @@
 
 先前 [断网保留→恢复准确 ACK→PostgreSQL 18→Next.js 真实 Chromium 链路](linux-inventory-reconnect-exact-ack-nextjs-l2-2026-11-25.md) 在功能 SHA `db570181`、[Linux Batch A #45554279736](https://github.com/kunlong-luo/lanveriq/actions/runs/45554279736) 两项真实 L2 jobs **SUCCESS**，但主要证明 revision 1 首次重复请求和 revision 2 恢复成功；尚未在恢复后用**原始网络请求**再次打到实际 mTLS/PG18，验证 ACK 结清后的延迟重复、老版本迟到和同版本不同内容。
 
-本次只增加[隔离 Linux Caddy/PG18 执行脚本](../../apps/server/tools/verify-agent-upstream-tls.sh)的真实 HTTP/数据库断言，不修改 Java/Rust 产品服务、发行能力、生产开关或自动重试器；生产自动采集、联网、远控及正式证书签发维持 OFF。
+本次只增加[隔离 Linux Caddy/PG18 执行脚本](../../tools/verify-agent-upstream-tls.sh)的真实 HTTP/数据库断言，不修改 Java/Rust 产品服务、发行能力、生产开关或自动重试器；生产自动采集、联网、远控及正式证书签发维持 OFF。
 
 ## 精确变更与预期退出断言
 

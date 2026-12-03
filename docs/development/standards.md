@@ -22,13 +22,13 @@
 
 本机 PostgreSQL 初始化的公共容器/维护库管理员/PG18/SCRAM 预检归 `tools/local-postgres-common.sh`；仅供两个既有交互式初始化入口复用，source 不执行操作。保留 Server 专属 SQL 及两种独立写入/恢复策略，禁止将初始化挂到启动、Gradle、CI 或部署；CI 仅语法与合成替身负测。
 
-共享 PG18 同管理域归档证据校验及单测归 `tools/pg_backup_evidence.py`、`tools/test_pg_backup_evidence.py`；CI 跨 runner 恢复接收入口归根 `tools/verify-pg18-cross-runner-recovery.sh`；实际 Server TLS 生产者及数据库指纹 SQL 暂保留原位。摘要校验不等于独立签名、WORM、恢复授权；跨 runner 与物理演练的安全边界不合并。
+共享 PG18 同管理域归档证据校验及单测归 `tools/pg_backup_evidence.py`、`tools/test_pg_backup_evidence.py`；CI 跨 runner 恢复接收入口归根 `tools/verify-pg18-cross-runner-recovery.sh`；跨应用 TLS 生产者归根 `tools/verify-agent-upstream-tls.sh`；Server 专属数据库指纹 SQL 保留原位。摘要校验不等于独立签名、WORM、恢复授权；跨 runner 与物理演练的安全边界不合并。
 
 跨应用本机心跳与续期验收入口及配套测试归根 `tools/`（`local-owner-heartbeat.py`、`local-owner-renewal.py`）；复用 Web 专属 Caddy helper 和 Agent SQLite 只读诊断，保留提交绑定、私有文件、显式授权、互斥与恢复边界。普通 Web `pnpm dev`/`accept:local` 入口保持原位，真实证书续期或主机变更仍需单独批准。
 
 共享工具迁移须同步跨语言测试桥接与 CI 路径触发；现有治理检查器对 Git 跟踪的可执行/配置源码校验已退役共享工具路径（含相对 import），历史 Markdown 保留固定证据，禁止将旧路径作为当前操作入口。
 
-跨应用 Chromium 合成浏览器探针与静态资源边界测试归根 `tools/`（`verify-synthetic-rust-chain-browser.py`、`verify-synthetic-console-browser.py`、`test_verify_synthetic_static_boundary.py`），Server 专属 SQL fixture 保留 `apps/server/tools/`，由探针以仓库相对绝对路径定位；TLS 执行入口暂不迁移，保持原权限、证据和测试负例。
+跨应用 Chromium 合成浏览器探针与静态资源边界测试归根 `tools/`（`verify-synthetic-rust-chain-browser.py`、`verify-synthetic-console-browser.py`、`test_verify_synthetic_static_boundary.py`），Server 专属 SQL fixture 保留 `apps/server/tools/`，由探针以仓库相对绝对路径定位；联合 TLS 执行入口与 Console 会话子入口归根 `tools/`，Server 专属 SQL/业务 fixture、诊断工具及各应用实现仍原位，保持原权限、证据和测试负例。
 
 工具迁移的现有治理检查按扫描阶段聚合全部失效本地文档链接及退役可执行引用文件名，保持失败即拒绝，不只修首个错误后重复提交；退役源码检查不输出源码内容，历史证据仍以固定 SHA 保留。
 

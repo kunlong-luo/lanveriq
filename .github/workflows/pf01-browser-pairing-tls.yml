@@ -9,7 +9,8 @@ on:
       - 'apps/web/tools/install-synthetic-pf01-fixture.mjs'
       - 'apps/server/tools/pf01_browser_fixture.py'
       - 'apps/server/tools/verify-pf01-pairing.py'
-      - 'apps/server/tools/verify-agent-upstream-tls.sh'
+      - 'tools/verify-agent-upstream-tls.sh'
+      - 'tools/verify-synthetic-console-session.sh'
       - 'apps/server/src/main/resources/application-mtls.yml'
       - 'apps/server/src/main/java/com/lanveriq/server/enrollment/**'
       - 'apps/agent/examples/linux_pairing_synthetic.rs'
@@ -93,4 +94,4 @@ jobs:
           done
           test "$ready" = 1
           python3 -m py_compile apps/server/tools/pf01_browser_fixture.py apps/server/tools/verify-pf01-pairing.py
-          bash apps/server/tools/verify-agent-upstream-tls.sh
+          bash tools/verify-agent-upstream-tls.sh

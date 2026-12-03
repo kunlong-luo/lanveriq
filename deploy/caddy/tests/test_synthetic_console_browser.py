@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
-HARNESS = ROOT / "apps/server/tools/verify-agent-upstream-tls.sh"
+HARNESS = ROOT / "tools/verify-agent-upstream-tls.sh"
 WORKFLOW = ROOT / ".github/workflows/console-https-synthetic.yml"
 BROWSER = ROOT / "tools/verify-synthetic-console-browser.py"
 REFERENCE = ROOT / "deploy/caddy/Caddyfile.reference"
@@ -448,7 +448,7 @@ class SyntheticChromiumGateTest(unittest.TestCase):
         self.assertIn("route_boundary_revoked_group_no_rows", browser)
         # Fail closed: the native proxy's HTML forward-auth guard is installed
         # exclusively in this disposable runner, not a deployable Caddyfile.
-        tls_harness = (ROOT / "apps/server/tools/verify-agent-upstream-tls.sh"
+        tls_harness = (ROOT / "tools/verify-agent-upstream-tls.sh"
                        ).read_text(encoding="utf-8")
         reference = (ROOT / "deploy/caddy/Caddyfile.reference"
                      ).read_text(encoding="utf-8")

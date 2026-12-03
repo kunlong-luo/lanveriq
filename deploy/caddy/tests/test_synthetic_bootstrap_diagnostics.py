@@ -73,7 +73,7 @@ class SyntheticBootstrapDiagnosticSafetyTest(unittest.TestCase):
         import subprocess
 
         shell_source = (
-            ROOT / "apps/server/tools/verify-synthetic-console-session.sh"
+            ROOT / "tools/verify-synthetic-console-session.sh"
         ).read_text(encoding="utf-8")
         function = (
             "csrf_config() {"

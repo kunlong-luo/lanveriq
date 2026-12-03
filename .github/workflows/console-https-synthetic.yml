@@ -131,8 +131,8 @@ jobs:
         run: docker run --rm --network none caddy:2.11.7 caddy version
       - name: Syntax-check both real TLS and synthetic console scripts
         run: |
-          bash -n apps/server/tools/verify-agent-upstream-tls.sh
-          bash -n apps/server/tools/verify-synthetic-console-session.sh
+          bash -n tools/verify-agent-upstream-tls.sh
+          bash -n tools/verify-synthetic-console-session.sh
           python3 -m py_compile tools/verify-synthetic-console-browser.py
           python3 -m unittest discover -s tools -p 'test_verify_synthetic_static_boundary.py'
       - name: Assert real Boot-discovered Console SecurityFilterChains on disposable PG18
@@ -244,7 +244,7 @@ jobs:
             # Caddy starts: no browser business session may be created here.
             python3 apps/web/tools/verify-synthetic-nextjs-origin.py
           fi
-          bash apps/server/tools/verify-agent-upstream-tls.sh
+          bash tools/verify-agent-upstream-tls.sh
           {
             echo "### Verified result"
             echo "- PASS: real Caddy/Tomcat/PostgreSQL 18 backend HTTPS session and negative checks"

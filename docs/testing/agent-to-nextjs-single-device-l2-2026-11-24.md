@@ -2,7 +2,7 @@
 
 **ACTIVE SPEC + VERIFIED L2 EVIDENCE · 2026-11-24 · 仅隔离合成验收 · FULL-CHAIN PASS（指定功能 SHA）· v0.1 NOT RELEASE READY。**
 
-适用范围：`main`；复用 [Linux Batch A](../../.github/workflows/linux-batch-a-caddy-pg18-acceptance.yml)、[真实双跳 TLS/PG18 脚本](../../apps/server/tools/verify-agent-upstream-tls.sh)、[Rust 单次合成 Agent](../../apps/agent/examples/linux_batch_a_http_synthetic.rs)、[Console Chromium 验收](../../tools/verify-synthetic-console-browser.py) 和 [Next.js 只在 CI 临时挂载的受权 UI 候选](../../apps/web/src/staged-console-workspace.tsx)。本规范是保留拒绝条件的集成验收契约，**其当前功能 SHA 已实际通过单次合成 L2**；这不授权任何正式设备或控制台生产能力。状态依据 [CURRENT_STATUS](../CURRENT_STATUS.md)，发布门禁依据 [release-gap register](../planning/release-gap-register.md)。
+适用范围：`main`；复用 [Linux Batch A](../../.github/workflows/linux-batch-a-caddy-pg18-acceptance.yml)、[真实双跳 TLS/PG18 脚本](../../tools/verify-agent-upstream-tls.sh)、[Rust 单次合成 Agent](../../apps/agent/examples/linux_batch_a_http_synthetic.rs)、[Console Chromium 验收](../../tools/verify-synthetic-console-browser.py) 和 [Next.js 只在 CI 临时挂载的受权 UI 候选](../../apps/web/src/staged-console-workspace.tsx)。本规范是保留拒绝条件的集成验收契约，**其当前功能 SHA 已实际通过单次合成 L2**；这不授权任何正式设备或控制台生产能力。状态依据 [CURRENT_STATUS](../CURRENT_STATUS.md)，发布门禁依据 [release-gap register](../planning/release-gap-register.md)。
 
 ## 一项 P0，不是五项互不相干的绿色测试
 

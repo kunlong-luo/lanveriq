@@ -9,7 +9,7 @@
 ## 本阶段原生可执行断言
 
 - 功能提交 [`8e52d9ab`](https://github.com/kunlong-luo/lanveriq/commit/8e52d9ab53cc820183305ef021b7d709fa076156)，[Linux Batch A #45612605286 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45612605286)，[Server unit #45612605023 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45611916035)。
-- 代码复用现有唯一的 [Rust→mTLS→Spring→PG18→Next.js Linux L2](../../apps/server/tools/verify-agent-upstream-tls.sh)。从真实 Rust SQLite ACK 未见的已提交 PostgreSQL18 在 SIGKILL/WAL 恢复之后导出原生 custom-format `pg_dump`，先核验原档与本地证据，再恢复至独立、`--network none` 的 PG18.7 容器。
+- 代码复用现有唯一的 [Rust→mTLS→Spring→PG18→Next.js Linux L2](../../tools/verify-agent-upstream-tls.sh)。从真实 Rust SQLite ACK 未见的已提交 PostgreSQL18 在 SIGKILL/WAL 恢复之后导出原生 custom-format `pg_dump`，先核验原档与本地证据，再恢复至独立、`--network none` 的 PG18.7 容器。
 - 除原有快照四字段、子表/Flyway 数量断言，新增 PostgreSQL 原生 **JSONB 按主键排序的完整行内容序列化**，对 `device_inventory_current`、`device_inventory_interfaces`、`device_inventory_addresses`、`device_inventory_volumes` 和 `flyway_schema_history` 做一次性本地 SHA-256 比对；源与新库必须一致。使用 psql、sha256sum、已有 PostgreSQL 能力，不引入 pgcrypto/云 SDK/私有协议。
 - **必须实际识别等数量篡改：** 在正常恢复以及坏档拒绝成功后，*只修改一次性恢复副本*的一项 `capabilities_json` 测试字段；行数和原 snapshot 四字段必须保持不变，但全行内容指纹必须不同。再检查原始 WAL 数据库指纹不变，然后销毁恢复副本。后续原 Rust SQLite pending 继续通过真实 mTLS duplicate ACK 验收。
 - **安全边界：** 同 GitHub CI runner 内的比较，不上传行数据或摘要，不接入员工设备或真实生产 CA；摘要不是独立管理员见证，不可替代可信时间、独立 WORM、外部备份签名、跨机演练、恢复授权或 RPO/RTO 证明。没有 UI/Agent 自动恢复开关。

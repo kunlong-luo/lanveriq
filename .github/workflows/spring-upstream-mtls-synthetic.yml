@@ -36,6 +36,6 @@ jobs:
           java -version
           keytool -help >/dev/null
       - name: Check default-OFF manual test harness syntax
-        run: bash -n apps/server/tools/verify-agent-upstream-tls.sh
+        run: bash -n tools/verify-agent-upstream-tls.sh
       - name: Execute real Spring Tomcat and PostgreSQL 18.6 TLS negative probes
-        run: bash apps/server/tools/verify-agent-upstream-tls.sh
+        run: bash tools/verify-agent-upstream-tls.sh

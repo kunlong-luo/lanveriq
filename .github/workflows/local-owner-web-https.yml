@@ -21,7 +21,8 @@ on:
       - 'apps/web/src/lib/console-device-projection.ts'
       - 'apps/web/src/components/device-directory.tsx'
       - 'apps/web/src/components/device-detail-tabs.tsx'
-      - 'apps/server/tools/verify-agent-upstream-tls.sh'
+      - 'tools/verify-agent-upstream-tls.sh'
+      - 'tools/verify-synthetic-console-session.sh'
       - 'tools/verify-synthetic-console-browser.py'
       - 'tools/test_verify_synthetic_static_boundary.py'
       - 'apps/server/tools/seed-synthetic-multi-admin.sql'
@@ -62,7 +63,7 @@ jobs:
       - name: Verify script syntax and default runtime isolation
         run: |
           set -euo pipefail
-          bash -n apps/server/tools/verify-agent-upstream-tls.sh
+          bash -n tools/verify-agent-upstream-tls.sh
           bash -n apps/web/tools/run-local-console-probe.sh
           python3 -m py_compile tools/verify-synthetic-console-browser.py
           python3 -m unittest discover -s tools -p 'test_verify_synthetic_static_boundary.py'
@@ -132,4 +133,4 @@ jobs:
             test "$(curl -sS --noproxy '*' -H 'X-Lanveriq-Local-Probe-Edge: forged' -o /dev/null -w '%{http_code}' "http://127.0.0.1:3100$path")" = 404
           done
           cd "$root"
-          bash apps/server/tools/verify-agent-upstream-tls.sh
+          bash tools/verify-agent-upstream-tls.sh

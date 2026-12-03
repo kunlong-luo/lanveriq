@@ -4,7 +4,7 @@
 set -Eeuo pipefail
 umask 077
 
-ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"
 DB_CID=""
 RESTORE_CID=""
@@ -2463,11 +2463,11 @@ PY
         # environment. FD 3 is a one-shot private stdin channel to the
         # verifier, not an exposed CLI option or runner log.
         if [[ "$CHAIN_READ_MODE" == 1 ]]; then
-            bash "$ROOT/apps/server/tools/verify-synthetic-console-session.sh" \
+            bash "$ROOT/tools/verify-synthetic-console-session.sh" \
                 "$ROOT_CA" "$TMP" "$DB_CID" "$SYNTHETIC_LOGIN" "$DEVICE_ID" \
                 3<<< "$SYNTHETIC_PASSWORD"
         else
-            bash "$ROOT/apps/server/tools/verify-synthetic-console-session.sh" \
+            bash "$ROOT/tools/verify-synthetic-console-session.sh" \
                 "$ROOT_CA" "$TMP" "$DB_CID" "$SYNTHETIC_LOGIN" \
                 3<<< "$SYNTHETIC_PASSWORD"
         fi
