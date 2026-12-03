@@ -30,7 +30,7 @@ def validate(root=DESKTOP):
     assert "RefreshKind::new()" in summary and ".with_ram()" in summary
     assert all(token not in summary for token in ("new_all", "refresh_all", "refresh_processes", "with_processes", "Networks::", "Disks::", "Users::", "host_name", "Components::"))
     brand = root / "assets/branding/lanveriq.png"
-    assert hashlib.sha256(brand.read_bytes()).hexdigest() == "d9adaee3b564c2fafd748fccab29380da7786a858b903e910c0df054a3bb2ef6"
+    assert hashlib.sha256(brand.read_bytes()).hexdigest() == "f7d864c0310add909609b36e082a87aec561c9a8004d09f45e8daf857871cfa1"
     for path in (root / "src").rglob("*.rs"):
         data = path.read_text()
         path = path.relative_to(root)
