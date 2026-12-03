@@ -16,12 +16,18 @@ query() {
         -U "$ADMIN" -d postgres -c "$1"
 }
 
-local_pg_preflight() {
-    local state version
+# Read-only container availability; usable without administrator SQL.
+local_pg_require_running() {
+    local state
     command -v docker >/dev/null || fail 'Docker CLI is required.'
     state="$(docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null)" ||
         fail 'Expected existing spark-postgres container; no service will be started.'
     [[ "$state" == true ]] || fail 'spark-postgres is not running.'
+}
+
+local_pg_preflight() {
+    local version
+    local_pg_require_running
     [[ "$(query "SELECT current_database()='postgres' AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname=current_user AND rolsuper)")" == t ]] ||
         fail 'Expected authorized PostgreSQL maintenance database administrator.'
     version="$(query 'SHOW server_version_num')"

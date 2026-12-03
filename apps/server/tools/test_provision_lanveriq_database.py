@@ -120,8 +120,52 @@ echo PREFLIGHT_OK
                     self.assertIn(message, result.stderr)
                     self.assertNotIn("PREFLIGHT_OK", result.stdout)
 
+    def test_readonly_device_preflight_uses_only_shared_container_gate(self):
+        source = Path(__file__).with_name("preflight-local-device-identity.sh").read_text(encoding="utf-8")
+        self.assertIn("/tools/local-postgres-common.sh", source)
+        self.assertIn('local_pg_require_terminal "$@"', source)
+        self.assertIn("local_pg_require_running", source)
+        self.assertNotIn("local_pg_preflight", source)
+        self.assertNotIn("docker inspect", source)
+        self.assertIn("BEGIN READ ONLY;", source)
+        self.assertIn("default_transaction_read_only=on", source)
+        self.assertIn("-U lanveriq -d lanveriq", source)
+        self.assertNotIn("-U root", source)
+
+    def test_container_gate_never_runs_admin_queries_or_service_commands(self):
+        # The only allowed operation is a fixed-container inspect.
+        fixture = """
+set -euo pipefail
+source "$1"
+docker() {
+    [[ "$#" == 4 && "$1" == inspect && "$2" == -f &&
+       "$3" == '{{.State.Running}}' && "$4" == spark-postgres ]] || {
+        echo UNEXPECTED_DOCKER_OPERATION >&2; exit 98;
+    }
+    [[ "$MODE" != missing ]] || return 1
+    printf '%s\\n' "$MODE"
+}
+local_pg_require_running
+echo CONTAINER_OK
+"""
+        for mode in ("true", "false", "missing", "unexpected"):
+            with self.subTest(mode=mode):
+                result = subprocess.run(
+                    ["bash", "-c", fixture, "container-gate-test", str(self.HELPER)],
+                    env={**os.environ, "MODE": mode},
+                    capture_output=True, text=True, timeout=5,
+                )
+                self.assertNotIn("UNEXPECTED_DOCKER_OPERATION", result.stderr)
+                if mode == "true":
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.strip(), "CONTAINER_OK")
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertNotIn("CONTAINER_OK", result.stdout)
+
     def test_noninteractive_entrypoints_reject_before_docker(self):
-        for name in ("setup-local-postgres.sh", "setup-local-enrollment-postgres.sh"):
+        for name in ("setup-local-postgres.sh", "setup-local-enrollment-postgres.sh",
+                     "preflight-local-device-identity.sh"):
             with self.subTest(name=name):
                 result = subprocess.run(
                     ["bash", str(Path(__file__).with_name(name))],

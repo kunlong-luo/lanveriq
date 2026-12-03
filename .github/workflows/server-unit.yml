@@ -59,6 +59,7 @@ jobs:
           bash -n apps/server/tools/setup-local-postgres.sh
           bash -n apps/server/tools/setup-local-enrollment-postgres.sh
           bash -n apps/server/tools/initialize-local-device.sh
+          bash -n apps/server/tools/preflight-local-device-identity.sh
       - name: Check manual SQL bootstrap portability and safety (no DB or Docker)
         run: python3 -m unittest discover -s apps/server/tools -p 'test_provision_lanveriq_database.py'
       - name: Validate manual PostgreSQL script syntax (do not execute integration)

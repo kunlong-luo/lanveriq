@@ -32,6 +32,8 @@
 
 工具迁移的现有治理检查按扫描阶段聚合全部失效本地文档链接及退役可执行引用文件名，保持失败即拒绝，不只修首个错误后重复提交；退役源码检查不输出源码内容，历史证据仍以固定 SHA 保留。
 
+本机设备身份只读预检复用 `tools/local-postgres-common.sh` 的无参数交互式入口和固定容器运行状态检查，不调用管理员预检或其 SQL 查询函数；原普通角色、证书链/SPKI/SAN、只读事务与固定数据库边界保留。复用现有 provisioning 测试覆盖独立容器门禁与非交互拒绝，不合并身份注册和数据库写入。
+
 ## Naming
 Rust: snake_case modules, PascalCase types; Java: conventional packages such as `com.lanveriq.server.devices`; frontend: feature folders and explicitly named hooks/components. API resources kebab-case; JSON field names snake_case across server and agent with documented mapping in TS client. UUID device/event identifiers, UTC timestamps.
 

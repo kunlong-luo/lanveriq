@@ -4,10 +4,8 @@
 set -euo pipefail
 umask 077
 
-fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
-[[ $# == 0 ]] || fail 'No arguments accepted; fixed local development paths only.'
-[[ -t 0 && -t 1 && -z "${CI:-}" && -z "${GITHUB_ACTIONS:-}" ]] ||
-    fail 'Run manually in a local interactive terminal, never CI.'
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)/tools/local-postgres-common.sh"
+local_pg_require_terminal "$@"
 for tool in docker openssl sudo sha256sum sed getent awk; do
     command -v "$tool" >/dev/null || fail "Missing prerequisite: $tool"
 done
@@ -49,10 +47,9 @@ else
     printf 'NOT READY: ordinary IPv4 DNS resolution is absent or not exclusively loopback.\n'
 fi
 
-[[ "$(docker inspect -f '{{.State.Running}}' spark-postgres 2>/dev/null)" == true ]] ||
-    fail 'Existing spark-postgres is not running; no service will be started.'
+local_pg_require_running
 printf 'Read-only identity query; enter the existing lanveriq database password.\n'
-docker exec -it -e PGOPTIONS='-c default_transaction_read_only=on' spark-postgres psql \
+docker exec -it -e PGOPTIONS='-c default_transaction_read_only=on' "$CONTAINER" psql \
     -X -W -h 127.0.0.1 -U lanveriq -d lanveriq -v ON_ERROR_STOP=1 \
     -c "
 BEGIN READ ONLY;
