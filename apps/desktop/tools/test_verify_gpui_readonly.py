@@ -43,8 +43,8 @@ class GPUIReadonlyTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             guard.validate(self.root)
 
-    def test_brand_render_wiring_required(self):
-        self.mutate("src/main.rs", "img(candidate_assets::BRAND_LOGO)", 'img("other.png")')
+    def test_native_window_icon_wiring_required(self):
+        self.mutate("src/main.rs", "icon: Some(candidate_assets::window_icon()),", "icon: None,")
         with self.assertRaises(AssertionError):
             guard.validate(self.root)
 

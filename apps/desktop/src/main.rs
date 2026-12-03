@@ -359,10 +359,7 @@ impl Render for Desktop {
             nav
         } else {
             nav.header(div().flex().flex_col().gap_1().px_3().py_3()
-                .child(div().flex().items_center().gap_2()
-                    .child(img(candidate_assets::BRAND_LOGO)
-                        .id("lanveriq-brand-logo").size(px(24.)).flex_shrink_0())
-                    .child(Label::new("Lanveriq").text_size(px(20.)).font_bold()))
+                .child(Label::new("Lanveriq").text_size(px(20.)).font_bold())
                 .child(hint("设备管理 · 本机客户端", cx)))
             .footer(div().flex().flex_col().gap_1().p_3()
                 .child(Label::new("离线候选").font_bold())
@@ -1022,6 +1019,7 @@ fn main() {
             cx.on_action(|_: &Quit, cx: &mut App| cx.quit());
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::centered(None, size(px(1200.), px(800.)), cx)),
+                icon: Some(candidate_assets::window_icon()),
                 ..Default::default()
             };
             gpui_kit::open_window(options, cx, |window, cx| {

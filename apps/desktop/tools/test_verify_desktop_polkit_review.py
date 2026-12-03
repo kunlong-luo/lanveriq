@@ -200,6 +200,7 @@ class InertPolkitReviewTests(unittest.TestCase):
             desktop = root / "apps/desktop"
             shutil.copytree(guard.ROOT / "apps/desktop/src", desktop / "src")
             shutil.copy2(guard.ROOT / "apps/desktop/Cargo.toml", desktop / "Cargo.toml")
+            shutil.copytree(guard.ROOT / "apps/desktop/assets/branding", desktop / "assets/branding")
             self.assertEqual(guard.validate_context(root), guard.RESULT)
             native = desktop / "src/main.rs"
             original = native.read_text()

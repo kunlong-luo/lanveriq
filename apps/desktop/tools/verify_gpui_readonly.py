@@ -18,7 +18,8 @@ def validate(root=DESKTOP):
     root = pathlib.Path(root)
     p = tomllib.loads((root / "Cargo.toml").read_text())
     assert p["package"]["publish"] is False
-    assert set(p["dependencies"]) == {"gpui-kit", "sysinfo", "zbus"}
+    assert set(p["dependencies"]) == {"gpui-kit", "sysinfo", "zbus", "image"}
+    assert p["dependencies"]["image"] == {"version": "=0.25.10", "default-features": False, "features": ["png"]}
     assert p["dependencies"]["zbus"] == "=5.19.0"
     assert p["dependencies"]["sysinfo"] == {"version": "=0.31.4", "default-features": False, "features": ["system"]}
     d = p["dependencies"]["gpui-kit"]
@@ -145,7 +146,7 @@ def validate(root=DESKTOP):
                 assert f'std::env::var_os("{name}")' in data
     assert (root / "src/broker_client.rs").is_file()
     main = (root / "src/main.rs").read_text()
-    assert main.count("img(candidate_assets::BRAND_LOGO)") == 1
+    assert main.count("icon: Some(candidate_assets::window_icon()),") == 1
     assert 'if ordinary { inspect_local_enrollment_recovery() } else { request_recovery_once() }' in main
     assert 'let ready = self.recovery == RecoveryView::Observed(RecoveryStatus::ReviewedLeaf);' in main
     assert '|| !this.ordinary_activation.begin()' in main

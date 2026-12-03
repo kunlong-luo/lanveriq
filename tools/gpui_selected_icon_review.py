@@ -12,7 +12,7 @@ from gpui_release_license import require, write
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 APP = ROOT / "apps/desktop"
-ADAPTER_BLOB = "bd433a6b103ca7b0402b4562f185b85576546dec"
+ADAPTER_BLOB = "7e1ced9cef132c86215abb970c67816bef4f9714"
 INDEX_BLOB = "0e126a6860ccaad437c8b51aa668c0090912fe69"
 EXTRA = {
     "assets/icons/x.svg": "e31794349d3eecea1b3ae8e974b68bb8f4becda7",

@@ -22,7 +22,7 @@
 
 ### 1A. 应用品牌图标（2026-12-03）
 
-桌面品牌资源统一放在 [apps/desktop/assets/branding/](../../apps/desktop/assets/branding/)；当前用户选定生成图的 128×128 PNG 开发候选为 [lanveriq.png](../../apps/desktop/assets/branding/lanveriq.png)，SHA-256 `d9adaee3b564c2fafd748fccab29380da7786a858b903e910c0df054a3bb2ef6`。从生成原图缩放并优化为索引色 PNG，保留品牌用途；不替换 GPUI Kit 的 Lucide 功能图标，也不改变菜单、应用 ID、运行时权限或安装包成员。本机普通窗口截图确认原先仅文字、未显示品牌 Logo；本轮复用 CandidateAssets 固定内嵌键 `branding/lanveriq.png`、GPUI 原生 `img()`，在展开侧栏标题前保留 24px 方形图标槽，保留原名称、说明及功能菜单，不依赖工作目录、联网、额外依赖或安装。现有只读源码 guard 仅允许该精确 PNG include 且校验上述摘要；保留任意其他 include 禁止，补负测及资产变更 CI 路径。新编译/原生显示 CI PENDING、实际所有人新版视觉 NOT RUN。任务栏、应用菜单、窗口图标及正式包资产另行验收，G-05 仍 FROZEN。
+桌面品牌资源统一放在 [apps/desktop/assets/branding/](../../apps/desktop/assets/branding/)；当前用户选定生成图的 128×128 PNG 开发候选为 [lanveriq.png](../../apps/desktop/assets/branding/lanveriq.png)，SHA-256 `d9adaee3b564c2fafd748fccab29380da7786a858b903e910c0df054a3bb2ef6`。维护者澄清目标为 KDE/X11 底部任务栏运行中的应用图标（原显示 X），不是侧栏 Logo。恢复侧栏原布局；复用同一固定编译期 PNG，使用现有锁中 image 0.25.10（显式 PNG-only 直接依赖，不新增包版本）解码为 RGBA，通过 GPUI 0.3.14 `WindowOptions.icon` 设置真实 X11 `_NET_WM_ICON`；保留应用 ID、二进制名、菜单功能图标与权限。GPUI Kit 0.11.0 open_window 原样传递 options。只读 guard 仍只允许固定 include 且校验原摘要；现有 X11 smoke 检查实际窗口属性尺寸，CI PENDING、KDE 任务栏实际显示 NOT RUN。旧 e3a493e6 的 Polkit 两个夹具缺 PNG、selected icon adapter 摘要失配三项 FAIL 保留，本轮补原夹具资产与精确 adapter blob 校验。未安装应用、未写宿主 XDG、未新增目录；Wayland 任务栏、应用菜单、跨平台及正式包图标不在本轮验证范围，G-05 FROZEN。
 
 ## 2. 布局和尺寸
 

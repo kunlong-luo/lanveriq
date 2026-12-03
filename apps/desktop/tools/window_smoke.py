@@ -113,6 +113,12 @@ def main(binary=BINARY, evidence=True, measure=None, interaction=None, probe_fix
                     return wid if "Map State: IsViewable" in info else None
                 wid = wait_for(mapped)
                 print("PASS: exact-title native X11 window mapped", flush=True)
+                # Read the real X11 window property, not a sidebar screenshot.
+                icon_property = command(["/usr/bin/xprop", "-notype", "-id", wid,
+                                         "-f", "_NET_WM_ICON", "32c", "_NET_WM_ICON"], env)
+                dimensions = icon_property.partition("=")[2].split(",")[:2]
+                assert [part.strip() for part in dimensions] == ["128", "128"], "native window icon missing or wrong dimensions"
+                print("PASS: native X11 _NET_WM_ICON has 128x128 dimensions", flush=True)
                 def colors():
                     # Read only synthetic candidate-window pixels, not the desktop.
                     count = command(["/usr/bin/import", "-window", wid, "-resize", "64x64!", "-format", "%k", "info:"], env)

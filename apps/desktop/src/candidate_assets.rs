@@ -38,16 +38,21 @@ const ALIASES: &[(&str, &str)] = &[
     ("icons/window-restore.svg", "icons/copy.svg"),
 ];
 
-pub const BRAND_LOGO: &str = "branding/lanveriq.png";
+// Reuse the existing reviewed public PNG for the X11 window icon.
 const BRAND_LOGO_BYTES: &[u8] = include_bytes!("../assets/branding/lanveriq.png");
+
+pub fn window_icon() -> std::sync::Arc<image::RgbaImage> {
+    let icon = image::load_from_memory_with_format(BRAND_LOGO_BYTES, image::ImageFormat::Png)
+        .expect("embedded Lanveriq window icon must be a valid PNG")
+        .into_rgba8();
+    assert_eq!(icon.dimensions(), (128, 128));
+    std::sync::Arc::new(icon)
+}
 
 pub struct CandidateAssets;
 
 impl AssetSource for CandidateAssets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
-        if path == BRAND_LOGO {
-            return Ok(Some(Cow::Borrowed(BRAND_LOGO_BYTES)));
-        }
         let canonical = ALIASES.iter().find(|(old, _)| *old == path)
             .map_or(path, |(_, replacement)| *replacement);
         CanonicalIcons.load(canonical)
@@ -55,9 +60,6 @@ impl AssetSource for CandidateAssets {
 
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
         let mut paths = CanonicalIcons.list(path)?;
-        if BRAND_LOGO.starts_with(path) {
-            paths.push(SharedString::from(BRAND_LOGO));
-        }
         paths.extend(ALIASES.iter().filter(|(old, _)| old.starts_with(path))
             .map(|(old, _)| SharedString::from(*old)));
         paths.sort();
@@ -68,7 +70,7 @@ impl AssetSource for CandidateAssets {
 
 #[cfg(test)]
 mod tests {
-    use super::{ALIASES, BRAND_LOGO, BRAND_LOGO_BYTES, CandidateAssets, CanonicalIcons};
+    use super::{ALIASES, CandidateAssets, CanonicalIcons};
     use gpui_kit::AssetSource;
 
     #[test]
@@ -82,17 +84,11 @@ mod tests {
     }
 
     #[test]
-    fn brand_logo_is_embedded_under_one_exact_key() {
-        let bytes = CandidateAssets.load(BRAND_LOGO).unwrap().unwrap();
-        assert_eq!(bytes.as_ref(), BRAND_LOGO_BYTES);
-        assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n");
-        assert_eq!(&bytes[16..24], &[0, 0, 0, 128, 0, 0, 0, 128]);
-        let paths = CandidateAssets.list("branding/").unwrap();
-        assert_eq!(paths.len(), 1);
-        assert_eq!(paths[0].as_ref(), BRAND_LOGO);
-        for invalid in ["branding/other.png", "../branding/lanveriq.png", "/branding/lanveriq.png"] {
-            assert!(CandidateAssets.load(invalid).unwrap().is_none());
-        }
+    fn window_icon_decodes_to_nonempty_rgba() {
+        let icon = super::window_icon();
+        assert_eq!(icon.dimensions(), (128, 128));
+        assert!(icon.pixels().any(|pixel| pixel.0[3] != 0));
+        assert!(icon.pixels().any(|pixel| pixel != icon.get_pixel(0, 0)));
     }
 
     #[test]
