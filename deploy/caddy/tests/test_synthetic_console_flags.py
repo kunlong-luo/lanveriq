@@ -132,7 +132,7 @@ class SyntheticConsoleBooleanFlagsTest(unittest.TestCase):
         self.assertIn("    enabled-protocols: TLSv1.3", fixture)
         self.assertNotIn("  http2:\n    enabled: true", production)
         script = HARNESS.read_text(encoding="utf-8")
-        self.assertEqual(3, script.count("--spring.config.additional-location=file:$ROOT/apps/server/config/acceptance/upstream-mtls.yml"))
+        self.assertEqual(3, script.count("--spring.profiles.active=mtls"))
         self.assertNotIn("--spring.profiles.active=agent-upstream-mtls-acceptance", script)
         self.assertIn("== 1.1", script)
         self.assertIn("== 2", script)

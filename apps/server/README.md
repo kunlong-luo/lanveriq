@@ -40,7 +40,7 @@ Gradle 在 `apps/server` 下，不在仓库根目录。需要带数据库启动 
 
 ### 配置弃用检查
 
-`./gradlew test` 包含 `BundledConfigurationMetadataTest`，使用实际解析依赖的配置元数据扫描四份应用 YAML 和外部 mTLS overlay，禁止重新引入已知弃用键；不要求启动数据库、读取私有配置或安装额外依赖。不替代真实 TLS/PG18 验收或自定义属性校验。
+`./gradlew test` 包含 `BundledConfigurationMetadataTest`，使用实际解析依赖的配置元数据扫描五份应用 YAML（含 mTLS overlay），禁止重新引入已知弃用键；不要求启动数据库、读取私有配置或安装额外依赖。不替代真实 TLS/PG18 验收或自定义属性校验。
 
 ### 普通环境配置（dev / test / prod）
 
@@ -50,14 +50,15 @@ Gradle 在 `apps/server` 下，不在仓库根目录。需要带数据库启动 
 | [application-dev.yml](src/main/resources/application-dev.yml) | 显式单独选择 dev；固定专用 loopback DB/角色、127.0.0.1 监听、默认 18081；数据库密码由外部配置提供，不继承 test fixture |
 | [application-test.yml](src/main/resources/application-test.yml) | 现有个人开发/验收 fixture；IDEA 当前入口不变 |
 | [application-prod.yml](src/main/resources/application-prod.yml) | 保留配置；无 HTTP listener、Flyway/SQL init 关闭，代码在正常 bean 创建前拒绝 prod 启动，直到独立生产批准 |
+| [application-mtls.yml](src/main/resources/application-mtls.yml) | 显式专项 overlay；必须最后激活 mtls，支持 dev,mtls / test,mtls 或隔离 CI mtls；TLS1.3、loopback:8443、client-auth=need、外部秘密及原 pin |
 
-dev 与其他 profile 混用拒绝；默认入口及既有 test/mTLS 流程保持不变。dev 的密码使用私有 IDEA 环境变量 LANVERIQ_DB_PASSWORD 或受限外部配置；不把真实秘密写入项目、不迁移已有密码或 DB。dev 与 test 是同一专用本机目标的不同使用策略，不是两个隔离数据库，不能同时占用相同端口。旧 local 示例已退休；原文仅查阅[固定历史版本](https://github.com/kunlong-luo/lanveriq/blob/250e2a871bc39c7bc693e8f8ee3d318c72453c49/apps/server/config/application-local.example.yml)。既有本机忽略配置不自动删除。普通环境仅 dev/test/prod；原两个专项 Profile 已移除。mTLS 使用不打包进 Boot jar 的显式 [外部验收配置](config/acceptance/upstream-mtls.yml)，数据库角色隔离只由现有 PostgreSqlRoleSeparationIT 的显式 runtime-only 启动参数验证。旧 Profile 名称拒绝启动，不能回退到普通 HTTP。
+普通环境仅 dev/test/prod；专项 mtls 可最后叠加到 dev 或 test。其他组合（含反序、prod,mtls、dev,test）拒绝启动。隔离 CI 单独使用 mtls，继续显式提供临时 DB/PKI 参数。dev 与 test 固定同一专用 loopback DB/角色，不是两个隔离数据库；dev 密码使用 LANVERIQ_DB_PASSWORD，不继承 test fixture。旧 application-local.yml、local/local-test 与两个旧 acceptance profile 已退休，旧名称拒绝启动；旧 upstream-mtls.yml 已删除，不再用 spring.config.additional-location 加载它。数据库角色隔离仍由 PostgreSqlRoleSeparationIT 显式 runtime-only 参数验证。
 
 **prod 不是可部署模板，选择 prod 不构成生产许可；不得移除拒绝保护以尝试运行。** 任何正式生产配置、独立秘密/迁移角色、信任和网络审批另行实施。依据 [Spring Boot profiles](https://docs.spring.io/spring-boot/reference/features/profiles.html) 与 [外部化配置](https://docs.spring.io/spring-boot/reference/features/external-config.html)。
 
 ### 本机测试配置（显式 test）
 
-维护者批准的公开、可丢弃测试数据库默认值已集中在 [application-test.yml](src/main/resources/application-test.yml)，仅适用于本机个人开发库，不是秘密或生产凭据。IDEA Working directory 为 `apps/server`，Active profiles 为 `test`，移除重复的数据库环境变量和 VM 参数。无需额外创建 YAML 或输入数据库密码；原有本机 `application-local.yml` 保留但不需要激活 `local`。仅已获批准的双跳 mTLS 测试：Active profiles 保持 `test`，专用 IDEA Program arguments 添加 `--spring.config.additional-location=file:./config/acceptance/upstream-mtls.yml`（Working directory 为 `apps/server`），保留原 TLS 秘密文件和验证参数。普通 IDEA 配置不添加该参数。不得使用 optional:、移除 TLS 验证或重新生成未批准 pin。离线 `initialize-local-device.sh prepare|register` 使用同一 profile；固定 loopback JDBC、角色及监听地址，拒绝其他库、角色和生产 profile 混用。所有业务能力默认 OFF。数据库密码如需改为独立秘密，使用环境变量/受限外部配置覆盖；禁止将任何真实秘密提交 Git，退出测试阶段必须更换公开测试凭据。
+维护者批准的公开、可丢弃测试数据库默认值已集中在 [application-test.yml](src/main/resources/application-test.yml)，仅适用于本机个人开发库，不是秘密或生产凭据。IDEA Working directory 为 `apps/server`，Active profiles 为 `test`，移除重复的数据库环境变量和 VM 参数。无需额外创建 YAML 或输入数据库密码。仅已获批准的双跳 mTLS 测试：Active profiles 改为 `test,mtls`，移除旧 Program arguments 中的 `--spring.config.additional-location` 指向旧文件的参数；保留原 TLS 秘密环境变量和验证参数。普通 IDEA 仍用 `test`；使用 dev 时可显式 `dev,mtls`。旧本机 `config/application-local.yml` 未被 Git 跟踪；先确认私有值已迁移至 IDEA 环境变量或受限外部秘密存储，再由维护者删除；保留 ignore 防误提交。不得移除 TLS 验证或重新生成未批准 pin。离线 `initialize-local-device.sh prepare|register` 使用同一 profile；固定 loopback JDBC、角色及监听地址，拒绝其他库、角色和生产 profile 混用。所有业务能力默认 OFF。数据库密码如需改为独立秘密，使用环境变量/受限外部配置覆盖；禁止将任何真实秘密提交 Git，退出测试阶段必须更换公开测试凭据。
 
 同一 `application-test.yml` 中的 `lanveriq.test-credentials.admin` 记录公开可丢弃的管理员测试用户名、初始密码和设备组；bootstrap.login/group 复用配置，bootstrap.enabled=false，初始密码只供操作者查看和手动输入，不被认证服务作为万能密码使用。已有数据库账号及 Argon2id 哈希不被自动创建、覆盖或重置；若之前设置不同密码，仍以实际密码为准。真正秘密只允许环境变量或受限外部配置，禁止提交。离开个人测试阶段必须轮换公开 fixture。旧 profile 名称 `local-test` 已移除。
 

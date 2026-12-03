@@ -145,6 +145,42 @@ class OrdinaryEnvironmentConfigurationTest {
     }
 
     @Test
+    void bootLoadsProfileFilesInExplicitOrderWithoutStartingDatabaseOrListener() {
+        var runner = new ApplicationContextRunner()
+                .withInitializer(new org.springframework.boot.test.context.ConfigDataApplicationContextInitializer())
+                .withUserConfiguration(OrdinaryEnvironmentConfiguration.class, LocalTestProfileConfiguration.class)
+                .withPropertyValues("spring.config.location=classpath:/",
+                        "LANVERIQ_DB_PASSWORD=synthetic-only",
+                        "LANVERIQ_BACKEND_TLS_KEYSTORE=synthetic-key.p12",
+                        "LANVERIQ_BACKEND_TLS_KEYSTORE_PASSWORD=synthetic-only",
+                        "LANVERIQ_BACKEND_TLS_CADDY_CLIENT_TRUSTSTORE=synthetic-trust.p12",
+                        "LANVERIQ_BACKEND_TLS_CADDY_CLIENT_TRUSTSTORE_PASSWORD=synthetic-only",
+                        "LANVERIQ_CADDY_UPSTREAM_CLIENT_DER_SHA256=" + "a".repeat(64));
+        runner.withPropertyValues("spring.profiles.active=test").run(context -> {
+            assertThat(context).hasNotFailed();
+            var env = context.getEnvironment();
+            assertThat(env.getProperty("server.port", Integer.class)).isEqualTo(18081);
+            assertThat(env.getProperty("server.ssl.enabled", Boolean.class, false)).isFalse();
+            assertThat(env.getProperty("lanveriq.agent.ingress.assertions-enabled", Boolean.class)).isFalse();
+        });
+        for (String profiles : new String[]{"dev,mtls", "test,mtls"}) {
+            runner.withPropertyValues("spring.profiles.active=" + profiles).run(context -> {
+                assertThat(context).hasNotFailed();
+                var env = context.getEnvironment();
+                assertThat(env.getProperty("server.port", Integer.class)).isEqualTo(8443);
+                assertThat(env.getProperty("server.ssl.client-auth")).isEqualTo("need");
+                assertThat(env.getProperty("spring.datasource.url"))
+                        .isEqualTo("jdbc:postgresql://127.0.0.1:5432/lanveriq");
+                assertThat(env.getProperty("lanveriq.agent.ingress.assertions-enabled", Boolean.class)).isTrue();
+            });
+        }
+        for (String profiles : new String[]{"mtls,test", "prod,mtls", "local"}) {
+            runner.withPropertyValues("spring.profiles.active=" + profiles)
+                    .run(context -> assertThat(context).hasFailed());
+        }
+    }
+
+    @Test
     void bundledDevAndProdContainNoFixtureCredentialsOrCapabilityOverrides() throws Exception {
         var loader = new YamlPropertySourceLoader();
         for (String profile : new String[]{"dev", "prod"}) {

@@ -12,7 +12,7 @@ ROLE_IT = ROOT / "src/integrationTest/java/com/lanveriq/server/security/PostgreS
 
 
 class DbRoleSeparationProfileTest(unittest.TestCase):
-    def test_only_three_ordinary_profiles_are_bundled(self):
+    def test_three_ordinary_profiles_and_mtls_overlay_are_bundled(self):
         self.assertEqual(
             {"application.yml", "application-dev.yml", "application-test.yml", "application-prod.yml", "application-mtls.yml"},
             {p.name for p in RESOURCES.glob("application*.yml")},
