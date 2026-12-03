@@ -24,6 +24,8 @@
 
 ## 维护者开发测试（不是普通用户操作）
 
+本目录的 rust-toolchain.toml 与 Desktop 使用一致的 Rust 1.100.0、minimal、rustfmt/clippy；Agent CI 校验实际工具版本及配置一致性，沿用现有严格 fmt/Clippy/L1。Cargo.toml 的 publish=false 禁止误发布到 crates.io；不改变既有许可证声明、rust-version=1.94、Cargo.lock 或生产发行权限。具体规范见[工程标准](../../docs/development/standards.md)。
+
 MVP-09 本机专用源码入口 `cargo +1.100.0 run --locked --example local_connection_probe -- --help`，不是普通用户安装器、GUI broker 或 systemd 子命令。仅明确批准的 MVP-03 既有测试 CA、独立核对的 CA DER SHA256、owner-only 合并身份 PEM 与已激活测试 UUID；不新建/复制证书。调用须给出 `--approve-local-probe --ca-pem <absolute> --ca-sha256 <lowercase-hex> --identity-pem <absolute> --device-id <existing-test-uuid>`。固定 HTTPS/127.0.0.1:443，TLS1.3/mTLS，仅 GET credential-epoch，无业务写入；输出固定状态码，不输出证书/UUID/指纹，成功只是该次观察。先核对本机服务归属和可信 CA，普通用户不使用此入口。增加 `--desktop-session` 后只启动同一 checkout 的固定 debug GPUI（二进制先在 apps/desktop 使用锁构建），在“连接配置”先校验草稿再点“本机检测”；匿名 stdio 只传固定请求与脱敏结果，最多一次，关闭后重启才可再次检测。普通启动离线，不打包、不安装。CI/本机证据见[任务账本](../../docs/planning/local-mvp-tasks.md)，不代表 GUI 网络已开放。
 
 ### MVP-09 本机连接检测最终验收

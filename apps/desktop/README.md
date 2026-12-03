@@ -18,6 +18,20 @@ CI also builds Cargo's default optimized Release profile with the same lock, sta
 
 A separate CI step launches the exact optimized GUI in a private Weston compositor nested in Xvfb with software rendering (only Weston sees DISPLAY; the GUI has no X11 environment). It checks the synthetic client protocol trace for the same titled xdg-shell toplevel, configure/ack serial and non-null buffer attach/commit on the linked wl_surface, with the client still running. The helper first requires wl_seat, xdg_wm_base and wl_compositor in wayland-info. Only status, hashes and bounded synthetic failure categories/error excerpts are archived; raw traces stay in a disposable directory. The harness terminates the children; this is not pixel readback, keyboard/IME, normal close, physical COSMIC/GPU or release proof.
 
+## Developer toolchain (not an installer)
+
+The project-local [rust-toolchain.toml](rust-toolchain.toml) selects Rust 1.100.0, minimal profile, rustfmt and Clippy, matching the Agent toolchain. The existing nonrelease CI explicitly installs and checks that toolchain. Cargo.lock and its SHA-256 remain authoritative; publish=false, native package identity and dependency features are unchanged. With approved development prerequisites already installed, from this directory use:
+
+```bash
+rustc --version
+cargo --version
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --locked --lib
+```
+
+The full desktop format/Clippy baseline has not been verified; the commands are developer audit commands, not a new passing release gate. Do not mass-format security evidence or suppress warnings to claim success. Existing native unit/build/package and X11 smoke checks remain mandatory.
+
 ## Primary owner-operated Pop!_OS KDE/X11 review (not an installer)
 
 The maintainer uses KDE Plasma X11 on Pop!_OS 24.04. This is the primary local MVP desktop; no desktop switch is required. The owner reported 12/12 PASS at 92c8d8a2 (see task ledger); no repeat is required for unchanged business source. For a future local report, run from the trusted clean repository root as the normal owner:
