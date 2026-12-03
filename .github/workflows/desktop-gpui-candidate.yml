@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'apps/desktop/src/**'
+      - 'apps/desktop/assets/branding/**'
       - 'apps/desktop/Cargo.*'
       - 'apps/desktop/rust-toolchain.toml'
       - 'apps/desktop/tools/**'

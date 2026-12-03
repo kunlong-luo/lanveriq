@@ -22,7 +22,7 @@
 
 ### 1A. 应用品牌图标（2026-12-03）
 
-桌面品牌资源统一放在 [apps/desktop/assets/branding/](../../apps/desktop/assets/branding/)；当前用户选定生成图的 128×128 PNG 开发候选为 [lanveriq.png](../../apps/desktop/assets/branding/lanveriq.png)，SHA-256 `d9adaee3b564c2fafd748fccab29380da7786a858b903e910c0df054a3bb2ef6`。从生成原图缩放并优化为索引色 PNG，保留品牌用途；不替换 GPUI Kit 的 Lucide 功能图标，也不改变菜单、应用 ID、运行时权限或安装包成员。此轮仅纳入源码资源；任务栏、应用菜单、窗口图标及各平台尺寸/透明边缘、正式包资产许可与实际显示需后续单独接入验收，当前 NOT RUN，G-05 仍 FROZEN。
+桌面品牌资源统一放在 [apps/desktop/assets/branding/](../../apps/desktop/assets/branding/)；当前用户选定生成图的 128×128 PNG 开发候选为 [lanveriq.png](../../apps/desktop/assets/branding/lanveriq.png)，SHA-256 `d9adaee3b564c2fafd748fccab29380da7786a858b903e910c0df054a3bb2ef6`。从生成原图缩放并优化为索引色 PNG，保留品牌用途；不替换 GPUI Kit 的 Lucide 功能图标，也不改变菜单、应用 ID、运行时权限或安装包成员。本机普通窗口截图确认原先仅文字、未显示品牌 Logo；本轮复用 CandidateAssets 固定内嵌键 `branding/lanveriq.png`、GPUI 原生 `img()`，在展开侧栏标题前保留 24px 方形图标槽，保留原名称、说明及功能菜单，不依赖工作目录、联网、额外依赖或安装。现有只读源码 guard 仅允许该精确 PNG include 且校验上述摘要；保留任意其他 include 禁止，补负测及资产变更 CI 路径。新编译/原生显示 CI PENDING、实际所有人新版视觉 NOT RUN。任务栏、应用菜单、窗口图标及正式包资产另行验收，G-05 仍 FROZEN。
 
 ## 2. 布局和尺寸
 

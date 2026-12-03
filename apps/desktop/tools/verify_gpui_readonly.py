@@ -28,12 +28,20 @@ def validate(root=DESKTOP):
     summary = (root / "src/system_summary.rs").read_text()
     assert "RefreshKind::new()" in summary and ".with_ram()" in summary
     assert all(token not in summary for token in ("new_all", "refresh_all", "refresh_processes", "with_processes", "Networks::", "Disks::", "Users::", "host_name", "Components::"))
+    brand = root / "assets/branding/lanveriq.png"
+    assert hashlib.sha256(brand.read_bytes()).hexdigest() == "d9adaee3b564c2fafd748fccab29380da7786a858b903e910c0df054a3bb2ef6"
     for path in (root / "src").rglob("*.rs"):
         data = path.read_text()
         path = path.relative_to(root)
         if path == pathlib.Path("src/broker_client.rs"):
             # Narrow exception for the exact nonexecuting prepare/cancel adapter.
             assert hashlib.sha256((root / path).read_bytes()).hexdigest() == "e1074a5f8151ff60236ec0b95d488900bff83e6cf086b8d6c02b9b737b354a2b", path
+        if path == pathlib.Path("src/candidate_assets.rs"):
+            # Only this reviewed public PNG may be embedded; all other
+            # include_bytes!/include_str! uses remain prohibited.
+            brand_include = 'include_bytes!("../assets/branding/lanveriq.png")'
+            assert data.count(brand_include) == 1
+            data = data.replace(brand_include, "", 1)
         for token in ("std::net", "unsafe {", "reqwest::", "zbus::", "tokio::", "include_bytes!", "include_str!", "OpenOptions", "File::create", "std::io::Write"):
             if token == "zbus::" and path == pathlib.Path("src/broker_client.rs"):
                 continue
@@ -137,6 +145,7 @@ def validate(root=DESKTOP):
                 assert f'std::env::var_os("{name}")' in data
     assert (root / "src/broker_client.rs").is_file()
     main = (root / "src/main.rs").read_text()
+    assert main.count("img(candidate_assets::BRAND_LOGO)") == 1
     assert 'if ordinary { inspect_local_enrollment_recovery() } else { request_recovery_once() }' in main
     assert 'let ready = self.recovery == RecoveryView::Observed(RecoveryStatus::ReviewedLeaf);' in main
     assert '|| !this.ordinary_activation.begin()' in main

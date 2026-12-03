@@ -9,6 +9,8 @@ on:
       - 'apps/desktop/src/review.rs'
       - 'apps/desktop/src/lib.rs'
       - 'apps/desktop/src/main.rs'
+      - 'apps/desktop/src/candidate_assets.rs'
+      - 'apps/desktop/assets/branding/**'
       - 'apps/desktop/src/broker_client.rs'
       - 'apps/desktop/Cargo.toml'
       - 'apps/desktop/src/probe_channel.rs'

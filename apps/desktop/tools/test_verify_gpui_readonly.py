@@ -14,6 +14,7 @@ class GPUIReadonlyTests(unittest.TestCase):
         self.root = pathlib.Path(self.temp.name)
         shutil.copytree(guard.DESKTOP / "src", self.root / "src")
         shutil.copy2(guard.DESKTOP / "Cargo.toml", self.root / "Cargo.toml")
+        shutil.copytree(guard.DESKTOP / "assets/branding", self.root / "assets/branding")
 
     def mutate(self, path, old, new):
         target = self.root / path
@@ -23,6 +24,29 @@ class GPUIReadonlyTests(unittest.TestCase):
 
     def test_reviewed_source(self):
         self.assertIn("PASS", guard.validate(self.root))
+
+    def test_brand_payload_tampering_rejected(self):
+        (self.root / "assets/branding/lanveriq.png").write_bytes(b"not the reviewed PNG")
+        with self.assertRaises(AssertionError):
+            guard.validate(self.root)
+
+    def test_arbitrary_embedded_path_rejected(self):
+        self.mutate("src/candidate_assets.rs",
+                    'include_bytes!("../assets/branding/lanveriq.png")',
+                    'include_bytes!("../assets/branding/other.png")')
+        with self.assertRaises(AssertionError):
+            guard.validate(self.root)
+
+    def test_extra_embedded_path_rejected(self):
+        target = self.root / "src/candidate_assets.rs"
+        target.write_text(target.read_text() + '\nconst EXTRA: &[u8] = include_bytes!("../Cargo.toml");\n')
+        with self.assertRaises(AssertionError):
+            guard.validate(self.root)
+
+    def test_brand_render_wiring_required(self):
+        self.mutate("src/main.rs", "img(candidate_assets::BRAND_LOGO)", 'img("other.png")')
+        with self.assertRaises(AssertionError):
+            guard.validate(self.root)
 
     def test_publish_rejected(self):
         self.mutate("Cargo.toml", "publish = false", "publish = true")
