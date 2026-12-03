@@ -7,6 +7,7 @@ from pathlib import Path
 import pwd
 import re
 import subprocess
+import tempfile
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -209,21 +210,138 @@ def pf01_candidate_readiness(sha, *, uid, euid, home, env,
     return result()
 
 
+# Only fixed, internal fixture resource names are accepted. No arbitrary PID,
+# path, shell command, resource ID or cleanup callback is exposed by the CLI.
+# Service adapters must register only resources created by the same session.
+PF01_RESOURCE_NAMES = frozenset(("workspace", "approval", "tls_material",
+                                 "network", "postgresql", "spring", "caddy",
+                                 "next", "agent", "desktop", "fixture_child"))
+
+
+class PF01Cleanup:
+    """Verify each registered resource's absence, even after earlier failures.
+
+    Internal lifecycle primitive, not a permission or host isolation check.
+    Remove/absence callbacks are supplied by fixed resource adapters. They
+    must be bounded and must not operate on resources outside their session.
+    """
+    def __init__(self):
+        self._resources = []
+        self._closed = False
+        self._results = {}
+
+    def register(self, name, remove, verify_absent):
+        if (self._closed or name not in PF01_RESOURCE_NAMES
+                or any(existing == name for existing, _, _ in self._resources)
+                or not callable(remove) or not callable(verify_absent)):
+            raise ValueError("invalid session resource registration")
+        self._resources.append((name, remove, verify_absent))
+
+    def close(self):
+        if self._closed:
+            return dict(self._results)
+        self._closed = True
+        for name, remove, verify_absent in reversed(self._resources):
+            removed = verified = False
+            try:
+                remove()
+                removed = True
+            except (Exception, KeyboardInterrupt):
+                pass
+            try:
+                verified = verify_absent() is True
+            except (Exception, KeyboardInterrupt):
+                pass
+            self._results[name] = "PASS" if removed and verified else "FAIL"
+        return dict(self._results)
+
+
+def stop_owned_child(child):
+    # Only an owned Popen child, not a PID supplied by a user or read from disk.
+    # This primitive covers a direct child, not arbitrary descendant processes.
+    if child.poll() is None:
+        child.terminate()
+        try:
+            child.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.wait(timeout=5)
+
+
+def pf01_lifecycle_result(sha, work, cleanup):
+    """Run fixed internal fixture work and always verify registered cleanup."""
+    outcome = "FAIL"
+    try:
+        if work() is True:
+            outcome = "PASS"
+    except (Exception, KeyboardInterrupt):
+        # Do not echo child exception arguments, paths, or environment.
+        pass
+    finally:
+        removed = cleanup.close()
+    checks = {"fixture_work": {"status": outcome},
+              "cleanup": {"status": "PASS" if removed and all(
+                  state == "PASS" for state in removed.values()) else "FAIL"}}
+    checks.update({f"cleanup_{name}": {"status": state} for name, state in removed.items()})
+    data = report("PF01_LIFECYCLE_REHEARSAL_ONLY", sha, "synthetic-ci", checks)
+    data.update({"execution_authorized": False, "registration_authorized": False,
+                 "environment_prepared": False, "independent_l3": "NOT_APPROVED",
+                 "vm_isolation": "NOT_RUN", "service_lifecycle": "NOT_RUN"})
+    return data
+
+
+def pf01_lifecycle_rehearsal(sha):
+    # Real but harmless, bounded CI rehearsal of owned workspace and child
+    # cleanup only. No network, service startup, installation or credentials.
+    cleanup = PF01Cleanup()
+
+    def work():
+        directory = tempfile.TemporaryDirectory(prefix="lanveriq-pf01-lifecycle-")
+        root = Path(directory.name)
+        cleanup.register("workspace", directory.cleanup, lambda: absent_path(root))
+        if not root.is_dir() or root.stat().st_uid != os.getuid() or root.stat().st_mode & 0o077:
+            return False
+        # Constant code, no input, no descendants; no inherited user env.
+        child = subprocess.Popen(
+            (sys.executable, "-I", "-c", "import time; time.sleep(60)"),
+            cwd=root, env={"PATH": "/usr/bin:/bin", "LANG": "C"},
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        cleanup.register("fixture_child", lambda: stop_owned_child(child),
+                         lambda: child.poll() is not None)
+        return child.poll() is None
+
+    return pf01_lifecycle_result(sha, work, cleanup)
+
+
+def pf01_rehearsal_allowed(env, uid, euid):
+    return (uid == euid and ci_allowed(env, uid)
+            and env.get("RUNNER_ENVIRONMENT") == "github-hosted"
+            and env.get("RUNNER_OS") == "Linux")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action")
     commands.add_parser("status", help="Read-only local listener status (default)")
     commands.add_parser("pf01-preflight", help="Read-only candidate VM metadata; never authorizes or starts PF-01")
+    commands.add_parser("pf01-lifecycle-rehearsal", help="Hosted Linux CI only: verify owned dummy child and private workspace cleanup")
     unit = commands.add_parser("unit", help="Core L1 commands on isolated non-root GitHub Actions only")
     unit.add_argument("scope", choices=tuple(SUITES))
     args = parser.parse_args()
     if args.action == "unit" and not ci_allowed(os.environ, os.getuid()):
         parser.error("Core runner is for isolated CI; use native component commands for local unit work")
+    if args.action == "pf01-lifecycle-rehearsal" and not pf01_rehearsal_allowed(
+            os.environ, os.getuid(), os.geteuid()):
+        parser.error("PF-01 lifecycle rehearsal is isolated hosted Linux CI only")
     sha = source()
     if args.action == "unit":
         if os.environ.get("GITHUB_SHA") != sha:
             parser.error("Checked-out SHA does not match CI source")
         result = run_unit(args.scope, sha)
+    elif args.action == "pf01-lifecycle-rehearsal":
+        if os.environ.get("GITHUB_SHA") != sha:
+            parser.error("Checked-out SHA does not match CI source")
+        result = pf01_lifecycle_rehearsal(sha)
     elif args.action == "pf01-preflight":
         try:
             home = pwd.getpwuid(os.getuid()).pw_dir

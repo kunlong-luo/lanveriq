@@ -22,3 +22,5 @@ jobs:
           persist-credentials: false
       - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools -p test_check.py -v
       - run: python3 tools/check.py status
+      - name: Verify real scoped dummy child and workspace cleanup (no services or VM approval)
+        run: python3 tools/check.py pf01-lifecycle-rehearsal

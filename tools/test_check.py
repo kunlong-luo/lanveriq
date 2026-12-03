@@ -1,6 +1,6 @@
 import subprocess
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from types import SimpleNamespace
 import unittest
 
@@ -162,6 +162,109 @@ class PF01CandidateReadinessTests(unittest.TestCase):
         with patch("check.Path.lstat", side_effect=PermissionError):
             with self.assertRaises(PermissionError):
                 check.absent_path(Path("/nonexistent"))
+
+
+class PF01LifecycleTests(unittest.TestCase):
+    def test_reverse_cleanup_and_immutable_result(self):
+        cleanup = check.PF01Cleanup()
+        calls = []
+        for name in ("workspace", "postgresql", "spring", "desktop"):
+            cleanup.register(name, lambda name=name: calls.append(("remove", name)),
+                             lambda name=name: calls.append(("verify", name)) or True)
+        result = cleanup.close()
+        self.assertEqual(calls, [(action, name) for name in
+                         ("desktop", "spring", "postgresql", "workspace")
+                         for action in ("remove", "verify")])
+        self.assertEqual(set(result.values()), {"PASS"})
+        result["desktop"] = "FAIL"
+        self.assertEqual(cleanup.close()["desktop"], "PASS")
+        self.assertEqual(len(calls), 8)
+        with self.assertRaises(ValueError):
+            cleanup.register("next", Mock(), Mock())
+
+    def test_duplicate_unknown_or_invalid_resource_denied(self):
+        cleanup = check.PF01Cleanup()
+        remove, verify = Mock(), Mock()
+        cleanup.register("workspace", remove, verify)
+        for name in ("workspace", "/etc/lanveriq", "unexpected"):
+            with self.assertRaises(ValueError):
+                cleanup.register(name, remove, verify)
+        with self.assertRaises(ValueError):
+            cleanup.register("spring", None, verify)
+        remove.assert_not_called()
+        verify.assert_not_called()
+
+    def test_remove_and_verify_failure_do_not_skip_earlier_resources(self):
+        cleanup = check.PF01Cleanup()
+        earlier = Mock()
+        cleanup.register("workspace", earlier, lambda: True)
+        cleanup.register("spring", Mock(), lambda: False)
+        cleanup.register("desktop", Mock(side_effect=RuntimeError("private path")), lambda: True)
+        result = check.pf01_lifecycle_result("a"*40, lambda: True, cleanup)
+        self.assertEqual(result["status"], "FAIL")
+        self.assertEqual(result["checks"]["cleanup_desktop"]["status"], "FAIL")
+        self.assertEqual(result["checks"]["cleanup_spring"]["status"], "FAIL")
+        self.assertEqual(result["checks"]["cleanup_workspace"]["status"], "PASS")
+        earlier.assert_called_once()
+        self.assertNotIn("private path", str(result))
+
+    def test_verification_error_and_interrupt_still_cleanup(self):
+        cleanup = check.PF01Cleanup()
+        earlier = Mock()
+        cleanup.register("workspace", earlier, lambda: True)
+        cleanup.register("spring", Mock(side_effect=KeyboardInterrupt),
+                         Mock(side_effect=PermissionError))
+        self.assertEqual(cleanup.close(), {"spring": "FAIL", "workspace": "PASS"})
+        earlier.assert_called_once()
+
+    def test_work_failure_timeout_and_cancel_cleanup(self):
+        for exception in (RuntimeError("private"), subprocess.TimeoutExpired("private", 5),
+                          KeyboardInterrupt()):
+            with self.subTest(exception=type(exception).__name__):
+                cleanup = check.PF01Cleanup()
+                remove = Mock()
+                cleanup.register("workspace", remove, lambda: True)
+                result = check.pf01_lifecycle_result("b"*40, Mock(side_effect=exception), cleanup)
+                self.assertEqual(result["status"], "FAIL")
+                self.assertEqual(result["checks"]["fixture_work"]["status"], "FAIL")
+                self.assertEqual(result["checks"]["cleanup"]["status"], "PASS")
+                remove.assert_called_once()
+                self.assertNotIn("private", str(result))
+
+    def test_empty_and_unverified_cleanup_never_pass(self):
+        for verify in (None, 1, "true"):
+            cleanup = check.PF01Cleanup()
+            cleanup.register("workspace", Mock(), lambda: verify)
+            self.assertEqual(check.pf01_lifecycle_result("b"*40, lambda: True, cleanup)["status"], "FAIL")
+        self.assertEqual(check.pf01_lifecycle_result("b"*40, lambda: True, check.PF01Cleanup())["status"], "FAIL")
+
+    def test_owned_child_terminate_then_kill_on_timeout(self):
+        child = Mock()
+        child.poll.return_value = None
+        child.wait.side_effect = [subprocess.TimeoutExpired("child", 5), 0]
+        check.stop_owned_child(child)
+        child.terminate.assert_called_once()
+        child.kill.assert_called_once()
+        self.assertEqual(child.wait.call_count, 2)
+
+    def test_real_workspace_and_child_cleanup(self):
+        result = check.pf01_lifecycle_rehearsal("c"*40)
+        self.assertEqual(result["status"], "PASS")
+        self.assertEqual(result["checks"]["cleanup_workspace"]["status"], "PASS")
+        self.assertEqual(result["checks"]["cleanup_fixture_child"]["status"], "PASS")
+        for key in ("execution_authorized", "registration_authorized", "environment_prepared", "production_approval"):
+            self.assertFalse(result[key])
+        self.assertEqual(result["vm_isolation"], "NOT_RUN")
+        self.assertEqual(result["service_lifecycle"], "NOT_RUN")
+
+    def test_rehearsal_scope_requires_hosted_ci(self):
+        env = {"CI":"true", "GITHUB_ACTIONS":"true", "RUNNER_OS":"Linux",
+               "RUNNER_ENVIRONMENT":"github-hosted"}
+        self.assertTrue(check.pf01_rehearsal_allowed(env, 1000, 1000))
+        for key in env:
+            self.assertFalse(check.pf01_rehearsal_allowed({**env, key:"invalid"}, 1000, 1000))
+        self.assertFalse(check.pf01_rehearsal_allowed(env, 0, 0))
+        self.assertFalse(check.pf01_rehearsal_allowed(env, 1000, 0))
 
 
 if __name__ == "__main__":
