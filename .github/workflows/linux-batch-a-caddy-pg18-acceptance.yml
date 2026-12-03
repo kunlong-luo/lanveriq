@@ -13,10 +13,10 @@ on:
       - 'apps/server/src/test/java/com/lanveriq/server/security/ConsoleSessionBrowserFlowWebMvcTest.java'
       - '.github/workflows/linux-batch-a-caddy-pg18-acceptance.yml'
       - 'apps/server/tools/verify-agent-upstream-tls.sh'
-      - 'apps/server/tools/pg_backup_evidence.py'
+      - 'tools/pg_backup_evidence.py'
       - 'apps/server/tools/pg18-inventory-canonical-fingerprint.sql'
       - 'apps/server/tools/verify-pg18-cross-runner-recovery.sh'
-      - 'apps/server/tools/test_pg_backup_evidence.py'
+      - 'tools/test_pg_backup_evidence.py'
       - 'apps/server/tools/verify-synthetic-console-session.sh'
       - 'apps/server/tools/verify-synthetic-rust-chain-browser.py'
       - 'apps/server/tools/verify-linux-readonly-inventory-sample.py'
@@ -236,7 +236,7 @@ jobs:
         run: |
           set -euo pipefail
           bash -n apps/server/tools/verify-pg18-cross-runner-recovery.sh
-          python3 -m unittest discover -s apps/server/tools -p test_pg_backup_evidence.py -v
+          python3 -m unittest discover -s tools -p test_pg_backup_evidence.py -v
       - name: Download source-runner synthetic backup to second runner
         uses: actions/download-artifact@v8
         with:

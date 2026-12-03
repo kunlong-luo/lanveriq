@@ -51,7 +51,7 @@ receiver_host="$(hostname)"
     echo "FAIL: source row fingerprint format mismatch" >&2
     exit 1
 }
-python3 "$ROOT/apps/server/tools/pg_backup_evidence.py" verify \
+python3 "$ROOT/tools/pg_backup_evidence.py" verify \
     "$dir/synthetic-pg18-recovery.dump" \
     "$dir/synthetic-pg18-recovery.evidence.json"
 

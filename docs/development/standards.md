@@ -22,6 +22,8 @@
 
 本机 PostgreSQL 初始化的公共容器/维护库管理员/PG18/SCRAM 预检归 `tools/local-postgres-common.sh`；仅供两个既有交互式初始化入口复用，source 不执行操作。保留 Server 专属 SQL 及两种独立写入/恢复策略，禁止将初始化挂到启动、Gradle、CI 或部署；CI 仅语法与合成替身负测。
 
+共享 PG18 同管理域归档证据校验及单测归 `tools/pg_backup_evidence.py`、`tools/test_pg_backup_evidence.py`；实际 Server TLS 与 CI 恢复入口、数据库指纹 SQL 保持原位。摘要校验不等于独立签名、WORM、恢复授权；跨 runner 与物理演练的安全边界不合并。
+
 ## Naming
 Rust: snake_case modules, PascalCase types; Java: conventional packages such as `com.lanveriq.server.devices`; frontend: feature folders and explicitly named hooks/components. API resources kebab-case; JSON field names snake_case across server and agent with documented mapping in TS client. UUID device/event identifiers, UTC timestamps.
 

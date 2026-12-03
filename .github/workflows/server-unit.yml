@@ -11,6 +11,8 @@ on:
       - 'deploy/caddy/tests/**'
       - 'tools/check.py'
       - 'tools/local-postgres-common.sh'
+      - 'tools/pg_backup_evidence.py'
+      - 'tools/test_pg_backup_evidence.py'
       - '.github/workflows/server-unit.yml'
   pull_request:
     paths:
@@ -19,6 +21,8 @@ on:
       - 'deploy/caddy/tests/**'
       - 'tools/check.py'
       - 'tools/local-postgres-common.sh'
+      - 'tools/pg_backup_evidence.py'
+      - 'tools/test_pg_backup_evidence.py'
       - '.github/workflows/server-unit.yml'
 
 concurrency:
@@ -84,7 +88,7 @@ jobs:
       - name: C18i WORM control-graph intake negatives (synthetic-only; no approval)
         run: python3 -m unittest discover -s apps/server/tools -p 'test_inspect_worm_acceptance_bundle.py'
       - name: Test local-only PostgreSQL backup evidence refusal contract
-        run: python3 -m unittest discover -s apps/server/tools -p 'test_pg_backup_evidence.py' -v
+        run: python3 -m unittest discover -s tools -p 'test_pg_backup_evidence.py' -v
       - name: Run real unit tests (no integration/E2E; standard report)
         run: python3 tools/check.py unit server
       - name: Verify actual Springdoc generated enrollment and console contract
