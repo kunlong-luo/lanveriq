@@ -32,11 +32,23 @@ source_sha="$(cat "$dir/source-commit.txt")"
 source_run="$(cat "$dir/source-run.txt")"
 source_host="$(cat "$dir/source-host.txt")"
 expected="$(cat "$dir/source-fingerprint.sha256")"
-[[ "$source_sha" =~ ^[a-f0-9]{40}$ && "$source_sha" == "$GITHUB_SHA" &&
-   "$source_run" =~ ^[0-9]+$ && "$source_run" == "$GITHUB_RUN_ID" &&
-   -n "$source_host" && "$source_host" != "$(hostname)" &&
-   "$expected" =~ ^[a-f0-9]{64}$ ]] || {
-    echo "FAIL: source SHA/run/runner-host/fingerprint mismatch" >&2
+# Keep every original binding condition. Report the failing field, never
+# its value (including host identifiers or archive/row digests).
+[[ "$source_sha" =~ ^[a-f0-9]{40}$ && "$source_sha" == "$GITHUB_SHA" ]] || {
+    echo "FAIL: source commit binding mismatch" >&2
+    exit 1
+}
+[[ "$source_run" =~ ^[0-9]+$ && "$source_run" == "$GITHUB_RUN_ID" ]] || {
+    echo "FAIL: source workflow run binding mismatch" >&2
+    exit 1
+}
+receiver_host="$(hostname)"
+[[ -n "$source_host" && -n "$receiver_host" && "$source_host" != "$receiver_host" ]] || {
+    echo "FAIL: source/receiver host separation mismatch" >&2
+    exit 1
+}
+[[ "$expected" =~ ^[a-f0-9]{64}$ ]] || {
+    echo "FAIL: source row fingerprint format mismatch" >&2
     exit 1
 }
 python3 "$ROOT/apps/server/tools/pg_backup_evidence.py" verify \

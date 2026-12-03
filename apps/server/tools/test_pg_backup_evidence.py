@@ -6,6 +6,8 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import subprocess
+import sys
 import unittest
 
 from pg_backup_evidence import FIXED, InvalidEvidence, create, inspect_archive, main, read_manifest, verify
@@ -119,6 +121,57 @@ class LocalBackupEvidenceTests(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(main(["verify", str(self.archive), str(self.manifest)]), 2)
 
+
+
+@unittest.skipUnless(sys.platform.startswith("linux"), "Linux CI shell contract")
+class CrossRunnerBindingTests(unittest.TestCase):
+    def test_reject_each_invalid_binding_before_archive_or_docker(self):
+        script = Path(__file__).resolve().with_name("verify-pg18-cross-runner-recovery.sh")
+        host = subprocess.check_output(["hostname"], text=True).strip()
+        sha = "a" * 40
+        fields = {
+            "source-commit.txt": sha,
+            "source-run.txt": "12345",
+            "source-host.txt": host + "-synthetic-other",
+            "source-fingerprint.sha256": "b" * 64,
+        }
+        cases = [
+            ("source-commit.txt", "c" * 40, "source commit binding mismatch"),
+            ("source-commit.txt", "invalid", "source commit binding mismatch"),
+            ("source-run.txt", "12346", "source workflow run binding mismatch"),
+            ("source-run.txt", "invalid", "source workflow run binding mismatch"),
+            ("source-host.txt", host, "source/receiver host separation mismatch"),
+            ("source-host.txt", "", "source/receiver host separation mismatch"),
+            ("source-fingerprint.sha256", "invalid", "source row fingerprint format mismatch"),
+        ]
+        for name, value, reason in cases:
+            with self.subTest(field=name, reason=reason), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                handoff = root / "lanveriq-g08-received"
+                handoff.mkdir(mode=0o700)
+                for field, original in fields.items():
+                    (handoff / field).write_text((value if field == name else original) + "\n")
+                # Intentionally invalid archive and manifest: no case can
+                # reach real database work even if a binding regresses.
+                (handoff / "synthetic-pg18-recovery.dump").write_bytes(b"INVALID")
+                (handoff / "synthetic-pg18-recovery.evidence.json").write_text("{}")
+                # A second independent protection: replace Docker with a
+                # marker-only executable, never a real engine.
+                bin_dir = root / "bin"
+                bin_dir.mkdir()
+                docker = bin_dir / "docker"
+                docker.write_text("#!/bin/sh\necho DOCKER_MUST_NOT_RUN >&2\nexit 99\n")
+                docker.chmod(0o700)
+                env = dict(os.environ, GITHUB_ACTIONS="true", RUNNER_OS="Linux",
+                           LANVERIQ_SYNTHETIC_CROSS_RUNNER_RECOVERY="1",
+                           RUNNER_TEMP=str(root), GITHUB_SHA=sha, GITHUB_RUN_ID="12345",
+                           PATH=str(bin_dir) + os.pathsep + os.environ["PATH"])
+                result = subprocess.run(["bash", str(script), str(handoff)],
+                                        env=env, capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertEqual(result.stderr.strip(), "FAIL: " + reason)
+                self.assertEqual(result.stdout, "")
+                self.assertNotIn("DOCKER_MUST_NOT_RUN", result.stderr)
 
 if __name__ == "__main__":
     unittest.main()

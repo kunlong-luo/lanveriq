@@ -232,6 +232,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Verify fail-closed archive and cross-runner metadata guards
+        run: |
+          set -euo pipefail
+          bash -n apps/server/tools/verify-pg18-cross-runner-recovery.sh
+          python3 -m unittest discover -s apps/server/tools -p test_pg_backup_evidence.py -v
       - name: Download source-runner synthetic backup to second runner
         uses: actions/download-artifact@v8
         with:
