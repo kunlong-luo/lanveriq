@@ -239,8 +239,10 @@ export const conciseLivePages = [
 export const repositoryPathRegistry = 'docs/governance/repository-paths.json';
 const isDocument = path => path.startsWith('docs/') || /\.(md|mdx|rst|adoc)$/i.test(path);
 const safePath = path => typeof path === 'string' && path.length > 0 &&
-  !/[\\\\*?\[\]{}\x00-\x1f]/.test(path) &&
-  path.split('/').every(part => part !== '' && part !== '.' && part !== '..');
+  !/[\\*?{}\x00-\x1f]/.test(path) &&
+  path.split('/').every(part => part !== '' && part !== '.' && part !== '..' &&
+    (!/[\[\]]/.test(part) || (path.startsWith('apps/web/src/app/') &&
+      /^(?:\[(?:\.\.\.)?[A-Za-z_][A-Za-z0-9_-]*\]|\[\[\.\.\.[A-Za-z_][A-Za-z0-9_-]*\]\])$/.test(part))));
 const inventoryKinds = { directory: 'directories', 'root-file': 'rootFiles', document: 'documents' };
 
 export function verifyTrackedPathPolicy(paths, registry) {
@@ -281,6 +283,11 @@ export function verifyTrackedPathPolicy(paths, registry) {
         !safePath(entry.authority) || entry.authority === entry.path ||
         !files.has(entry.authority) || !/\.md$/i.test(entry.authority)) {
       throw new Error('New path requires purpose, existing authority and decision: ' + entry?.path);
+    }
+    if (!safePath(entry.path)) throw new Error('Invalid or duplicate registered path: ' + entry.path);
+    if (entry.kind === 'document' && /\.md$/i.test(entry.path) &&
+        !/^(?:README\.md|[a-z0-9]+(?:-[a-z0-9]+)*\.md)$/.test(entry.path.split('/').at(-1))) {
+      throw new Error('New Markdown document must use kebab-case or README.md: ' + entry.path);
     }
     if (entry.kind === 'document' && !entry.path.startsWith('docs/') &&
         !entry.path.endsWith('/README.md')) {

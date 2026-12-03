@@ -47,3 +47,5 @@
 **契约工程收敛：** 8434f32d 的真实生成/双层类型验证及五项 Web/RD-2 CI 已通过；原契约上传隐藏目录 FAIL 保留。旧 `apps/server/contract-client-check/` 九文件已移除，单一 Web 锁及 [contract-check](../../apps/web/contract-check/orval.config.mjs)，修复后的完整 CI 待复核。原内容见[归档索引](archive/README.md)。
 
 **目录与文档准入（2026-12-03 维护者要求）：** 本页仅维护职责图；精确跟踪路径由 [repository-paths.json](repository-paths.json) 登记，新目录、新文档与根文件按 [生命周期准入](document-lifecycle.md#新增目录与文档准入) 处理。沿用现有文档检查器与工作流，对所有 main push/PR 运行；历史基线不等于对遗留路径逐项批准。脚本分类迁移仍为独立维护事项，本轮不批量移动或删除安全证据。
+
+首轮路径门禁 77955199 的 #47033978696 FAIL：将 Next.js 合法 `[id]` 动态路由误判为通配符。修复允许仅 `apps/web/src/app/` 内框架合法参数/捕获路由段，仍拒绝任意通配符；新增动态/捕获路由及 Markdown 命名负测，保留原失败。修复 CI 待核实。

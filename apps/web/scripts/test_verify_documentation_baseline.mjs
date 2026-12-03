@@ -295,3 +295,30 @@ test('new directories and documents require exact recorded purpose and decision'
   assert.throws(() => verifyTrackedPathPolicy([...paths, doc.path],
     { ...registry, additions: [doc, doc] }), /Invalid or duplicate registered path/);
 });
+
+
+test('native Next dynamic and catch-all routes are exact paths, not inventory wildcards', () => {
+  const registry = { schemaVersion: 1, baselineSha: 'a'.repeat(40),
+    existing: { directories: ['apps', 'apps/web', 'apps/web/src', 'apps/web/src/app',
+      'apps/web/src/app/(console)', 'apps/web/src/app/(console)/[id]'],
+      rootFiles: ['README.md'], documents: [] }, additions: [] };
+  const files = ['README.md', 'apps/web/src/app/(console)/[id]/page.tsx'];
+  assert.equal(verifyTrackedPathPolicy(files, registry), true);
+  for (const path of ['apps/web/src/app/(console)/[...slug]', 'apps/web/src/app/(console)/[[...slug]]']) {
+    const entry = { kind: 'directory', path, authority: 'README.md',
+      purpose: 'A justified framework-native routing segment',
+      decision: 'Authorized route scope in the existing application' };
+    assert.equal(verifyTrackedPathPolicy([...files, path + '/page.tsx'],
+      { ...registry, additions: [entry] }), true);
+  }
+  assert.throws(() => verifyTrackedPathPolicy([...files, 'apps/web/src/app/[a-z]*/page.tsx'], registry),
+    /Invalid or duplicate tracked path/);
+  assert.throws(() => verifyTrackedPathPolicy([...files, 'apps/web/[wildcard]/test.ts'], registry),
+    /Invalid or duplicate tracked path/);
+  const bad = { kind: 'document', path: 'docs/RandomNotes.md', authority: 'README.md',
+    purpose: 'A meaningful independent report of the observed behavior',
+    decision: 'Authorized task with independent evidence' };
+  assert.throws(() => verifyTrackedPathPolicy([...files, bad.path], {
+    ...registry, existing: { ...registry.existing, directories: [...registry.existing.directories, 'docs'] },
+    additions: [bad] }), /must use kebab-case/);
+});
