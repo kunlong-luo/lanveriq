@@ -36,7 +36,7 @@ Gradle 在 `apps/server` 下，不在仓库根目录。需要带数据库启动 
 
 ### Gradle 依赖与缓存审计
 
-[专用审计工作流](../../.github/workflows/server-gradle-configuration-audit.yml) 使用官方 Gradle dry-run 生成待审依赖 SHA-256 元数据，并在隔离 runner 测试本地编译缓存与严格配置缓存。它不启用全局缓存，不发布应用，不自动批准候选校验文件；日常测试命令不变。详细审核流程与实际证据以[工程标准](../../docs/development/standards.md)为准。
+[专用审计工作流](../../.github/workflows/server-gradle-configuration-audit.yml) 使用官方 Gradle dry-run 生成待审依赖 SHA-256 元数据，并在隔离 runner 测试本地编译缓存与严格配置缓存。它不启用全局缓存，不发布应用，不自动批准候选校验文件；日常测试命令不变。已验编译可按需使用 `./gradlew --build-cache compileJava compileTestJava compileIntegrationTestJava`，正式测试不得用缓存结果替代实际执行。项目禁止 Test 任务输出缓存，配置缓存仍需按任务显式启用并严格验证。详细审核流程与实际证据以[工程标准](../../docs/development/standards.md)为准。
 
 ### 普通环境配置（dev / test / prod）
 
