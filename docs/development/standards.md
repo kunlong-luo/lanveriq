@@ -34,6 +34,8 @@
 
 本机设备身份只读预检复用 `tools/local-postgres-common.sh` 的无参数交互式入口和固定容器运行状态检查，不调用管理员预检或其 SQL 查询函数；原普通角色、证书链/SPKI/SAN、只读事务与固定数据库边界保留。复用现有 provisioning 测试覆盖独立容器门禁与非交互拒绝，不合并身份注册和数据库写入。
 
+本机数据库初始化共用精确操作确认函数及固定容器/管理员检查；独立注册测试库必须在管理员 SQL 前通过 `--require-loopback` 的唯一 IPv4 loopback 绑定检查，普通初始化不改变既有范围。保留各自固定确认词、NOLOGIN/SCRAM/所有权/恢复策略，不将确认函数用于自动批准或真实设备注册。
+
 ## Naming
 Rust: snake_case modules, PascalCase types; Java: conventional packages such as `com.lanveriq.server.devices`; frontend: feature folders and explicitly named hooks/components. API resources kebab-case; JSON field names snake_case across server and agent with documented mapping in TS client. UUID device/event identifiers, UTC timestamps.
 

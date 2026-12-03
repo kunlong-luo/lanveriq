@@ -11,6 +11,14 @@ local_pg_require_terminal() {
         fail 'Run without arguments from an interactive local terminal, never CI.'
 }
 
+# Exact per-operation approval; caller retains its own fixed wording/token.
+local_pg_confirm() {
+    local choice
+    printf '%s\n' "$1"
+    read -r -p "Type '$2' to proceed: " choice
+    [[ "$choice" == "$2" ]] || fail 'Cancelled; no further database changes.'
+}
+
 query() {
     docker exec -i "$CONTAINER" psql -X -w -At -v ON_ERROR_STOP=1 \
         -U "$ADMIN" -d postgres -c "$1"
@@ -25,9 +33,17 @@ local_pg_require_running() {
     [[ "$state" == true ]] || fail 'spark-postgres is not running.'
 }
 
+# Only the reviewed test-database entrypoint requests the stricter port gate.
+# Reject unknown modes before Docker, and check the port before admin SQL.
 local_pg_preflight() {
     local version
+    [[ $# == 0 || ( $# == 1 && "$1" == --require-loopback ) ]] ||
+        fail 'Unexpected PostgreSQL preflight mode.'
     local_pg_require_running
+    if [[ $# == 1 ]]; then
+        [[ "$(docker port "$CONTAINER" 5432/tcp)" == '127.0.0.1:5432' ]] ||
+            fail 'Expected PostgreSQL published only on IPv4 loopback port 5432.'
+    fi
     [[ "$(query "SELECT current_database()='postgres' AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname=current_user AND rolsuper)")" == t ]] ||
         fail 'Expected authorized PostgreSQL maintenance database administrator.'
     version="$(query 'SHOW server_version_num')"

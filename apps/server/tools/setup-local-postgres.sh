@@ -7,13 +7,6 @@ umask 077
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)/tools/local-postgres-common.sh"
 SQL_FILE="$(cd "$(dirname "$0")" && pwd)/provision-lanveriq-database.sql"
 
-confirm() {
-    local choice
-    printf '%s\n' "$1"
-    read -r -p "Type '$2' to proceed: " choice
-    [[ "$choice" == "$2" ]] || fail 'Cancelled; no further database changes.'
-}
-
 local_pg_require_terminal "$@"
 [[ -f "$SQL_FILE" ]] || fail 'Cannot locate the reviewed SQL next to this script.'
 local_pg_preflight
@@ -24,7 +17,7 @@ db="$(query "SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'lanveriq'
 printf 'Existing lanveriq role: %s; existing lanveriq database: %s\n' "$role" "$db"
 
 if [[ "$role" == 'f' && "$db" == 'f' ]]; then
-    confirm 'The reviewed SQL creates ONLY the lanveriq role and database on the existing server; iot_farm is untouched.' 'CREATE lanveriq'
+    local_pg_confirm 'The reviewed SQL creates ONLY the lanveriq role and database on the existing server; iot_farm is untouched.' 'CREATE lanveriq'
     # psql reads individual statements from stdin with autocommit. In particular,
     # CREATE DATABASE is not wrapped in a transaction (unlike DBeaver script mode).
     docker exec -i "$CONTAINER" psql -X -w -v ON_ERROR_STOP=1 \
@@ -37,7 +30,7 @@ else
     if [[ "$db" == 'f' ]]; then
         login="$(query "SELECT rolcanlogin FROM pg_roles WHERE rolname = 'lanveriq'")"
         [[ "$login" == 'f' ]] || fail 'Existing lanveriq role can already log in, but the database is absent; manual review required.'
-        confirm 'A restricted NOLOGIN role exists, but the lanveriq database does not. Complete only the missing database creation?' 'RECOVER lanveriq'
+        local_pg_confirm 'A restricted NOLOGIN role exists, but the lanveriq database does not. Complete only the missing database creation?' 'RECOVER lanveriq'
         docker exec -i "$CONTAINER" psql -X -w -v ON_ERROR_STOP=1 \
             -U "$ADMIN" -d postgres -c 'CREATE DATABASE lanveriq OWNER lanveriq;'
         docker exec -i "$CONTAINER" psql -X -w -v ON_ERROR_STOP=1 \
@@ -54,7 +47,7 @@ if [[ "$public_closed" != 't' ]]; then
     # Recover ONLY a known-owned database with an inactive, restricted role.
     [[ "$login" == 'f' ]] ||
         fail 'Existing login-enabled database grants privileges to PUBLIC; manual security review required.'
-    confirm 'The dedicated NOLOGIN database still has default PUBLIC grants. Revoke those grants ONLY on lanveriq?' 'SECURE lanveriq'
+    local_pg_confirm 'The dedicated NOLOGIN database still has default PUBLIC grants. Revoke those grants ONLY on lanveriq?' 'SECURE lanveriq'
     docker exec -i "$CONTAINER" psql -X -w -v ON_ERROR_STOP=1 \
         -U "$ADMIN" -d postgres -c 'REVOKE ALL ON DATABASE lanveriq FROM PUBLIC;'
     public_closed="$(query "SELECT datacl IS NOT NULL AND NOT EXISTS (SELECT 1 FROM aclexplode(datacl) WHERE grantee = 0) FROM pg_database WHERE datname = 'lanveriq'")"
@@ -66,7 +59,7 @@ if [[ "$login" == 't' ]]; then
     exit 0
 fi
 
-confirm 'The dedicated database is ready. The role is still NOLOGIN. Set its password interactively?' 'PASSWORD lanveriq'
+local_pg_confirm 'The dedicated database is ready. The role is still NOLOGIN. Set its password interactively?' 'PASSWORD lanveriq'
 printf 'Enter a NEW strong database password twice at the hidden psql prompts.\n'
 # PostgreSQL psql -c accepts one backslash meta-command. Password input stays
 # inside the interactive tty; it is never passed via CLI args, environment or Git.

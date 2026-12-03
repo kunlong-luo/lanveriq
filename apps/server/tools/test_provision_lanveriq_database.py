@@ -70,6 +70,7 @@ class SharedProvisioningPreflightTest(unittest.TestCase):
                 self.assertIn("/tools/local-postgres-common.sh", source)
                 self.assertIn('local_pg_require_terminal "$@"', source)
                 self.assertIn("local_pg_preflight", source)
+                self.assertIn("local_pg_confirm", source)
                 self.assertNotIn("SHOW server_version_num", source)
                 self.assertNotIn("SHOW password_encryption", source)
                 self.assertLess(source.index("local_pg_preflight"), source.index("CREATE "))
@@ -119,6 +120,64 @@ echo PREFLIGHT_OK
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn(message, result.stderr)
                     self.assertNotIn("PREFLIGHT_OK", result.stdout)
+
+    def test_enrollment_loopback_checked_before_admin_sql(self):
+        fixture = """
+set -euo pipefail
+source "$1"
+docker() {
+    case "$1" in
+        inspect) printf 'true\\n' ;;
+        port)
+            [[ "$*" == 'port spark-postgres 5432/tcp' ]] || exit 98
+            printf '%s\\n' "$PORT_BINDING" ;;
+        exec)
+            echo ADMIN_SQL >&2
+            case "${!#}" in
+                SELECT*) printf 't\\n' ;;
+                'SHOW server_version_num') printf '180007\\n' ;;
+                'SHOW password_encryption') printf 'scram-sha-256\\n' ;;
+                *) exit 98 ;;
+            esac ;;
+        *) exit 98 ;;
+    esac
+}
+local_pg_preflight --require-loopback
+echo PREFLIGHT_OK
+"""
+        for binding in ("127.0.0.1:5432", "0.0.0.0:5432", "[::]:5432",
+                        "", "127.0.0.1:5432\n0.0.0.0:5432"):
+            with self.subTest(binding=binding):
+                result = subprocess.run(
+                    ["bash", "-c", fixture, "loopback-test", str(self.HELPER)],
+                    env={**os.environ, "PORT_BINDING": binding},
+                    capture_output=True, text=True, timeout=5,
+                )
+                if binding == "127.0.0.1:5432":
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stderr.count("ADMIN_SQL"), 3)
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("IPv4 loopback", result.stderr)
+                    self.assertNotIn("ADMIN_SQL", result.stderr)
+                    self.assertNotIn("PREFLIGHT_OK", result.stdout)
+        source = Path(__file__).with_name("setup-local-enrollment-postgres.sh").read_text()
+        self.assertIn("local_pg_preflight --require-loopback", source)
+
+    def test_confirmation_requires_exact_operation_token(self):
+        fixture = 'set -euo pipefail; source "$1"; local_pg_confirm Review "CREATE lanveriq_local_test"; echo APPROVED'
+        for reply in ("CREATE lanveriq_local_test", "CREATE lanveriq", "yes", "", "CREATE lanveriq_local_test "):
+            with self.subTest(reply=reply):
+                result = subprocess.run(
+                    ["bash", "-c", fixture, "confirm-test", str(self.HELPER)],
+                    input=reply + "\n", capture_output=True, text=True, timeout=5,
+                )
+                if reply == "CREATE lanveriq_local_test":
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn("APPROVED", result.stdout)
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertNotIn("APPROVED", result.stdout)
 
     def test_readonly_device_preflight_uses_only_shared_container_gate(self):
         source = Path(__file__).with_name("preflight-local-device-identity.sh").read_text(encoding="utf-8")
