@@ -12,6 +12,8 @@ on:
       - 'apps/web/pnpm-lock.yaml'
       - 'apps/web/pnpm-workspace.yaml'
       - 'apps/server/tools/verify-generated-openapi.py'
+      - 'apps/server/tools/test_verify_generated_openapi.py'
+      - 'apps/server/src/test/java/com/lanveriq/server/security/DeviceDirectoryOpenApiContractTest.java'
       - 'apps/web/contract-check/**'
       - 'apps/web/tsconfig.contract.json'
     tags:
@@ -46,7 +48,9 @@ jobs:
       - name: Build reviewed Java contracts and full PostgreSQL integration test sources
         working-directory: apps/server
         run: |
-          ./gradlew test compileIntegrationTestJava bootJar
+          python3 -m unittest discover -s tools -p 'test_verify_generated_openapi.py'
+          rm -f build/contracts/openapi.json
+          ./gradlew --no-build-cache --rerun-tasks test compileIntegrationTestJava bootJar
           python3 tools/verify-generated-openapi.py build/contracts/openapi.json
       - name: Upload generated OpenAPI contract
         uses: actions/upload-artifact@v4
@@ -72,6 +76,11 @@ jobs:
       - name: Generate actual Orval client and check both strict and cross-app types
         working-directory: apps/web
         run: pnpm api:verify
+      - name: Verify generated contract is untracked and ignored
+        working-directory: apps/web
+        run: |
+          test -z "$(git ls-files -- .generated-contract)"
+          git check-ignore -q .generated-contract/lanveriq.ts
       - name: Upload generated typechecked client (never deploy)
         uses: actions/upload-artifact@v4
         with:

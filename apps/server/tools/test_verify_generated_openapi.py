@@ -166,6 +166,32 @@ class ContractGateTest(unittest.TestCase):
         sample["paths"]["/api/v1/devices/enroll"] = {"get": {}}
         self.assertTrue(validate(sample))
 
+    def test_cookie_is_the_only_security_alternative(self):
+        for alternative in ([{"consoleSession": []}, {}],
+                            [{"consoleSession": []}, {"other": []}],
+                            [{"consoleSession": [], "other": []}],
+                            [{"consoleSession": ["unexpected-scope"]}]):
+            with self.subTest(alternative=alternative):
+                sample = fixture()
+                sample["paths"]["/api/v1/devices"]["get"]["security"] = alternative
+                self.assertIn("Missing or nonexclusive consoleSession authentication: /api/v1/devices",
+                              validate(sample))
+
+    def test_external_reference_rejected_without_resolving(self):
+        for reference in ("https://example.invalid/schema.json",
+                          "../other-schema.json", "file:///tmp/schema.json", 123):
+            with self.subTest(reference=reference):
+                sample = fixture()
+                sample["components"]["schemas"]["DeviceHealthSummary"]["properties"][
+                    "device_id"] = {"$ref": reference}
+                self.assertIn("OpenAPI references must be internal document pointers",
+                              validate(sample))
+        sample = fixture()
+        sample["components"]["schemas"]["DeviceHealthSummary"]["properties"][
+            "device_id"] = {"$dynamicRef": "https://example.invalid/schema"}
+        self.assertIn("OpenAPI references must be internal document pointers",
+                      validate(sample))
+
     def test_wrong_cookie_or_missing_security_blocks(self):
         sample = fixture()
         sample["components"]["securitySchemes"]["consoleSession"]["name"] = "JSESSIONID"

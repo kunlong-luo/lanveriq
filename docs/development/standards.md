@@ -48,6 +48,8 @@
 
 **Next.js 类型检查覆盖（2026-12-03）：** 参考 Merchivra 771fb18a 配置覆盖及生成物规则，不复制其 Vite/Pages 双工程。Lanveriq 唯一 tsconfig 增加 next.config.ts；保持 strict/noEmit/isolatedModules、全 src（含 owner-only/测试）、Next 生成声明及原 alias；现有锁定 TS AST parser 解析 root 列表，拒绝漏检、关闭严格选项或普通根混入契约生成物，CI 在实际 typegen/build 后再核对。真正编译仍由锁定 TypeScript 7 和 Next 执行，parser 不代替编译、import graph 或路由验收；不新增配置文件/依赖，不改变运行时隔离。
 
+**OpenAPI/Orval 契约治理（2026-12-03）：** 参考 [Merchivra 生成生命周期](https://github.com/kunlong-luo/merchivra/blob/e5710a3e155027e5d3b8b44b0647437985691e85/apps/web/scripts/ensure-orval-generated.mjs) 的单一入口、GET query/POST mutation、生成物防漂移；Lanveriq 仅一份 Springdoc 实际生成契约，不复制静态多域 JSON 或生成缓存。复用 Server 校验器作为 api:generate 前置，拒绝非内部引用与非唯一 Cookie 认证替代项；CI 强制 fresh test、双层真实 typecheck、生成物未跟踪。DTO 断言在既有 typecheck.ts 集中，generated-client.ts 保留实际 hook 及 DTO 桥接，禁止以文本标记代替类型。普通/owner 运行时实现、路由与认证不变，不提前发布候选客户端。
+
 ## Naming
 Rust: snake_case modules, PascalCase types; Java: conventional packages such as `com.lanveriq.server.devices`; frontend: feature folders and explicitly named hooks/components. API resources kebab-case; JSON field names snake_case across server and agent with documented mapping in TS client. UUID device/event identifiers, UTC timestamps.
 

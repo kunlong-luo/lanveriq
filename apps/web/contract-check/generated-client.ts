@@ -10,13 +10,24 @@
 import {
   csrf, consoleLogin, consoleLogout, current, list, find, overview,
   getCsrfUrl, getConsoleLoginUrl, getConsoleLogoutUrl,
+  useConsoleLogin, useConsoleLogout, useList, useCurrent,
 } from '../.generated-contract/lanveriq';
 import type {
   ConsoleCsrfToken, ConsoleLoginBody, ConsoleSessionInfo,
   DeviceHealthSummary, ScopedDeviceDirectoryPage, ScopedMonitoringOverview,
 } from '../.generated-contract/model';
-import type { DirectoryState } from '../src/components/device-directory';
-import { validateScopedDirectoryPage } from '../src/lib/console-device-projection';
+// Shared DTO assertions live in the existing model bridge, not a second copy.
+export {
+  generatedPageAccepted as generatedModelToNextDisplay,
+  csrfRequired as csrfIsRequired,
+  sessionRequired as sessionIsRequired,
+  itemIdentityRequired as identityIsRequired,
+  itemsRequired as pageItemsAreRequired,
+  heartbeatOptional as heartbeatMayBeAbsent,
+  cursorOptional as cursorMayBeAbsent,
+  monitoringRequired as monitoringCountsAreRequired,
+  loginRequiresPassword,
+} from './typecheck';
 
 export type NextGeneratedClient = {
   csrf: typeof csrf;
@@ -37,22 +48,14 @@ export type NextGeneratedClient = {
   monitoringCounts: ScopedMonitoringOverview;
 };
 
-export const generatedModelToNextDisplay:
-  (value: ScopedDeviceDirectoryPage) => DirectoryState = validateScopedDirectoryPage;
+// Assert the actual generated hook exports and return shapes without invoking
+// hooks or requests. Auth writes must not be regenerated as query hooks.
+type MutationOnly<T> =
+  'mutate' extends keyof T ? ('refetch' extends keyof T ? never : true) : never;
+type QueryOnly<T> =
+  'refetch' extends keyof T ? ('mutate' extends keyof T ? never : true) : never;
 
-type AllRequired<T, K extends keyof T> =
-  false extends { [P in K]: {} extends Pick<T, P> ? false : true }[K]
-    ? never : true;
-type Optional<T, K extends keyof T> =
-  {} extends Pick<T, K> ? true : never;
-
-export const loginRequiresPassword: AllRequired<ConsoleLoginBody, 'password' | 'username'> = true;
-export const csrfIsRequired: AllRequired<ConsoleCsrfToken, 'csrfToken'> = true;
-export const sessionIsRequired: AllRequired<ConsoleSessionInfo, 'login'> = true;
-export const identityIsRequired: AllRequired<DeviceHealthSummary,
-  'device_id' | 'group_id' | 'group_name' | 'label' | 'enrollment_state'> = true;
-export const pageItemsAreRequired: AllRequired<ScopedDeviceDirectoryPage, 'items'> = true;
-export const heartbeatMayBeAbsent: Optional<DeviceHealthSummary, 'heartbeat_received_at'> = true;
-export const cursorMayBeAbsent: Optional<ScopedDeviceDirectoryPage, 'next_cursor'> = true;
-export const monitoringCountsAreRequired: AllRequired<ScopedMonitoringOverview,
-  'as_of' | 'total' | 'online' | 'stale' | 'offline' | 'revoked' | 'pending' | 'retired'> = true;
+export const loginIsMutation: MutationOnly<ReturnType<typeof useConsoleLogin>> = true;
+export const logoutIsMutation: MutationOnly<ReturnType<typeof useConsoleLogout>> = true;
+export const directoryIsQuery: QueryOnly<ReturnType<typeof useList>> = true;
+export const sessionIsQuery: QueryOnly<ReturnType<typeof useCurrent>> = true;

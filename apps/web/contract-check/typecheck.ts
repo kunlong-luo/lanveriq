@@ -10,6 +10,7 @@ import type {
   ScopedMonitoringOverview,
   ConsoleSessionInfo,
   ConsoleCsrfToken,
+  ConsoleLoginBody,
   EnrollmentSelection,
   EnrollmentGroup,
   EnrollmentPending,
@@ -37,6 +38,7 @@ export const monitoringRequired: AllRequired<ScopedMonitoringOverview,
   'as_of' | 'total' | 'online' | 'stale' | 'offline' | 'revoked' | 'pending' | 'retired'> = true;
 export const sessionRequired: AllRequired<ConsoleSessionInfo,'login'> = true;
 export const csrfRequired: AllRequired<ConsoleCsrfToken,'csrfToken'> = true;
+export const loginRequiresPassword: AllRequired<ConsoleLoginBody,'password' | 'username'> = true;
 
 export const generatedPageAccepted:
   (page: ScopedDeviceDirectoryPage) => DirectoryState =

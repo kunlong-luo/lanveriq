@@ -20,7 +20,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "verify:routes": "node tools/verify-route-contract.mjs",
-    "api:generate": "orval --config contract-check/orval.config.mjs",
+    "api:generate": "python3 ../server/tools/verify-generated-openapi.py ../server/build/contracts/openapi.json && orval --config contract-check/orval.config.mjs",
     "api:typecheck": "tsc --noEmit --project contract-check/tsconfig.generated.json && next typegen && tsc --noEmit --project tsconfig.contract.json",
     "api:verify": "pnpm api:generate && pnpm api:typecheck && node contract-check/verify-generated.mjs"
   },

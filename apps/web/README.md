@@ -56,3 +56,5 @@ pnpm dev:preview
 
 
 TypeScript 工程约束：唯一 `tsconfig.json` 包含 `next.config.ts`、所有 `src/**/*.ts`/`tsx`（包括 owner-only 和测试）、Next 生成声明；普通构建不纳入 Orval 生成根，独立契约检查保留。现有 `test_runtime_isolation.mjs` 使用锁定 TypeScript AST 解析器核对实际解析的 root 文件和严格选项，CI 在 typegen/build 后再次核对；实际编译仍由 `pnpm typecheck` 和 Next build 执行。不另建 Vite/Pages TypeScript 配置、不以 exclude 隐藏受保护源码类型错误，不改变运行时隔离。生成物仍不提交。
+
+**契约治理补充：** `pnpm api:generate` 先复用 Server Python OpenAPI 校验，再调用唯一 Orval；拒绝外部 `$ref`/`$dynamicRef` 和含匿名/其他认证替代项的受保护操作。契约 CI 删除固定的旧生成 JSON（仅 disposable CI 工作区）、禁用任务输出缓存并重新执行真实 Springdoc 生成，保留严格 generated-only 与跨应用两层实际编译。DTO 必需/可选断言集中在 typecheck.ts，generated-client.ts 复用并额外检查实际 login/logout mutation、directory/session query hook 类型；不调用 hook、不替换运行时请求。生成物只允许忽略及短期归档，不引入生成缓存、独立 Node 工程或真实服务连接。

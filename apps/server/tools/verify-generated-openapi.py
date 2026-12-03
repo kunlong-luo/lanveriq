@@ -90,11 +90,27 @@ def required_fields_errors(schema: object, name: str) -> list[str]:
     return []
 
 
+def has_external_reference(value: object) -> bool:
+    """OpenAPI generation is offline and self-contained, never a ref fetcher."""
+    if isinstance(value, dict):
+        return any(
+            (key in {"$ref", "$dynamicRef"} and
+             (not isinstance(item, str) or not item.startswith("#/")))
+            or has_external_reference(item)
+            for key, item in value.items()
+        )
+    if isinstance(value, list):
+        return any(has_external_reference(item) for item in value)
+    return False
+
+
 def validate(spec: object) -> list[str]:
     errors = []
     if not isinstance(spec, dict):
         return ["Generated OpenAPI root is not an object"]
 
+    if has_external_reference(spec):
+        errors.append("OpenAPI references must be internal document pointers")
     if not str(spec.get("openapi", "")).startswith("3."):
         errors.append("Expected generated OpenAPI 3.x version")
     paths = spec.get("paths")
@@ -118,11 +134,10 @@ def validate(spec: object) -> list[str]:
             continue
         security = op.get("security", spec.get("security", []))
         requires_cookie = path in SESSION_SECURITY_PATHS
-        has_cookie = isinstance(security, list) and any(
-            isinstance(item, dict) and "consoleSession" in item
-            for item in security)
-        if requires_cookie and not has_cookie:
-            errors.append(f"Missing consoleSession authentication: {path}")
+        # Security arrays are OR alternatives. Merely containing a cookie
+        # requirement is insufficient: an empty alternative permits anonymity.
+        if requires_cookie and security != [{"consoleSession": []}]:
+            errors.append(f"Missing or nonexclusive consoleSession authentication: {path}")
         if not requires_cookie and security:
             errors.append(f"Pre-login CSRF/login route must not require a session: {path}")
         expected_status = "201" if path in ENROLLMENT_REQUESTS else ("204" if verb == "post" else "200")
