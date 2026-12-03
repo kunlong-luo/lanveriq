@@ -1,4 +1,5 @@
 """Hosted-only ordinary GPUI recovery, with actual Agent in networkless OCI."""
+import ctypes
 import hashlib
 import json
 import os
@@ -185,16 +186,46 @@ def clipboard_read(env):
         env=env, stderr=subprocess.DEVNULL, timeout=3)
 
 
+def clipboard_selection_owner(env):
+    # Hosted fixture only. Query the real CLIPBOARD XID on the same private
+    # display as the ordinary child; no desktop screenshot or content read.
+    assert env["DISPLAY"] == os.environ["DISPLAY"]
+    assert env["XAUTHORITY"] == os.environ["XAUTHORITY"]
+    x11 = ctypes.CDLL("libX11.so.6")
+    x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+    x11.XOpenDisplay.restype = ctypes.c_void_p
+    x11.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+    x11.XInternAtom.restype = ctypes.c_ulong
+    x11.XGetSelectionOwner.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+    x11.XGetSelectionOwner.restype = ctypes.c_ulong
+    x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+    x11.XCloseDisplay.restype = ctypes.c_int
+    display = x11.XOpenDisplay(env["DISPLAY"].encode("ascii"))
+    if not display:
+        raise RuntimeError("private X11 display unavailable")
+    try:
+        atom = x11.XInternAtom(display, b"CLIPBOARD", 1)
+        return x11.XGetSelectionOwner(display, atom) if atom else 0
+    finally:
+        x11.XCloseDisplay(display)
+
+
 def clipboard_owner(env, payload):
     # Foreground selection owner, scoped to the private Xvfb display only.
-    # The input is public JSON or a fixed sentinel, never a key or token.
+    # The input is public JSON, never a key or token.
+    previous = clipboard_selection_owner(env)
     owner = subprocess.Popen(
         ["/usr/bin/xclip", "-selection", "clipboard", "-in", "-target", "UTF8_STRING", "-quiet"],
         env=env, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         owner.stdin.write(payload)
         owner.stdin.close()
-        wait_for(lambda: clipboard_read(env) == payload, seconds=5)
+        def acquired():
+            current = clipboard_selection_owner(env)
+            return (owner.poll() is None and current != 0 and current != previous
+                    and clipboard_read(env) == payload
+                    and clipboard_selection_owner(env) == current)
+        wait_for(acquired, seconds=5)
         return owner
     except BaseException:
         stop(owner)
@@ -202,25 +233,34 @@ def clipboard_owner(env, payload):
 
 
 def paste_verified_public_handoff(env, key, unchanged, payload):
-    # Paste via the existing native input control, then copy it back. Replace
-    # the selection with a different sentinel before copy: a no-op copy
-    # cannot accidentally pass by reading the original paste source.
+    # Keep the source owner available until explicit editor copy. Replacing
+    # it immediately after key delivery can race the native clipboard read.
+    # A no-op copy must fail even if the original bytes are still available:
+    # require a new nonzero X11 selection owner AND exact bytes from that
+    # same owner, in the private display with only the app and fixture.
     assert 0 < len(payload) <= 32768 and b"PRIVATE KEY" not in payload
     source = clipboard_owner(env, payload)
-    sentinel = None
     try:
+        original = clipboard_selection_owner(env)
+        assert original != 0 and source.poll() is None
         stage("import_clipboard_ready")
         key("ctrl+v")
         unchanged()
         stage("import_paste_sent")
-        sentinel = clipboard_owner(env, b"PF01_PUBLIC_CLIPBOARD_SENTINEL")
+        assert clipboard_selection_owner(env) == original and source.poll() is None
         key("ctrl+a", "ctrl+c")
         stage("import_copy_sent")
-        wait_for(lambda: clipboard_read(env) == payload, seconds=8)
+
+        def copied():
+            current = clipboard_selection_owner(env)
+            return (current != 0 and current != original
+                    and clipboard_read(env) == payload
+                    and clipboard_selection_owner(env) == current)
+
+        wait_for(copied, seconds=8)
         key("End")
         unchanged()
     finally:
-        stop(sentinel)
         stop(source)
 
 

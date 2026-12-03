@@ -1,6 +1,6 @@
 # Lanveriq 当前状态 / Current status
 
-**LIVE-FACT · 2026-12-03 · `main` · v0.1 NOT RELEASE READY。** 本页只保留**目前有效的项目事实与下一步决策**；每次 CI 的详细失败、修复、确切命令留在[有日期的验收报告](README.md)和 [GitHub Actions](https://github.com/kunlong-luo/lanveriq/actions)，不在此反复追加整段历史。
+**LIVE-FACT · 2026-12-04 · `main` · v0.1 NOT RELEASE READY。** 本页只保留**目前有效的项目事实与下一步决策**；每次 CI 的详细失败、修复、确切命令留在[有日期的验收报告](README.md)和 [GitHub Actions](https://github.com/kunlong-luo/lanveriq/actions)，不在此反复追加整段历史。
 
 > **未获批准的生产能力全部关闭：** 生产联网、设备/员工采集、自动恢复、远控、官方 FIDO 来源提升信任和 CA 证书签发均为 **OFF**。目前无正式签名的一键 Agent 安装包、有效的用户端 root 安装 broker、获许可 Pop!_OS 24.04 COSMIC 实机 L3、管理员 WebAuthn MFA、生产 CA、独立外部 WORM/可信时间与法务/SRE 签收。**G-01–G-10 OPEN。**
 
@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-**2026-12-03 维护者批准 PF-01 产品优先/分层结项及本机普通交互观察。** 停止逐轮像素调试；4316010b 普通重启、分页/登出 PASS，旧 ordinary import joint FAIL 保留。c52437d3 Agent #46996648796 105 核心单测/实际导入负测 SUCCESS，core #46996648711 job 143877910502 独立 history 材料交付、撤回短期批准后历史核验/错绑拒绝/实际激活/登出 PASS，browser #46996648677 job 143877906810 SUCCESS；b776b3f5 boundary #46997004689 job 143879021199 19 mutation/9 fixture/51 Rust/2 timeout SUCCESS，native candidate #46997004144 最终四 jobs SUCCESS（含合成 X11/Wayland，非完整普通注册）。所有人截图确认普通窗口、注册页，回报新版任务栏图标 PASS（127ac362 10/10 CI SUCCESS）；只读身份核验已执行但未确认，控件后续交互未验。190fe6d8 固定脱敏阻塞原因 15/15 CI SUCCESS（boundary #47100287222：53 Rust+2 timeout；core #47100287180；native #47100287308 四 jobs）。native milestone #47122079391 FAIL（真实 Chromium 登录/配对/CSR/公有交付 PASS，普通导入同意后等待超时，后续激活 NOT RUN，清理步骤 SUCCESS）；导入聚焦及精确回读夹具 ac8829c7 core/browser/server SUCCESS、三项 guard FAIL（断言异常）、APT CANCELLED；修正 dc36e6d5 10/10 CI SUCCESS（boundary #47125222576、native #47125222737 四 jobs），待一次 native milestone 复验，不重复窗口验收。真实注册/宿主信任变更未授权，普通连续业务仍未验。PF-01 BLOCKED，71/100、Gate 0/10；本机操作卡、准确证据及历史失败见 ACTIVE PLAN。
+**PF-01 当前交接（2026-12-04）：** 产品优先、分层验收，窗口/新版图标所有人观察 PASS；本机身份未确认，不写真实身份。190fe6d8 15/15、dc36e6d5 10/10 CI SUCCESS，ac8829c7 实际 TLS/browser SUCCESS。普通导入联合 #47122079391、#47216309391 FAIL，最新到复制回读前，后续激活 NOT RUN；本轮仅改隔离剪贴板所有权+精确回读夹具，CI PENDING。详细 SHA、日志、历史失败与下一步见[唯一 ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF-01 BLOCKED、71/100、Gate 0/10；无需本机操作。
 
 **2026-12-03 工程配置维护：** dev/test/prod 三种普通环境（prod 拒绝启动），专项 mTLS 已收敛到 application-mtls.yml（显式 test,mtls / dev,mtls 或隔离 CI mtls）；数据库角色仍用进程内参数；Boot 4.2 forwarded 属性与两 ingress guard 修复（40f2f4ee）8/8 隔离 CI SUCCESS，含 unit #47029722244、PF-01 TLS/browser #47029722235/#47029722324、Caddy/PG18 #47029722264、docs #47029722251。原 TLS/断链失败保留；Gradle 缓存、Actuator、HikariCP 安全基线、查询预算、饱和与事务局部回滚的完整 SHA/CI 见[工程标准](development/standards.md)与其固定历史原文；依赖校验仍未审信、未证生产容量。新增配置元数据自动检查 45853ec2 经同源码 b00450ce 单元 #47030501060 SUCCESS，原单元取消保留。这不是 PF-01 结项或生产许可。
 

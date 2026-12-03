@@ -7,69 +7,92 @@ from unittest.mock import Mock, patch
 import ordinary_recovery_smoke as fixture
 
 PUBLIC = b'{"fingerprint":"synthetic","pem":"public fixture only"}'
-SENTINEL = b"PF01_PUBLIC_CLIPBOARD_SENTINEL"
 
 
 class PublicHandoff(unittest.TestCase):
-    def exercise(self, copy_value, fail_on=None):
+    def exercise(self, copy_value, fail_on=None, before_copy=False, changed_during_read=False):
         """Model selection ownership and editor operations, not native GPUI."""
         clipboard = b""
         editor = b""
-        owners = []
+        xid = 0
         keys = []
         env = {"DISPLAY": "synthetic-only"}
+        source = Mock()
+        source.poll.return_value = None
 
         def own(actual_env, value):
-            nonlocal clipboard
+            nonlocal clipboard, xid
             self.assertIs(actual_env, env)
             clipboard = value
-            owner = object()
-            owners.append(owner)
-            return owner
+            xid = 17
+            return source
 
         def key(*sequence):
-            nonlocal clipboard, editor
+            nonlocal clipboard, editor, xid
             keys.append(sequence)
             if sequence == fail_on:
                 raise RuntimeError("synthetic keyboard failure")
             if sequence == ("ctrl+v",):
                 editor = clipboard
+                if before_copy:
+                    xid = 29
             elif sequence == ("ctrl+a", "ctrl+c"):
-                clipboard = copy_value(editor, clipboard)
+                xid, clipboard = copy_value(editor, clipboard)
+
+        def read(_):
+            nonlocal xid
+            if changed_during_read and xid == 23:
+                xid = 31
+            return clipboard
 
         def wait(predicate, seconds):
-            self.assertIn(seconds, (5, 8))
+            self.assertEqual(seconds, 8)
             if not predicate():
                 raise RuntimeError("synthetic bounded wait failed")
 
         unchanged = Mock()
         with patch.multiple(fixture, clipboard_owner=Mock(side_effect=own),
-                            clipboard_read=Mock(side_effect=lambda _: clipboard),
+                            clipboard_selection_owner=Mock(side_effect=lambda _: xid),
+                            clipboard_read=Mock(side_effect=read),
                             wait_for=Mock(side_effect=wait), stop=Mock()) as _:
             try:
                 fixture.paste_verified_public_handoff(env, key, unchanged, PUBLIC)
-            except RuntimeError:
+            except (RuntimeError, AssertionError):
                 outcome = False
             else:
                 outcome = True
-            stopped = [call.args[0] for call in fixture.stop.call_args_list]
+            fixture.stop.assert_called_once_with(source)
+            fixture.clipboard_owner.assert_called_once_with(env, PUBLIC)
         self.assertEqual(unchanged.call_count, 2 if outcome else (0 if fail_on == ("ctrl+v",) else 1))
-        self.assertEqual(len(owners), 1 if fail_on == ("ctrl+v",) else 2)
-        self.assertEqual(stopped, [owners[1] if len(owners) == 2 else None, owners[0]])
         return outcome, keys
 
-    def test_exact_editor_copy(self):
-        outcome, keys = self.exercise(lambda editor, _: editor)
+    def test_exact_editor_copy_from_new_owner(self):
+        outcome, keys = self.exercise(lambda editor, _: (23, editor))
         self.assertTrue(outcome)
         self.assertEqual(keys, [("ctrl+v",), ("ctrl+a", "ctrl+c"), ("End",)])
 
     def test_noop_copy_cannot_reuse_original_clipboard(self):
-        outcome, keys = self.exercise(lambda _, clipboard: clipboard)
+        outcome, keys = self.exercise(lambda _, clipboard: (17, clipboard))
+        self.assertFalse(outcome)
+        self.assertNotIn(("End",), keys)
+
+    def test_missing_owner_is_not_a_copy(self):
+        outcome, keys = self.exercise(lambda editor, _: (0, editor))
+        self.assertFalse(outcome)
+        self.assertNotIn(("End",), keys)
+
+    def test_owner_lost_before_copy_is_denied(self):
+        outcome, keys = self.exercise(lambda editor, _: (23, editor), before_copy=True)
+        self.assertFalse(outcome)
+        self.assertEqual(keys, [("ctrl+v",)])
+
+    def test_owner_change_during_read_is_denied(self):
+        outcome, keys = self.exercise(lambda editor, _: (23, editor), changed_during_read=True)
         self.assertFalse(outcome)
         self.assertNotIn(("End",), keys)
 
     def test_truncated_or_changed_editor_copy_is_denied(self):
-        for mutation in (lambda editor, _: editor[:-1], lambda editor, _: editor + b" "):
+        for mutation in (lambda editor, _: (23, editor[:-1]), lambda editor, _: (23, editor + b" ")):
             with self.subTest(mutation=mutation):
                 outcome, keys = self.exercise(mutation)
                 self.assertFalse(outcome)
@@ -78,7 +101,7 @@ class PublicHandoff(unittest.TestCase):
     def test_paste_and_copy_failure_cleanup(self):
         for sequence in (("ctrl+v",), ("ctrl+a", "ctrl+c")):
             with self.subTest(sequence=sequence):
-                outcome, keys = self.exercise(lambda editor, _: editor, fail_on=sequence)
+                outcome, keys = self.exercise(lambda editor, _: (23, editor), fail_on=sequence)
                 self.assertFalse(outcome)
                 self.assertNotIn(("End",), keys)
 
@@ -92,6 +115,7 @@ class PublicHandoff(unittest.TestCase):
     def test_owner_failure_is_stopped(self):
         process = Mock()
         with patch.object(fixture.subprocess, "Popen", return_value=process), \
+                patch.object(fixture, "clipboard_selection_owner", return_value=0), \
                 patch.object(fixture, "wait_for", side_effect=RuntimeError("unavailable selection")), \
                 patch.object(fixture, "stop") as stop:
             with self.assertRaises(RuntimeError):
