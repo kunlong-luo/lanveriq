@@ -47,7 +47,7 @@ Gradle 在 `apps/server` 下，不在仓库根目录。需要带数据库启动 
 | [application-test.yml](src/main/resources/application-test.yml) | 现有个人开发/验收 fixture；IDEA 当前入口不变 |
 | [application-prod.yml](src/main/resources/application-prod.yml) | 保留配置；无 HTTP listener、Flyway/SQL init 关闭，代码在正常 bean 创建前拒绝 prod 启动，直到独立生产批准 |
 
-dev 与其他 profile 混用拒绝；默认入口及既有 test/mTLS 流程保持不变。dev 的密码使用私有 IDEA 环境变量 LANVERIQ_DB_PASSWORD 或受限外部配置；不把真实秘密写入项目、不迁移已有密码或 DB。dev 与 test 是同一专用本机目标的不同使用策略，不是两个隔离数据库，不能同时占用相同端口。旧 local 示例仅供历史兼容，不再推荐为普通环境。普通环境仅 dev/test/prod；原两个专项 Profile 已移除。mTLS 使用不打包进 Boot jar 的显式 [外部验收配置](config/acceptance/upstream-mtls.yml)，数据库角色隔离只由现有 PostgreSqlRoleSeparationIT 的显式 runtime-only 启动参数验证。旧 Profile 名称拒绝启动，不能回退到普通 HTTP。
+dev 与其他 profile 混用拒绝；默认入口及既有 test/mTLS 流程保持不变。dev 的密码使用私有 IDEA 环境变量 LANVERIQ_DB_PASSWORD 或受限外部配置；不把真实秘密写入项目、不迁移已有密码或 DB。dev 与 test 是同一专用本机目标的不同使用策略，不是两个隔离数据库，不能同时占用相同端口。旧 local 示例已退休；原文仅查阅[固定历史版本](https://github.com/kunlong-luo/lanveriq/blob/250e2a871bc39c7bc693e8f8ee3d318c72453c49/apps/server/config/application-local.example.yml)。既有本机忽略配置不自动删除。普通环境仅 dev/test/prod；原两个专项 Profile 已移除。mTLS 使用不打包进 Boot jar 的显式 [外部验收配置](config/acceptance/upstream-mtls.yml)，数据库角色隔离只由现有 PostgreSqlRoleSeparationIT 的显式 runtime-only 启动参数验证。旧 Profile 名称拒绝启动，不能回退到普通 HTTP。
 
 **prod 不是可部署模板，选择 prod 不构成生产许可；不得移除拒绝保护以尝试运行。** 任何正式生产配置、独立秘密/迁移角色、信任和网络审批另行实施。依据 [Spring Boot profiles](https://docs.spring.io/spring-boot/reference/features/profiles.html) 与 [外部化配置](https://docs.spring.io/spring-boot/reference/features/external-config.html)。
 
@@ -57,6 +57,6 @@ dev 与其他 profile 混用拒绝；默认入口及既有 test/mTLS 流程保�
 
 同一 `application-test.yml` 中的 `lanveriq.test-credentials.admin` 记录公开可丢弃的管理员测试用户名、初始密码和设备组；bootstrap.login/group 复用配置，bootstrap.enabled=false，初始密码只供操作者查看和手动输入，不被认证服务作为万能密码使用。已有数据库账号及 Argon2id 哈希不被自动创建、覆盖或重置；若之前设置不同密码，仍以实际密码为准。真正秘密只允许环境变量或受限外部配置，禁止提交。离开个人测试阶段必须轮换公开 fixture。旧 profile 名称 `local-test` 已移除。
 
-源码与规范： [Java 真实技术栈](../../docs/development/backend-stack.md) · [设备通信](../../docs/architecture/device-communication-stack.md) · [身份/准入](../../docs/architecture/enrollment-bootstrap.md) · [测试分级](../../docs/testing/strategy.md) · [当前事实](../../docs/CURRENT_STATUS.md) · [发布缺口](../../docs/planning/release-gap-register.md)。
+源码与规范： [Java 技术栈](../../docs/development/technology.md) · [工程配置](../../docs/development/standards.md) · [设备通信](../../docs/architecture/device-communication-stack.md) · [身份/准入](../../docs/architecture/enrollment-bootstrap.md) · [测试分级](../../docs/testing/strategy.md) · [当前事实](../../docs/CURRENT_STATUS.md) · [发布缺口](../../docs/planning/release-gap-register.md)。
 
 **v0.1 NOT RELEASE READY；生产联网/采集/自动恢复/远控/生产 CA 签发均未批准。**

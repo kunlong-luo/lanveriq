@@ -2,7 +2,7 @@
 
 # IntelliJ IDEA 导入 Lanveriq（仅后端使用 Gradle）
 
-**工程结构：** 仓库根目录 `lanveriq/` **不是 Gradle 工程**，不提供根级 `settings.gradle` / `gradlew`。Java 后端 `apps/server/` 自带独立 Gradle 9.8.2 Wrapper。Rust 和 Web 分别由 Cargo、pnpm 管理。
+**工程结构：** 仓库根目录 `lanveriq/` **不是 Gradle 工程**，不提供根级 `settings.gradle` / `gradlew`。Java 后端 `apps/server/` 自带独立 Gradle 9.9.2 发行版 Wrapper（保留已校验的 9.8.2 Wrapper JAR）。Rust 和 Web 分别由 Cargo、pnpm 管理。
 
 ## 推荐方式：在 IDEA 查看整个仓库
 
@@ -36,13 +36,17 @@ java -version
 ./gradlew test
 ~~~
 
-Java 25 / Gradle 9.8.2 初次同步需要访问 Gradle Plugin Portal、Maven Central 以下载依赖，除非已缓存。不要因同步失败关闭 TLS 验证。运行 `test` 只执行现有自动单元测试；真实 PostgreSQL 18 集成测试依然是独立的手动验收任务。
+Java 25 / Gradle 9.9.2 初次同步需要访问 Gradle Plugin Portal、Maven Central 以下载依赖，除非已缓存。不要因同步失败关闭 TLS 验证。运行 `test` 只执行现有自动单元测试；真实 PostgreSQL 18 集成测试是独立的隔离 L2 套件，按现有路径触发或授权执行。
 
 ## 同仓库的其他项目
 
 - **唯一 Web UI**：`apps/web`（Next.js 16.4.5 / React 19 / Tailwind 4），使用 Node.js 24 + pnpm 12，在该目录运行 `corepack pnpm install --frozen-lockfile`、`corepack pnpm dev`；浏览器打开 `http://127.0.0.1:3100/overview`。原先占用这个目录的旧版 Vite 已被删除，其 Next.js 替代品从 `apps/web-next` 迁移到此目录；5173 不再是产品 UI 端口。当前仅断开业务数据的预览，不登录真实管理员或设备。
-- **Rust Agent**：独立 Rust 工程在 `apps/agent/Cargo.toml`，`apps/agent/Cargo.lock` 锁定依赖，`apps/agent/rust-toolchain.toml` 固定 Rust 1.94。根据 IDEA 的具体版本与插件支持来选择 Rust 插件，或另用 RustRover。
-- **Java 后端**：`apps/server` 中 Spring Boot 4.1.2、JPA/Hibernate、Flyway 均通过独立 Gradle 工程维护。导入工程不需要运行 `bootRun`，更不需要触碰共享 `spark-db`。
+- **Rust Agent**：独立 Rust 工程在 `apps/agent/Cargo.toml`，`apps/agent/Cargo.lock` 锁定依赖，`apps/agent/rust-toolchain.toml` 固定 Rust 1.100.0。根据 IDEA 的具体版本与插件支持来选择 Rust 插件，或另用 RustRover。
+- **Java 后端**：`apps/server` 中 Spring Boot 4.2.0、JPA/Hibernate、Flyway 均通过独立 Gradle 工程维护。导入工程不需要运行 `bootRun`，更不需要触碰共享 `spark-db`。
+
+## 后端启动配置
+
+普通 Active profiles 仅 `dev`、`test`、`prod`；当前 IDEA 日常使用 `test`，`prod` 被保护拒绝启动。具体 Working directory、环境变量及已批准 mTLS 外部参数以 [server README](../../apps/server/README.md) 为唯一入口。不复制私有密码或旧 local 模板。
 
 ## 常见问题
 

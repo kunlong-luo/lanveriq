@@ -13,4 +13,10 @@
 | `docs/governance/repository-layout-audit-2026-11-24.md` 早期冗长审计正文 | [本轮压缩前全部审计、失败/修复及尺寸证据](https://github.com/kunlong-luo/lanveriq/blob/234850dfef72b4fbe4dcc5f4157270c4dc7860e6/docs/governance/repository-layout-audit-2026-11-24.md) | [现行精简目录审计](../repository-layout-audit-2026-11-24.md) |
 | `CHANGELOG.md` 旧约 86 KB 完整流水账 | [原始 CHANGELOG](https://github.com/kunlong-luo/lanveriq/blob/80a743739b32333881b926c0f63e953299ad1ba7/CHANGELOG.md) | [现行 CHANGELOG](../../../CHANGELOG.md) |
 
+| `apps/server/config/application-local.example.yml`（退休模板） | [原模板](https://github.com/kunlong-luo/lanveriq/blob/250e2a871bc39c7bc693e8f8ee3d318c72453c49/apps/server/config/application-local.example.yml) | [server README](../../../apps/server/README.md) |
+| `docs/development/backend-gradle-reference.md`（旧 DSL 示例） | [原文](https://github.com/kunlong-luo/lanveriq/blob/250e2a871bc39c7bc693e8f8ee3d318c72453c49/docs/development/backend-gradle-reference.md) | [实际 Gradle](../../../apps/server/build.gradle) |
+| `docs/development/backend-stack.md`（旧全文） | [原文](https://github.com/kunlong-luo/lanveriq/blob/250e2a871bc39c7bc693e8f8ee3d318c72453c49/docs/development/backend-stack.md) | [技术栈](../../development/technology.md)、[规范](../../development/standards.md) |
+| `docs/development/standards.md`（配置历史流水） | [完整配置审计、SHA、CI、失败](https://github.com/kunlong-luo/lanveriq/blob/250e2a871bc39c7bc693e8f8ee3d318c72453c49/docs/development/standards.md) | [现行规范](../../development/standards.md) |
+| `docs/README.md`（旧验收导航流水） | [原文](https://github.com/kunlong-luo/lanveriq/blob/250e2a871bc39c7bc693e8f8ee3d318c72453c49/docs/README.md) | [文档导航](../../README.md) |
+
 保留唯一的独立测试、安全拒绝、旧 CI FAIL 和反例报告在 `docs/development/`、`docs/testing/`、`docs/security/`、[历史验收账本](../../planning/release-readiness-2026-11-13.md) 和 [GitHub Actions](https://github.com/kunlong-luo/lanveriq/actions)；未以标题相似为由删除证据。被移除的旧计划不再允许相对链接或复活为现行执行指南，文档 CI 全目录检查链接。**v0.1 NOT RELEASE READY。**

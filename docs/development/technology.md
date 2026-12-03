@@ -58,7 +58,7 @@
 
 ## 历史框架和参考来源
 
-2026-10-30 初始设计曾使用 Vite 8、Radix、Zustand、Motion 作为候选。2026-11-07 用户明确选择 Next.js App Router，2026-11-08 采取 B+C 设计、Base UI/shadcn-style 和批量开发策略，故早期框架段落仅供迁移/设计历史参考，不构成当前技术决策。参考 [ADR-0007 生态复用](../architecture/adrs/0007-mature-ecosystem-first.md)、[ADR-0008 Next.js 决策](../architecture/adrs/0008-nextjs-app-router-console.md)、[Agent 库基线](rust-agent-stack.md)、[后端依赖审查](backend-stack.md)。
+2026-10-30 初始设计曾使用 Vite 8、Radix、Zustand、Motion 作为候选。2026-11-07 用户明确选择 Next.js App Router，2026-11-08 采取 B+C 设计、Base UI/shadcn-style 和批量开发策略，故早期框架段落仅供迁移/设计历史参考，不构成当前技术决策。参考 [ADR-0007 生态复用](../architecture/adrs/0007-mature-ecosystem-first.md)、[ADR-0008 Next.js 决策](../architecture/adrs/0008-nextjs-app-router-console.md)、[Agent 库基线](rust-agent-stack.md)、[后端依赖与配置规范](standards.md)。
 
 
 ## 新增已批准的独立远程控制候选（2026-11-08）

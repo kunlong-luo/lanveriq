@@ -41,3 +41,5 @@
 [文档源代码守卫](../../apps/web/scripts/verify-documentation-baseline.mjs) 的 `verifyRepositoryLayout` 禁止恢复旧 Vite/Maven/三份旧 planning 等路径；`verifyNoRetiredSnapshotLinks` 拒绝在各 docs/root Markdown 中相对链接到已退休的文件；`verifyAllDocumentationLinks` 检查所有 `docs/**/*.md` 本地相对目标。负例覆盖重新加入过时文件及从非导航页链接它们。[docs-governance](../../.github/workflows/docs-governance.yml) 执行检查，不能替代逐行调用图、外部链接/标题锚验证、PG18/Agent 联调或独立 L3。
 
 **下一步仍是**实际 Agent→mTLS→Spring Boot→PostgreSQL→Next.js 合成设备业务闭环以及 G-05 官方发行信任、APT 防回退高水位和 Pop!_OS COSMIC L3；独立 WORM/法务/SRE 等 Gate 均 OPEN。**v0.1 NOT RELEASE READY，生产联网/采集/远控/自动恢复/CA OFF。**
+
+**2026-12-03 配置/文档治理：** 退休 local 示例与旧 Gradle 示例移出工作树；现行 backend-stack 轻量兼容索引，standards 与 docs 首页精简并固定原文，IDEA 版本校正。原始证据见[归档索引](archive/README.md)。保护退休路径不复活；本机私有忽略配置、独立安全验收、有效 ADR 和历史失败不删除。完整 CI 待复核；不是 PF-01 结项或生产许可。

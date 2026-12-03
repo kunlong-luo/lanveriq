@@ -201,6 +201,8 @@ export const retiredRepositoryPaths = [
   'apps/server/mvnw',
   'pom.xml',
   'mvnw',
+  'apps/server/config/application-local.example.yml',
+  'docs/development/backend-gradle-reference.md',
   'docs/development/pagevela-reference.md',
   'docs/governance/documentation-index-snapshot-2026-11-21.md',
   'docs/governance/archive/AGENTS-pre-consolidation-2026-11-22.md',
@@ -324,6 +326,8 @@ export function verifyNoRetiredSnapshotLinks(root) {
   const repoRoot = resolve(root);
   const docsRoot = join(repoRoot, 'docs');
   const retired = new Set([
+    resolve(repoRoot, 'apps/server/config/application-local.example.yml'),
+    resolve(repoRoot, 'docs/development/backend-gradle-reference.md'),
     resolve(repoRoot, 'docs/governance/documentation-index-snapshot-2026-11-21.md'),
     resolve(repoRoot, 'docs/governance/archive/AGENTS-pre-consolidation-2026-11-22.md'),
     resolve(repoRoot, 'docs/planning/v0.1-implementation-sequence.md'),
