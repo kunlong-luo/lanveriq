@@ -13,7 +13,7 @@ import re
 import subprocess
 import sys
 
-helper = Path(__file__).resolve().parents[2] / "web/tools/local-owner-renewal.py"
+helper = Path(__file__).resolve().parents[3] / "tools/local-owner-renewal.py"
 spec = importlib.util.spec_from_file_location("renewal", helper)
 renewal = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(renewal)

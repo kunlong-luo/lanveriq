@@ -36,7 +36,7 @@
 
 **2026-12-03 工程配置维护：** dev/test/prod 三种普通环境（prod 拒绝启动），专项 mTLS 已收敛到 application-mtls.yml（显式 test,mtls / dev,mtls 或隔离 CI mtls）；数据库角色仍用进程内参数；Boot 4.2 forwarded 属性与两 ingress guard 修复（40f2f4ee）8/8 隔离 CI SUCCESS，含 unit #47029722244、PF-01 TLS/browser #47029722235/#47029722324、Caddy/PG18 #47029722264、docs #47029722251。原 TLS/断链失败保留；Gradle 缓存、Actuator、HikariCP 安全基线、查询预算、饱和与事务局部回滚的完整 SHA/CI 见[工程标准](development/standards.md)与其固定历史原文；依赖校验仍未审信、未证生产容量。新增配置元数据自动检查 45853ec2 经同源码 b00450ce 单元 #47030501060 SUCCESS，原单元取消保留。这不是 PF-01 结项或生产许可。
 
-**工程目录治理：** 四应用 tools 统一；全仓治理、数据库预检/归档校验归根 tools。4b2728de Server unit #47065762559、治理 #47065762569 等五项 SUCCESS，四项联合回归 RUNNING（查询时）；本机心跳/续期跨应用入口及测试迁至根 tools，CI PENDING，真实操作 NOT RUN。下一步联合验收归属、重复/废弃工具清理；完整历史与证据见[目录审计](governance/repository-layout-audit-2026-11-24.md)。
+**工程目录治理：** 四应用 tools 统一；全仓治理、数据库预检/归档校验归根 tools。4b2728de 九项 CI SUCCESS；377f695c 心跳/续期迁移八项 SUCCESS、PG18 #47066399634 FAIL（旧续期桥接路径遗漏，修复复验 PENDING）。补全桥接与 CI 过滤、全仓跟踪源码退役路径检查；真实操作 NOT RUN。下一步联合验收归属与重复/废弃工具清理；详见[目录审计](governance/repository-layout-audit-2026-11-24.md)。
 
 ## 证据、历史及维护
 

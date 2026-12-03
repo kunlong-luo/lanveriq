@@ -26,6 +26,8 @@
 
 跨应用本机心跳与续期验收入口及配套测试归根 `tools/`（`local-owner-heartbeat.py`、`local-owner-renewal.py`）；复用 Web 专属 Caddy helper 和 Agent SQLite 只读诊断，保留提交绑定、私有文件、显式授权、互斥与恢复边界。普通 Web `pnpm dev`/`accept:local` 入口保持原位，真实证书续期或主机变更仍需单独批准。
 
+共享工具迁移须同步跨语言测试桥接与 CI 路径触发；现有治理检查器对 Git 跟踪的可执行/配置源码校验已退役共享工具路径（含相对 import），历史 Markdown 保留固定证据，禁止将旧路径作为当前操作入口。
+
 ## Naming
 Rust: snake_case modules, PascalCase types; Java: conventional packages such as `com.lanveriq.server.devices`; frontend: feature folders and explicitly named hooks/components. API resources kebab-case; JSON field names snake_case across server and agent with documented mapping in TS client. UUID device/event identifiers, UTC timestamps.
 

@@ -448,6 +448,34 @@ export function verifyNoRetiredSnapshotLinks(root) {
   return true;
 }
 
+// Scan tracked executable/configuration source, not archived prose. Keep exact
+// old path aliases for cross-app relative imports as well as repository paths.
+// Only file names are reported, never matching source contents.
+export const retiredToolReferences = [
+  /(?:apps\/)?server\/tools\/(?:pg_backup_evidence|test_pg_backup_evidence)\.py/,
+  /(?:apps\/)?web\/tools\/(?:local-owner-(?:heartbeat|renewal)|test_local_owner_(?:heartbeat|renewal))\.py/,
+];
+
+export function verifyRetiredToolReferences(root, paths) {
+  for (const path of paths) {
+    if (path === 'tools/verify-documentation-baseline.mjs' ||
+        path === 'tools/test_verify_documentation_baseline.mjs') continue;
+    if (!/\.(?:py|sh|bash|ya?ml|mjs|cjs|js|ts|tsx|java|gradle|kts|json|toml|rs|ps1)$/.test(path)) continue;
+    const source = readFileSync(join(root, path), 'utf8');
+    if (retiredToolReferences.some(pattern => pattern.test(source))) {
+      throw new Error('Retired tool reference in tracked source: ' + path);
+    }
+  }
+  return true;
+}
+
+export function verifyTrackedToolReferences(root) {
+  const raw = execFileSync('git', ['ls-files', '-z', '--cached'], {
+    cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
+  });
+  return verifyRetiredToolReferences(root, raw.split('\0').filter(Boolean));
+}
+
 const here = fileURLToPath(import.meta.url);
 if (process.argv[1] && resolve(process.argv[1]) === here) {
   const root = resolve(dirname(here), '..');
@@ -456,6 +484,7 @@ if (process.argv[1] && resolve(process.argv[1]) === here) {
   verifyAllDocumentationLinks(root);
   verifyRepositoryLayout(root);
   verifyTrackedRepositoryPaths(root);
+  verifyTrackedToolReferences(root);
   verifyNoRetiredSnapshotLinks(root);
   console.log('PASS: canonical documents, ALL docs local links, release boundaries and directory inventory verified');
 }

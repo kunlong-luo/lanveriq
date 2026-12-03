@@ -8,7 +8,7 @@ import { documentationRequirements, verifyDocumentationBaseline,
   verifyLocalDocumentationLinks, verifyRepositoryLayout,
   requiredRepositoryPaths, conciseLivePages,
   verifyNoRetiredSnapshotLinks, verifyAllDocumentationLinks, verifyTrackedPathPolicy,
-  verifyTrackedRepositoryPaths } from './verify-documentation-baseline.mjs';
+  verifyTrackedRepositoryPaths, verifyRetiredToolReferences, verifyTrackedToolReferences } from './verify-documentation-baseline.mjs';
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'lanveriq-docs-current-'));
@@ -321,4 +321,27 @@ test('native Next dynamic and catch-all routes are exact paths, not inventory wi
   assert.throws(() => verifyTrackedPathPolicy([...files, bad.path], {
     ...registry, existing: { ...registry.existing, directories: [...registry.existing.directories, 'docs'] },
     additions: [bad] }), /must use kebab-case/);
+});
+
+test('rejects retired shared-tool references in executable source, not historical Markdown', t => {
+  const { root, write } = fixture(t);
+  const source = 'apps/server/tools/test-local-renewal-chain.py';
+  const workflow = '.github/workflows/server-postgres18-integration.yml';
+  const history = 'docs/historical.md';
+  write(source, 'helper = "tools/local-owner-renewal.py"');
+  write(workflow, 'run: python3 tools/pg_backup_evidence.py');
+  write(history, 'apps/web/tools/local-owner-renewal.py');
+  assert.equal(verifyRetiredToolReferences(root, [source, workflow, history]), true);
+  write(source, 'helper = "web/tools/local-owner-renewal.py"');
+  assert.throws(() => verifyRetiredToolReferences(root, [source, workflow, history]),
+    /Retired tool reference in tracked source/);
+  write(source, 'helper = "tools/local-owner-renewal.py"');
+  write(workflow, 'run: python3 apps/server/tools/pg_backup_evidence.py');
+  assert.throws(() => verifyRetiredToolReferences(root, [source, workflow, history]),
+    /Retired tool reference in tracked source/);
+});
+
+test('checks all tracked executable references in the real repository', () => {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  assert.equal(verifyTrackedToolReferences(root), true);
 });
