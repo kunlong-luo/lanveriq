@@ -69,3 +69,5 @@ No hardcoded secrets, private employee data in fixtures, hidden monitoring, inse
 - 43b7dbbe 迁移 Boot 4.2 forwarded property，新增四 YAML 及实际上下文断言；compile #47029139006、RD-2 #47029138946 SUCCESS，unit #47029139044、PG18 #47029138980、PF-01 TLS #47029138969、Caddy/PG18 #47029139030 待复核。不宣称全部弃用属性已经清除。
 - 本次文档收敛：移除旧 local 示例和历史 Gradle 示例全文；历史 backend-stack 保留轻量兼容入口，实际配置、版本与规则分别见 server README、technology 和本页。未自动删除本机忽略的 application-local.yml、独立安全证据或 Tauri 通用安全实验。后续继续审计前端/桌面/Agent 冗余配置和独立历史资料引用，避免按名称批量删除。
 - 待完成：可信依赖校验、实测 SQL 批处理/执行计划/全链路超时、日志与配置属性校验、前端与桌面构建规范。**PF-01 BLOCKED、G-05 FROZEN、71/100、Gate 0/10；生产 OFF。**
+
+- 首轮 43b7dbbe unit #47029139044、PG18 #47029138980 SUCCESS，但真实 PF-01 TLS #47029138969 FAIL：入口 guard 尚读取旧属性，按 fail-closed 拒绝启动；不计 TLS PASS。文档精简 5be1b6b6 docs #47029483580、Web fast #47029483618 FAIL：D0 历史 documentation-gate 仍链接已退休 DSL 文档。修复迁移 Agent/Enrollment 两 guard 与 fixtures，要求新属性显式 none 且旧属性不存在，新增 web-server/framework/native/空值及旧属性并存负测；历史链接改为固定 SHA。保留原失败，修复后的真实 TLS 与文档 CI 待核实。

@@ -30,7 +30,8 @@ public class EnrollmentIngressSecurityConfiguration {
                 || !"127.0.0.1".equals(env.getProperty("server.address"))
                 || !Integer.valueOf(8443).equals(env.getProperty("server.port", Integer.class))
                 || !"TLSv1.3".equals(env.getProperty("server.ssl.enabled-protocols"))
-                || !"none".equalsIgnoreCase(env.getProperty("server.forward-headers-strategy", ""))) {
+                || env.containsProperty("server.forward-headers-strategy")
+                || !"none".equalsIgnoreCase(env.getProperty("server.request.header.forwarded.strategy", ""))) {
             throw new IllegalStateException("Enrollment requires isolated pinned TLSv1.3 upstream");
         }
         String pin = env.getRequiredProperty("lanveriq.enrollment.trusted-proxy-cert-sha256");

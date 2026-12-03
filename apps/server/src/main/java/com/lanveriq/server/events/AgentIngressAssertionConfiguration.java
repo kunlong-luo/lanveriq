@@ -31,8 +31,9 @@ class AgentIngressAssertionConfiguration {
                 || !Integer.valueOf(8443).equals(
                         environment.getProperty("server.port", Integer.class))
                 || !"TLSv1.3".equals(environment.getProperty("server.ssl.enabled-protocols"))
+                || environment.containsProperty("server.forward-headers-strategy")
                 || !"none".equalsIgnoreCase(
-                        environment.getProperty("server.forward-headers-strategy", ""))) {
+                        environment.getProperty("server.request.header.forwarded.strategy", ""))) {
             throw new IllegalStateException(
                     "Agent assertion parsing requires isolated TLSv1.3 "
                     + "client-auth=need on 127.0.0.1:8443 without forwarded headers");

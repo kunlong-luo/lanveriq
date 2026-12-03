@@ -28,7 +28,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
         "lanveriq.enrollment.trusted-proxy-cert-sha256=2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
         "server.ssl.enabled=true", "server.ssl.client-auth=need", "server.ssl.trust-store=synthetic",
         "server.ssl.key-store=synthetic", "server.address=127.0.0.1", "server.port=8443",
-        "server.ssl.enabled-protocols=TLSv1.3", "server.forward-headers-strategy=none"})
+        "server.ssl.enabled-protocols=TLSv1.3", "server.request.header.forwarded.strategy=none"})
 class PendingEnrollmentSecurityWebMvcTest {
     @TestConfiguration(proxyBeanMethods = false)
     @EnableWebSecurity
@@ -55,6 +55,30 @@ class PendingEnrollmentSecurityWebMvcTest {
         return "{\"schema_version\":1,\"token\":\""+TOKEN+"\",\"agent_version\":\"0.1.0\","
                 +"\"os\":{\"family\":\"linux\",\"arch\":\"x86_64\"},\"capabilities\":{},"
                 +"\"csr_pem\":\"synthetic-public-csr\",\"policy_notice_version\":"+notice+"}";
+    }
+
+    @Test void forwardedHeadersRemainExplicitlyDisabledForEnrollment() {
+        var env = new org.springframework.mock.env.MockEnvironment()
+                .withProperty("server.ssl.enabled", "true")
+                .withProperty("server.ssl.client-auth", "need")
+                .withProperty("server.ssl.trust-store", "synthetic")
+                .withProperty("server.ssl.key-store", "synthetic")
+                .withProperty("server.address", "127.0.0.1")
+                .withProperty("server.port", "8443")
+                .withProperty("server.ssl.enabled-protocols", "TLSv1.3")
+                .withProperty("server.request.header.forwarded.strategy", "none")
+                .withProperty("lanveriq.enrollment.expected-host", "enroll.lanveriq.internal")
+                .withProperty("lanveriq.enrollment.trusted-proxy-cert-sha256", "a".repeat(64));
+        assertNotNull(EnrollmentIngressSecurityConfiguration.guard(env));
+        for (String strategy : new String[]{"web-server", "native", "framework", ""}) {
+            env.withProperty("server.request.header.forwarded.strategy", strategy);
+            assertThrows(IllegalStateException.class,
+                    () -> EnrollmentIngressSecurityConfiguration.guard(env));
+        }
+        env.withProperty("server.request.header.forwarded.strategy", "none")
+                .withProperty("server.forward-headers-strategy", "none");
+        assertThrows(IllegalStateException.class,
+                () -> EnrollmentIngressSecurityConfiguration.guard(env));
     }
 
     @Test void validPinnedIngressReturnsPendingOnlyWithoutSession() throws Exception {

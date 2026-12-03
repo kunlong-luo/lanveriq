@@ -18,7 +18,7 @@ class AgentIngressAssertionConfigurationTest {
                 .withProperty("server.address", "127.0.0.1")
                 .withProperty("server.port", "8443")
                 .withProperty("server.ssl.enabled-protocols", "TLSv1.3")
-                .withProperty("server.forward-headers-strategy", "none")
+                .withProperty("server.request.header.forwarded.strategy", "none")
                 .withProperty("server.ssl.key-store", "/synthetic-only/backend-server.p12")
                 .withProperty("server.ssl.trust-store", "/synthetic-only/caddy-client-ca.p12")
                 .withProperty("lanveriq.agent.ingress.expected-host",
@@ -61,7 +61,7 @@ class AgentIngressAssertionConfigurationTest {
                 .withProperty("server.ssl.enabled", "true")
                 .withProperty("server.ssl.client-auth", "need")
                 .withProperty("server.ssl.enabled-protocols", "TLSv1.3")
-                .withProperty("server.forward-headers-strategy", "none")
+                .withProperty("server.request.header.forwarded.strategy", "none")
                 .withProperty("server.port", "8443")
                 .withProperty("server.ssl.key-store", "/synthetic/backend.p12")
                 .withProperty("server.ssl.trust-store", "/synthetic/caddy.p12");
@@ -81,12 +81,26 @@ class AgentIngressAssertionConfigurationTest {
 
     @Test
     void trustedForwardedHeadersCannotOverrideAgentPeerEvidence() {
-        for (String strategy : new String[]{"native", "framework", ""}) {
+        for (String strategy : new String[]{"web-server", "native", "framework", ""}) {
             var insecure = configuredTlsEnvironment()
-                    .withProperty("server.forward-headers-strategy", strategy);
+                    .withProperty("server.request.header.forwarded.strategy", strategy);
             assertThrows(IllegalStateException.class,
                     () -> configuration.agentIngressAssertionPolicy(insecure));
         }
+    }
+
+    @Test
+    void retiredForwardedHeaderPropertyCannotBeUsedEvenWithCurrentNone() {
+        for (String value : new String[]{"none", "native", "framework"}) {
+            var legacy = configuredTlsEnvironment()
+                    .withProperty("server.forward-headers-strategy", value);
+            assertThrows(IllegalStateException.class,
+                    () -> configuration.agentIngressAssertionPolicy(legacy));
+        }
+        var missingCurrent = configuredTlsEnvironment()
+                .withProperty("server.request.header.forwarded.strategy", "");
+        assertThrows(IllegalStateException.class,
+                () -> configuration.agentIngressAssertionPolicy(missingCurrent));
     }
 
     @Test
