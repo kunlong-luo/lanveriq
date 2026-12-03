@@ -5,6 +5,7 @@ on:
     paths:
       - 'apps/desktop/src/**'
       - 'apps/desktop/Cargo.*'
+      - 'apps/desktop/rust-toolchain.toml'
       - 'apps/desktop/tools/**'
       - 'tools/check.py'
       - '.github/workflows/desktop-gpui-candidate.yml'
@@ -27,7 +28,14 @@ jobs:
         with:
           persist-credentials: false
       - name: Install pinned Rust
-        run: rustup toolchain install 1.100.0 --profile minimal
+        run: rustup toolchain install 1.100.0 --profile minimal --component rustfmt --component clippy
+      - name: Verify directory toolchain and development components
+        run: |
+          cmp rust-toolchain.toml ../agent/rust-toolchain.toml
+          rustc --version | grep -E '^rustc 1\.100\.0 '
+          cargo --version | grep -E '^cargo 1\.100\.0 '
+          cargo fmt --version
+          cargo clippy --version
       - name: Verify candidate has no product or privileged interfaces
         run: |
           python3 tools/verify_gpui_readonly.py
@@ -323,7 +331,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install pinned Rust
-        run: rustup toolchain install 1.100.0 --profile minimal
+        run: rustup toolchain install 1.100.0 --profile minimal --component rustfmt --component clippy
       - name: Require exact candidate resolution before auditing
         run: |
           git ls-files --error-unmatch Cargo.lock
@@ -369,7 +377,7 @@ jobs:
           persist-credentials: false
       - name: Install pinned Rust and SBOM generator (CI only)
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
+          rustup toolchain install 1.100.0 --profile minimal --component rustfmt --component clippy
           cargo +1.100.0 install --locked --version '=0.5.10' cargo-cyclonedx
           cargo +1.100.0 cyclonedx --version
       - name: Resolve exact lock and generate Linux CycloneDX 1.6

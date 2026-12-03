@@ -58,6 +58,14 @@ jobs:
         run: |
           test -f Cargo.lock
           cargo +1.100.0 metadata --locked --no-deps --format-version 1 > /dev/null
+          cmp rust-toolchain.toml ../desktop/rust-toolchain.toml
+          rustc --version | grep -E '^rustc 1\.100\.0 '
+          cargo fmt --version
+          cargo clippy --version
+          python3 - <<'PY'
+          import pathlib, tomllib
+          assert tomllib.loads(pathlib.Path("Cargo.toml").read_text())["package"]["publish"] is False
+          PY
       - name: Core L1 format, unit, examples and Clippy (standard report)
         run: python3 ../../tools/check.py unit agent
       - name: Test nonrelease local heartbeat session profile
