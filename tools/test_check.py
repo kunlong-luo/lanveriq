@@ -413,17 +413,39 @@ pf01_remove_container "$id"
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_list_error_or_wrong_id_never_removes(self):
-        for response in ('return 9', 'echo "$other"'):
-            result = self.contract(r'''
+        for resource in ("container", "volume"):
+            for response in ('return 9', 'echo "$other"; return 0'):
+                with self.subTest(resource=resource, response=response):
+                    result = self.contract(r'''
+exec 3>&2
 docker() {
-    if [[ "$1 $2" == "container ls" ]]; then ''' + response + r'''; fi
-    echo forbidden >&2
+    if [[ "$1 $2" == "''' + resource + r''' ls" ]]; then ''' + response + r'''; fi
+    # Keep the forbidden-call sentinel visible even if the cleanup function
+    # redirects the mocked remove command's stdout/stderr.
+    echo forbidden >&3
     return 1
 }
-if pf01_remove_container "$id"; then exit 2; fi
+if pf01_remove_''' + resource + r''' "$id"; then exit 2; fi
 ''')
-            self.assertEqual(result.returncode, 0)
-            self.assertNotIn("forbidden", result.stderr)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertNotIn("forbidden", result.stderr)
+
+    def test_invalid_identity_or_already_absent_never_removes(self):
+        result = self.contract(r'''
+exec 3>&2
+docker() {
+    case "$1 $2" in
+        "container ls"|"volume ls") return 0 ;;
+        *) echo forbidden >&3; return 1 ;;
+    esac
+}
+if pf01_remove_container 'partial'; then exit 2; fi
+if pf01_remove_volume 'partial'; then exit 3; fi
+pf01_remove_container "$id"
+pf01_remove_volume "$id"
+''')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("forbidden", result.stderr)
 
     def test_retained_container_or_volume_is_failure(self):
         result = self.contract(r'''
