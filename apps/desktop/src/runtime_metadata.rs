@@ -187,9 +187,15 @@ enum LocalEnrollmentAction { Status, ReviewedStatus, HistoricalStatus, Import, P
 
 #[cfg(target_os = "linux")]
 fn trusted_agent_data_home(action: LocalEnrollmentAction) -> Option<std::path::PathBuf> {
+    checked_agent_data_home(action).ok()
+}
+
+#[cfg(target_os = "linux")]
+fn checked_agent_data_home(action: LocalEnrollmentAction) -> Result<std::path::PathBuf, crate::enrollment_recovery::RecoveryBlocker> {
+    use crate::enrollment_recovery::RecoveryBlocker::*;
     use std::{io::Read, path::{Path, PathBuf}};
     if !matches!(inspect_host_identity(), HostIdentity::PopOs24Amd64 | HostIdentity::Other) {
-        return None;
+        return Err(HostUnverified);
     }
     let binary = Path::new("/usr/bin/lanveriq-agent");
     // Read-only executable approval is not import executable approval.
@@ -201,38 +207,55 @@ fn trusted_agent_data_home(action: LocalEnrollmentAction) -> Option<std::path::P
         LocalEnrollmentAction::Pair => Path::new("/etc/lanveriq-agent/enrollment-pair.sha256"),
         LocalEnrollmentAction::Activate => Path::new("/etc/lanveriq-agent/enrollment-activate.sha256"),
     };
-    if !protected_file(binary, true) || !protected_file(pin, false) { return None; }
+    if !protected_file(binary, true) { return Err(AgentUnavailable); }
+    if !protected_file(pin, false) { return Err(ApprovalUnavailable); }
     let mut raw = String::new();
-    let file = std::fs::File::open(pin).ok()?;
-    if file.take(66).read_to_string(&mut raw).is_err() { return None; }
-    let expected = valid_status_pin(&raw)?;
-    let digest = bounded_query(&["/usr/bin/sha256sum", "--", "/usr/bin/lanveriq-agent"])?;
-    if digest != format!("{expected}  /usr/bin/lanveriq-agent\n") { return None; }
+    let file = std::fs::File::open(pin).map_err(|_| ApprovalUnavailable)?;
+    if file.take(66).read_to_string(&mut raw).is_err() { return Err(ApprovalUnavailable); }
+    let expected = valid_status_pin(&raw).ok_or(ApprovalUnavailable)?;
+    let digest = bounded_query(&["/usr/bin/sha256sum", "--", "/usr/bin/lanveriq-agent"]).ok_or(DigestUnconfirmed)?;
+    if digest != format!("{expected}  /usr/bin/lanveriq-agent\n") { return Err(DigestUnconfirmed); }
     let data = match std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
         Some(value) => PathBuf::from(value),
         None => match std::env::var_os("HOME") {
             Some(value) if !value.is_empty() => PathBuf::from(value).join(".local/share"),
-            _ => return None,
+            _ => return Err(DataHomeUnavailable),
         },
     };
-    if !data.is_absolute() { return None; }
+    if !data.is_absolute() { return Err(DataHomeUnavailable); }
     // Trusted root/package custody is assumed, not publisher attestation
     // or atomic protection against simultaneous root replacement.
-    if !protected_file(binary, true) || !protected_file(pin, false) { return None; }
-    Some(data)
+    if !protected_file(binary, true) { return Err(AgentUnavailable); }
+    if !protected_file(pin, false) { return Err(ApprovalUnavailable); }
+    Ok(data)
+}
+
+type RecoveryObservation = (crate::enrollment_recovery::RecoveryStatus, Option<crate::enrollment_recovery::RecoveryBlocker>);
+
+fn observed_status(raw: Option<&str>, decode: fn(&str) -> crate::enrollment_recovery::RecoveryStatus) -> RecoveryObservation {
+    use crate::enrollment_recovery::{RecoveryBlocker, RecoveryStatus};
+    let status = raw.map(decode).unwrap_or(RecoveryStatus::Unconfirmed);
+    let blocker = (status == RecoveryStatus::Unconfirmed).then_some(RecoveryBlocker::QueryUnconfirmed);
+    (status, blocker)
 }
 
 /// Explicit, consented local read-only query. No user-supplied command.
 pub fn inspect_local_enrollment() -> crate::enrollment_recovery::RecoveryStatus {
+    inspect_local_enrollment_detailed().0
+}
+
+fn inspect_local_enrollment_detailed() -> RecoveryObservation {
     use crate::enrollment_recovery::RecoveryStatus::Unconfirmed;
     #[cfg(target_os = "linux")]
     {
-        let Some(data) = trusted_agent_data_home(LocalEnrollmentAction::Status) else { return Unconfirmed; };
-        bounded_query_inner(&["/usr/bin/lanveriq-agent", "enrollment-status"], Some(data.as_os_str()))
-            .as_deref().map(decode_local_status).unwrap_or(Unconfirmed)
+        let data = match checked_agent_data_home(LocalEnrollmentAction::Status) {
+            Ok(value) => value,
+            Err(reason) => return (Unconfirmed, Some(reason)),
+        };
+        observed_status(bounded_query_inner(&["/usr/bin/lanveriq-agent", "enrollment-status"], Some(data.as_os_str())).as_deref(), decode_local_status)
     }
     #[cfg(not(target_os = "linux"))]
-    { Unconfirmed }
+    { (Unconfirmed, Some(crate::enrollment_recovery::RecoveryBlocker::HostUnverified)) }
 }
 
 fn decode_reviewed_status(raw: &str) -> crate::enrollment_recovery::RecoveryStatus {
@@ -259,24 +282,27 @@ fn decode_historical_status(raw: &str) -> crate::enrollment_recovery::RecoverySt
 /// unchanged. Only reconciliation may trigger the independently pinned
 /// offline reviewed-status command; no fallback to user-supplied trust.
 pub fn inspect_local_enrollment_recovery() -> crate::enrollment_recovery::RecoveryStatus {
+    inspect_local_enrollment_recovery_detailed().0
+}
+
+/// UI-only reason accompanies the same conservative status; no new wire codes.
+pub fn inspect_local_enrollment_recovery_detailed() -> (crate::enrollment_recovery::RecoveryStatus, Option<crate::enrollment_recovery::RecoveryBlocker>) {
     use crate::enrollment_recovery::RecoveryStatus::*;
-    let status = inspect_local_enrollment();
-    if status != ReconciliationRequired { return status; }
+    let (status, blocker) = inspect_local_enrollment_detailed();
+    if status != ReconciliationRequired { return (status, blocker); }
     #[cfg(target_os = "linux")]
     {
         if let Some(data) = trusted_agent_data_home(LocalEnrollmentAction::ReviewedStatus) {
-            let reviewed = bounded_query_inner(&["/usr/bin/lanveriq-agent", "enrollment-reviewed-status"], Some(data.as_os_str()))
-                .as_deref().map(decode_reviewed_status).unwrap_or(Unconfirmed);
-            if reviewed != ReconciliationRequired { return reviewed; }
+            let (reviewed, blocker) = observed_status(bounded_query_inner(&["/usr/bin/lanveriq-agent", "enrollment-reviewed-status"], Some(data.as_os_str())).as_deref(), decode_reviewed_status);
+            if reviewed != ReconciliationRequired { return (reviewed, blocker); }
         }
         // Independently pinned observation-only route: no activation-ready
         // result, no fallback after malformed output or execution failure.
-        let Some(data) = trusted_agent_data_home(LocalEnrollmentAction::HistoricalStatus) else { return ReconciliationRequired; };
-        bounded_query_inner(&["/usr/bin/lanveriq-agent", "enrollment-historical-status"], Some(data.as_os_str()))
-            .as_deref().map(decode_historical_status).unwrap_or(Unconfirmed)
+        let Some(data) = trusted_agent_data_home(LocalEnrollmentAction::HistoricalStatus) else { return (ReconciliationRequired, None); };
+        observed_status(bounded_query_inner(&["/usr/bin/lanveriq-agent", "enrollment-historical-status"], Some(data.as_os_str())).as_deref(), decode_historical_status)
     }
     #[cfg(not(target_os = "linux"))]
-    { ReconciliationRequired }
+    { (ReconciliationRequired, None) }
 }
 
 /// Transport shape only, not JSON, certificate or authorization validation.
@@ -398,6 +424,16 @@ pub fn inspect_runtime() -> (HostIdentity, RuntimeMetadata) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn display_observation_preserves_strict_status_and_rejects_invalid_replies() {
+        use crate::enrollment_recovery::{RecoveryBlocker, RecoveryStatus::*};
+        assert_eq!(observed_status(None, decode_local_status), (Unconfirmed, Some(RecoveryBlocker::QueryUnconfirmed)));
+        assert_eq!(observed_status(Some("ACTIVE\n"), decode_local_status), (Unconfirmed, Some(RecoveryBlocker::QueryUnconfirmed)));
+        assert_eq!(observed_status(Some("NOT_PREPARED\n"), decode_local_status), (NotPrepared, None));
+        assert_eq!(observed_status(Some("RECONCILIATION_REQUIRED\n"), decode_reviewed_status), (ReconciliationRequired, None));
+        assert_eq!(observed_status(Some("REVIEWED_LEAF\n"), decode_historical_status), (Unconfirmed, Some(RecoveryBlocker::QueryUnconfirmed)));
+    }
+
     #[test]
     fn local_status_never_elevates_unreviewed_or_remote_claims() {
         use crate::enrollment_recovery::RecoveryStatus::*;

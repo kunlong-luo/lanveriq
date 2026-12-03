@@ -15,7 +15,7 @@ use lanveriq_desktop_gpui_candidate::{IdleInterval, Page, PackageReview, ThemePr
 
 use lanveriq_desktop_gpui_candidate::review::{runtime_review_gates, Notice, runtime_diagnostic};
 use lanveriq_desktop_gpui_candidate::host_identity::HostIdentity;
-use lanveriq_desktop_gpui_candidate::runtime_metadata::{inspect_local_enrollment_recovery, inspect_runtime, import_local_reviewed_leaf, valid_public_handoff_input, pair_local_enrollment, activate_local_enrollment};
+use lanveriq_desktop_gpui_candidate::runtime_metadata::{inspect_local_enrollment_recovery_detailed, inspect_runtime, import_local_reviewed_leaf, valid_public_handoff_input, pair_local_enrollment, activate_local_enrollment};
 use lanveriq_desktop_gpui_candidate::probe_channel::{ProbeState, SessionMode, session_mode, request_once, request_rehearsal_once, request_pairing_once, request_credential_once, request_lifecycle_once, request_recovery_once, request_input_pairing_once, valid_pairing_input};
 use lanveriq_desktop_gpui_candidate::enrollment_recovery::{RecoveryStatus, RecoveryView};
 use lanveriq_desktop_gpui_candidate::enrollment_rehearsal::Rehearsal;
@@ -422,11 +422,11 @@ impl Render for Desktop {
                             let ordinary = this.ordinary_recovery;
                             cx.notify();
                             cx.spawn(async move |this, cx| {
-                                let status: RecoveryStatus = cx.background_spawn(async move {
-                                    if ordinary { inspect_local_enrollment_recovery() } else { request_recovery_once() }
+                                let (status, blocker) = cx.background_spawn(async move {
+                                    if ordinary { inspect_local_enrollment_recovery_detailed() } else { (request_recovery_once(), None) }
                                 }).await;
                                 this.update(cx, |this, cx| {
-                                    this.recovery.finish(status);
+                                    this.recovery.finish_detailed(status, blocker);
                                     cx.notify();
                                 }).ok();
                             }).detach();

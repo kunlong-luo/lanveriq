@@ -105,7 +105,7 @@ class GPUIReadonlyTests(unittest.TestCase):
         for old, new in (
             ('Path::new("/etc/lanveriq-agent/enrollment-reviewed-status.sha256")', 'Path::new("/etc/lanveriq-agent/enrollment-status.sha256")'),
             ('["/usr/bin/lanveriq-agent", "enrollment-reviewed-status"]', '["/usr/bin/lanveriq-agent", "send"]'),
-            ('if status != ReconciliationRequired { return status; }', 'if false { return status; }'),
+            ('if status != ReconciliationRequired { return (status, blocker); }', 'if false { return (status, blocker); }'),
         ):
             path = self.root / "src/runtime_metadata.rs"
             original = path.read_text()
@@ -131,7 +131,7 @@ class GPUIReadonlyTests(unittest.TestCase):
         for old, new in (
             ('Path::new("/etc/lanveriq-agent/enrollment-history.sha256")', 'Path::new("/etc/lanveriq-agent/enrollment-import.sha256")'),
             ('["/usr/bin/lanveriq-agent", "enrollment-historical-status"]', '["/usr/bin/lanveriq-agent", "send"]'),
-            ('if reviewed != ReconciliationRequired { return reviewed; }', 'if false { return reviewed; }'),
+            ('if reviewed != ReconciliationRequired { return (reviewed, blocker); }', 'if false { return (reviewed, blocker); }'),
         ):
             path = self.root / "src/runtime_metadata.rs"
             original = path.read_text()

@@ -56,7 +56,7 @@ def validate(root=DESKTOP):
             assert "file.take(16_385)" in data and "ordinary_user" in data
         elif path == pathlib.Path("src/runtime_metadata.rs"):
             # The sole process/pipe-write exception is pinned as reviewed source.
-            assert hashlib.sha256((root / path).read_bytes()).hexdigest() == "383ff8f681ab4287f6cbbbc693ba31dc294402c8f7e7311d28b31f39e00578c8", path
+            assert hashlib.sha256((root / path).read_bytes()).hexdigest() == "02f5d48a7b342497ed11b076612e4296359c3a9fb8671c3db9b4770f2d48eac4", path
             assert data.count("std::process") == 1 and data.count("Command::new") == 1
             assert data.count("std::io::Write") == 1 and data.count("pipe.write_all(body)") == 1
             assert data.count("Stdio::piped()") == 2 and data.count("child.stdin.take()") == 1
@@ -93,11 +93,11 @@ def validate(root=DESKTOP):
             assert data.index("digest != format!") < data.index('bounded_query_inner(&["/usr/bin/lanveriq-agent", "enrollment-status"]')
             assert 'Path::new("/etc/lanveriq-agent/enrollment-reviewed-status.sha256")' in data
             assert data.count('["/usr/bin/lanveriq-agent", "enrollment-reviewed-status"]') == 1
-            assert data.index('if status != ReconciliationRequired { return status; }') < data.index('trusted_agent_data_home(LocalEnrollmentAction::ReviewedStatus)')
+            assert data.index('if status != ReconciliationRequired { return (status, blocker); }') < data.index('trusted_agent_data_home(LocalEnrollmentAction::ReviewedStatus)')
             assert data.index('trusted_agent_data_home(LocalEnrollmentAction::ReviewedStatus)') < data.index('bounded_query_inner(&["/usr/bin/lanveriq-agent", "enrollment-reviewed-status"]')
             assert 'Path::new("/etc/lanveriq-agent/enrollment-history.sha256")' in data
             assert data.count('["/usr/bin/lanveriq-agent", "enrollment-historical-status"]') == 1
-            assert data.index('if reviewed != ReconciliationRequired { return reviewed; }') < data.index('trusted_agent_data_home(LocalEnrollmentAction::HistoricalStatus)')
+            assert data.index('if reviewed != ReconciliationRequired { return (reviewed, blocker); }') < data.index('trusted_agent_data_home(LocalEnrollmentAction::HistoricalStatus)')
             assert data.index('trusted_agent_data_home(LocalEnrollmentAction::HistoricalStatus)') < data.index('bounded_query_inner(&["/usr/bin/lanveriq-agent", "enrollment-historical-status"]')
             assert 'command.env("XDG_DATA_HOME", value)' in data
             assert not any(t in data for t in ('"/bin/sh"', '"/bin/bash"', '"sudo"', '"start"', '"stop"', '"enable"', '"install"', '"daemon-reload"'))
@@ -147,7 +147,7 @@ def validate(root=DESKTOP):
     assert (root / "src/broker_client.rs").is_file()
     main = (root / "src/main.rs").read_text()
     assert main.count("icon: Some(candidate_assets::window_icon()),") == 1
-    assert 'if ordinary { inspect_local_enrollment_recovery() } else { request_recovery_once() }' in main
+    assert 'if ordinary { inspect_local_enrollment_recovery_detailed() } else { (request_recovery_once(), None) }' in main
     assert 'let ready = self.recovery == RecoveryView::Observed(RecoveryStatus::ReviewedLeaf);' in main
     assert '|| !this.ordinary_activation.begin()' in main
     assert 'if this.input_lifecycle && destination == Page::Enrollment' in main
