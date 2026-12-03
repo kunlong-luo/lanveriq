@@ -360,7 +360,7 @@ def verify_nextjs_synthetic_multi_admin(browser, password, db_container):
     seeded here belongs exclusively to the disposable Testcontainers-style
     manually launched PG18 database. No production account provisioning.
     """
-    sql_path = Path(__file__).with_name("seed-synthetic-multi-admin.sql")
+    sql_path = Path(__file__).resolve().parents[1] / "apps/server/tools/seed-synthetic-multi-admin.sql"
     require(sql_path.is_file(), "multi_admin_fixture_sql_missing")
     private_synthetic_pg_sql(db_container, sql_path.read_text(encoding="utf-8"))
     contexts = []
@@ -1161,7 +1161,7 @@ def verify_nextjs_synthetic_multi_admin(browser, password, db_container):
 
 def verify_local_owner_web(browser, password, db_container):
     """MVP-13: exact generated /login and /devices, no fixture UI or mock API."""
-    sql_path = Path(__file__).with_name("seed-synthetic-multi-admin.sql")
+    sql_path = Path(__file__).resolve().parents[1] / "apps/server/tools/seed-synthetic-multi-admin.sql"
     require(sql_path.is_file(), "owner_web_fixture_missing")
     private_synthetic_pg_sql(db_container, sql_path.read_text(encoding="utf-8"))
     contexts = []

@@ -452,6 +452,7 @@ export function verifyNoRetiredSnapshotLinks(root) {
 // old path aliases for cross-app relative imports as well as repository paths.
 // Only file names are reported, never matching source contents.
 export const retiredToolReferences = [
+  /(?:apps\/)?server\/tools\/(?:verify-synthetic-(?:rust-chain|console)-browser|test_verify_synthetic_static_boundary)\.py/,
   /(?:apps\/)?server\/tools\/(?:pg_backup_evidence|test_pg_backup_evidence)\.py/,
   /(?:apps\/)?web\/tools\/(?:local-owner-(?:heartbeat|renewal)|test_local_owner_(?:heartbeat|renewal))\.py/,
 ];

@@ -2502,7 +2502,7 @@ PY
                     LANVERIQ_SYNTHETIC_MULTI_ADMIN_PROBE="$MULTI_ADMIN_MODE" \
                     LANVERIQ_SYNTHETIC_CHAIN_DB_CID="$DB_CID" \
                     "$LANVERIQ_BROWSER_PYTHON" \
-                    "$ROOT/apps/server/tools/verify-synthetic-rust-chain-browser.py" \
+                    "$ROOT/tools/verify-synthetic-rust-chain-browser.py" \
                     3<<< "$SYNTHETIC_PASSWORD"
             else
                 HOME="$BROWSER_HOME" \
@@ -2510,7 +2510,7 @@ PY
                     LANVERIQ_SYNTHETIC_MULTI_ADMIN_PROBE="$MULTI_ADMIN_MODE" \
                     LANVERIQ_SYNTHETIC_MULTI_ADMIN_DB_CID="${DB_CID}" \
                     "$LANVERIQ_BROWSER_PYTHON" \
-                    "$ROOT/apps/server/tools/verify-synthetic-console-browser.py" \
+                    "$ROOT/tools/verify-synthetic-console-browser.py" \
                     3<<< "$SYNTHETIC_PASSWORD"
             fi
         fi

@@ -22,7 +22,9 @@ on:
       - 'apps/web/src/components/device-directory.tsx'
       - 'apps/web/src/components/device-detail-tabs.tsx'
       - 'apps/server/tools/verify-agent-upstream-tls.sh'
-      - 'apps/server/tools/verify-synthetic-console-browser.py'
+      - 'tools/verify-synthetic-console-browser.py'
+      - 'tools/test_verify_synthetic_static_boundary.py'
+      - 'apps/server/tools/seed-synthetic-multi-admin.sql'
       - '.github/workflows/local-owner-web-https.yml'
   workflow_dispatch:
 permissions:
@@ -62,8 +64,8 @@ jobs:
           set -euo pipefail
           bash -n apps/server/tools/verify-agent-upstream-tls.sh
           bash -n apps/web/tools/run-local-console-probe.sh
-          python3 -m py_compile apps/server/tools/verify-synthetic-console-browser.py
-          python3 -m unittest discover -s apps/server/tools -p 'test_verify_synthetic_static_boundary.py'
+          python3 -m py_compile tools/verify-synthetic-console-browser.py
+          python3 -m unittest discover -s tools -p 'test_verify_synthetic_static_boundary.py'
           (cd apps/web && pnpm run verify:routes && pnpm test)
       - name: Install pinned Playwright Chromium and NSS trust tools
         shell: bash

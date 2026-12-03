@@ -28,6 +28,8 @@
 
 共享工具迁移须同步跨语言测试桥接与 CI 路径触发；现有治理检查器对 Git 跟踪的可执行/配置源码校验已退役共享工具路径（含相对 import），历史 Markdown 保留固定证据，禁止将旧路径作为当前操作入口。
 
+跨应用 Chromium 合成浏览器探针与静态资源边界测试归根 `tools/`（`verify-synthetic-rust-chain-browser.py`、`verify-synthetic-console-browser.py`、`test_verify_synthetic_static_boundary.py`），Server 专属 SQL fixture 保留 `apps/server/tools/`，由探针以仓库相对绝对路径定位；TLS 执行入口暂不迁移，保持原权限、证据和测试负例。
+
 ## Naming
 Rust: snake_case modules, PascalCase types; Java: conventional packages such as `com.lanveriq.server.devices`; frontend: feature folders and explicitly named hooks/components. API resources kebab-case; JSON field names snake_case across server and agent with documented mapping in TS client. UUID device/event identifiers, UTC timestamps.
 

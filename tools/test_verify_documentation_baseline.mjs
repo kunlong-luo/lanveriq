@@ -330,6 +330,11 @@ test('rejects retired shared-tool references in executable source, not historica
   const history = 'docs/historical.md';
   write(source, 'helper = "tools/local-owner-renewal.py"');
   write(workflow, 'run: python3 tools/pg_backup_evidence.py');
+  write(workflow, 'run: python3 apps/server/tools/verify-synthetic-console-browser.py');
+  assert.throws(() => verifyRetiredToolReferences(root, [source, workflow]), /Retired tool reference in tracked source/);
+  write(workflow, 'run: python3 tools/verify-synthetic-console-browser.py');
+  assert.equal(verifyRetiredToolReferences(root, [source, workflow]), true);
+  write(workflow, 'run: python3 tools/pg_backup_evidence.py');
   write(history, 'apps/web/tools/local-owner-renewal.py');
   assert.equal(verifyRetiredToolReferences(root, [source, workflow, history]), true);
   write(source, 'helper = "web/tools/local-owner-renewal.py"');
