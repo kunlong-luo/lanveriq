@@ -121,7 +121,7 @@ class SyntheticConsoleBooleanFlagsTest(unittest.TestCase):
         self.assertNotIn('curl --insecure', script)
 
     def test_http2_requires_explicit_tls_only_loopback_acceptance_overlay(self):
-        fixture = (ROOT / "apps/server/config/acceptance/upstream-mtls.yml").read_text(encoding="utf-8")
+        fixture = (ROOT / "apps/server/src/main/resources/application-mtls.yml").read_text(encoding="utf-8")
         production = (ROOT / "apps/server/src/main/resources/"
                       "application.yml").read_text(encoding="utf-8")
         self.assertIn("  address: 127.0.0.1", fixture)

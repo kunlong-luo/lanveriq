@@ -74,7 +74,7 @@ class OrdinaryEnvironmentConfigurationTest {
 
     @Test
     void retiredAcceptanceProfilesFailClosedInsteadOfFallingBackToDefaults() {
-        for (String profile : new String[]{"agent-upstream-mtls-acceptance",
+        for (String profile : new String[]{"local", "local-test", "agent-upstream-mtls-acceptance",
                 "db-runtime-separation-acceptance"}) {
             assertThat(new ClassPathResource("application-" + profile + ".yml").exists()).isFalse();
             new ApplicationContextRunner()
@@ -93,7 +93,7 @@ class OrdinaryEnvironmentConfigurationTest {
         var env = new MockEnvironment();
         var loader = new YamlPropertySourceLoader();
         for (String file : new String[]{"application.yml", "application-dev.yml",
-                "application-test.yml", "application-prod.yml"}) {
+                "application-test.yml", "application-prod.yml", "application-mtls.yml"}) {
             for (var source : loader.load(file, new ClassPathResource(file))) {
                 assertThat(source.containsProperty("server.forward-headers-strategy")).isFalse();
                 if (!file.equals("application.yml")) {
@@ -103,6 +103,45 @@ class OrdinaryEnvironmentConfigurationTest {
             }
         }
         assertThat(env.getProperty("server.request.header.forwarded.strategy")).isEqualTo("none");
+    }
+
+    private static MockEnvironment mtls(String... profiles) {
+        var env = dev().withProperty("server.port", "8443")
+                .withProperty("server.ssl.enabled", "true")
+                .withProperty("server.ssl.client-auth", "need")
+                .withProperty("server.ssl.enabled-protocols", "TLSv1.3")
+                .withProperty("server.ssl.key-store", "synthetic")
+                .withProperty("server.ssl.trust-store", "synthetic")
+                .withProperty("server.request.header.forwarded.strategy", "none")
+                .withProperty("lanveriq.agent.ingress.assertions-enabled", "true");
+        env.setActiveProfiles(profiles);
+        return env;
+    }
+
+    @Test
+    void mtlsCanOnlyBeExplicitlyLayeredLastAndRetainsTlsAndDatabaseGuards() {
+        for (String[] profiles : new String[][]{{"mtls"}, {"dev", "mtls"}, {"test", "mtls"}}) {
+            assertDoesNotThrow(() -> OrdinaryEnvironmentConfiguration.requireAllowedEnvironment(mtls(profiles)));
+        }
+        for (String[] profiles : new String[][]{{"mtls", "test"}, {"mtls", "dev"},
+                {"prod", "mtls"}, {"dev", "test", "mtls"}, {"mtls", "other"}, {"local", "mtls"}}) {
+            assertThrows(IllegalStateException.class,
+                    () -> OrdinaryEnvironmentConfiguration.requireAllowedEnvironment(mtls(profiles)));
+        }
+        for (var invalid : java.util.Map.of(
+                "server.address", "0.0.0.0", "server.port", "18081",
+                "server.ssl.enabled", "false", "server.ssl.client-auth", "want",
+                "server.ssl.enabled-protocols", "TLSv1.2", "server.ssl.key-store", "",
+                "server.ssl.trust-store", "", "server.request.header.forwarded.strategy", "framework",
+                "lanveriq.agent.ingress.assertions-enabled", "false",
+                "spring.datasource.url", "jdbc:postgresql://example.invalid/other").entrySet()) {
+            assertThrows(IllegalStateException.class, () -> OrdinaryEnvironmentConfiguration
+                    .requireAllowedEnvironment(mtls("test", "mtls").withProperty(invalid.getKey(), invalid.getValue())));
+        }
+        var implicit = mtls();
+        implicit.setDefaultProfiles("mtls");
+        assertThrows(IllegalStateException.class,
+                () -> OrdinaryEnvironmentConfiguration.requireAllowedEnvironment(implicit));
     }
 
     @Test

@@ -20,7 +20,8 @@ class LocalTestProfileConfiguration {
     }
 
     static void requireLocalTarget(Environment env) {
-        if (!Arrays.equals(env.getActiveProfiles(), new String[]{"test"})) {
+        if (!Arrays.equals(env.getActiveProfiles(), new String[]{"test"})
+                && !Arrays.equals(env.getActiveProfiles(), new String[]{"test", "mtls"})) {
             throw new IllegalStateException("test profile requires the dedicated loopback development database and listener");
         }
         requireDedicatedTarget(env);

@@ -511,7 +511,7 @@ fi
 # Use the real Tomcat connector. No proxy, fake servlet attributes, HTTP endpoint
 # for identity assertions or extra public listener is created.
 java -jar "$ROOT/apps/server/build/libs/lanveriq-server-0.1.0-SNAPSHOT.jar" \
-    "--spring.config.additional-location=file:$ROOT/apps/server/config/acceptance/upstream-mtls.yml" \
+    --spring.profiles.active=mtls \
     --lanveriq.console.auth.enabled="$CONSOLE_ENABLED" \
     --lanveriq.console.auth.origin=https://console.lanveriq.internal \
     --lanveriq.device-directory.enabled="$CONSOLE_ENABLED" \
@@ -1107,7 +1107,7 @@ PY
         ENROLL_PROXY_PIN="$(openssl x509 -in "$TMP/pki/enroll-proxy.crt" -outform DER | sha256sum | cut -d ' ' -f1)"
         [[ "$ENROLL_PROXY_PIN" != "$LANVERIQ_CADDY_UPSTREAM_CLIENT_DER_SHA256" ]] || exit 1
         java -jar "$ROOT/apps/server/build/libs/lanveriq-server-0.1.0-SNAPSHOT.jar" \
-            "--spring.config.additional-location=file:$ROOT/apps/server/config/acceptance/upstream-mtls.yml" \
+            --spring.profiles.active=mtls \
             --lanveriq.console.auth.enabled="$CONSOLE_ENABLED" \
             --lanveriq.console.auth.origin=https://console.lanveriq.internal \
             --lanveriq.device-directory.enabled="$PAIRING_READ_ENABLED" \
@@ -1240,7 +1240,7 @@ SQL
         wait "$APP_PID" >/dev/null 2>&1 || true
         APP_PID=""
         java -jar "$ROOT/apps/server/build/libs/lanveriq-server-0.1.0-SNAPSHOT.jar" \
-            "--spring.config.additional-location=file:$ROOT/apps/server/config/acceptance/upstream-mtls.yml" \
+            --spring.profiles.active=mtls \
             --lanveriq.agent.activation.http-enabled=true \
             --lanveriq.agent.heartbeat.http-enabled=true \
             --lanveriq.agent.inventory.http-enabled="$INVENTORY_ENABLED" \

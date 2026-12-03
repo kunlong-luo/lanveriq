@@ -7,14 +7,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RESOURCES = ROOT / "src/main/resources"
-OVERLAY = ROOT / "config/acceptance/upstream-mtls.yml"
+OVERLAY = RESOURCES / "application-mtls.yml"
 ROLE_IT = ROOT / "src/integrationTest/java/com/lanveriq/server/security/PostgreSqlRoleSeparationIT.java"
 
 
 class DbRoleSeparationProfileTest(unittest.TestCase):
     def test_only_three_ordinary_profiles_are_bundled(self):
         self.assertEqual(
-            {"application.yml", "application-dev.yml", "application-test.yml", "application-prod.yml"},
+            {"application.yml", "application-dev.yml", "application-test.yml", "application-prod.yml", "application-mtls.yml"},
             {p.name for p in RESOURCES.glob("application*.yml")},
         )
 
@@ -36,10 +36,10 @@ class DbRoleSeparationProfileTest(unittest.TestCase):
         self.assertNotIn("spring.profiles.active", launch)
         self.assertNotIn("spring.flyway.password", launch)
 
-    def test_mtls_overlay_is_external_and_explicit(self):
+    def test_mtls_overlay_is_profile_specific_and_explicit(self):
         text = OVERLAY.read_text(encoding="utf-8")
         for setting in (
-            "address: 127.0.0.1", "port: 8443", "client-auth: need",
+            "on-profile: mtls", "address: 127.0.0.1", "port: 8443", "client-auth: need",
             "enabled-protocols: TLSv1.3", "assertions-enabled: true",
             "expected-host: agent.lanveriq.internal",
             "${LANVERIQ_BACKEND_TLS_KEYSTORE_PASSWORD}",
@@ -48,14 +48,16 @@ class DbRoleSeparationProfileTest(unittest.TestCase):
         ):
             self.assertIn(setting, text)
         script = (ROOT / "scripts/verify-agent-upstream-tls.sh").read_text(encoding="utf-8")
-        self.assertEqual(3, script.count("--spring.config.additional-location=file:$ROOT/apps/server/config/acceptance/upstream-mtls.yml"))
+        self.assertEqual(3, script.count("--spring.profiles.active=mtls"))
         self.assertNotIn("--spring.profiles.active=agent-upstream-mtls-acceptance", script)
 
     def test_default_boot_remains_default_off(self):
         text = (RESOURCES / "application.yml").read_text(encoding="utf-8")
         self.assertIn("remote:\n    enabled: false", text)
         self.assertIn("LANVERIQ_DB_USER:lanveriq", text)
-        self.assertNotIn("upstream-mtls.yml", text)
+        self.assertNotIn("application-mtls.yml", text)
+        self.assertNotIn("spring.profiles.active", text)
+        self.assertFalse((ROOT / "config/acceptance/upstream-mtls.yml").exists())
         self.assertNotIn("db-runtime-separation-acceptance", text)
 
 

@@ -6,7 +6,7 @@ on:
       - '.github/workflows/pf01-enrollment-tls.yml'
       - 'apps/server/scripts/verify-pf01-pairing.py'
       - 'apps/server/scripts/verify-agent-upstream-tls.sh'
-      - 'apps/server/config/acceptance/upstream-mtls.yml'
+      - 'apps/server/src/main/resources/application-mtls.yml'
       - 'apps/server/src/main/java/com/lanveriq/server/enrollment/**'
       - 'apps/server/src/main/java/com/lanveriq/server/security/ConsoleEnrollment*'
       - 'apps/server/src/main/resources/application.yml'

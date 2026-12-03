@@ -48,6 +48,9 @@ class LocalTestProfileConfigurationTest {
     @Test
     void onlyDedicatedLocalTargetsAllowed() {
         assertDoesNotThrow(() -> LocalTestProfileConfiguration.requireLocalTarget(valid()));
+        var layered = valid();
+        layered.setActiveProfiles("test", "mtls");
+        assertDoesNotThrow(() -> LocalTestProfileConfiguration.requireLocalTarget(layered));
         var tls = valid();
         tls.setActiveProfiles("test", "agent-upstream-mtls-acceptance");
         assertThrows(IllegalStateException.class,

@@ -1,11 +1,15 @@
-# EXPLICIT ACCEPTANCE OVERLAY ONLY — outside the Boot jar and default config names.
-# Require --spring.config.additional-location=file:/absolute/path/to/this/file
-# after independently provisioning reviewed test keys/certificates. Do not commit secrets.
+# Explicit, nonproduction mTLS overlay. Activate mtls last, only with reviewed TLS material.
+# No default activation, private keys or credentials in this file.
 #
 # Dedicated backend server TLS leaf: DNS SAN spring-backend.lanveriq.internal
 # Dedicated Caddy -> Spring client CA in trust-store (NOT the Agent client CA).
 # Caddy -> Spring client key is held by Caddy only; do not put it in this app.
 # Caddy validates backend server CA and hostname independently.
+spring:
+  config:
+    activate:
+      on-profile: mtls
+
 server:
   address: 127.0.0.1
   port: 8443

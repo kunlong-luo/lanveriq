@@ -11,7 +11,6 @@ import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.core.env.EnumerablePropertySource;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -79,7 +78,7 @@ class BundledConfigurationMetadataTest {
                 new ClassPathResource("application-dev.yml"),
                 new ClassPathResource("application-test.yml"),
                 new ClassPathResource("application-prod.yml"),
-                new FileSystemResource("config/acceptance/upstream-mtls.yml"))) {
+                new ClassPathResource("application-mtls.yml"))) {
             // Only filenames and property names are emitted on failure;
             // no values, resolved placeholders, credentials or PKI contents.
             assertThat(deprecatedNames(resource, metadata))
