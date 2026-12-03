@@ -3,23 +3,11 @@
 # Never run from application startup, CI, or deployment.
 set -euo pipefail
 umask 077
-fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
-[[ $# == 0 && -t 0 && -t 1 && ! -v CI && ! -v GITHUB_ACTIONS ]] ||
-    fail 'Run without arguments from an interactive local terminal, never CI.'
-command -v docker >/dev/null || fail 'Docker is required.'
-[[ "$(docker inspect -f '{{.State.Running}}' spark-postgres 2>/dev/null)" == true ]] ||
-    fail 'Expected existing running spark-postgres. No service will be started.'
-[[ "$(docker port spark-postgres 5432/tcp)" == '127.0.0.1:5432' ]] ||
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)/tools/local-postgres-common.sh"
+local_pg_require_terminal "$@"
+local_pg_preflight
+[[ "$(docker port "$CONTAINER" 5432/tcp)" == '127.0.0.1:5432' ]] ||
     fail 'Expected PostgreSQL published only on IPv4 loopback port 5432.'
-query() {
-    docker exec -i spark-postgres psql -X -w -At -v ON_ERROR_STOP=1 \
-        -U root -d postgres -c "$1"
-}
-[[ "$(query "SELECT current_database()='postgres' AND EXISTS (
-    SELECT 1 FROM pg_roles WHERE rolname=current_user AND rolsuper)
-    AND current_setting('server_version_num')::integer BETWEEN 180000 AND 189999
-    AND current_setting('password_encryption')='scram-sha-256'")" == t ]] ||
-    fail 'Expected authorized PostgreSQL 18 administrator with SCRAM.'
 [[ "$(query "SELECT NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='lanveriq_local_test')
     AND NOT EXISTS (SELECT 1 FROM pg_database WHERE datname='lanveriq_local_test')")" == t ]] ||
     fail 'Test role or database already exists. Inspect manually; no reset, drop or recovery performed.'

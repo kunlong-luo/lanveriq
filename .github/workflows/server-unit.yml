@@ -10,6 +10,7 @@ on:
       - 'deploy/caddy/Caddyfile.reference'
       - 'deploy/caddy/tests/**'
       - 'tools/check.py'
+      - 'tools/local-postgres-common.sh'
       - '.github/workflows/server-unit.yml'
   pull_request:
     paths:
@@ -17,6 +18,7 @@ on:
       - 'deploy/caddy/Caddyfile.reference'
       - 'deploy/caddy/tests/**'
       - 'tools/check.py'
+      - 'tools/local-postgres-common.sh'
       - '.github/workflows/server-unit.yml'
 
 concurrency:
@@ -49,6 +51,7 @@ jobs:
           python3 -m unittest discover -s apps/server/tools -p 'test_verify_local_server.py'
       - name: Syntax-check manual PostgreSQL and enrollment helpers (do not execute)
         run: |
+          bash -n tools/local-postgres-common.sh
           bash -n apps/server/tools/setup-local-postgres.sh
           bash -n apps/server/tools/setup-local-enrollment-postgres.sh
           bash -n apps/server/tools/initialize-local-device.sh

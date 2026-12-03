@@ -6,6 +6,8 @@ This deliberately does not replace a manual, disposable PostgreSQL acceptance.
 
 from pathlib import Path
 import re
+import os
+import subprocess
 import unittest
 
 
@@ -55,6 +57,79 @@ class ProvisioningSqlTest(unittest.TestCase):
         self.assertNotRegex(sql, r"(?i)\b(?:ALTER\s+ROLE|GRANT\s+ALL)\b")
         self.assertNotIn("iot_farm", sql)
 
+
+
+class SharedProvisioningPreflightTest(unittest.TestCase):
+    ROOT = Path(__file__).resolve().parents[3]
+    HELPER = ROOT / "tools/local-postgres-common.sh"
+
+    def test_entrypoints_reuse_preflight_before_role_changes(self):
+        for name in ("setup-local-postgres.sh", "setup-local-enrollment-postgres.sh"):
+            with self.subTest(name=name):
+                source = Path(__file__).with_name(name).read_text(encoding="utf-8")
+                self.assertIn("/tools/local-postgres-common.sh", source)
+                self.assertIn('local_pg_require_terminal "$@"', source)
+                self.assertIn("local_pg_preflight", source)
+                self.assertNotIn("SHOW server_version_num", source)
+                self.assertNotIn("SHOW password_encryption", source)
+                self.assertLess(source.index("local_pg_preflight"), source.index("CREATE "))
+
+    def test_common_preflight_accepts_only_expected_synthetic_responses(self):
+        # A shell function shadows Docker: this test never opens a Docker socket.
+        fixture = """
+set -euo pipefail
+source "$1"
+docker() {
+    case "$1" in
+        inspect) printf '%s\\n' "$RUNNING" ;;
+        exec)
+            [[ "$*" == *"spark-postgres psql -X -w -At -v ON_ERROR_STOP=1 -U root -d postgres -c "* ]] || exit 98
+            case "${!#}" in
+                SELECT*) printf '%s\\n' "$ADMIN_OK" ;;
+                'SHOW server_version_num') printf '%s\\n' "$VERSION" ;;
+                'SHOW password_encryption') printf '%s\\n' "$SCRAM" ;;
+                *) exit 98 ;;
+            esac ;;
+        *) exit 98 ;;
+    esac
+}
+local_pg_preflight
+echo PREFLIGHT_OK
+"""
+        good = dict(RUNNING="true", ADMIN_OK="t", VERSION="180007", SCRAM="scram-sha-256")
+        cases = [
+            ({}, None),
+            ({"RUNNING": "false"}, "not running"),
+            ({"ADMIN_OK": "f"}, "administrator"),
+            ({"VERSION": "170007"}, "PostgreSQL 18"),
+            ({"VERSION": "18"}, "PostgreSQL 18"),
+            ({"SCRAM": "md5"}, "SCRAM"),
+        ]
+        for override, message in cases:
+            with self.subTest(override=override):
+                result = subprocess.run(
+                    ["bash", "-c", fixture, "preflight-test", str(self.HELPER)],
+                    env={**os.environ, **good, **override},
+                    capture_output=True, text=True, timeout=5,
+                )
+                if message is None:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.strip(), "PREFLIGHT_OK")
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(message, result.stderr)
+                    self.assertNotIn("PREFLIGHT_OK", result.stdout)
+
+    def test_noninteractive_entrypoints_reject_before_docker(self):
+        for name in ("setup-local-postgres.sh", "setup-local-enrollment-postgres.sh"):
+            with self.subTest(name=name):
+                result = subprocess.run(
+                    ["bash", str(Path(__file__).with_name(name))],
+                    env={**os.environ, "CI": "true"},
+                    stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("never CI", result.stderr)
 
 if __name__ == "__main__":
     unittest.main()

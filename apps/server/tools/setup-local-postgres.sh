@@ -3,15 +3,10 @@
 # spark-postgres container. Never invoke from bootRun, Gradle, CI or deployment.
 set -euo pipefail
 
-CONTAINER='spark-postgres'
-ADMIN='root'
+umask 077
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)/tools/local-postgres-common.sh"
 SQL_FILE="$(cd "$(dirname "$0")" && pwd)/provision-lanveriq-database.sql"
 
-fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
-query() {
-    docker exec -i "$CONTAINER" psql -X -w -A -t -v ON_ERROR_STOP=1 \
-        -U "$ADMIN" -d postgres -c "$1"
-}
 confirm() {
     local choice
     printf '%s\n' "$1"
@@ -19,21 +14,10 @@ confirm() {
     [[ "$choice" == "$2" ]] || fail 'Cancelled; no further database changes.'
 }
 
-[[ -t 0 && -t 1 ]] || fail 'Run in a local interactive Linux terminal (not a SQL editor or CI).'
-command -v docker >/dev/null || fail 'Docker CLI is not installed.'
+local_pg_require_terminal "$@"
 [[ -f "$SQL_FILE" ]] || fail 'Cannot locate the reviewed SQL next to this script.'
-state="$(docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null)" ||
-    fail 'Expected existing spark-postgres container; never start or replace the shared database automatically.'
-[[ "$state" == 'true' ]] || fail 'spark-postgres is not running; nothing was changed.'
-
+local_pg_preflight
 printf 'Existing container: %s; maintenance database: postgres; admin role: %s\n' "$CONTAINER" "$ADMIN"
-[[ "$(query "SELECT rolsuper FROM pg_roles WHERE rolname = current_user")" == 't' ]] ||
-    fail 'The connected administrator must have explicit cluster superuser privileges.'
-version="$(query 'SHOW server_version_num')"
-[[ "$version" =~ ^[0-9]+$ ]] && (( version >= 180000 && version < 190000 )) ||
-    fail "Expected PostgreSQL 18; got version number: $version"
-[[ "$(query 'SHOW password_encryption')" == 'scram-sha-256' ]] ||
-    fail 'PostgreSQL password_encryption is not scram-sha-256; correct the server configuration first.'
 
 role="$(query "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'lanveriq')")"
 db="$(query "SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'lanveriq')")"

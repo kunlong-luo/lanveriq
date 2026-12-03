@@ -61,3 +61,5 @@
 - 删除与结项：先全仓扫描 CI/代码/文档/手工入口及相对路径，再进行小批次源码迁移、负测、完整受影响 CI 与登记同步。当前仅完成上述候选审查，未迁移或删除脚本、未新增目录/文档；工程 71/100，G-05 FROZEN、PF-01 BLOCKED、生产及正式发行门禁关闭。
 
 **2026-12-03 恢复诊断收敛：** 上一轮文档提交 45f3934e 的四项 CI SUCCESS（治理 #47036660235、RD-2 #47036660215、source preview #47036660293、Web #47036660231）。原恢复 #47035864411 FAIL 保留；生产者已有提交/运行编号/指纹/来源主机绑定，原接收端合并报错无法确定具体失败项。本轮将接收端拆为 commit、run、host separation、fingerprint 四个固定脱敏拒绝原因，额外拒绝空目标主机；复用现有 `test_pg_backup_evidence.py` 加入七个合成负例，使用无效归档和替身 Docker，恢复 job 下载前先执行单测。真实恢复、根因确认及新 CI PENDING，不改变同管理域、网络隔离、无生产恢复授权等边界。未迁移或删除工具、未新增目录/文档。
+
+**本机数据库公共预检第一批收敛：** 恢复诊断 f3b8eeaa 的 Server unit [#47036895621](https://github.com/kunlong-luo/lanveriq/actions/runs/47036895621) SUCCESS（含归档/恢复绑定拒绝测试），治理 #47036895529、RD-2 #47036895537、source preview #47036895631 SUCCESS；真实跨 runner #47036895581 仍在执行，根因未确认。独立提取根 `tools/local-postgres-common.sh`，两个既有 Server 手工入口共用容器、维护库管理员、PG18/SCRAM 预检；统一显式拒绝 CI、非交互及参数，保留 enrollment 独有 loopback 约束与原先各自的固定角色/数据库、确认及恢复策略。既有 SQL/命令路径不变；扩展现有 provisioning 单测（Docker shell 替身、非交互拒绝、入口复用），Server CI 同步路径过滤和语法检查。新增一个既有 tools 内源码文件，不新增目录、文档、工程或依赖；新提交 CI PENDING，真实数据库写入 NOT RUN。剩余共享恢复及跨应用迁移、废弃清理 NOT RUN。
