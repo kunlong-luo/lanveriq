@@ -1,6 +1,6 @@
-# EXPLICIT SYNTHETIC ACCEPTANCE PROFILE ONLY — not enabled by default.
-# Enable with spring.profiles.active=agent-upstream-mtls-acceptance only after
-# separately provisioning reviewed test keys/certificates. Do not commit secrets.
+# EXPLICIT ACCEPTANCE OVERLAY ONLY — outside the Boot jar and default config names.
+# Require --spring.config.additional-location=file:/absolute/path/to/this/file
+# after independently provisioning reviewed test keys/certificates. Do not commit secrets.
 #
 # Dedicated backend server TLS leaf: DNS SAN spring-backend.lanveriq.internal
 # Dedicated Caddy -> Spring client CA in trust-store (NOT the Agent client CA).

@@ -10,6 +10,7 @@ on:
       - 'apps/server/scripts/pf01_browser_fixture.py'
       - 'apps/server/scripts/verify-pf01-pairing.py'
       - 'apps/server/scripts/verify-agent-upstream-tls.sh'
+      - 'apps/server/config/acceptance/upstream-mtls.yml'
       - 'apps/server/src/main/java/com/lanveriq/server/enrollment/**'
       - 'apps/agent/examples/linux_pairing_synthetic.rs'
       - 'apps/agent/src/transport.rs'

@@ -74,7 +74,7 @@ jobs:
         run: python3 -m unittest discover -s apps/server/scripts -p 'test_verify_generated_openapi.py'
       - name: Self-test strict FIDO source-time JUnit evidence guard
         run: python3 -m unittest discover -s apps/server/scripts -p 'test_assert_fido_source_time_junit.py'
-      - name: Verify opt-in role-separation profile has no migration secret or HTTP
+      - name: Verify explicit acceptance configuration and three bundled environments
         run: python3 -m unittest discover -s apps/server/scripts -p 'test_db_runtime_separation_profile.py'
       - name: Enforce cloud-neutral default backend (no AWS/S3 vendor SDK)
         run: python3 -m unittest discover -s apps/server/scripts -p 'test_cloud_neutral_witness_boundary.py'

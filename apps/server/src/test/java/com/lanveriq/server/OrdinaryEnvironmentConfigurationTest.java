@@ -63,13 +63,28 @@ class OrdinaryEnvironmentConfigurationTest {
     }
 
     @Test
-    void defaultAndAcceptanceDoNotActivateOrdinaryGuard() {
-        for (String profile : new String[]{"default", "test",
-                "agent-upstream-mtls-acceptance", "db-runtime-separation-acceptance"}) {
+    void defaultAndTestDoNotActivateOrdinaryGuard() {
+        for (String profile : new String[]{"default", "test"}) {
             new ApplicationContextRunner()
                     .withUserConfiguration(OrdinaryEnvironmentConfiguration.class)
                     .withInitializer(context -> context.getEnvironment().setActiveProfiles(profile))
                     .run(context -> assertThat(context).doesNotHaveBean("ordinaryEnvironmentGuard"));
+        }
+    }
+
+    @Test
+    void retiredAcceptanceProfilesFailClosedInsteadOfFallingBackToDefaults() {
+        for (String profile : new String[]{"agent-upstream-mtls-acceptance",
+                "db-runtime-separation-acceptance"}) {
+            assertThat(new ClassPathResource("application-" + profile + ".yml").exists()).isFalse();
+            new ApplicationContextRunner()
+                    .withUserConfiguration(OrdinaryEnvironmentConfiguration.class)
+                    .withInitializer(context -> context.getEnvironment().setActiveProfiles(profile))
+                    .run(context -> {
+                        assertThat(context).hasFailed();
+                        assertThat(context.getStartupFailure())
+                                .hasStackTraceContaining("retired acceptance profile");
+                    });
         }
     }
 

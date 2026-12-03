@@ -9,7 +9,7 @@ import org.springframework.core.env.Environment;
 
 /** Ordinary environment selection is not a release or business capability grant. */
 @Configuration(proxyBeanMethods = false)
-@Profile({"dev", "prod"})
+@Profile({"dev", "prod", "agent-upstream-mtls-acceptance", "db-runtime-separation-acceptance"})
 class OrdinaryEnvironmentConfiguration {
     @Bean
     static BeanFactoryPostProcessor ordinaryEnvironmentGuard(Environment environment) {
@@ -17,6 +17,9 @@ class OrdinaryEnvironmentConfiguration {
     }
 
     static void requireAllowedEnvironment(Environment env) {
+        if (env.matchesProfiles("agent-upstream-mtls-acceptance", "db-runtime-separation-acceptance")) {
+            throw new IllegalStateException("retired acceptance profile; use explicit reviewed acceptance configuration");
+        }
         if (env.matchesProfiles("prod")) {
             throw new IllegalStateException("prod profile is blocked until independent production approval");
         }

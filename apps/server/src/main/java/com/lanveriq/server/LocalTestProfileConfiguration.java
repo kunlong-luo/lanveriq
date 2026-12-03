@@ -1,7 +1,6 @@
 package com.lanveriq.server;
 
 import java.util.Arrays;
-import java.util.Set;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -21,8 +20,7 @@ class LocalTestProfileConfiguration {
     }
 
     static void requireLocalTarget(Environment env) {
-        if (!Arrays.stream(env.getActiveProfiles()).allMatch(
-                    Set.of("test", "agent-upstream-mtls-acceptance")::contains)) {
+        if (!Arrays.equals(env.getActiveProfiles(), new String[]{"test"})) {
             throw new IllegalStateException("test profile requires the dedicated loopback development database and listener");
         }
         requireDedicatedTarget(env);

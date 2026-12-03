@@ -287,8 +287,8 @@ class PostgreSqlRoleSeparationIT {
     }
 
     /**
-     * Start the actual Spring Boot/JPA service with the opted-in runtime-only
-     * profile. The JVM receives no migration password, no Flyway Bean and no
+     * Start the actual Spring Boot/JPA service with explicit runtime-only
+     * test arguments. The JVM receives no migration password in Spring configuration, no Flyway Bean and no
      * HTTP server. The server's real JPA transaction and authorization SQL
      * execute over an independently authenticated PostgreSQL runtime login.
      */
@@ -296,19 +296,20 @@ class PostgreSqlRoleSeparationIT {
             runtimeSpring() {
         var context=new SpringApplicationBuilder(LanveriqServerApplication.class)
                 .web(WebApplicationType.NONE)
-                .properties(
-                        "spring.profiles.active=db-runtime-separation-acceptance",
-                        "LANVERIQ_DB_RUNTIME_USER="+RUNTIME,
-                        "LANVERIQ_DB_RUNTIME_PASSWORD="+RUNTIME_PW,
-                        // application.yml resolves LANVERIQ_DB_URL at config-data
-                        // precedence; SpringApplicationBuilder.properties() sets
-                        // LOWEST precedence defaults. Using spring.datasource.url
-                        // here would silently fall back to 127.0.0.1:5432.
-                        "LANVERIQ_DB_URL="+postgres.getJdbcUrl(),
-                        "lanveriq.bootstrap.enabled=false",
-                        "lanveriq.console.auth.enabled=false",
-                        "spring.main.banner-mode=off")
-                .run();
+                // In-process synthetic arguments have higher precedence than
+                // application.yml and ordinary environment defaults. No external
+                // process command line, profile, or migration secret is needed.
+                .run(
+                        "--spring.main.web-application-type=none",
+                        "--spring.flyway.enabled=false",
+                        "--spring.sql.init.mode=never",
+                        "--spring.jpa.hibernate.ddl-auto=validate",
+                        "--spring.datasource.url="+postgres.getJdbcUrl(),
+                        "--spring.datasource.username="+RUNTIME,
+                        "--spring.datasource.password="+RUNTIME_PW,
+                        "--lanveriq.bootstrap.enabled=false",
+                        "--lanveriq.console.auth.enabled=false",
+                        "--spring.main.banner-mode=off");
         try {
             assertEquals(postgres.getJdbcUrl(),
                     context.getEnvironment().getProperty("spring.datasource.url"),

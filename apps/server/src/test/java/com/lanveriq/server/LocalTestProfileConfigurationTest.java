@@ -50,7 +50,8 @@ class LocalTestProfileConfigurationTest {
         assertDoesNotThrow(() -> LocalTestProfileConfiguration.requireLocalTarget(valid()));
         var tls = valid();
         tls.setActiveProfiles("test", "agent-upstream-mtls-acceptance");
-        assertDoesNotThrow(() -> LocalTestProfileConfiguration.requireLocalTarget(tls));
+        assertThrows(IllegalStateException.class,
+                () -> LocalTestProfileConfiguration.requireLocalTarget(tls));
         for (var entry : Map.of(
                 "server.address", "0.0.0.0",
                 "spring.datasource.url", "jdbc:postgresql://example.invalid/lanveriq",
