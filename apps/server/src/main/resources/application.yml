@@ -1,6 +1,16 @@
 spring:
   application:
     name: lanveriq-server
+  # Spring Boot 4 defaults made explicit for every ordinary/acceptance profile.
+  # Do not disclose framework exception details or sensitive request fields.
+  mvc:
+    log-request-details: false
+  web:
+    error:
+      include-exception: false
+      include-message: never
+      include-binding-errors: never
+      include-stacktrace: never
   # The shared spark-db Redis remains optional and unused unless explicitly enabled.
   # No Redis repositories: all canonical state and access control stay in PostgreSQL.
   data:
