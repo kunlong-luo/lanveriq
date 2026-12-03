@@ -16,6 +16,10 @@
 
 新增目录、文档和根文件统一执行 [仓库准入规则](../governance/document-lifecycle.md#新增目录与文档准入)；先复用现有结构，确有必要再登记精确路径、职责、权威与决定。不得为单次开发会话建立新的计划、目录、独立工程或重复工具。
 
+## 工具目录归属
+
+应用专属构建、诊断与测试工具统一放在 `apps/<app>/tools/`；仓库级治理、跨应用联合验收及共享开发工具放在根 `tools/`；基础设施工具随 `deploy/<component>/`。维护者已批准分阶段迁移 Web/Server 的 `scripts/`，不按扩展名或无 CI 直接引用批量删除。迁移须同步调用入口、相对路径、锁与安全断言、路径登记和实际 CI，旧历史命令以固定 SHA 为准。
+
 ## Naming
 Rust: snake_case modules, PascalCase types; Java: conventional packages such as `com.lanveriq.server.devices`; frontend: feature folders and explicitly named hooks/components. API resources kebab-case; JSON field names snake_case across server and agent with documented mapping in TS client. UUID device/event identifiers, UTC timestamps.
 

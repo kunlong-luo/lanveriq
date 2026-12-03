@@ -38,7 +38,7 @@
 
 ## 自动防止误删或旧内容复活
 
-[文档源代码守卫](../../apps/web/scripts/verify-documentation-baseline.mjs) 的 `verifyRepositoryLayout` 禁止恢复旧 Vite/Maven/三份旧 planning 等路径；`verifyNoRetiredSnapshotLinks` 拒绝在各 docs/root Markdown 中相对链接到已退休的文件；`verifyAllDocumentationLinks` 检查所有 `docs/**/*.md` 本地相对目标。负例覆盖重新加入过时文件及从非导航页链接它们。[docs-governance](../../.github/workflows/docs-governance.yml) 执行检查，不能替代逐行调用图、外部链接/标题锚验证、PG18/Agent 联调或独立 L3。
+[文档源代码守卫](../../tools/verify-documentation-baseline.mjs) 的 `verifyRepositoryLayout` 禁止恢复旧 Vite/Maven/三份旧 planning 等路径；`verifyNoRetiredSnapshotLinks` 拒绝在各 docs/root Markdown 中相对链接到已退休的文件；`verifyAllDocumentationLinks` 检查所有 `docs/**/*.md` 本地相对目标。负例覆盖重新加入过时文件及从非导航页链接它们。[docs-governance](../../.github/workflows/docs-governance.yml) 执行检查，不能替代逐行调用图、外部链接/标题锚验证、PG18/Agent 联调或独立 L3。
 
 **下一步仍是**实际 Agent→mTLS→Spring Boot→PostgreSQL→Next.js 合成设备业务闭环以及 G-05 官方发行信任、APT 防回退高水位和 Pop!_OS COSMIC L3；独立 WORM/法务/SRE 等 Gate 均 OPEN。**v0.1 NOT RELEASE READY，生产联网/采集/远控/自动恢复/CA OFF。**
 
@@ -49,3 +49,5 @@
 **目录与文档准入（2026-12-03 维护者要求）：** 本页仅维护职责图；精确跟踪路径由 [repository-paths.json](repository-paths.json) 登记，新目录、新文档与根文件按 [生命周期准入](document-lifecycle.md#新增目录与文档准入) 处理。沿用现有文档检查器与工作流，对所有 main push/PR 运行；历史基线不等于对遗留路径逐项批准。脚本分类迁移仍为独立维护事项，本轮不批量移动或删除安全证据。
 
 首轮路径门禁 77955199 的 #47033978696 FAIL：将 Next.js 合法 `[id]` 动态路由误判为通配符。修复允许仅 `apps/web/src/app/` 内框架合法参数/捕获路由段，仍拒绝任意通配符；新增动态/捕获路由及 Markdown 命名负测，保留原失败。修复 CI 待核实。
+
+**工具归属迁移第一阶段（维护者批准）：** 将仓库级文档治理检查及其单测移动至根 `tools/`，保持功能与负测，更新治理/Next 工作流；禁止旧两路径复活。Web/Server 其余脚本先全仓引用审计，按应用专属/共享/部署归属迁移；不把改名当成业务或安全验收。完整 CI 待核实。

@@ -19,5 +19,9 @@ jobs:
           node-version: '24'
       - name: Check tracked directory/document admission, authority and local links
         run: |
-          node apps/web/scripts/verify-documentation-baseline.mjs
-          node --test apps/web/scripts/test_verify_documentation_baseline.mjs
+          node tools/verify-documentation-baseline.mjs
+          node --test tools/test_verify_documentation_baseline.mjs
+
+      - name: Inventory remaining tool references for approved directory migration (paths only)
+        run: |
+          git grep -l -I -E '(^|[^[:alnum:]_])scripts([^[:alnum:]_]|$)' -- . ':!*.lock' ':!**/pnpm-lock.yaml' ':!**/Cargo.lock' || test "$?" -eq 1

@@ -35,7 +35,7 @@
 2. **删除前**确认文件已被当前唯一规范替代，不含独立证据、编译/运行依赖、真实失败或审批信息。历史原文保留固定 Git SHA，修改所有仍需引用它的相对链接。
 3. [目录保留/删除审计](repository-layout-audit-2026-11-24.md) 维护当前结构。旧 `backlog.md`、`roadmap.md`、2026-11-08 批次计划、旧 implementation sequence 已从当前树清理；不能把历史「待开发」「框架迁移」当成今天的事实。
 4. 更新相应 SPEC/ADR；测试实际 PASS 才写入 CURRENT_STATUS。记录 exact **functional SHA、run ID、环境、PASS/FAIL/PENDING/NOT RUN**，不要用 docs-only CI 替代产品验收；仅在真实外部验收变化时更新 LIVE-GAP。
-5. 执行 `node apps/web/scripts/verify-documentation-baseline.mjs` 与 `node --test apps/web/scripts/test_verify_documentation_baseline.mjs`。[docs-governance workflow](../../.github/workflows/docs-governance.yml) 验证目录、入口、所有 `docs/**/*.md` 本地链接和过时路径负例；不验证外链/标题锚、法务批准或 Pop!_OS L3。
+5. 执行 `node tools/verify-documentation-baseline.mjs` 与 `node --test tools/test_verify_documentation_baseline.mjs`。[docs-governance workflow](../../.github/workflows/docs-governance.yml) 验证目录、入口、所有 `docs/**/*.md` 本地链接和过时路径负例；不验证外链/标题锚、法务批准或 Pop!_OS L3。
 
 早期目录清理出现过真实断链 FAIL [#45372711463](https://github.com/kunlong-luo/lanveriq/actions/runs/45372711463)，后经固定 SHA 引用修复；不得抹去失败历史。详细旧文档治理过程可从[本次精简前固定原文](https://github.com/kunlong-luo/lanveriq/blob/234850dfef72b4fbe4dcc5f4157270c4dc7860e6/docs/governance/document-lifecycle.md)查询。
 

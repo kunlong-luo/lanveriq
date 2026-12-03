@@ -203,6 +203,8 @@ export const retiredRepositoryPaths = [
   'pom.xml',
   'mvnw',
   'apps/server/contract-client-check',
+  'apps/web/scripts/verify-documentation-baseline.mjs',
+  'apps/web/scripts/test_verify_documentation_baseline.mjs',
   'apps/server/config/acceptance/upstream-mtls.yml',
   'apps/server/config/application-local.example.yml',
   'docs/development/backend-gradle-reference.md',
@@ -445,7 +447,7 @@ export function verifyNoRetiredSnapshotLinks(root) {
 
 const here = fileURLToPath(import.meta.url);
 if (process.argv[1] && resolve(process.argv[1]) === here) {
-  const root = resolve(dirname(here), '../../..');
+  const root = resolve(dirname(here), '..');
   verifyDocumentationBaseline(root);
   verifyLocalDocumentationLinks(root);
   verifyAllDocumentationLinks(root);

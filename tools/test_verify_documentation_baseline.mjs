@@ -60,12 +60,12 @@ test('rejects old Vite acceptance matrix after source removal', t => {
 });
 
 test('checks the actual checked-in documentation without network access', () => {
-  const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   assert.equal(verifyDocumentationBaseline(root), true);
 });
 
 test('current four-app tree has no retired Web/Maven subtree or chronology-sized README', () => {
-  const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   assert.equal(verifyRepositoryLayout(root), true);
 });
 
@@ -150,7 +150,7 @@ test('rejects broken links in newly active engineering rules', t => {
 });
 
 test('current documentation index and two READMEs resolve all relative links', () => {
-  const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   assert.equal(verifyLocalDocumentationLinks(root), true);
 });
 
@@ -170,7 +170,7 @@ test('allows external citations and existing local files without network request
 });
 
 test('all current docs are free of live relative links to archived duplicate snapshots', () => {
-  const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   assert.equal(verifyNoRetiredSnapshotLinks(root), true);
 });
 
@@ -252,7 +252,7 @@ test('all three historical plans must use pinned Git links, not retired live rel
 
 
 test('tracked repository path registry matches the real Git index', () => {
-  const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   assert.equal(verifyTrackedRepositoryPaths(root), true);
 });
 

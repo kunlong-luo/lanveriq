@@ -4,6 +4,8 @@ on:
     paths:
       - 'apps/web/**'
       - 'tools/check.py'
+      - 'tools/verify-documentation-baseline.mjs'
+      - 'tools/test_verify_documentation_baseline.mjs'
       - '.github/workflows/web-unit.yml'
       - 'docs/README.md'
       - 'docs/CURRENT_STATUS.md'
@@ -22,6 +24,8 @@ on:
     paths:
       - 'apps/web/**'
       - 'tools/check.py'
+      - 'tools/verify-documentation-baseline.mjs'
+      - 'tools/test_verify_documentation_baseline.mjs'
       - '.github/workflows/web-unit.yml'
       - 'docs/README.md'
       - 'docs/CURRENT_STATUS.md'
@@ -71,10 +75,9 @@ jobs:
           node scripts/verify-single-ui.mjs
           node --test scripts/test_verify_single_ui.mjs
       - name: Verify current documentation authority, local links and negative cases
-        working-directory: apps/web
         run: |
-          node scripts/verify-documentation-baseline.mjs
-          node --test scripts/test_verify_documentation_baseline.mjs
+          node tools/verify-documentation-baseline.mjs
+          node --test tools/test_verify_documentation_baseline.mjs
       - name: Regress transitive source-level authentication isolation (NO runtime)
         working-directory: apps/web
         run: node --test scripts/test_runtime_isolation.mjs
