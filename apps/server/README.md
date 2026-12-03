@@ -34,6 +34,19 @@ cd apps/server
 
 Gradle 在 `apps/server` 下，不在仓库根目录。需要带数据库启动 Spring 时，必须先由 [开发环境/安装手册](../../docs/operations/installation.md) 核验独立 `lanveriq` 角色与数据库、SCRAM、隔离绑定、开关关闭和服务生命周期；不要直接把开发命令暴露到生产 LAN/WAN，也不要操作同一宿主机上其他业务的数据库/卷。
 
+### 普通环境配置（dev / test / prod）
+
+| 配置 | 使用范围 |
+| --- | --- |
+| [application.yml](src/main/resources/application.yml) | 公共安全基线；无默认激活的普通环境 |
+| [application-dev.yml](src/main/resources/application-dev.yml) | 显式单独选择 dev；固定专用 loopback DB/角色、127.0.0.1 监听、默认 18081；数据库密码由外部配置提供，不继承 test fixture |
+| [application-test.yml](src/main/resources/application-test.yml) | 现有个人开发/验收 fixture；IDEA 当前入口不变 |
+| [application-prod.yml](src/main/resources/application-prod.yml) | 保留配置；无 HTTP listener、Flyway/SQL init 关闭，代码在正常 bean 创建前拒绝 prod 启动，直到独立生产批准 |
+
+dev 与其他 profile 混用拒绝；默认入口及既有 test/mTLS 流程保持不变。dev 的密码使用私有 IDEA 环境变量 LANVERIQ_DB_PASSWORD 或受限外部配置；不把真实秘密写入项目、不迁移已有密码或 DB。dev 与 test 是同一专用本机目标的不同使用策略，不是两个隔离数据库，不能同时占用相同端口。旧 local 示例仅供历史兼容，不再推荐为普通环境。两个 acceptance profile（agent-upstream-mtls-acceptance、db-runtime-separation-acceptance）属于显式受控验收，不是新的普通部署环境，保留既有调用与安全约束。
+
+**prod 不是可部署模板，选择 prod 不构成生产许可；不得移除拒绝保护以尝试运行。** 任何正式生产配置、独立秘密/迁移角色、信任和网络审批另行实施。依据 [Spring Boot profiles](https://docs.spring.io/spring-boot/reference/features/profiles.html) 与 [外部化配置](https://docs.spring.io/spring-boot/reference/features/external-config.html)。
+
 ### 本机测试配置（显式 test）
 
 维护者批准的公开、可丢弃测试数据库默认值已集中在 [application-test.yml](src/main/resources/application-test.yml)，仅适用于本机个人开发库，不是秘密或生产凭据。IDEA Working directory 为 `apps/server`，Active profiles 为 `test`，移除重复的数据库环境变量和 VM 参数。无需额外创建 YAML 或输入数据库密码；原有本机 `application-local.yml` 保留但不需要激活 `local`。仅已获批准的双跳 mTLS 测试使用 `test,agent-upstream-mtls-acceptance`，保留原 TLS 秘密文件和验证参数。离线 `initialize-local-device.sh prepare|register` 使用同一 profile；固定 loopback JDBC、角色及监听地址，拒绝其他库、角色和生产 profile 混用。所有业务能力默认 OFF。数据库密码如需改为独立秘密，使用环境变量/受限外部配置覆盖；禁止将任何真实秘密提交 Git，退出测试阶段必须更换公开测试凭据。

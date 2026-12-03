@@ -1,6 +1,7 @@
-# Copy to application-local.yml (gitignored, mode 0600).
-# Only for an explicitly authorized personal development environment.
-# Use profile local, with this file under apps/server/config/.
+# LEGACY example retained for existing personal development configurations.
+# New ordinary environments use dev/test/prod; see ../README.md.
+# Do not activate local for new setups or copy real secrets into Git.
+# Existing application-local.yml remains ignored; do not delete or migrate it automatically.
 server:
   address: 127.0.0.1
   port: 18081
