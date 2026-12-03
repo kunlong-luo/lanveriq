@@ -22,7 +22,7 @@
 
 **2026-12-03 基础治理复评：** 单库/Redis/日志/目录、Gradle、Next/Orval 与私有 health 已有对应 CI（15c0289b 三项 SUCCESS），详见[目录审计](../governance/repository-layout-audit-2026-11-24.md)。不重复计入现有 L1/L2 及文档分；真实共享实例、日志、可信依赖、生产拓扑和独立签收仍缺，71/100 不变。回归 PF-01，bd44396 收尾四项 CI SUCCESS；b776b3f5 原生 #46997004144 四 jobs SUCCESS，普通完整注册仍 NOT RUN/未结项，71/100 不变。
 
-**PF-01 复评（2026-12-03）：** 190fe6d8 15/15 CI SUCCESS，新增诊断及拒绝测试、真实 TLS/历史核验、原生四 jobs 复验；所有人窗口和新版图标观察已通过，身份仍未确认。按现行评分不重复计分；普通完整注册联合里程碑 #47122079391 FAIL；ac8829c7 core/browser SUCCESS，dc36e6d5 10/10 CI SUCCESS，原生复验 #47216309391 FAIL 于输入回读；bcbde1cd 6/6 CI SUCCESS；#47221716038 再次回读 FAIL，#47224506226 最终 FAIL；集中隔离只读预检 #47226527792 13/13 PASS；独立 VM 合成范围已批准；生命周期 #47227594302 22/22 PASS；独立 PG18 #47228662017 30/30 及真实清理 PASS；Agent #47228662254 首次 FAIL/复验 SUCCESS；TLS #47230241800 contract FAIL/PG PASS，负测修正待 CI；实际 VM/交互未验。71/100、Gate 0/10 不变。
+**PF-01 复评（2026-12-04）：** 分层真实 TLS/Agent/历史/原生 CI 及窗口图标观察已验；普通连续导入四次 FAIL，真实身份未确认，详细历史见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。独立 VM 范围已批准，预检/生命周期/PG18 PASS；fe9fbcdc Agent 首次 FAIL/同 SHA 复验 SUCCESS；78048852 core/browser 实际服务清理 PASS，contract FAIL；3ca05923 5/5 SUCCESS（35/35）。共享 Next 外层清理待 CI，实际 VM/连续交互未验。按现行评分不重复计分，71/100、Gate 0/10 不变。
 
 **2026-12-02 优化规划：** 长期目标 90/100（18+14+20+14+10+14），非性能实测、非发行阈值；按 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[性能规范](../testing/strategy.md#performance)逐项取得证据。安装/安全需独立批准，当前仍 71/100。
 

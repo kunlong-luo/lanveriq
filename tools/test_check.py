@@ -481,5 +481,54 @@ if pf01_cleanup; then exit 2; fi
         self.assertIn("FAIL: PF-01 owned service cleanup not verified", result.stderr)
 
 
+class PF01BrowserSessionTests(unittest.TestCase):
+    def test_port_absence_requires_successful_empty_query(self):
+        for reply, expected in (((0, ""), True), ((1, ""), False),
+                                ((0, "LISTEN 0 5 127.0.0.1:3100 *:*"), False)):
+            query = Mock(return_value=reply)
+            self.assertEqual(check.pf01_next_port_absent(query), expected)
+            query.assert_called_once_with(("/usr/bin/ss", "-H", "-ltn", "( sport = :3100 )"))
+
+    def test_refuses_missing_scope_before_start(self):
+        with patch.dict(check.os.environ, {}, clear=True), patch("check.subprocess.Popen") as start:
+            result = check.pf01_browser_session("a"*40)
+        start.assert_not_called()
+        self.assertEqual(result["status"], "FAIL")
+        self.assertFalse(result["execution_authorized"])
+
+    def test_occupied_port_refuses_start(self):
+        env = {key: "1" for key in ("LANVERIQ_SYNTHETIC_PF01_PAIRING",
+                "LANVERIQ_SYNTHETIC_PF01_BROWSER", "LANVERIQ_SYNTHETIC_NEXTJS_PROBE")}
+        with patch.dict(check.os.environ, env, clear=True), patch(
+                "check.pf01_next_port_absent", return_value=False), patch("check.subprocess.Popen") as start:
+            result = check.pf01_browser_session("a"*40)
+        start.assert_not_called()
+        self.assertEqual(result["status"], "FAIL")
+
+    def test_direct_child_cleanup_and_business_failure(self):
+        env = {key: "1" for key in ("LANVERIQ_SYNTHETIC_PF01_PAIRING",
+                "LANVERIQ_SYNTHETIC_PF01_BROWSER", "LANVERIQ_SYNTHETIC_NEXTJS_PROBE")}
+        for business_code, port_free, expected in ((0, True, "PASS"), (1, True, "FAIL"),
+                                                    (0, False, "FAIL")):
+            with self.subTest(code=business_code, port_free=port_free):
+                child = Mock()
+                child.poll.side_effect = [None, 0]
+                with patch.dict(check.os.environ, env, clear=True), patch(
+                        "check.pf01_next_port_absent", side_effect=[True, port_free]), patch(
+                        "check.subprocess.Popen", return_value=child) as start, patch(
+                        "check.stop_owned_child") as stop, patch("check.subprocess.run",
+                        side_effect=[SimpleNamespace(returncode=0), SimpleNamespace(returncode=0),
+                                     SimpleNamespace(returncode=business_code)]) as run:
+                    result = check.pf01_browser_session("b"*40)
+                self.assertEqual(result["status"], expected)
+                stop.assert_called_once_with(child)
+                self.assertEqual(start.call_args.args[0][:3],
+                                 ("node", "node_modules/next/dist/bin/next", "start"))
+                self.assertEqual(result["checks"]["cleanup_workspace"]["status"], "PASS")
+                self.assertEqual(result["checks"]["cleanup_next"]["status"], "PASS" if port_free else "FAIL")
+                self.assertEqual(run.call_args.args[0], ("bash", "tools/verify-agent-upstream-tls.sh"))
+                self.assertFalse(result["environment_prepared"])
+
+
 if __name__ == "__main__":
     unittest.main()

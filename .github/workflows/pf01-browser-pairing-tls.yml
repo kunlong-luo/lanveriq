@@ -10,6 +10,7 @@ on:
       - 'apps/server/tools/pf01_browser_fixture.py'
       - 'apps/server/tools/verify-pf01-pairing.py'
       - 'tools/verify-agent-upstream-tls.sh'
+      - 'tools/check.py'
       - 'tools/verify-synthetic-console-session.sh'
       - 'apps/server/src/main/resources/application-mtls.yml'
       - 'apps/server/src/main/java/com/lanveriq/server/enrollment/**'
@@ -78,20 +79,4 @@ jobs:
         env:
           LANVERIQ_BROWSER_PYTHON: ${{ runner.temp }}/lanveriq-playwright/bin/python
         run: |
-          set -euo pipefail
-          if (echo > /dev/tcp/127.0.0.1/3100) >/dev/null 2>&1; then exit 1; fi
-          umask 077
-          export LANVERIQ_SYNTHETIC_EDGE_SECRET
-          LANVERIQ_SYNTHETIC_EDGE_SECRET="$(openssl rand -hex 32)"
-          (cd apps/web && pnpm exec next start --hostname 127.0.0.1 --port 3100) > "$RUNNER_TEMP/pf01-next.log" 2>&1 &
-          next_pid=$!
-          trap 'kill "$next_pid" >/dev/null 2>&1 || true; wait "$next_pid" >/dev/null 2>&1 || true' EXIT
-          ready=0
-          for _ in $(seq 1 80); do
-            kill -0 "$next_pid" >/dev/null 2>&1 || exit 1
-            if curl --silent --fail --noproxy '*' --max-time 3 -o /dev/null http://127.0.0.1:3100/synthetic-pf01-enrollment; then ready=1; break; fi
-            sleep 0.5
-          done
-          test "$ready" = 1
-          python3 -m py_compile apps/server/tools/pf01_browser_fixture.py apps/server/tools/verify-pf01-pairing.py
-          bash tools/verify-agent-upstream-tls.sh
+          python3 tools/check.py pf01-browser-session

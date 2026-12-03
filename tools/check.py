@@ -453,6 +453,68 @@ def pf01_postgres_rehearsal(sha):
     return data
 
 
+def pf01_next_port_absent(query=pf01_readonly_query):
+    code, rows = query(("/usr/bin/ss", "-H", "-ltn", "( sport = :3100 )"))
+    return code == 0 and not rows
+
+
+def pf01_browser_session(sha):
+    # Existing browser/native workflows only. Fixed application, port,
+    # command and synthetic environment; never a general process launcher.
+    cleanup = PF01Cleanup()
+
+    def work():
+        if (os.environ.get("LANVERIQ_SYNTHETIC_PF01_PAIRING") != "1"
+                or os.environ.get("LANVERIQ_SYNTHETIC_PF01_BROWSER") != "1"
+                or os.environ.get("LANVERIQ_SYNTHETIC_NEXTJS_PROBE") != "1"
+                or not pf01_next_port_absent()):
+            return False
+        directory = tempfile.TemporaryDirectory(prefix="lanveriq-pf01-browser-")
+        root = Path(directory.name)
+        cleanup.register("workspace", directory.cleanup, lambda: absent_path(root))
+        if root.stat().st_uid != os.getuid() or root.stat().st_mode & 0o077:
+            return False
+        env = dict(os.environ)
+        env["LANVERIQ_SYNTHETIC_EDGE_SECRET"] = secrets.token_hex(32)
+        # Start Node itself, not a pnpm or shell wrapper. Never signal an
+        # externally supplied PID or claim this proves process-tree absence.
+        with (root / "next.log").open("xb") as log:
+            child = subprocess.Popen(("node", "node_modules/next/dist/bin/next",
+                                      "start", "--hostname", "127.0.0.1", "--port", "3100"),
+                                     cwd=ROOT / "apps/web", env=env,
+                                     stdin=subprocess.DEVNULL, stdout=log, stderr=log)
+        cleanup.register("next", lambda: stop_owned_child(child),
+                         lambda: child.poll() is not None and pf01_next_port_absent())
+        for _ in range(80):
+            if child.poll() is not None:
+                return False
+            probe = subprocess.run(("/usr/bin/curl", "--silent", "--fail", "--noproxy", "*",
+                                    "--max-time", "3", "-o", "/dev/null",
+                                    "http://127.0.0.1:3100/synthetic-pf01-enrollment"),
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                   timeout=5, check=False)
+            if probe.returncode == 0:
+                break
+            time.sleep(0.5)
+        else:
+            return False
+        # The existing TLS orchestrator retains its own hosted guards and
+        # business/cleanup failure status. No credentials in argv or report.
+        subprocess.run(("python3", "-m", "py_compile",
+                        "apps/server/tools/pf01_browser_fixture.py",
+                        "apps/server/tools/verify-pf01-pairing.py",
+                        "apps/desktop/tools/ordinary_recovery_smoke.py"),
+                       cwd=ROOT, env=env, check=True, timeout=30)
+        result = subprocess.run(("bash", "tools/verify-agent-upstream-tls.sh"),
+                                cwd=ROOT, env=env, check=False)
+        return result.returncode == 0
+
+    data = pf01_lifecycle_result(sha, work, cleanup)
+    data["kind"] = "PF01_BROWSER_SESSION_ONLY"
+    data["next_cleanup_scope"] = "DIRECT_CHILD_AND_LISTENER"
+    return data
+
+
 def pf01_rehearsal_allowed(env, uid, euid):
     return (uid == euid and ci_allowed(env, uid)
             and env.get("RUNNER_ENVIRONMENT") == "github-hosted"
@@ -466,12 +528,13 @@ def main():
     commands.add_parser("pf01-preflight", help="Read-only candidate VM metadata; never authorizes or starts PF-01")
     commands.add_parser("pf01-lifecycle-rehearsal", help="Hosted Linux CI only: verify owned dummy child and private workspace cleanup")
     commands.add_parser("pf01-postgres-rehearsal", help="Hosted Linux CI only: verify networkless temporary PostgreSQL lifecycle")
+    commands.add_parser("pf01-browser-session", help="Hosted Linux CI only: own Next.js around existing PF-01 TLS probe")
     unit = commands.add_parser("unit", help="Core L1 commands on isolated non-root GitHub Actions only")
     unit.add_argument("scope", choices=tuple(SUITES))
     args = parser.parse_args()
     if args.action == "unit" and not ci_allowed(os.environ, os.getuid()):
         parser.error("Core runner is for isolated CI; use native component commands for local unit work")
-    if args.action in ("pf01-lifecycle-rehearsal", "pf01-postgres-rehearsal") and not pf01_rehearsal_allowed(
+    if args.action in ("pf01-lifecycle-rehearsal", "pf01-postgres-rehearsal", "pf01-browser-session") and not pf01_rehearsal_allowed(
             os.environ, os.getuid(), os.geteuid()):
         parser.error("PF-01 lifecycle rehearsal is isolated hosted Linux CI only")
     sha = source()
@@ -479,11 +542,12 @@ def main():
         if os.environ.get("GITHUB_SHA") != sha:
             parser.error("Checked-out SHA does not match CI source")
         result = run_unit(args.scope, sha)
-    elif args.action in ("pf01-lifecycle-rehearsal", "pf01-postgres-rehearsal"):
+    elif args.action in ("pf01-lifecycle-rehearsal", "pf01-postgres-rehearsal", "pf01-browser-session"):
         if os.environ.get("GITHUB_SHA") != sha:
             parser.error("Checked-out SHA does not match CI source")
-        result = (pf01_lifecycle_rehearsal(sha) if args.action == "pf01-lifecycle-rehearsal"
-                  else pf01_postgres_rehearsal(sha))
+        result = {"pf01-lifecycle-rehearsal": pf01_lifecycle_rehearsal,
+                  "pf01-postgres-rehearsal": pf01_postgres_rehearsal,
+                  "pf01-browser-session": pf01_browser_session}[args.action](sha)
     elif args.action == "pf01-preflight":
         try:
             home = pwd.getpwuid(os.getuid()).pw_dir
