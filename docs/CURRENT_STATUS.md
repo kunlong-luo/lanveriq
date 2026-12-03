@@ -34,15 +34,7 @@
 
 **2026-12-03 维护者批准 PF-01 产品优先/分层结项及本机普通交互观察。** 停止逐轮像素调试；4316010b 普通重启、分页/登出 PASS，旧 ordinary import joint FAIL 保留。c52437d3 Agent #46996648796 105 核心单测/实际导入负测 SUCCESS，core #46996648711 job 143877910502 独立 history 材料交付、撤回短期批准后历史核验/错绑拒绝/实际激活/登出 PASS，browser #46996648677 job 143877906810 SUCCESS；b776b3f5 boundary #46997004689 job 143879021199 19 mutation/9 fixture/51 Rust/2 timeout SUCCESS，native candidate #46997004144 仍 RUNNING（依赖/供应链 jobs PASS）。本机先普通无参数启动、只读核验与可用控件同意/撤回观察；真实注册/宿主信任变更未授权，隔离完整业务仍需准备材料及验收，NOT RUN。PF-01 BLOCKED，71/100、Gate 0/10；本机操作卡、准确证据及历史失败见 ACTIVE PLAN。
 
-**2026-12-03 工程配置维护：** 后端集中依赖仓库、Actuator 只读 health 默认授权配置（741336a7）六项隔离 CI SUCCESS；前批 Web/GPUI 构建配置回归已通过。普通 dev/test/prod 配置与环境保护（9d59ad63）server unit/bootJar #47020098503、集成编译 #47020098468、RD-2 #47020098452 SUCCESS；prod 启动拒绝，实际环境启动 NOT RUN。详见[工程标准配置审计](development/standards.md)。这不是 PF-01 结项或生产许可，评分及 Gate 不变。
-
-**工程配置后续：** Gradle 专项审计（28ec5773）#47021148523 两 jobs SUCCESS，编译缓存命中、受测配置缓存严格复用；依赖摘要仅候选，未启用全局缓存或正式依赖验证。HikariCP 安全默认与 Hibernate 基础配置（5c1b1aa0）PG18 #47023595781、Caddy/PG18 #47023595737、PF-01 TLS #47023595736 SUCCESS；性能容量未验。详见[工程标准](development/standards.md)，PF-01 与 release Gate 不变。
-
-**数据库性能证据：** 设备目录 1/10/100 页请求与权限内外详情单语句预算、HikariCP 数字基线（b5d3cb83）真实 PG18 #47025500392 SUCCESS；11 suites、至少 151 passing、无跳过，池容量 10、获取超时 30s、单次热连接 17µs。未证生产并发容量或尾延迟；详见[工程标准](development/standards.md)。
-
-**连接池有界行为：** 独立两连接临时池三轮饱和/超时/归还/恢复（b0edbe95）PG18 #47026680444 SUCCESS，实际 1002/1000/1000ms、全部恢复；应用池及生产参数未变，不是业务负载容量证明。详见[工程标准](development/standards.md)。
-
-**持久化安全：** 5d3ec798 的 Flyway 初始化、Hibernate 分页保护、事务局部超时回滚与原设置恢复，六项隔离 CI SUCCESS（含 PG18 #47027109642）；未设置生产全局超时或声称性能达标。详见[工程标准](development/standards.md)。
+**2026-12-03 工程配置维护：** dev/test/prod 三种普通环境（prod 拒绝启动），旧专项 Profile 已迁移外部配置/进程内参数；Boot 4.2 forwarded 属性与两 ingress guard 修复（40f2f4ee）8/8 隔离 CI SUCCESS，含 unit #47029722244、PF-01 TLS/browser #47029722235/#47029722324、Caddy/PG18 #47029722264、docs #47029722251。原 TLS/断链失败保留；Gradle 缓存、Actuator、HikariCP 安全基线、查询预算、饱和与事务局部回滚的完整 SHA/CI 见[工程标准](development/standards.md)与其固定历史原文；依赖校验仍未审信、未证生产容量。这不是 PF-01 结项或生产许可。
 
 ## 证据、历史及维护
 

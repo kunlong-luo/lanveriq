@@ -49,13 +49,13 @@ No hardcoded secrets, private employee data in fixtures, hidden monitoring, inse
 
 | 范围 | 当前规则 |
 | --- | --- |
-| Java/Gradle | Java 25 toolchain、UTF-8、BOM、Wrapper JAR/发行版 SHA-256、Maven Central 集中管理 FAIL_ON_PROJECT_REPOS；插件入口保留 Gradle Plugin Portal；弃用警告全量输出。依赖候选未独立审信，不将自动生成摘要当成信任。 |
+| Java/Gradle | 自动用实际解析依赖的 Spring 配置元数据检查已知弃用 YAML 键（不检查所有未知键）；Java 25 toolchain、UTF-8、BOM、Wrapper JAR/发行版 SHA-256、Maven Central 集中管理 FAIL_ON_PROJECT_REPOS；插件入口保留 Gradle Plugin Portal；弃用警告全量输出。依赖候选未独立审信，不将自动生成摘要当成信任。 |
 | 环境 | 公共 application.yml + dev/test/prod 三种普通 Profile；不默认激活 test；dev/test 限定个人 loopback 目标，prod 拒绝启动。专项 mTLS 外部 overlay 显式加载，数据库角色测试直接传入隔离参数；退休 Profile 拒绝启动。运行方式以 [server README](../../apps/server/README.md) 为准。 |
 | HTTP 安全 | loopback、graceful shutdown、Boot 4.2 server.request.header.forwarded.strategy=none；不信任任意转发头。Secure/HttpOnly/SameSite cookie；请求详情和异常/堆栈默认不输出；Actuator 仅显式只读 health，无细节；OpenAPI/Swagger 默认关闭。 |
 | 持久化 | Flyway 唯一迁移、validate-on-migrate、SQL init never、JPA ddl-auto validate、open-in-view=false、show-sql=false、统计默认关闭、集合 fetch 分页保护；原生 JPA SQL 参数绑定、事务回滚与明确 flush/clear；禁止平行 JDBC DAO。 |
 | HikariCP / 性能 | 稳定池名、JMX/暂停关闭；连接池容量和超时保持框架默认，不能用临时两连接池证明业务容量。按 [性能测试](../testing/strategy.md#performance) 测量后再调池、索引、原生 DML 批处理和事务/HTTP 超时；不缓存身份、RBAC 或会话撤销。 |
 | Gradle 缓存 | 编译输出与严格 Configuration Cache 已有隔离实验；仅按需开启，Test 不允许任务输出缓存；正式验收仍需实际执行。全局缓存、跨 runner 配置缓存和未经审查的依赖校验不启用。 |
-| Web | 唯一 apps/web，strict TypeScript、next typegen、Node 24.x、pnpm 锁、standalone 与断开 Pages 分离；不绕过类型检查或生产 owner 路由限制。 |
+| Web | 唯一 apps/web，strict TypeScript、next typegen、Node 24.x、pnpm 锁、standalone 与断开 Pages 分离；不绕过类型检查或生产 owner 路由限制。保留独立 tsconfig.contract.json（生成契约单独验收）、components.json（组件 CLI 配置）、postcss.config.mjs（Tailwind 4 构建）；生成 next-env.d.ts/.next 不追踪。dev:local 是兼容别名；未完成所有调用审计前不删。 |
 | Agent / Desktop | Rust 独立工具链与 Cargo.lock；桌面 rust-version 1.100 为政策下限，非实测更老版本 MSRV；GPUI 锁和包身份保持不变，XDG 图标/工具链与工程检查单独验收。 |
 
 依赖准入：保持模块化单体与 JPA 事务边界；Redis 仅默认 OFF 的短 TTL 提示/健康检查，非权威；不新增 Kafka、InfluxDB、空间分析、通用规则引擎、云 SDK 或无实际消费者的监控代理。PKCS#10 使用成熟 BC/JCA，限流用 Bucket4j/Caffeine，不缓存授权；不无条件设 83% 覆盖率门槛。详见 [technology](technology.md)、[测试策略](../testing/strategy.md) 及 [AGENTS](../../AGENTS.md)。
@@ -66,8 +66,8 @@ No hardcoded secrets, private employee data in fixtures, hidden monitoring, inse
 
 - 过去所有工程配置增量的准确 SHA、CI、首轮失败、缓存计时、PG18 证据与安全约束，保留于[精简前固定全文](https://github.com/kunlong-luo/lanveriq/blob/250e2a871bc39c7bc693e8f8ee3d318c72453c49/docs/development/standards.md)；此处不再累计每日流水。
 - 1716ec6a 专项 Profile 迁移：PG18 #47027997803、PF-01 TLS #47027997578、browser #47027997671、Caddy/PG18 #47027997700、MVP-13 owner Web #47027997611 SUCCESS；原 unit #47027997741 FAIL（Caddy 静态旧路径），250e2a87 修复后的 unit #47028273287 与 docs #47028273151 SUCCESS。原失败保留；本机专用 IDEA 参数需按 README 更新。
-- 43b7dbbe 迁移 Boot 4.2 forwarded property，新增四 YAML 及实际上下文断言；compile #47029139006、RD-2 #47029138946 SUCCESS，unit #47029139044、PG18 #47029138980、PF-01 TLS #47029138969、Caddy/PG18 #47029139030 待复核。不宣称全部弃用属性已经清除。
+- 43b7dbbe 初迁移 Boot 4.2 forwarded property，unit #47029139044、PG18 #47029138980、compile #47029139006、RD-2 #47029138946 SUCCESS；真实 PF-01 #47029138969、Caddy/PG18 #47029139030 FAIL（guard 仍读取旧属性，拒绝启动）。5be1b6b6 docs #47029483580、Web fast #47029483618 FAIL（历史 DSL 相对断链）。修复 40f2f4ee 八项 SUCCESS：unit #47029722244、compile #47029722236、RD-2 #47029722358、docs #47029722251、Web #47029722233、PF-01 TLS #47029722235、PF-01 browser #47029722324、Caddy/PG18 #47029722264；原失败保留。Agent/Enrollment guard 要求新属性显式 none、旧属性不存在，负测覆盖非 none 及新旧并存。
 - 本次文档收敛：移除旧 local 示例和历史 Gradle 示例全文；历史 backend-stack 保留轻量兼容入口，实际配置、版本与规则分别见 server README、technology 和本页。未自动删除本机忽略的 application-local.yml、独立安全证据或 Tauri 通用安全实验。后续继续审计前端/桌面/Agent 冗余配置和独立历史资料引用，避免按名称批量删除。
+- 45853ec2 增加 BundledConfigurationMetadataTest：复用 Boot YAML loader、现有 Jackson 及实际依赖 META-INF/spring-configuration-metadata.json，检查四个普通 YAML 与外部 mTLS overlay 的精确已知弃用键（含 list 索引）；正向确认新旧 forwarded key 元数据存在、负例拒绝旧键；仅输出文件名/键名，不读取宿主私有配置或解析秘密。unit #47030395616、RD-2 #47030395605 待复核。依据 [官方 metadata format](https://docs.spring.io/spring-boot/specification/configuration-metadata/format.html)。不保证未知键、已移除且无元数据的键、任意环境/CLI 覆盖或所有第三方配置合法。
 - 待完成：可信依赖校验、实测 SQL 批处理/执行计划/全链路超时、日志与配置属性校验、前端与桌面构建规范。**PF-01 BLOCKED、G-05 FROZEN、71/100、Gate 0/10；生产 OFF。**
 
-- 首轮 43b7dbbe unit #47029139044、PG18 #47029138980 SUCCESS，但真实 PF-01 TLS #47029138969 FAIL：入口 guard 尚读取旧属性，按 fail-closed 拒绝启动；不计 TLS PASS。文档精简 5be1b6b6 docs #47029483580、Web fast #47029483618 FAIL：D0 历史 documentation-gate 仍链接已退休 DSL 文档。修复迁移 Agent/Enrollment 两 guard 与 fixtures，要求新属性显式 none 且旧属性不存在，新增 web-server/framework/native/空值及旧属性并存负测；历史链接改为固定 SHA。保留原失败，修复后的真实 TLS 与文档 CI 待核实。
