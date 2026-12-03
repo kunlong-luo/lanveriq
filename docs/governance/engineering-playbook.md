@@ -12,7 +12,7 @@
 
 ## 每次任务的固定工作流
 - **核对**：当下 `main`、[CURRENT_STATUS](../CURRENT_STATUS.md)、相关源码/测试、[ADR](../architecture/adrs/README.md)、[发布差距](../planning/release-gap-register.md)。
-- **定义**：功能范围、不可打开的生产能力、角色/设备/会话/数据边界和能自动断言的失败路径。
+- **定义**：功能范围、不可打开的生产能力、角色/设备/会话/数据边界和能自动断言的失败路径；新增路径必须先应用 [目录与文档准入](document-lifecycle.md#新增目录与文档准入)，能更新既有权威就不创建。
 - **实现**：优先维护好的上游库；认证/证书/权限/数据库/ACK 同时写负向测试。Flyway 只向前迁移，校对历史升级计数和回滚，数据库审计真正原子化。
 - **证据**：L1 真实执行单元/类型，L2 disposable PG18/Caddy/TLS/Agent/Chromium，L3 授权 Pop!_OS 实机/实际组织审查。报告精确 **功能 SHA、workflow/run ID、环境、PASS/FAIL/PENDING/NOT RUN**。不能借另一 SHA/只编译/伪造 XML/未触发工作流说 PASS。
 - **文档**：每次功能改动同步 SPEC、CURRENT_STATUS、相关发布 Gate 和接口/测试规范；架构取舍写 ADR（有 Alternatives/Status/Supersedes），详见 [文档生命周期](document-lifecycle.md)。

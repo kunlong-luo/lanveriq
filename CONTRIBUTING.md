@@ -11,6 +11,8 @@ Read [AGENTS](AGENTS.md), [CURRENT_STATUS](docs/CURRENT_STATUS.md), [engineering
 - Security and database changes require actual negative tests and appropriate L1/L2 evidence on the **same functional SHA**. Cite workflow run ID/link and exact PASS/FAIL/PENDING/NOT RUN. A path-filtered test is NOT RUN; docs-only CI is not a substitute. Follow [test strategy](docs/testing/strategy.md).
 - Update subsystem SPEC, [CURRENT_STATUS](docs/CURRENT_STATUS.md) and any affected release Gate. Docs use [documentation verification](.github/workflows/docs-governance.yml). Preserve historical CI FAIL and archived links when deleting obsolete docs; use the [keep/delete directory audit](docs/governance/repository-layout-audit-2026-11-24.md). Keep root and subproject READMEs concise.
 
+- Before creating a directory, document or root file, apply [repository admission](docs/governance/document-lifecycle.md#新增目录与文档准入). Reuse current authority first; register only justified exact paths in [repository-paths.json](docs/governance/repository-paths.json). New application/build roots or architecture categories require explicit maintainer approval. The all-push governance check is mandatory; it is not a substitute for review.
+
 ## Safety, reporting and licensing
 No employee data, secrets, real cert signer keys, covert monitoring, live endpoints or recordings in tests/logs. Production Agent networking, collection, auto-recovery, RustDesk RD-2, CA issuance, FIDO trusted source and real WebAuthn MFA remain OFF. [Private vulnerability reporting](SECURITY.md).
 

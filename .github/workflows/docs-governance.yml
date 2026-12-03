@@ -1,38 +1,9 @@
 name: Documentation authority and safety gate
+# Every push/PR must check the tracked tree, not only known documentation paths.
 on:
   push:
     branches: [main]
-    paths:
-      - 'docs/**'
-      - 'AGENTS.md'
-      - 'CONTRIBUTING.md'
-      - 'SECURITY.md'
-      - 'README.md'
-      - 'README.zh.md'
-      - 'CHANGELOG.md'
-      - 'apps/web/README.md'
-      - 'apps/server/README.md'
-      - 'apps/agent/README.md'
-      - 'apps/desktop/README.md'
-      - 'apps/web/scripts/verify-documentation-baseline.mjs'
-      - 'apps/web/scripts/test_verify_documentation_baseline.mjs'
-      - '.github/workflows/docs-governance.yml'
   pull_request:
-    paths:
-      - 'docs/**'
-      - 'AGENTS.md'
-      - 'CONTRIBUTING.md'
-      - 'SECURITY.md'
-      - 'README.md'
-      - 'README.zh.md'
-      - 'CHANGELOG.md'
-      - 'apps/web/README.md'
-      - 'apps/server/README.md'
-      - 'apps/agent/README.md'
-      - 'apps/desktop/README.md'
-      - 'apps/web/scripts/verify-documentation-baseline.mjs'
-      - 'apps/web/scripts/test_verify_documentation_baseline.mjs'
-      - '.github/workflows/docs-governance.yml'
 permissions:
   contents: read
 jobs:
@@ -46,7 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Check authoritative documentation and local links
+      - name: Check tracked directory/document admission, authority and local links
         run: |
           node apps/web/scripts/verify-documentation-baseline.mjs
           node --test apps/web/scripts/test_verify_documentation_baseline.mjs

@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -202,6 +203,7 @@ export const retiredRepositoryPaths = [
   'pom.xml',
   'mvnw',
   'apps/server/contract-client-check',
+  'apps/server/config/acceptance/upstream-mtls.yml',
   'apps/server/config/application-local.example.yml',
   'docs/development/backend-gradle-reference.md',
   'docs/development/pagevela-reference.md',
@@ -230,6 +232,78 @@ export const conciseLivePages = [
   { path: 'docs/planning/project-scorecard.md', maxLines: 55, maxBytes: 5500,
     forbidden: /^\*\*20\d\d-\d\d-\d\d L2B-/m },
 ];
+
+// Exact tracked-path inventory; no network or filesystem traversal into private,
+// ignored, build or dependency directories. The baseline is historical, not a
+// claim of approval for every old path. New entries need a recorded decision.
+export const repositoryPathRegistry = 'docs/governance/repository-paths.json';
+const isDocument = path => path.startsWith('docs/') || /\.(md|mdx|rst|adoc)$/i.test(path);
+const safePath = path => typeof path === 'string' && path.length > 0 &&
+  !/[\\\\*?\[\]{}\x00-\x1f]/.test(path) &&
+  path.split('/').every(part => part !== '' && part !== '.' && part !== '..');
+const inventoryKinds = { directory: 'directories', 'root-file': 'rootFiles', document: 'documents' };
+
+export function verifyTrackedPathPolicy(paths, registry) {
+  if (!Array.isArray(paths) || !registry || registry.schemaVersion !== 1 ||
+      !/^[0-9a-f]{40}$/.test(registry.baselineSha ?? '') ||
+      !registry.existing || !Array.isArray(registry.additions)) {
+    throw new Error('Invalid repository path registry');
+  }
+  const files = new Set();
+  const directories = new Set();
+  for (const path of paths) {
+    if (!safePath(path) || files.has(path)) throw new Error('Invalid or duplicate tracked path: ' + path);
+    files.add(path);
+    const parts = path.split('/');
+    for (let i = 1; i < parts.length; i++) directories.add(parts.slice(0, i).join('/'));
+  }
+  const actual = {
+    directories,
+    rootFiles: new Set(paths.filter(path => !path.includes('/'))),
+    documents: new Set(paths.filter(path => path.includes('/') && isDocument(path))),
+  };
+  const declared = { directories: new Set(), rootFiles: new Set(), documents: new Set() };
+  function register(kind, path) {
+    const group = inventoryKinds[kind];
+    if (!group || !safePath(path) || declared[group].has(path)) {
+      throw new Error('Invalid or duplicate registered path: ' + path);
+    }
+    if (!actual[group].has(path)) throw new Error('Stale registered ' + kind + ': ' + path);
+    declared[group].add(path);
+  }
+  for (const [kind, group] of Object.entries(inventoryKinds)) {
+    if (!Array.isArray(registry.existing[group])) throw new Error('Invalid baseline path list: ' + group);
+    for (const path of registry.existing[group]) register(kind, path);
+  }
+  for (const entry of registry.additions) {
+    if (!entry || typeof entry.purpose !== 'string' || entry.purpose.trim().length < 12 ||
+        typeof entry.decision !== 'string' || entry.decision.trim().length < 12 ||
+        !safePath(entry.authority) || entry.authority === entry.path ||
+        !files.has(entry.authority) || !/\.md$/i.test(entry.authority)) {
+      throw new Error('New path requires purpose, existing authority and decision: ' + entry?.path);
+    }
+    if (entry.kind === 'document' && !entry.path.startsWith('docs/') &&
+        !entry.path.endsWith('/README.md')) {
+      throw new Error('Project documents belong under docs/ or a component README: ' + entry.path);
+    }
+    register(entry.kind, entry.path);
+  }
+  for (const [kind, group] of Object.entries(inventoryKinds)) {
+    for (const path of actual[group]) {
+      if (!declared[group].has(path)) throw new Error('Unregistered ' + kind + ': ' + path);
+    }
+  }
+  return true;
+}
+
+export function verifyTrackedRepositoryPaths(root) {
+  const raw = execFileSync('git', ['ls-files', '-z', '--cached'], {
+    cwd: root, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024,
+  });
+  const paths = raw.split('\0').filter(Boolean);
+  const registry = JSON.parse(readFileSync(join(root, repositoryPathRegistry), 'utf8'));
+  return verifyTrackedPathPolicy(paths, registry);
+}
 
 export function verifyRepositoryLayout(root) {
   for (const path of requiredRepositoryPaths) {
@@ -369,6 +443,7 @@ if (process.argv[1] && resolve(process.argv[1]) === here) {
   verifyLocalDocumentationLinks(root);
   verifyAllDocumentationLinks(root);
   verifyRepositoryLayout(root);
+  verifyTrackedRepositoryPaths(root);
   verifyNoRetiredSnapshotLinks(root);
   console.log('PASS: canonical documents, ALL docs local links, release boundaries and directory inventory verified');
 }

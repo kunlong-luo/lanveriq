@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { documentationRequirements, verifyDocumentationBaseline,
   verifyLocalDocumentationLinks, verifyRepositoryLayout,
   requiredRepositoryPaths, conciseLivePages,
-  verifyNoRetiredSnapshotLinks, verifyAllDocumentationLinks } from './verify-documentation-baseline.mjs';
+  verifyNoRetiredSnapshotLinks, verifyAllDocumentationLinks, verifyTrackedPathPolicy,
+  verifyTrackedRepositoryPaths } from './verify-documentation-baseline.mjs';
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'lanveriq-docs-current-'));
@@ -247,4 +248,50 @@ test('all three historical plans must use pinned Git links, not retired live rel
   write('docs/security/references/notes.md',
     '[pinned original](https://github.com/kunlong-luo/lanveriq/blob/cea6cfd4/docs/planning/roadmap.md)');
   assert.equal(verifyNoRetiredSnapshotLinks(root), true);
+});
+
+
+test('tracked repository path registry matches the real Git index', () => {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+  assert.equal(verifyTrackedRepositoryPaths(root), true);
+});
+
+test('new directories and documents require exact recorded purpose and decision', () => {
+  const registry = {
+    schemaVersion: 1, baselineSha: 'a'.repeat(40),
+    existing: { directories: ['apps', 'apps/web', 'docs'],
+      rootFiles: ['README.md'], documents: ['docs/README.md'] },
+    additions: [],
+  };
+  const paths = ['README.md', 'apps/web/package.json', 'docs/README.md'];
+  assert.equal(verifyTrackedPathPolicy(paths, registry), true);
+  // Existing directories do not require an entry for every source file.
+  assert.equal(verifyTrackedPathPolicy([...paths, 'apps/web/new.ts'], registry), true);
+  assert.throws(() => verifyTrackedPathPolicy([...paths, 'apps/web/extra/new.ts'], registry),
+    /Unregistered directory/);
+  assert.throws(() => verifyTrackedPathPolicy([...paths, 'docs/duplicate.md'], registry),
+    /Unregistered document/);
+  assert.throws(() => verifyTrackedPathPolicy([...paths, 'notes.txt'], registry),
+    /Unregistered root-file/);
+  const item = { kind: 'directory', path: 'apps/web/extra',
+    purpose: 'A separate domain module with justified ownership',
+    authority: 'docs/README.md', decision: 'Maintainer reviewed the scope and approved this directory' };
+  const next = { ...registry, additions: [item] };
+  assert.equal(verifyTrackedPathPolicy([...paths, 'apps/web/extra/new.ts'], next), true);
+  assert.throws(() => verifyTrackedPathPolicy(paths, next), /Stale registered directory/);
+  for (const invalid of [{ ...item, purpose: '' }, { ...item, decision: '' },
+                         { ...item, authority: 'docs/missing.md' }]) {
+    assert.throws(() => verifyTrackedPathPolicy([...paths, 'apps/web/extra/new.ts'],
+      { ...registry, additions: [invalid] }), /requires purpose/);
+  }
+  assert.throws(() => verifyTrackedPathPolicy([...paths, 'apps/web/extra/new.ts'],
+    { ...registry, additions: [{ ...item, path: 'apps/web/*' }] }), /Invalid or duplicate registered path/);
+  const outside = { ...item, kind: 'document', path: 'apps/web/random.md' };
+  assert.throws(() => verifyTrackedPathPolicy([...paths, outside.path],
+    { ...registry, additions: [outside] }), /Project documents belong/);
+  const doc = { ...item, kind: 'document', path: 'docs/unique.md' };
+  assert.equal(verifyTrackedPathPolicy([...paths, doc.path],
+    { ...registry, additions: [doc] }), true);
+  assert.throws(() => verifyTrackedPathPolicy([...paths, doc.path],
+    { ...registry, additions: [doc, doc] }), /Invalid or duplicate registered path/);
 });
