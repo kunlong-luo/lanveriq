@@ -50,6 +50,19 @@ class OrdinaryEnvironmentConfigurationTest {
     }
 
     @Test
+    void devAndLayeredMtlsReuseTheRedisTargetGuard() {
+        assertDoesNotThrow(() -> OrdinaryEnvironmentConfiguration.requireAllowedEnvironment(
+                dev().withProperty("lanveriq.redis.enabled", "true")
+                        .withProperty("spring.data.redis.password", "synthetic-only")));
+        assertThrows(IllegalStateException.class, () -> OrdinaryEnvironmentConfiguration.requireAllowedEnvironment(
+                dev().withProperty("lanveriq.redis.enabled", "true")));
+        assertThrows(IllegalStateException.class, () -> OrdinaryEnvironmentConfiguration.requireAllowedEnvironment(
+                mtls("dev", "mtls").withProperty("lanveriq.redis.enabled", "true")
+                        .withProperty("spring.data.redis.password", "synthetic-only")
+                        .withProperty("spring.data.redis.url", "redis://other.invalid:6379")));
+    }
+
+    @Test
     void prodRejectsContextEvenWithExternalOverrides() {
         new ApplicationContextRunner()
                 .withUserConfiguration(OrdinaryEnvironmentConfiguration.class)

@@ -38,6 +38,8 @@
 
 **统一基础配置（2026-12-03）：** 参考 [Merchivra 工程规范（固定参考 SHA）](https://github.com/kunlong-luo/merchivra/blob/771fb18a31895050131b4799fcf5c59e91c646e6/docs/governance/engineering-standards.md) 的共享基础设施、每项目独立库和 LOG-01。公共 application.yml 统一 JDBC、Redis（一个现有实例、逻辑库 0、项目键前缀、单一显式开关默认 OFF）与 Boot-managed SLF4J/Logback INFO；禁止 SQL/绑定/提取、HTTP wire、完整敏感请求日志，默认 stdout，显式文件滚动 10MB/7 日周期/100MB 归档上限，prod 保留 ECS stdout 但拒绝启动。真实凭据不进 Git；现有 test fixture 仅个人开发，真实数据前另行审计/备份/轮换。禁止共享另一项目的库、角色、密码或清空 Redis，键前缀不是 ACL；事务审计与运行日志分离。保留现有 LANVERIQ_* 契约，不照搬 Merchivra 的独立 test profile 语义或生产接入。实际配置元数据、继承、退役路径与拒绝条件由现有测试验证；真实 Redis/日志采集及生产容量仍待验。
 
+**配置启动边界（2026-12-03）：** 参考 Merchivra 的 Boot Binder 早期校验，复用既有 dev/test 及 mtls 叠加目标 guard。Redis 启用时仅接受本机 127.0.0.1:6379/DB0、外部非空密码、关闭 repositories；拒绝 URL、Sentinel、Cluster 替代目标，健康开关必须与业务开关一致。绑定错误固定分类，不附原始异常或配置值。独立合成 mtls 与 prod 既有边界不变；此为属性检查，不是连接、ACL 或日志脱敏的实测证明。
+
 ## Naming
 Rust: snake_case modules, PascalCase types; Java: conventional packages such as `com.lanveriq.server.devices`; frontend: feature folders and explicitly named hooks/components. API resources kebab-case; JSON field names snake_case across server and agent with documented mapping in TS client. UUID device/event identifiers, UTC timestamps.
 

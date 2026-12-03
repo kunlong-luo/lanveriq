@@ -122,6 +122,7 @@ Bash shell used to start Java, read the configured Redis password into
 `LANVERIQ_REDIS_PASSWORD` using `read -rsp` and export it, then set
 `LANVERIQ_REDIS_ENABLED=true` before `./gradlew bootRun`. No Redis password
 must be committed, echoed in logs, or copied from public examples.
+For dev/test, the early Boot configuration guard requires the effective Redis target to be 127.0.0.1:6379/DB0 with a nonblank external password when enabled, no alternative URL/Sentinel/Cluster configuration, repositories disabled and the health gate consistent. This is configuration validation, not proof of actual server authentication or ACL.
 
 The shared Redis image is configured with `allkeys-lru`. Cache misses and
 loss of hints must always trigger authorized PostgreSQL/REST reconciliation;

@@ -1,6 +1,8 @@
 package com.lanveriq.server;
 
 import java.util.Arrays;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -37,6 +39,34 @@ class LocalTestProfileConfiguration {
                 || !USER.equals(env.getProperty("spring.flyway.user", USER))
                 || !env.getProperty("spring.datasource.jndi-name", "").isBlank()) {
             throw new IllegalStateException("development profiles require the dedicated loopback development database and listener");
+        }
+        requireSharedRedis(env);
+    }
+
+    private static void requireSharedRedis(Environment env) {
+        // Inspect effective relaxed binding, not only literal YAML. No network
+        // access here. Keep credentials and potentially sensitive URLs out of errors.
+        boolean valid;
+        try {
+            var binder = Binder.get(env);
+            boolean enabled = binder.bind("lanveriq.redis.enabled", Boolean.class).orElse(false);
+            boolean health = binder.bind("management.health.redis.enabled", Boolean.class).orElse(enabled);
+            valid = health == enabled && (!enabled || (
+                    "127.0.0.1".equals(binder.bind("spring.data.redis.host", String.class).orElse("127.0.0.1"))
+                    && binder.bind("spring.data.redis.port", Integer.class).orElse(6379) == 6379
+                    && binder.bind("spring.data.redis.database", Integer.class).orElse(0) == 0
+                    && !binder.bind("spring.data.redis.password", String.class).orElse("").isBlank()
+                    && !binder.bind("spring.data.redis.repositories.enabled", Boolean.class).orElse(false)
+                    && !binder.bind("spring.data.redis.url", String.class).isBound()
+                    && !binder.bind("spring.data.redis.sentinel.master", String.class).isBound()
+                    && !binder.bind("spring.data.redis.sentinel.nodes", Bindable.listOf(String.class)).isBound()
+                    && !binder.bind("spring.data.redis.cluster.nodes", Bindable.listOf(String.class)).isBound()));
+        } catch (RuntimeException ignored) {
+            // Binding exceptions can contain the original input value.
+            throw new IllegalStateException("invalid local Redis configuration");
+        }
+        if (!valid) {
+            throw new IllegalStateException("local Redis requires the single authenticated loopback service and consistent health gate");
         }
     }
 }

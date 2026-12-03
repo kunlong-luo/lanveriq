@@ -46,6 +46,43 @@ class LocalTestProfileConfigurationTest {
     }
 
     @Test
+    void redisRequiresExplicitAuthenticatedSingleLocalTarget() {
+        assertDoesNotThrow(() -> LocalTestProfileConfiguration.requireLocalTarget(valid()));
+        var enabled = valid().withProperty("lanveriq.redis.enabled", "true")
+                .withProperty("spring.data.redis.password", "synthetic-only");
+        assertDoesNotThrow(() -> LocalTestProfileConfiguration.requireLocalTarget(enabled));
+        for (var entry : Map.ofEntries(
+                Map.entry("spring.data.redis.host", "other.invalid"),
+                Map.entry("spring.data.redis.port", "6380"),
+                Map.entry("spring.data.redis.port", "invalid-secret-canary"),
+                Map.entry("spring.data.redis.database", "1"),
+                Map.entry("spring.data.redis.password", " "),
+                Map.entry("spring.data.redis.repositories.enabled", "true"),
+                Map.entry("spring.data.redis.url", "redis://secret-canary@other.invalid:6379"),
+                Map.entry("spring.data.redis.sentinel.master", "other"),
+                Map.entry("spring.data.redis.sentinel.nodes[0]", "other.invalid:26379"),
+                Map.entry("spring.data.redis.cluster.nodes[0]", "other.invalid:6379"),
+                Map.entry("management.health.redis.enabled", "false")).entrySet()) {
+            var invalid = valid().withProperty("lanveriq.redis.enabled", "true")
+                    .withProperty("spring.data.redis.password", "synthetic-only")
+                    .withProperty(entry.getKey(), entry.getValue());
+            var failure = assertThrows(IllegalStateException.class, () ->
+                    LocalTestProfileConfiguration.requireLocalTarget(invalid), entry.getKey());
+            assertFalse(failure.toString().contains("secret-canary"));
+            assertEquals(null, failure.getCause());
+        }
+        assertThrows(IllegalStateException.class, () -> LocalTestProfileConfiguration.requireLocalTarget(
+                valid().withProperty("lanveriq.redis.enabled", "true")));
+        assertThrows(IllegalStateException.class, () -> LocalTestProfileConfiguration.requireLocalTarget(
+                valid().withProperty("management.health.redis.enabled", "true")));
+        var relaxed = valid();
+        relaxed.getPropertySources().addFirst(new org.springframework.core.env.SystemEnvironmentPropertySource(
+                "synthetic-env", Map.of("LANVERIQ_REDIS_ENABLED", "true",
+                        "SPRING_DATA_REDIS_PASSWORD", "synthetic-only", "SPRING_DATA_REDIS_DATABASE", "2")));
+        assertThrows(IllegalStateException.class, () -> LocalTestProfileConfiguration.requireLocalTarget(relaxed));
+    }
+
+    @Test
     void onlyDedicatedLocalTargetsAllowed() {
         assertDoesNotThrow(() -> LocalTestProfileConfiguration.requireLocalTarget(valid()));
         var layered = valid();
