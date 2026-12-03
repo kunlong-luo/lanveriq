@@ -127,7 +127,7 @@ class LocalBackupEvidenceTests(unittest.TestCase):
 @unittest.skipUnless(sys.platform.startswith("linux"), "Linux CI shell contract")
 class CrossRunnerBindingTests(unittest.TestCase):
     def test_reject_each_invalid_binding_before_archive_or_docker(self):
-        script = Path(__file__).resolve().parents[1] / "apps/server/tools/verify-pg18-cross-runner-recovery.sh"
+        script = Path(__file__).resolve().parents[1] / "tools/verify-pg18-cross-runner-recovery.sh"
         host = subprocess.check_output(["hostname"], text=True).strip()
         sha = "a" * 40
         boot_digest = hashlib.sha256(Path("/proc/sys/kernel/random/boot_id").read_text().strip().encode()).hexdigest()

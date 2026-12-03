@@ -3,7 +3,7 @@
 # This never authorizes production restore, independent WORM or RPO/RTO.
 set -Eeuo pipefail
 umask 077
-ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 if [[ $# -ne 1 || "$GITHUB_ACTIONS" != true || "$RUNNER_OS" != Linux ||
       "$LANVERIQ_SYNTHETIC_CROSS_RUNNER_RECOVERY" != 1 ||
       "$1" != "$RUNNER_TEMP/lanveriq-g08-received" ]]; then

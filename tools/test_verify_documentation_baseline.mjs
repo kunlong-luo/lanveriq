@@ -373,6 +373,16 @@ test('reports every retired executable reference file without source contents', 
   });
 });
 
+test('rejects the retired recovery entrypoint and accepts the shared path', t => {
+  const { root, write } = fixture(t);
+  const workflow = '.github/workflows/linux-batch-a-caddy-pg18-acceptance.yml';
+  write(workflow, 'run: bash apps/server/tools/verify-pg18-cross-runner-recovery.sh');
+  assert.throws(() => verifyRetiredToolReferences(root, [workflow]),
+    /Retired tool reference in tracked source/);
+  write(workflow, 'run: bash tools/verify-pg18-cross-runner-recovery.sh');
+  assert.equal(verifyRetiredToolReferences(root, [workflow]), true);
+});
+
 test('checks all tracked executable references in the real repository', () => {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   assert.equal(verifyTrackedToolReferences(root), true);
