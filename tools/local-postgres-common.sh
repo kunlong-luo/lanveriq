@@ -15,7 +15,7 @@ local_pg_require_terminal() {
 local_pg_confirm() {
     local choice
     printf '%s\n' "$1"
-    read -r -p "Type '$2' to proceed: " choice
+    IFS= read -r -p "Type '$2' to proceed: " choice
     [[ "$choice" == "$2" ]] || fail 'Cancelled; no further database changes.'
 }
 
