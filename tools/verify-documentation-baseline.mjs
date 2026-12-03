@@ -365,9 +365,13 @@ export function verifyRepositoryLayout(root) {
 
 export function verifyLocalDocumentationLinks(root, entries = documentationLinkEntries) {
   const rootPath = resolve(root);
+  const failures = new Set();
   for (const path of entries) {
     const file = resolve(rootPath, path);
-    if (!existsSync(file)) throw new Error('Documentation link source missing: ' + path);
+    if (!existsSync(file)) {
+      failures.add('Documentation link source missing: ' + path);
+      continue;
+    }
     const contents = readFileSync(file, 'utf8');
     for (const match of contents.matchAll(/\]\(([^)]+)\)/g)) {
       const raw = match[1].trim();
@@ -376,10 +380,11 @@ export function verifyLocalDocumentationLinks(root, entries = documentationLinkE
       const target = resolve(dirname(file), reference);
       if ((!target.startsWith(rootPath + sep) && target !== rootPath)
           || !existsSync(target)) {
-        throw new Error('Broken local documentation link: ' + path + ' -> ' + raw);
+        failures.add('Broken local documentation link: ' + path + ' -> ' + raw);
       }
     }
   }
+  if (failures.size) throw new Error([...failures].sort().join('\n'));
   return true;
 }
 
@@ -458,15 +463,17 @@ export const retiredToolReferences = [
 ];
 
 export function verifyRetiredToolReferences(root, paths) {
+  const failures = new Set();
   for (const path of paths) {
     if (path === 'tools/verify-documentation-baseline.mjs' ||
         path === 'tools/test_verify_documentation_baseline.mjs') continue;
     if (!/\.(?:py|sh|bash|ya?ml|mjs|cjs|js|ts|tsx|java|gradle|kts|json|toml|rs|ps1)$/.test(path)) continue;
     const source = readFileSync(join(root, path), 'utf8');
     if (retiredToolReferences.some(pattern => pattern.test(source))) {
-      throw new Error('Retired tool reference in tracked source: ' + path);
+      failures.add('Retired tool reference in tracked source: ' + path);
     }
   }
+  if (failures.size) throw new Error([...failures].sort().join('\n'));
   return true;
 }
 

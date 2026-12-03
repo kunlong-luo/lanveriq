@@ -149,6 +149,20 @@ test('rejects broken links in newly active engineering rules', t => {
     /Broken local documentation link/);
 });
 
+test('reports all distinct broken local links across documents in one run', t => {
+  const { root, write } = fixture(t);
+  write('docs/testing/one.md', '[a](missing-one.md) [a again](missing-one.md)');
+  write('docs/testing/two.md', '[b](missing-two.md)');
+  assert.throws(() => verifyLocalDocumentationLinks(root,
+    ['docs/testing/two.md', 'docs/testing/one.md', 'docs/testing/absent.md']), error => {
+    assert.match(error.message, /one\.md -> missing-one\.md/);
+    assert.match(error.message, /two\.md -> missing-two\.md/);
+    assert.match(error.message, /Documentation link source missing: docs\/testing\/absent\.md/);
+    assert.equal(error.message.split('one.md -> missing-one.md').length, 2);
+    return true;
+  });
+});
+
 test('current documentation index and two READMEs resolve all relative links', () => {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   assert.equal(verifyLocalDocumentationLinks(root), true);
@@ -344,6 +358,19 @@ test('rejects retired shared-tool references in executable source, not historica
   write(workflow, 'run: python3 apps/server/tools/pg_backup_evidence.py');
   assert.throws(() => verifyRetiredToolReferences(root, [source, workflow, history]),
     /Retired tool reference in tracked source/);
+});
+
+test('reports every retired executable reference file without source contents', t => {
+  const { root, write } = fixture(t);
+  const a = 'tools/fixture-a.py', b = 'tools/fixture-b.sh';
+  write(a, 'private-marker apps/server/tools/verify-synthetic-console-browser.py');
+  write(b, 'private-marker apps/web/tools/local-owner-renewal.py');
+  assert.throws(() => verifyRetiredToolReferences(root, [b, a]), error => {
+    assert.match(error.message, /tools\/fixture-a\.py/);
+    assert.match(error.message, /tools\/fixture-b\.sh/);
+    assert.doesNotMatch(error.message, /private-marker/);
+    return true;
+  });
 });
 
 test('checks all tracked executable references in the real repository', () => {

@@ -2,7 +2,7 @@
 
 **ACTIVE SPEC + VERIFIED L2 EVIDENCE · 2026-11-24 · 仅隔离合成验收 · FULL-CHAIN PASS（指定功能 SHA）· v0.1 NOT RELEASE READY。**
 
-适用范围：`main`；复用 [Linux Batch A](../../.github/workflows/linux-batch-a-caddy-pg18-acceptance.yml)、[真实双跳 TLS/PG18 脚本](../../apps/server/tools/verify-agent-upstream-tls.sh)、[Rust 单次合成 Agent](../../apps/agent/examples/linux_batch_a_http_synthetic.rs)、[Console Chromium 验收](../../apps/server/tools/verify-synthetic-console-browser.py) 和 [Next.js 只在 CI 临时挂载的受权 UI 候选](../../apps/web/src/staged-console-workspace.tsx)。本规范是保留拒绝条件的集成验收契约，**其当前功能 SHA 已实际通过单次合成 L2**；这不授权任何正式设备或控制台生产能力。状态依据 [CURRENT_STATUS](../CURRENT_STATUS.md)，发布门禁依据 [release-gap register](../planning/release-gap-register.md)。
+适用范围：`main`；复用 [Linux Batch A](../../.github/workflows/linux-batch-a-caddy-pg18-acceptance.yml)、[真实双跳 TLS/PG18 脚本](../../apps/server/tools/verify-agent-upstream-tls.sh)、[Rust 单次合成 Agent](../../apps/agent/examples/linux_batch_a_http_synthetic.rs)、[Console Chromium 验收](../../tools/verify-synthetic-console-browser.py) 和 [Next.js 只在 CI 临时挂载的受权 UI 候选](../../apps/web/src/staged-console-workspace.tsx)。本规范是保留拒绝条件的集成验收契约，**其当前功能 SHA 已实际通过单次合成 L2**；这不授权任何正式设备或控制台生产能力。状态依据 [CURRENT_STATUS](../CURRENT_STATUS.md)，发布门禁依据 [release-gap register](../planning/release-gap-register.md)。
 
 ## 一项 P0，不是五项互不相干的绿色测试
 
@@ -44,7 +44,7 @@
 
 - **功能源码 SHA**：[2380a6a748b8cb57a8d96a64640d47aac7f63ce0](https://github.com/kunlong-luo/lanveriq/commit/2380a6a748b8cb57a8d96a64640d47aac7f63ce0)，[Linux Batch A #45360530843](https://github.com/kunlong-luo/lanveriq/actions/runs/45360530843) attempt 1 **overall SUCCESS**，两项 L2 jobs **SUCCESS**（Ubuntu24 GitHub runner、Rust 1.100、Java25、实际 Caddy2.11.7、PG18.7、Next.js16/Node24、真实 Chromium/Playwright）。
 - **同一次运行的实际 PASS**：Rust Linux CSR 生成 + 合成证书、Agent Reqwest TLS1.3 → Caddy → Tomcat mTLS 的激活/双心跳/严格 ACK、SQLite 崩溃后待决和查询、PG18 持久 request IDs；同一数据库中的管理员真实首次 bootstrap、Cookie/CSRF/登录、scope 限制的 Spring 设备列表/详情/监控 API；Chromium 以独立 NSS 测试 CA 验证真实 HTTPS，临时 CI-only Next.js 组件实际渲染一台 Rust-origin 合成设备，API 和 DOM 设备标签/授权总数同源为一，未授权设备详情 404、注销后 DOM 清空且 API 401。真实 PG18 Testcontainers 事务回归同 SHA SUCCESS。
-- **自动拒绝**：默认 OFF、TLS1.2-only、无/错误证书、伪造指纹与 Host、错误 Caddy upstream/root、ACK 歧义与重放、证书过期/吊销、跨组详情与注销后读取。临时 [Next.js App Router fixture](../../apps/web/tools/install-synthetic-rust-chain-fixture.mjs) 仅在一次性 runner 生成，不存在于正式 `apps/web/src/app`；[Browser 合成检查](../../apps/server/tools/verify-synthetic-rust-chain-browser.py) 不启用 TLS 验证绕过或假 HTTP 响应。
+- **自动拒绝**：默认 OFF、TLS1.2-only、无/错误证书、伪造指纹与 Host、错误 Caddy upstream/root、ACK 歧义与重放、证书过期/吊销、跨组详情与注销后读取。临时 [Next.js App Router fixture](../../apps/web/tools/install-synthetic-rust-chain-fixture.mjs) 仅在一次性 runner 生成，不存在于正式 `apps/web/src/app`；[Browser 合成检查](../../tools/verify-synthetic-rust-chain-browser.py) 不启用 TLS 验证绕过或假 HTTP 响应。
 - **完整失败历史**：[首次同源 #45359523006](https://github.com/kunlong-luo/lanveriq/actions/runs/45359523006) **overall FAIL**：Spring/PG/Rust/同设备已授权 HTTP 均 PASS，新增 Chromium 阶段 FAIL；原因是新浏览器缺少已在旧套件中使用的固定 Console DNS→127.0.0.1 解析参数。后由 2380a6a7 恢复本地 Chromium resolver、禁代理和严格 CA 校验并通过全程验收。中途因 main 新提交取消的 workflow 不算 PASS。
 - **尚未证明**：正常部署的 Next.js /login 业务授权入口、普通用户 GUI Agent 安装/配置/卸载、真实 Pop!_OS24 COSMIC 物理 L3、生产授权联网与采集、独立 WORM/可信根/发行者签名、Polkit 最小权限 broker、法务与运维批准。库存网络写入、受控读模型与 Web 显示**不是本次通过内容**，为下一工程里程碑。
 
