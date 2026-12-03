@@ -65,3 +65,11 @@ Gradle 在 `apps/server` 下，不在仓库根目录。需要带数据库启动 
 源码与规范： [Java 技术栈](../../docs/development/technology.md) · [工程配置](../../docs/development/standards.md) · [设备通信](../../docs/architecture/device-communication-stack.md) · [身份/准入](../../docs/architecture/enrollment-bootstrap.md) · [测试分级](../../docs/testing/strategy.md) · [当前事实](../../docs/CURRENT_STATUS.md) · [发布缺口](../../docs/planning/release-gap-register.md)。
 
 **v0.1 NOT RELEASE READY；生产联网/采集/自动恢复/远控/生产 CA 签发均未批准。**
+
+### 统一数据库、Redis 与日志
+
+仅一个持久业务库 `lanveriq`、同名受限角色；dev/test 从 application.yml 继承同一 JDBC/角色，dev 外部密码、test 保留已批准的个人开发 fixture；真实业务数据进入前须审计、备份、轮换公开 fixture，禁止在持久业务库运行破坏性合成测试。旧第二注册测试库初始化入口退休，不再创建第二库；已有旧库/角色不自动删、迁、合。CI 仍使用隔离 disposable PostgreSQL 与独立最小权限角色；Agent SQLite 保留。
+
+Redis 复用现有 `spark-redis`（默认 loopback 6379、逻辑库 0），`LANVERIQ_REDIS_ENABLED` 单一显式开关默认 false，连接由 Boot/Lettuce 管理；`lanveriq:v0_1:` 键前缀仅命名隔离，不能代替 ACL。共享实例禁止 FLUSHALL/FLUSHDB；不存登录态、权限、心跳事实或审计。密码由 `LANVERIQ_REDIS_PASSWORD` 外部注入，真实连接及 ACL 尚待授权验收。
+
+日志统一 application.yml：INFO，Boot 默认控制台格式，SQL/绑定/提取与 HTTP wire 日志关闭，Lettuce/PG JDBC WARN；无默认日志文件。如本机确需文件，先准备仅当前用户可访问的 XDG state 日志目录，再通过 Spring Boot `LOGGING_FILE_NAME` 显式指定绝对路径；滚动 10MB、7 个日周期、归档总量 100MB（不是当前文件的硬磁盘上限）。未来 prod 保留 ECS JSON stdout 格式，生产 guard 仍拒绝启动。不得记录密码、token、Cookie、私钥、CSR 原文、设备原始材料；运行日志不替代事务审计，日志级别设置不等同于已证明全部代码脱敏。依据 [Boot 日志规范](https://docs.spring.io/spring-boot/reference/features/logging.html)；参考 [Merchivra 工程规范（固定参考 SHA）](https://github.com/kunlong-luo/merchivra/blob/771fb18a31895050131b4799fcf5c59e91c646e6/docs/governance/engineering-standards.md)，保留 Lanveriq 专有安全边界与现有环境变量契约。

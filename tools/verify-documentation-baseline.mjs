@@ -457,6 +457,7 @@ export function verifyNoRetiredSnapshotLinks(root) {
 // old path aliases for cross-app relative imports as well as repository paths.
 // Only file names are reported, never matching source contents.
 export const retiredToolReferences = [
+  /(?:apps\/)?server\/tools\/setup-local-enrollment-postgres\.sh/,
   /(?:apps\/)?server\/tools\/verify-(?:agent-upstream-tls|synthetic-console-session)\.sh/,
   /(?:apps\/)?server\/tools\/verify-pg18-cross-runner-recovery\.sh/,
   /(?:apps\/)?server\/tools\/(?:verify-synthetic-(?:rust-chain|console)-browser|test_verify_synthetic_static_boundary)\.py/,

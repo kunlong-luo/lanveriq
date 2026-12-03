@@ -64,7 +64,7 @@ class SharedProvisioningPreflightTest(unittest.TestCase):
     HELPER = ROOT / "tools/local-postgres-common.sh"
 
     def test_entrypoints_reuse_preflight_before_role_changes(self):
-        for name in ("setup-local-postgres.sh", "setup-local-enrollment-postgres.sh"):
+        for name in ("setup-local-postgres.sh",):
             with self.subTest(name=name):
                 source = Path(__file__).with_name(name).read_text(encoding="utf-8")
                 self.assertIn("/tools/local-postgres-common.sh", source)
@@ -83,6 +83,7 @@ source "$1"
 docker() {
     case "$1" in
         inspect) printf '%s\\n' "$RUNNING" ;;
+        port) printf '127.0.0.1:5432\\n' ;;
         exec)
             [[ "$*" == *"spark-postgres psql -X -w -At -v ON_ERROR_STOP=1 -U root -d postgres -c "* ]] || exit 98
             case "${!#}" in
@@ -121,7 +122,7 @@ echo PREFLIGHT_OK
                     self.assertIn(message, result.stderr)
                     self.assertNotIn("PREFLIGHT_OK", result.stdout)
 
-    def test_enrollment_loopback_checked_before_admin_sql(self):
+    def test_loopback_checked_before_admin_sql(self):
         fixture = """
 set -euo pipefail
 source "$1"
@@ -142,7 +143,7 @@ docker() {
         *) exit 98 ;;
     esac
 }
-local_pg_preflight --require-loopback
+local_pg_preflight
 echo PREFLIGHT_OK
 """
         for binding in ("127.0.0.1:5432", "0.0.0.0:5432", "[::]:5432",
@@ -161,18 +162,18 @@ echo PREFLIGHT_OK
                     self.assertIn("IPv4 loopback", result.stderr)
                     self.assertNotIn("ADMIN_SQL", result.stderr)
                     self.assertNotIn("PREFLIGHT_OK", result.stdout)
-        source = Path(__file__).with_name("setup-local-enrollment-postgres.sh").read_text()
-        self.assertIn("local_pg_preflight --require-loopback", source)
+        source = Path(__file__).with_name("setup-local-postgres.sh").read_text()
+        self.assertIn("local_pg_preflight", source)
 
     def test_confirmation_requires_exact_operation_token(self):
-        fixture = 'set -euo pipefail; source "$1"; local_pg_confirm Review "CREATE lanveriq_local_test"; echo APPROVED'
-        for reply in ("CREATE lanveriq_local_test", "CREATE lanveriq", "yes", "", "CREATE lanveriq_local_test "):
+        fixture = 'set -euo pipefail; source "$1"; local_pg_confirm Review "RECOVER lanveriq"; echo APPROVED'
+        for reply in ("RECOVER lanveriq", "CREATE lanveriq", "yes", "", "RECOVER lanveriq "):
             with self.subTest(reply=reply):
                 result = subprocess.run(
                     ["bash", "-c", fixture, "confirm-test", str(self.HELPER)],
                     input=reply + "\n", capture_output=True, text=True, timeout=5,
                 )
-                if reply == "CREATE lanveriq_local_test":
+                if reply == "RECOVER lanveriq":
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertIn("APPROVED", result.stdout)
                 else:
@@ -222,8 +223,11 @@ echo CONTAINER_OK
                     self.assertNotEqual(result.returncode, 0)
                     self.assertNotIn("CONTAINER_OK", result.stdout)
 
+    def test_retired_second_database_initializer_is_absent(self):
+        self.assertFalse(Path(__file__).with_name("setup-local-enrollment-postgres.sh").exists())
+
     def test_noninteractive_entrypoints_reject_before_docker(self):
-        for name in ("setup-local-postgres.sh", "setup-local-enrollment-postgres.sh",
+        for name in ("setup-local-postgres.sh",
                      "preflight-local-device-identity.sh"):
             with self.subTest(name=name):
                 result = subprocess.run(

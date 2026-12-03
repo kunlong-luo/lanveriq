@@ -70,7 +70,10 @@ class BundledConfigurationMetadataTest {
             throws Exception {
         var metadata = resolvedMetadata();
         // Non-vacuous control against the actual Spring Boot 4.2 dependency.
-        assertThat(metadata.known()).contains(CURRENT, "spring.application.name");
+        assertThat(metadata.known()).contains(CURRENT, "spring.application.name",
+                "spring.data.redis.database", "logging.structured.format.console",
+                "logging.logback.rollingpolicy.max-file-size", "logging.logback.rollingpolicy.max-history",
+                "logging.logback.rollingpolicy.total-size-cap");
         assertThat(metadata.deprecated()).contains(RETIRED).doesNotContain(CURRENT);
 
         for (var resource : List.of(

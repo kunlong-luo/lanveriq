@@ -6,9 +6,8 @@ server:
   port: 18081
 
 spring:
+  # Same database and role as dev; only the approved disposable password differs.
   datasource:
-    url: jdbc:postgresql://127.0.0.1:5432/lanveriq
-    username: lanveriq
     password: ${LANVERIQ_DB_PASSWORD:lanveriq}
     hikari:
       password: ${spring.datasource.password}

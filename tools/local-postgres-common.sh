@@ -33,17 +33,14 @@ local_pg_require_running() {
     [[ "$state" == true ]] || fail 'spark-postgres is not running.'
 }
 
-# Only the reviewed test-database entrypoint requests the stricter port gate.
-# Reject unknown modes before Docker, and check the port before admin SQL.
+# The sole persistent local database initializer checks loopback before admin SQL.
+# Reject unknown modes before Docker.
 local_pg_preflight() {
     local version
-    [[ $# == 0 || ( $# == 1 && "$1" == --require-loopback ) ]] ||
-        fail 'Unexpected PostgreSQL preflight mode.'
+    [[ $# == 0 ]] || fail 'Unexpected PostgreSQL preflight mode.'
     local_pg_require_running
-    if [[ $# == 1 ]]; then
-        [[ "$(docker port "$CONTAINER" 5432/tcp)" == '127.0.0.1:5432' ]] ||
-            fail 'Expected PostgreSQL published only on IPv4 loopback port 5432.'
-    fi
+    [[ "$(docker port "$CONTAINER" 5432/tcp)" == '127.0.0.1:5432' ]] ||
+        fail 'Expected PostgreSQL published only on IPv4 loopback port 5432.'
     [[ "$(query "SELECT current_database()='postgres' AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname=current_user AND rolsuper)")" == t ]] ||
         fail 'Expected authorized PostgreSQL maintenance database administrator.'
     version="$(query 'SHOW server_version_num')"

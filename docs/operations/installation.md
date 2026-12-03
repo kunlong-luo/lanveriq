@@ -106,7 +106,7 @@ in the repository or CI.
 
 ## Optional shared Redis boundary (default OFF)
 
-Spring Boot 4.1.2 manages the Spring Data Redis/Lettuce dependency. The
+The project's Spring Boot BOM manages Spring Data Redis/Lettuce. The
 `LANVERIQ_REDIS_ENABLED` flag (default `false`) controls a small
 `RedisDeviceRefreshHints` component and Redis health contribution. No
 business request, Agent event, user/session/role grant, audit, outbox, device
@@ -131,6 +131,8 @@ authorization engine. The deployed Redis instance's password, memory budget
 need separate operational acceptance. With Redis enabled, Actuator health may
 report DOWN if it is unavailable; with Redis disabled, it is not required for
 the Java health check.
+
+**2026-12-03 unified persistent storage:** the only persistent Lanveriq database is `lanveriq`; the former separate local enrollment database initializer is retired. Existing databases and roles are untouched; never drop/merge them automatically. Synthetic CI still uses disposable PostgreSQL with independent role tests. Reuse one existing private `spark-redis`, logical DB 0 and Lanveriq key namespace; no second Redis, no flush, no shared application credentials. Explicit `LANVERIQ_REDIS_ENABLED` remains OFF by default. Runtime logging defaults to stdout; optional owner-private file uses `LOGGING_FILE_NAME` with 10MB roll, seven daily periods and 100MB archive cap. Runtime/collector retention is separate; do not log raw secrets or device material. See [Server README](../../apps/server/README.md).
 
 ## Components and deployment dependency boundary
 

@@ -181,6 +181,49 @@ class OrdinaryEnvironmentConfigurationTest {
     }
 
     @Test
+    void sharedDatabaseRedisAndLoggingDefaultsAreInherited() throws Exception {
+        var loader = new YamlPropertySourceLoader();
+        for (String profile : new String[]{"dev", "test", "mtls"}) {
+            var env = new MockEnvironment().withProperty("LANVERIQ_DB_PASSWORD", "synthetic-only");
+            for (var source : loader.load(profile, new ClassPathResource("application-" + profile + ".yml"))) {
+                assertThat(source.containsProperty("spring.datasource.url")).isFalse();
+                assertThat(source.containsProperty("spring.datasource.username")).isFalse();
+                assertThat(source.containsProperty("spring.data.redis.host")).isFalse();
+                assertThat(source.containsProperty("logging.level.root")).isFalse();
+                env.getPropertySources().addLast(source);
+            }
+            for (var source : loader.load("base", new ClassPathResource("application.yml"))) {
+                env.getPropertySources().addLast(source);
+            }
+            assertThat(env.getProperty("spring.datasource.url")).isEqualTo("jdbc:postgresql://127.0.0.1:5432/lanveriq");
+            assertThat(env.getProperty("spring.datasource.username")).isEqualTo("lanveriq");
+            assertThat(env.getProperty("spring.data.redis.host")).isEqualTo("127.0.0.1");
+            assertThat(env.getProperty("spring.data.redis.port", Integer.class)).isEqualTo(6379);
+            assertThat(env.getProperty("spring.data.redis.database", Integer.class)).isZero();
+            assertThat(env.getProperty("spring.data.redis.repositories.enabled", Boolean.class)).isFalse();
+            assertThat(env.getProperty("lanveriq.redis.enabled", Boolean.class)).isFalse();
+            assertThat(env.getProperty("management.health.redis.enabled", Boolean.class)).isFalse();
+            env.setProperty("lanveriq.redis.enabled", "true");
+            assertThat(env.getProperty("management.health.redis.enabled", Boolean.class)).isTrue();
+            assertThat(env.getProperty("logging.level.root")).isEqualTo("INFO");
+            for (String logger : new String[]{"org.hibernate.SQL", "org.hibernate.orm.jdbc.bind",
+                    "org.hibernate.orm.jdbc.extract", "org.springframework.jdbc.core.StatementCreatorUtils",
+                    "org.apache.http.wire", "org.apache.hc.client5.http.wire", "okhttp3.logging"}) {
+                assertThat(env.getProperty("logging.level." + logger)).isEqualTo("OFF");
+            }
+            assertThat(env.getProperty("logging.logback.rollingpolicy.max-file-size")).isEqualTo("10MB");
+            assertThat(env.getProperty("logging.logback.rollingpolicy.max-history", Integer.class)).isEqualTo(7);
+            assertThat(env.getProperty("logging.logback.rollingpolicy.total-size-cap")).isEqualTo("100MB");
+            assertThat(env.containsProperty("logging.file.name")).isFalse();
+        }
+        var prod = new MockEnvironment();
+        for (var source : loader.load("prod", new ClassPathResource("application-prod.yml"))) {
+            prod.getPropertySources().addLast(source);
+        }
+        assertThat(prod.getProperty("logging.structured.format.console")).isEqualTo("ecs");
+    }
+
+    @Test
     void bundledDevAndProdContainNoFixtureCredentialsOrCapabilityOverrides() throws Exception {
         var loader = new YamlPropertySourceLoader();
         for (String profile : new String[]{"dev", "prod"}) {

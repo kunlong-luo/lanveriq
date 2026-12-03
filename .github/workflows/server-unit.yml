@@ -61,7 +61,6 @@ jobs:
         run: |
           bash -n tools/local-postgres-common.sh
           bash -n apps/server/tools/setup-local-postgres.sh
-          bash -n apps/server/tools/setup-local-enrollment-postgres.sh
           bash -n apps/server/tools/initialize-local-device.sh
           bash -n apps/server/tools/preflight-local-device-identity.sh
       - name: Check manual SQL bootstrap portability and safety (no DB or Docker)

@@ -17,6 +17,7 @@ spring:
     redis:
       host: ${LANVERIQ_REDIS_HOST:127.0.0.1}
       port: ${LANVERIQ_REDIS_PORT:6379}
+      database: 0
       password: ${LANVERIQ_REDIS_PASSWORD:}
       timeout: 1s
       connect-timeout: 1s
@@ -85,7 +86,33 @@ management:
   health:
     # With Redis disabled, the default-deny server never needs Redis for UP.
     redis:
-      enabled: ${LANVERIQ_REDIS_ENABLED:false}
+      enabled: ${lanveriq.redis.enabled}
+
+# One Boot-managed logging baseline, default stdout; optional file via LOGGING_FILE_NAME.
+# Never enable SQL parameter, wire or full request logging for ordinary operation.
+logging:
+  level:
+    root: INFO
+    com.lanveriq.server: INFO
+    org.springframework: INFO
+    org.springframework.security: INFO
+    org.springframework.jdbc.core: INFO
+    org.springframework.jdbc.core.StatementCreatorUtils: "OFF"
+    org.hibernate.SQL: "OFF"
+    org.hibernate.orm.jdbc.bind: "OFF"
+    org.hibernate.orm.jdbc.extract: "OFF"
+    org.flywaydb: INFO
+    com.zaxxer.hikari: INFO
+    io.lettuce.core: WARN
+    org.postgresql: WARN
+    org.apache.http.wire: "OFF"
+    org.apache.hc.client5.http.wire: "OFF"
+    okhttp3.logging: "OFF"
+  logback:
+    rollingpolicy:
+      max-file-size: 10MB
+      max-history: 7
+      total-size-cap: 100MB
 
 springdoc:
   api-docs:

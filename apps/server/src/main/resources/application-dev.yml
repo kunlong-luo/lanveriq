@@ -5,7 +5,6 @@ server:
   port: ${LANVERIQ_HTTP_PORT:18081}
 
 spring:
+  # Inherit the common database URL and role; the dedicated-target guard remains fixed.
   datasource:
-    url: jdbc:postgresql://127.0.0.1:5432/lanveriq
-    username: lanveriq
     password: ${LANVERIQ_DB_PASSWORD}

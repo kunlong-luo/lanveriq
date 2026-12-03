@@ -41,3 +41,5 @@ See [runbook](../operations/installation.md), [backup](../operations/backup.md) 
 
 ## Risk
 If a host is compromised, central recordings and audit data are sensitive. Strict RBAC, backups, patching and storage permissions are required before real employee data.
+
+**2026-12-03 storage/logging maintenance decision:** one persistent `lanveriq` database/least-privilege application role, one existing shared private Redis instance (logical DB 0; opt-in transient hints only), no additional persistent enrollment database or Redis service. Existing other project databases, roles and data remain untouched; disposable CI databases and Agent SQLite are independent evidence/durability boundaries. Boot-managed stdout is the default logging sink; optional bounded local files and reserved ECS production console format do not grant deployment. See [engineering standards](../development/standards.md) and [Server README](../../apps/server/README.md).

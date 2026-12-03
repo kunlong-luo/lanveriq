@@ -13,3 +13,9 @@ spring:
   sql:
     init:
       mode: never
+
+# Reserved production log format only. This does not authorize prod startup.
+logging:
+  structured:
+    format:
+      console: ecs

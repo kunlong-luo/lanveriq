@@ -394,6 +394,15 @@ test('rejects retired cross-application TLS and session entrypoints', t => {
   }
 });
 
+test('rejects retired second persistent database initializer references', t => {
+  const { root, write } = fixture(t);
+  const file = '.github/workflows/server-unit.yml';
+  write(file, 'run: bash apps/server/tools/setup-local-enrollment-postgres.sh');
+  assert.throws(() => verifyRetiredToolReferences(root, [file]), /Retired tool reference in tracked source/);
+  write(file, 'run: bash apps/server/tools/setup-local-postgres.sh');
+  assert.equal(verifyRetiredToolReferences(root, [file]), true);
+});
+
 test('checks all tracked executable references in the real repository', () => {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   assert.equal(verifyTrackedToolReferences(root), true);
