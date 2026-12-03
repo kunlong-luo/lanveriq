@@ -1,0 +1,106 @@
+name: Server Gradle dependency and cache audit (synthetic-only)
+
+# Deliberate audit, not another routine Java/DB gate. Run when this harness
+# changes or on explicit dispatch. Never promote generated checksums automatically.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/server-gradle-configuration-audit.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: apps/server
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-disabled: true
+      - name: Verify official Gradle Wrapper before resolution
+        run: |
+          echo '3b8a25775a69158b5ad2b1d17a80a88dc7b40a352a73eb27d06c612a7ce68e98  gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
+          ./gradlew --version | grep -F 'Gradle 9.9.2'
+      - name: Generate untrusted candidate using official Gradle dry-run
+        run: |
+          set -euo pipefail
+          test ! -e gradle/verification-metadata.dryrun.xml
+          ./gradlew --no-daemon --no-build-cache --no-configuration-cache --write-verification-metadata sha256 help --dry-run
+          test -s gradle/verification-metadata.dryrun.xml
+          python3 - <<'PY'
+          import pathlib, re, xml.etree.ElementTree as ET
+          p = pathlib.Path("gradle/verification-metadata.dryrun.xml")
+          root = ET.parse(p).getroot()
+          ns = {"v": "https://schema.gradle.org/dependency-verification"}
+          components = root.findall("v:components/v:component", ns)
+          hashes = root.findall(".//v:sha256", ns)
+          assert components and hashes, "empty verification candidate"
+          assert all(re.fullmatch(r"[0-9a-fA-F]{64}", h.get("value", "")) for h in hashes)
+          print(f"CANDIDATE ONLY: {len(components)} components, {len(hashes)} SHA-256 entries")
+          PY
+          git diff --exit-code
+          echo 'NOT APPROVED: verify origins, upstream checksums/signatures, and task-time dependencies independently before enabling.'
+      - name: Archive candidate metadata only, never promote to trusted configuration
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-verification-candidate-${{ github.sha }}
+          path: apps/server/gradle/verification-metadata.dryrun.xml
+          if-no-files-found: error
+          retention-days: 7
+
+  cache-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/server
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-disabled: true
+      - name: Verify official Gradle Wrapper before execution
+        run: |
+          echo '3b8a25775a69158b5ad2b1d17a80a88dc7b40a352a73eb27d06c612a7ce68e98  gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
+          ./gradlew --version | grep -F 'Gradle 9.9.2'
+      - name: Compare uncached and local task-output cache compilation
+        run: |
+          set -euo pipefail
+          # Same disposable runner only; do not cache or substitute test evidence.
+          time ./gradlew --no-daemon --console=plain --no-configuration-cache --no-build-cache clean compileJava compileTestJava compileIntegrationTestJava
+          time ./gradlew --no-daemon --console=plain --no-configuration-cache --build-cache clean compileJava compileTestJava compileIntegrationTestJava
+          time ./gradlew --no-daemon --console=plain --no-configuration-cache --build-cache clean compileJava compileTestJava compileIntegrationTestJava | tee "$RUNNER_TEMP/gradle-build-cache.log"
+          for task in compileJava compileTestJava compileIntegrationTestJava; do
+            grep -Fx "> Task :$task FROM-CACHE" "$RUNNER_TEMP/gradle-build-cache.log"
+          done
+          echo 'PASS: compile outputs restored from local cache; not security-test evidence.'
+      - name: Strict configuration-cache compatibility and reuse with fresh unit execution
+        run: |
+          set -euo pipefail
+          # Local encrypted Gradle state is discarded with the runner. Do not
+          # upload configuration-cache directories, keys, or reports.
+          # No Docker, real credentials, runtime profile, or deployment.
+          time ./gradlew --no-daemon --console=plain --no-build-cache --configuration-cache --configuration-cache-problems=fail --rerun-tasks test compileIntegrationTestJava bootJar
+          time ./gradlew --no-daemon --console=plain --no-build-cache --configuration-cache --configuration-cache-problems=fail --rerun-tasks test compileIntegrationTestJava bootJar | tee "$RUNNER_TEMP/gradle-configuration-cache.log"
+          grep -E 'Reusing configuration cache\.|Configuration cache entry reused\.' "$RUNNER_TEMP/gradle-configuration-cache.log"
+          python3 scripts/verify-generated-openapi.py build/contracts/openapi.json
+          echo 'PASS: strict configuration cache reused with fresh test tasks; no PG18 runtime or production acceptance.'
