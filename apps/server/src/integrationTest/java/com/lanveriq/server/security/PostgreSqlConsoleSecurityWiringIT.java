@@ -98,6 +98,18 @@ class PostgreSqlConsoleSecurityWiringIT {
     private AdminAccountRepository adminAccounts;
 
     @Test
+    void actuatorOnlyDiscoversReadOnlyHealth() {
+        assertEquals("none", context.getEnvironment().getProperty("management.endpoints.access.default"));
+        assertEquals("read-only", context.getEnvironment().getProperty("management.endpoints.access.max-permitted"));
+        assertEquals("read-only", context.getEnvironment().getProperty("management.endpoint.health.access"));
+        var endpoints = context.getBean(org.springframework.boot.actuate.endpoint.web.WebEndpointsSupplier.class)
+                .getEndpoints();
+        assertEquals(java.util.Set.of("health"), endpoints.stream()
+                .map(endpoint -> endpoint.getEndpointId().toString())
+                .collect(java.util.stream.Collectors.toSet()));
+    }
+
+    @Test
     void bootDiscoversConditionalConsoleChainsAndBlocksAnonymousReads()
             throws Exception {
         // Regression for the real 403: a @WebMvcTest can pass by importing a

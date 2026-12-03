@@ -53,11 +53,16 @@ server:
 
 management:
   endpoints:
+    # Opt in at the endpoint level, independently of transport exposure.
+    access:
+      default: none
+      max-permitted: read-only
     web:
       exposure:
         include: health
   endpoint:
     health:
+      access: read-only
       show-details: never
   health:
     # With Redis disabled, the default-deny server never needs Redis for UP.
