@@ -199,9 +199,102 @@ CONSOLE_ENABLED=false
 if [[ "$CONSOLE_MODE" == 1 ]]; then
     CONSOLE_ENABLED=true
 fi
+# BEGIN PF01_CLEANUP_CONTRACT
+# Only the exact IDs allocated by this hosted session are accepted. A failed
+# Docker query is not evidence of absence. Never enumerate and delete by prefix.
+pf01_container_absent() {
+    local id="$1" rows
+    [[ "$id" =~ ^[0-9a-f]{64}$ ]] || return 1
+    rows="$(timeout 15 docker container ls --all --no-trunc --filter "id=$id" --format '{{.ID}}')" || return 1
+    [[ -z "$rows" ]]
+}
+pf01_volume_absent() {
+    local name="$1" rows
+    [[ "$name" =~ ^[0-9a-f]{64}$ ]] || return 1
+    rows="$(timeout 15 docker volume ls --filter "name=$name" --format '{{.Name}}')" || return 1
+    [[ -z "$rows" ]]
+}
+pf01_remove_container() {
+    local id="$1" rows
+    [[ "$id" =~ ^[0-9a-f]{64}$ ]] || return 1
+    rows="$(timeout 15 docker container ls --all --no-trunc --filter "id=$id" --format '{{.ID}}')" || return 1
+    if [[ -n "$rows" ]]; then
+        [[ "$rows" == "$id" ]] || return 1
+        timeout 30 docker container rm --force --volumes "$id" >/dev/null 2>&1 || return 1
+    fi
+    pf01_container_absent "$id"
+}
+pf01_remove_volume() {
+    local name="$1" rows
+    [[ "$name" =~ ^[0-9a-f]{64}$ ]] || return 1
+    rows="$(timeout 15 docker volume ls --filter "name=$name" --format '{{.Name}}')" || return 1
+    if [[ -n "$rows" ]]; then
+        [[ "$rows" == "$name" ]] || return 1
+        timeout 30 docker volume rm "$name" >/dev/null 2>&1 || return 1
+    fi
+    pf01_volume_absent "$name"
+}
+pf01_stop_spring() {
+    local pid="$1" i
+    [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
+    # Signal only the Java child recorded at launch by this shell.
+    if kill -0 "$pid" 2>/dev/null; then
+        kill "$pid" 2>/dev/null || return 1
+        for ((i=0; i<50; i++)); do
+            if ! kill -0 "$pid" 2>/dev/null; then break; fi
+            sleep 0.1
+        done
+        if kill -0 "$pid" 2>/dev/null; then
+            kill -KILL "$pid" 2>/dev/null || return 1
+            for ((i=0; i<50; i++)); do
+                if ! kill -0 "$pid" 2>/dev/null; then break; fi
+                sleep 0.1
+            done
+        fi
+    fi
+    if kill -0 "$pid" 2>/dev/null; then return 1; fi
+    wait "$pid" 2>/dev/null || true
+    ! kill -0 "$pid" 2>/dev/null
+}
+pf01_cleanup() {
+    local failed=0 volume
+    # PF-01 never enters the restore branch. Unexpected restore resources
+    # invalidate this cleanup report; do not claim ownership by a prefix.
+    if [[ -n "$RESTORE_CID$RESTORE_NET" ]]; then failed=1; fi
+    if [[ -n "$CADDY_CID" ]]; then
+        pf01_remove_container "$CADDY_CID" || failed=1
+    fi
+    if [[ -n "$APP_PID" ]]; then
+        pf01_stop_spring "$APP_PID" || failed=1
+    fi
+    if [[ -n "$DB_CID" ]]; then
+        pf01_remove_container "$DB_CID" || failed=1
+        # Capture the image-created anonymous volume at startup; rm -v must
+        # remove it. A missing capture cannot certify database cleanup.
+        if [[ -z "$PF01_DB_VOLUME" ]]; then failed=1
+        else pf01_volume_absent "$PF01_DB_VOLUME" || failed=1
+        fi
+    fi
+    for volume in "$CADDY_CONFIG_VOLUME" "$CADDY_DATA_VOLUME"; do
+        if [[ -n "$volume" ]]; then pf01_remove_volume "$volume" || failed=1; fi
+    done
+    # TMP is the private mktemp directory allocated by this invocation only.
+    if ! timeout 30 rm -rf -- "$TMP" || [[ -e "$TMP" || -L "$TMP" ]]; then failed=1; fi
+    if [[ "$failed" != 0 ]]; then
+        echo "FAIL: PF-01 owned service cleanup not verified" >&2
+        return 1
+    fi
+    echo "PASS: PF-01 recorded service resources and private workspace absent"
+}
+# END PF01_CLEANUP_CONTRACT
+
 stop_caddy() {
     if [[ -n "$CADDY_CID" ]]; then
-        docker rm -f "$CADDY_CID" >/dev/null 2>&1 || true
+        if [[ "$PAIRING_MODE" == 1 ]]; then
+            pf01_remove_container "$CADDY_CID" || return 1
+        else
+            docker rm -f "$CADDY_CID" >/dev/null 2>&1 || true
+        fi
         CADDY_CID=""
     fi
 }
@@ -225,7 +318,14 @@ cleanup() {
     [[ -z "$CADDY_CONFIG_VOLUME" ]] || docker volume rm "$CADDY_CONFIG_VOLUME" >/dev/null 2>&1 || true
     rm -rf "$TMP"
 }
-trap cleanup EXIT
+PF01_DB_VOLUME=""
+if [[ "$PAIRING_MODE" == 1 ]]; then
+    # Preserve the original failure even if teardown succeeds. Cleanup
+    # failure also makes an otherwise successful business run fail.
+    trap 'rc=$?; trap - EXIT; if ! pf01_cleanup; then exit 1; fi; exit "$rc"' EXIT
+else
+    trap cleanup EXIT
+fi
 for cmd in java keytool openssl curl docker sha256sum; do
     command -v "$cmd" >/dev/null || {
         echo "Missing required tool: $cmd" >&2
@@ -417,6 +517,10 @@ DB_CID="$(docker run --detach \
     --env POSTGRES_PASSWORD_FILE=/run/secrets/synthetic-password \
     --volume "$TMP/postgres-password:/run/secrets/synthetic-password:ro" \
     postgres:18.7)"
+if [[ "$PAIRING_MODE" == 1 ]]; then
+    PF01_DB_VOLUME="$(timeout 15 docker inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}' "$DB_CID")"
+    [[ "$PF01_DB_VOLUME" =~ ^[0-9a-f]{64}$ ]] || { echo "FAIL: PF-01 anonymous database volume identity not confirmed" >&2; exit 1; }
+fi
 [[ "$(docker port "$DB_CID" 5432/tcp | awk -F: 'NR==1 {print $NF}')" == "$PG_PORT" ]] || {
     echo "Isolated Docker PostgreSQL port mapping not pinned" >&2
     exit 1
@@ -1101,8 +1205,7 @@ PY
         jq -e '[.apps.http.servers[] | .listen[]] |
             (length > 0) and (all(.[]; . == "127.0.0.1:443"))' "$TMP/pairing-adapted.json" >/dev/null
         run_caddy_command "$CADDY_REFERENCE" validate --config /etc/caddy/Caddyfile >/dev/null
-        kill "$APP_PID"
-        wait "$APP_PID" >/dev/null 2>&1 || true
+        pf01_stop_spring "$APP_PID"
         APP_PID=""
         ENROLL_PROXY_PIN="$(openssl x509 -in "$TMP/pki/enroll-proxy.crt" -outform DER | sha256sum | cut -d ' ' -f1)"
         [[ "$ENROLL_PROXY_PIN" != "$LANVERIQ_CADDY_UPSTREAM_CLIENT_DER_SHA256" ]] || exit 1

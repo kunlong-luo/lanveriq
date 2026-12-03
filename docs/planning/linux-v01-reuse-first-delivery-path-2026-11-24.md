@@ -243,6 +243,10 @@ db95b26d 文档 4/4 SUCCESS（docs #47221587206、Next #47221587081、RD-2 #4722
 
 **下一段接入约束：** 已验 PG adapter 是单个 networkless 容器，不能直接供 Spring 的 JDBC 连入；不得简单放开其 network none 或添加宿主映射来冒充现有验收。后续应复用已经实际通过的 tools/verify-agent-upstream-tls.sh 的合成 PKI、Spring/Tomcat TLS 与 PG18 流程，独立 VM 范围内明确同一会话的隔离网络、资源所有权、端口和清理核验后再接入，而不是新建第二套生产运行时或第二个持久数据库。先完成 Agent 原 SHA 复验；本轮仅证据复核/触发失败 job 和文档更新，未新增服务 adapter、未连接/创建 VM、未执行真实授权或注册，不修改产品源码、G-05/PF-02/生产发行状态。PF-01 BLOCKED，71/100。
 
+**2026-12-04 Agent 原 SHA 复验与既有 TLS 生命周期收尾实施：** c208cd16 文档 4/4 SUCCESS（docs #47229690247、Next #47229690194、RD-2 #47229690137、preview #47229690107）。fe9fbcdc Agent #47228662254 复验 job 144692511941 completed/SUCCESS；原失败测试实际 ok，broker ledger 22 PASS/1 ignored，core L1/Clippy、实际非 root Agent 状态与独立批准离线导入/重复拒绝 PASS，Cargo.lock 保留。原 job 144689593185 FAIL 保留，原因仍未证实；不修改冻结 G-05/broker。fe9fbcdc native #47228662036 与 c558458d native #47227594306 查询在途。
+
+本轮直接强化现有 tools/verify-agent-upstream-tls.sh 中 PF-01 hosted-only 分支，不另建 Spring/Caddy/PG 运行入口、不修改产品配置和其他模式的原清理行为。按本次生成的完整容器 ID、Docker 随机卷名与 shell 启动的 Java child 记录；Caddy 重启时先验证原容器清理，Spring pairing 切换使用有界 TERM/KILL 与 wait，PF-01 记录实际 PG anonymous volume，EXIT 保留原业务失败并逐项尝试 Caddy、Spring、PG/anonymous volume、Caddy volumes、私有 TMP 的清理/absence 核验；Docker list 查询失败、ID 不匹配、清理失败或残留不通过。仅固定资源，不按前缀批量删除；不修改 hosted-only guard、不在真实宿主执行。tools/test_check.py 增加 4 项执行真实 shell 函数的 mock Docker 负测（不调用真实 Docker/kill/rm），development-check 增加 bash -n 及脚本路径过滤；现有 core/browser TLS workflows 将对原实际服务链执行新清理逻辑，CI PENDING。此为现有 CI 联合入口的收尾加强，不是独立 VM 启动工具；尚未覆盖 Next 外层进程、其他 Agent/Chromium 资源、子孙进程/崩溃/VM 外销毁、创建响应丢失、真实 VM 内启动及批准。具体已获范围批准的 VM 未连接，完整普通交互 NOT RUN；不触发昂贵 native joint、不提前计分或恢复 G-05。PF-01 BLOCKED，71/100、生产发行 OFF。
+
 #### 本机普通 GPUI 观察入口（2026-12-03，已观察；后续隔离验收未执行）
 下列原操作卡已完成首次观察（身份未确认时按原规则停止），仅保留为历史/后续确有必要时使用；当前无需重跑。从现有本机仓库根目录，普通用户执行一次（保留本机改动，不强制清理）：
  

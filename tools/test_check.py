@@ -379,5 +379,85 @@ class PF01PostgresTests(unittest.TestCase):
             self.assertNotIn("DOCKER_HOST", kwargs["env"])
 
 
+class PF01ExistingTlsCleanupTests(unittest.TestCase):
+    def contract(self, body):
+        source = (check.ROOT / "tools/verify-agent-upstream-tls.sh").read_text()
+        block = source.split("# BEGIN PF01_CLEANUP_CONTRACT\n", 1)[1].split(
+            "# END PF01_CLEANUP_CONTRACT", 1)[0]
+        # Execute exact shell functions with fake Docker and fixed IDs only.
+        # No real Docker, signals, filesystem removal or service startup.
+        prefix = r'''
+set -eu
+id=$(printf 'a%.0s' {1..64})
+other=$(printf 'b%.0s' {1..64})
+timeout() { shift; "$@"; }
+'''
+        return subprocess.run(["bash", "-c", prefix + block + "\n" + body],
+                              capture_output=True, text=True, timeout=10)
+
+    def test_container_removal_requires_successful_exact_absence(self):
+        result = self.contract(r'''
+state=present
+docker() {
+    case "$1 $2" in
+        "container ls") if [[ "$state" == present ]]; then echo "$id"; fi ;;
+        "container rm") [[ "${*:3}" == "--force --volumes $id" ]] || return 1
+                        state=absent; echo removed >&2 ;;
+        *) return 1 ;;
+    esac
+}
+# Command substitutions run in subshells; rm runs in the current shell.
+pf01_remove_container "$id"
+[[ "$state" == absent ]]
+''')
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_list_error_or_wrong_id_never_removes(self):
+        for response in ('return 9', 'echo "$other"'):
+            result = self.contract(r'''
+docker() {
+    if [[ "$1 $2" == "container ls" ]]; then ''' + response + r'''; fi
+    echo forbidden >&2
+    return 1
+}
+if pf01_remove_container "$id"; then exit 2; fi
+''')
+            self.assertEqual(result.returncode, 0)
+            self.assertNotIn("forbidden", result.stderr)
+
+    def test_retained_container_or_volume_is_failure(self):
+        result = self.contract(r'''
+docker() {
+    case "$1 $2" in
+        "container ls") echo "$id" ;;
+        "container rm") return 0 ;;
+        "volume ls") echo "$id" ;;
+        "volume rm") return 0 ;;
+        *) return 1 ;;
+    esac
+}
+if pf01_remove_container "$id"; then exit 2; fi
+if pf01_remove_volume "$id"; then exit 3; fi
+''')
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_cleanup_continues_and_preserves_failure(self):
+        result = self.contract(r'''
+CADDY_CID="$id"; APP_PID=123; DB_CID="$other"
+PF01_DB_VOLUME="$id"; CADDY_CONFIG_VOLUME="$id"; CADDY_DATA_VOLUME="$other"
+RESTORE_CID=""; RESTORE_NET=""; TMP=/nonexistent-pf01-unit-fixture
+pf01_remove_container() { echo "container"; [[ "$1" != "$id" ]]; }
+pf01_stop_spring() { echo spring; return 0; }
+pf01_volume_absent() { echo db-volume; return 0; }
+pf01_remove_volume() { echo volume; return 0; }
+rm() { echo workspace; return 0; }
+if pf01_cleanup; then exit 2; fi
+''')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(),
+                         ["container", "spring", "container", "db-volume", "volume", "volume", "workspace"])
+        self.assertIn("FAIL: PF-01 owned service cleanup not verified", result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
