@@ -48,7 +48,7 @@ jobs:
           set -euo pipefail
           pnpm run verify:routes
           pnpm test
-          node scripts/install-synthetic-pf01-fixture.mjs
+          node tools/install-synthetic-pf01-fixture.mjs
           pnpm typecheck
           pnpm build
       - name: Install isolated native build and X11 prerequisites
@@ -106,8 +106,8 @@ jobs:
             sleep 0.5
           done
           test "$ready" = 1
-          python3 -m py_compile apps/server/scripts/pf01_browser_fixture.py apps/server/scripts/verify-pf01-pairing.py apps/desktop/tools/ordinary_recovery_smoke.py
-          bash apps/server/scripts/verify-agent-upstream-tls.sh
+          python3 -m py_compile apps/server/tools/pf01_browser_fixture.py apps/server/tools/verify-pf01-pairing.py apps/desktop/tools/ordinary_recovery_smoke.py
+          bash apps/server/tools/verify-agent-upstream-tls.sh
       - name: Remove disposable ordinary restart fixture image
         if: always()
         run: docker image rm "lanveriq-pf01-ordinary-ci:$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" || true

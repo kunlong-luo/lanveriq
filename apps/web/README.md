@@ -12,7 +12,7 @@
 
 ## MVP-13 本机正式路径（限定本机 DONE）
 
-普通 `/login`、`/devices` 和 Pages 仍断开。明确授权的非 root 本机模式 `bash apps/web/scripts/run-local-console-probe.sh --accept-local-owner-web` 从提交归档生成这两条正式形态路径，仅监听 127.0.0.1:3100；复用同源认证、授权设备投影和临时 edge proof。隔离构建、错误凭证 404、空 SSR 和详情路径拒绝已通过；[真实隔离 Caddy/Spring/PG18/Chromium #46241576797](https://github.com/kunlong-luo/lanveriq/actions/runs/46241576797) 已通过双组登录、RBAC、失联、登出及匿名拒绝。受影响回归均 PASS；2026-11-29 所有人六项业务及四项安全收尾 PASS，52a49072 九项 CI SUCCESS（含 archive/native HTTPS）；本机跨组 NOT RUN、隔离双组 PASS，不等于独立 L3。未来明确授权的重复验收可使用执行卡中的 `python3 scripts/local-owner-web.py run` 统一流程（自动启动、受限 Caddy 临时入口、负测、恢复；IDEA 及真实浏览器仍由所有人确认）；按[本机执行卡](../../docs/operations/mvp13-local-owner-web.md)进行，仅在明确批准的本机测试窗口运行，**不是生产部署方式**。见[任务账本](../../docs/planning/local-mvp-tasks.md)。
+普通 `/login`、`/devices` 和 Pages 仍断开。明确授权的非 root 本机模式 `bash apps/web/tools/run-local-console-probe.sh --accept-local-owner-web` 从提交归档生成这两条正式形态路径，仅监听 127.0.0.1:3100；复用同源认证、授权设备投影和临时 edge proof。隔离构建、错误凭证 404、空 SSR 和详情路径拒绝已通过；[真实隔离 Caddy/Spring/PG18/Chromium #46241576797](https://github.com/kunlong-luo/lanveriq/actions/runs/46241576797) 已通过双组登录、RBAC、失联、登出及匿名拒绝。受影响回归均 PASS；2026-11-29 所有人六项业务及四项安全收尾 PASS，52a49072 九项 CI SUCCESS（含 archive/native HTTPS）；本机跨组 NOT RUN、隔离双组 PASS，不等于独立 L3。未来明确授权的重复验收可使用执行卡中的 `python3 tools/local-owner-web.py run` 统一流程（自动启动、受限 Caddy 临时入口、负测、恢复；IDEA 及真实浏览器仍由所有人确认）；按[本机执行卡](../../docs/operations/mvp13-local-owner-web.md)进行，仅在明确批准的本机测试窗口运行，**不是生产部署方式**。见[任务账本](../../docs/planning/local-mvp-tasks.md)。
 
 ## 本机真实联调入口（明确授权）
 
@@ -47,7 +47,7 @@ pnpm dev:preview
 | `src/app/` | Next.js App Router 页面/路由和局部布局；业务路由安全放行另需授权 |
 | `src/components/` | React 管理台与受控组件展示 |
 | `src/lib/` | 客户端投影/安全逻辑、测试和共用约束 |
-| `scripts/` | 源码/路由/文档/浏览器安全验证与 CI fixtures；不要当生产初始化脚本 |
+| `tools/` | 源码/路由/浏览器安全验证与 CI fixtures；不要当生产初始化脚本 |
 | `public/`（若存在） | 只读公开静态资源，不包含私钥或生产终端数据 |
 
 请以[当前 UI 规范](../../docs/development/frontend-design-system.md)、[工程规范](../../docs/development/standards.md)、[协议定义](../../docs/architecture/api-contract.md)、[唯一事实入口](../../docs/CURRENT_STATUS.md)、[发布门禁](../../docs/planning/release-gap-register.md)为准。历史 NXT-02～24 的运行记录按日期保留在 `docs/testing/`、`docs/development/`，不是现行部署说明。

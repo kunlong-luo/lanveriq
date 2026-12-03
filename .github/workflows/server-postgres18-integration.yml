@@ -66,17 +66,17 @@ on:
       - 'apps/server/src/main/java/com/lanveriq/server/security/ConsoleSessionSecurityConfiguration.java'
       - 'apps/server/src/integrationTest/java/com/lanveriq/server/security/PostgreSqlConsoleSecurityWiringIT.java'
       - 'apps/server/src/integrationTest/java/com/lanveriq/server/security/PostgreSqlRoleSeparationIT.java'
-      - 'apps/server/scripts/test_db_runtime_separation_profile.py'
+      - 'apps/server/tools/test_db_runtime_separation_profile.py'
       - 'apps/server/src/main/java/com/lanveriq/server/enrollment/FirstPinReviewLedgerService.java'
       - 'apps/server/src/integrationTest/java/com/lanveriq/server/enrollment/PostgreSqlFirstPinDoubleReviewIT.java'
       - 'apps/server/src/integrationTest/java/com/lanveriq/server/enrollment/PostgreSqlCertificateRegistrationIT.java'
-      - 'apps/server/scripts/test-local-renewal-chain.py'
-      - 'apps/web/scripts/local-owner-renewal.py'
+      - 'apps/server/tools/test-local-renewal-chain.py'
+      - 'apps/web/tools/local-owner-renewal.py'
       - 'apps/server/src/main/java/com/lanveriq/server/enrollment/LocalExpiredCredentialRenewal.java'
       - 'apps/server/src/main/java/com/lanveriq/server/enrollment/LocalDeviceEnrollmentConfiguration.java'
       - 'apps/server/src/integrationTest/java/com/lanveriq/server/events/PostgreSqlDeviceActivationIT.java'
-      - 'apps/server/scripts/assert-postgres18-junit.py'
-      - 'apps/server/scripts/test_assert_postgres18_junit.py'
+      - 'apps/server/tools/assert-postgres18-junit.py'
+      - 'apps/server/tools/test_assert_postgres18_junit.py'
       - 'apps/server/gradle/wrapper/gradle-wrapper.properties'
       - '.github/workflows/server-postgres18-integration.yml'
 
@@ -127,7 +127,7 @@ jobs:
         # mask the original Gradle failure or convert it into acceptance.
         if: ${{ !cancelled() }}
         working-directory: apps/server
-        run: python3 scripts/assert-postgres18-junit.py build/test-results/integrationTest
+        run: python3 tools/assert-postgres18-junit.py build/test-results/integrationTest
       - name: Record synthetic PostgreSQL image and commit provenance
         if: always()
         run: |

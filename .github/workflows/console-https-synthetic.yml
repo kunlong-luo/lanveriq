@@ -131,10 +131,10 @@ jobs:
         run: docker run --rm --network none caddy:2.11.7 caddy version
       - name: Syntax-check both real TLS and synthetic console scripts
         run: |
-          bash -n apps/server/scripts/verify-agent-upstream-tls.sh
-          bash -n apps/server/scripts/verify-synthetic-console-session.sh
-          python3 -m py_compile apps/server/scripts/verify-synthetic-console-browser.py
-          python3 -m unittest discover -s apps/server/scripts -p 'test_verify_synthetic_static_boundary.py'
+          bash -n apps/server/tools/verify-agent-upstream-tls.sh
+          bash -n apps/server/tools/verify-synthetic-console-session.sh
+          python3 -m py_compile apps/server/tools/verify-synthetic-console-browser.py
+          python3 -m unittest discover -s apps/server/tools -p 'test_verify_synthetic_static_boundary.py'
       - name: Assert real Boot-discovered Console SecurityFilterChains on disposable PG18
         # Opt-in manual workflow only: Testcontainers launches an isolated
         # PostgreSQL 18.6, boots the actual application with an in-process
@@ -189,7 +189,7 @@ jobs:
           pnpm run verify:routes
           pnpm test
           if [[ "$LANVERIQ_SYNTHETIC_AUTH_UI_PROBE" == 1 ]]; then
-            node scripts/install-synthetic-auth-fixture.mjs
+            node tools/install-synthetic-auth-fixture.mjs
           fi
           pnpm typecheck
           pnpm build
@@ -242,9 +242,9 @@ jobs:
             [[ "$ready" == 1 ]] || { echo "FAIL: isolated Next.js did not become ready"; exit 1; }
             # Direct loopback and non-loopback TCP negatives MUST run before
             # Caddy starts: no browser business session may be created here.
-            python3 apps/web/scripts/verify-synthetic-nextjs-origin.py
+            python3 apps/web/tools/verify-synthetic-nextjs-origin.py
           fi
-          bash apps/server/scripts/verify-agent-upstream-tls.sh
+          bash apps/server/tools/verify-agent-upstream-tls.sh
           {
             echo "### Verified result"
             echo "- PASS: real Caddy/Tomcat/PostgreSQL 18 backend HTTPS session and negative checks"

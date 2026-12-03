@@ -22,6 +22,3 @@ jobs:
           node tools/verify-documentation-baseline.mjs
           node --test tools/test_verify_documentation_baseline.mjs
 
-      - name: Inventory remaining tool references for approved directory migration (paths only)
-        run: |
-          git grep -l -I -E '(^|[^[:alnum:]_])scripts([^[:alnum:]_]|$)' -- . ':!*.lock' ':!**/pnpm-lock.yaml' ':!**/Cargo.lock' || test "$?" -eq 1

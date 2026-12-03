@@ -5,7 +5,7 @@ import { DeviceDirectory, type DirectoryRow, type DirectoryState } from './compo
 
 /**
  * NXT-17 CI-ONLY interactive fixture. No App Router route imports this module.
- * It is mounted only by scripts/install-synthetic-directory-fixture.mjs in a
+ * It is mounted only by tools/install-synthetic-directory-fixture.mjs in a
  * disposable GitHub Actions runner under an explicit opt-in environment gate.
  * No network/auth/backend/database, no real device identity or user data.
  */

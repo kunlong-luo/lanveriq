@@ -18,7 +18,7 @@
 
 ## 工具目录归属
 
-应用专属构建、诊断与测试工具统一放在 `apps/<app>/tools/`；仓库级治理、跨应用联合验收及共享开发工具放在根 `tools/`；基础设施工具随 `deploy/<component>/`。维护者已批准分阶段迁移 Web/Server 的 `scripts/`，不按扩展名或无 CI 直接引用批量删除。迁移须同步调用入口、相对路径、锁与安全断言、路径登记和实际 CI，旧历史命令以固定 SHA 为准。
+应用专属构建、诊断与测试工具统一放在 `apps/<app>/tools/`；仓库级治理、跨应用联合验收及共享开发工具放在根 `tools/`；基础设施工具随 `deploy/<component>/`。维护者已批准 Web/Server 统一 `tools/`（旧 `scripts/` 禁止复活），全仓治理检查已归根 `tools/`。应用工具按现有职责保留，剩余跨应用/数据库工具按真实调用图分组迁移，不按扩展名或无 CI 直接引用批量删除；package.json 的 scripts 字段是标准命令入口，不受目录命名限制。迁移须同步调用入口、相对路径、锁与安全断言、路径登记和实际 CI，旧历史命令以固定 SHA 为准。
 
 ## Naming
 Rust: snake_case modules, PascalCase types; Java: conventional packages such as `com.lanveriq.server.devices`; frontend: feature folders and explicitly named hooks/components. API resources kebab-case; JSON field names snake_case across server and agent with documented mapping in TS client. UUID device/event identifiers, UTC timestamps.

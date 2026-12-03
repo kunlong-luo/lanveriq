@@ -12,15 +12,15 @@ on:
       - 'apps/server/build.gradle'
       - 'apps/server/src/test/java/com/lanveriq/server/security/ConsoleSessionBrowserFlowWebMvcTest.java'
       - '.github/workflows/linux-batch-a-caddy-pg18-acceptance.yml'
-      - 'apps/server/scripts/verify-agent-upstream-tls.sh'
-      - 'apps/server/scripts/pg_backup_evidence.py'
-      - 'apps/server/scripts/pg18-inventory-canonical-fingerprint.sql'
-      - 'apps/server/scripts/verify-pg18-cross-runner-recovery.sh'
-      - 'apps/server/scripts/test_pg_backup_evidence.py'
-      - 'apps/server/scripts/verify-synthetic-console-session.sh'
-      - 'apps/server/scripts/verify-synthetic-rust-chain-browser.py'
-      - 'apps/server/scripts/verify-linux-readonly-inventory-sample.py'
-      - 'apps/web/scripts/install-synthetic-rust-chain-fixture.mjs'
+      - 'apps/server/tools/verify-agent-upstream-tls.sh'
+      - 'apps/server/tools/pg_backup_evidence.py'
+      - 'apps/server/tools/pg18-inventory-canonical-fingerprint.sql'
+      - 'apps/server/tools/verify-pg18-cross-runner-recovery.sh'
+      - 'apps/server/tools/test_pg_backup_evidence.py'
+      - 'apps/server/tools/verify-synthetic-console-session.sh'
+      - 'apps/server/tools/verify-synthetic-rust-chain-browser.py'
+      - 'apps/server/tools/verify-linux-readonly-inventory-sample.py'
+      - 'apps/web/tools/install-synthetic-rust-chain-fixture.mjs'
       - 'apps/web/src/staged-console-workspace.tsx'
       - 'apps/web/src/lib/staged-console-read.ts'
       - 'apps/web/src/lib/staged-console-overview.ts'
@@ -43,8 +43,8 @@ on:
       - 'apps/agent/tests/offline_first_pin_review_usage_sqlite.rs'
       - 'apps/agent/Cargo.toml'
       - 'apps/agent/Cargo.lock'
-      - 'apps/server/scripts/assert-postgres18-junit.py'
-      - 'apps/server/scripts/test_assert_postgres18_junit.py'
+      - 'apps/server/tools/assert-postgres18-junit.py'
+      - 'apps/server/tools/test_assert_postgres18_junit.py'
       - 'apps/server/src/main/java/com/lanveriq/server/enrollment/**'
       - 'apps/server/src/main/java/com/lanveriq/server/events/AgentIngressAssertionPolicy.java'
       - 'apps/server/src/main/java/com/lanveriq/server/events/AgentActivationRestController.java'
@@ -113,8 +113,8 @@ jobs:
           docker run --rm --network none caddy:2.11.7 caddy version
           openssl version
           java -version
-          bash -n apps/server/scripts/verify-agent-upstream-tls.sh
-          bash -n apps/server/scripts/verify-synthetic-console-session.sh
+          bash -n apps/server/tools/verify-agent-upstream-tls.sh
+          bash -n apps/server/tools/verify-synthetic-console-session.sh
       - name: Install isolated Playwright/Chromium with private NSS trust
         run: |
           set -euo pipefail
@@ -152,7 +152,7 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm run verify:routes
           pnpm test
-          node scripts/install-synthetic-rust-chain-fixture.mjs
+          node tools/install-synthetic-rust-chain-fixture.mjs
           pnpm typecheck
           pnpm build
       - name: Run live CI-host Linux OS/CPU/RAM -> Rust SQLite -> PG18 -> Next.js Chromium
@@ -200,8 +200,8 @@ jobs:
             sleep 0.5
           done
           [[ "$ready" == 1 ]] || { echo "FAIL: isolated Next.js route did not become ready"; exit 1; }
-          python3 apps/web/scripts/verify-synthetic-nextjs-origin.py
-          bash apps/server/scripts/verify-agent-upstream-tls.sh
+          python3 apps/web/tools/verify-synthetic-nextjs-origin.py
+          bash apps/server/tools/verify-agent-upstream-tls.sh
           {
             echo "### Single-device full-chain synthetic acceptance"
             echo "- Source SHA: $GITHUB_SHA"
@@ -244,8 +244,8 @@ jobs:
           set -euo pipefail
           test "$GITHUB_ACTIONS" = true
           test "$RUNNER_OS" = Linux
-          bash -n apps/server/scripts/verify-pg18-cross-runner-recovery.sh
-          bash apps/server/scripts/verify-pg18-cross-runner-recovery.sh \
+          bash -n apps/server/tools/verify-pg18-cross-runner-recovery.sh
+          bash apps/server/tools/verify-pg18-cross-runner-recovery.sh \
             "$RUNNER_TEMP/lanveriq-g08-received"
 
   linux-postgres18-transactions:
@@ -272,14 +272,14 @@ jobs:
           echo '3b8a25775a69158b5ad2b1d17a80a88dc7b40a352a73eb27d06c612a7ce68e98  gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
           docker info --format 'Synthetic Docker engine: {{.ServerVersion}}'
       - name: Verify strict eight-suite JUnit evidence gate rejects missing tests
-        run: python3 -m unittest discover -s apps/server/scripts -p test_assert_postgres18_junit.py
+        run: python3 -m unittest discover -s apps/server/tools -p test_assert_postgres18_junit.py
       - name: Exercise all eight actual PostgreSQL18 Testcontainers transaction classes
         working-directory: apps/server
         run: ./gradlew --no-build-cache --rerun-tasks integrationTest --stacktrace
       - name: Fail closed unless mandatory PostgreSQL18 JUnit results all executed
         if: ${{ !cancelled() }}
         working-directory: apps/server
-        run: python3 scripts/assert-postgres18-junit.py build/test-results/integrationTest
+        run: python3 tools/assert-postgres18-junit.py build/test-results/integrationTest
       - name: Record PostgreSQL18 synthetic image provenance
         if: always()
         run: |

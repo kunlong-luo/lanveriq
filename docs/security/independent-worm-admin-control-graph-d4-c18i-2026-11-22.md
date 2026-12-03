@@ -10,7 +10,7 @@ C18h v1 distinguished role labels, but different storage_root and high_water nam
 
 ## C18i fail-closed contract
 
-The offline [Python checker](../../apps/server/scripts/inspect_worm_acceptance_bundle.py) now demands schema version **lanveriq.worm-evidence-intake.v2** and rejects v1 rather than silently accepting a weaker inventory. All previous C18h checks remain. The custody.control_graph field is mandatory:
+The offline [Python checker](../../apps/server/tools/inspect_worm_acceptance_bundle.py) now demands schema version **lanveriq.worm-evidence-intake.v2** and rejects v1 rather than silently accepting a weaker inventory. All previous C18h checks remain. The custody.control_graph field is mandatory:
 
 - **principals:** bounded 10–128 unique opaque administrative principal IDs, including each declared role domain.
 - **root_principals:** at least two explicitly inventoried root administrators. Every role domain must have a direct or transitive root.
@@ -26,7 +26,7 @@ Examples that must fail: common org-root controlling both DB and external high-w
 
 An attacker may fabricate an independent-looking graph or omit hidden delegation. The checker cannot query CephX/RADOS, IdP/IAM, hypervisors, HSM/KMS or actual WORM disks; it cannot authenticate signed witnesses, time, physical denial or key rotation. The human reviewer must obtain original audit evidence from separate administrators and test the entire [WORM-01..11](independent-worm-custody-acceptance-d4-c18g-2026-11-22.md) protocol on **authorized disposable nonproduction hardware**, with real per-version readback and an independent retained high-water. Do not execute destructive Ceph commands against live or shared clusters.
 
-The CLI remains either INCOMPLETE or READY_FOR_INDEPENDENT_REVIEW; neither is WORM PASS. The original C18h function SHA and CI describe historical v1, not current v2. [Targeted synthetic negative tests](../../apps/server/scripts/test_inspect_worm_acceptance_bundle.py) cover original and new transitive privilege failures. New feature SHA CI must actually finish before declaring software PASS; no new real PG18 L2 or physical L3 is implied. **G-02/G-08/G-05 OPEN; v0.1 NOT RELEASE READY; no vendor SDK and no production authorization.**
+The CLI remains either INCOMPLETE or READY_FOR_INDEPENDENT_REVIEW; neither is WORM PASS. The original C18h function SHA and CI describe historical v1, not current v2. [Targeted synthetic negative tests](../../apps/server/tools/test_inspect_worm_acceptance_bundle.py) cover original and new transitive privilege failures. New feature SHA CI must actually finish before declaring software PASS; no new real PG18 L2 or physical L3 is implied. **G-02/G-08/G-05 OPEN; v0.1 NOT RELEASE READY; no vendor SDK and no production authorization.**
 
 ## Exact source SHA and software CI — verified
 

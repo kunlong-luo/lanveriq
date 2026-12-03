@@ -6,10 +6,10 @@ on:
       - '.github/workflows/pf01-browser-pairing-tls.yml'
       - 'apps/web/src/staged-*.tsx'
       - 'apps/web/src/lib/staged-*.ts'
-      - 'apps/web/scripts/install-synthetic-pf01-fixture.mjs'
-      - 'apps/server/scripts/pf01_browser_fixture.py'
-      - 'apps/server/scripts/verify-pf01-pairing.py'
-      - 'apps/server/scripts/verify-agent-upstream-tls.sh'
+      - 'apps/web/tools/install-synthetic-pf01-fixture.mjs'
+      - 'apps/server/tools/pf01_browser_fixture.py'
+      - 'apps/server/tools/verify-pf01-pairing.py'
+      - 'apps/server/tools/verify-agent-upstream-tls.sh'
       - 'apps/server/src/main/resources/application-mtls.yml'
       - 'apps/server/src/main/java/com/lanveriq/server/enrollment/**'
       - 'apps/agent/examples/linux_pairing_synthetic.rs'
@@ -60,7 +60,7 @@ jobs:
           set -euo pipefail
           pnpm run verify:routes
           pnpm test
-          node scripts/install-synthetic-pf01-fixture.mjs
+          node tools/install-synthetic-pf01-fixture.mjs
           pnpm typecheck
           pnpm build
       - name: Build actual Rust and install isolated Chromium
@@ -92,5 +92,5 @@ jobs:
             sleep 0.5
           done
           test "$ready" = 1
-          python3 -m py_compile apps/server/scripts/pf01_browser_fixture.py apps/server/scripts/verify-pf01-pairing.py
-          bash apps/server/scripts/verify-agent-upstream-tls.sh
+          python3 -m py_compile apps/server/tools/pf01_browser_fixture.py apps/server/tools/verify-pf01-pairing.py
+          bash apps/server/tools/verify-agent-upstream-tls.sh

@@ -30,7 +30,7 @@ Moving the historical rules **without reordering** preserves the intended CSS ca
 
 New **unmounted** `src/synthetic-only-directory-probe.tsx` contains short, explicit **CI-only** synthetic fixtures. It is intentionally outside the App Router; no public Next.js route imports it.
 
-The `scripts/install-synthetic-directory-fixture.mjs` installer will create a disposable `src/app/synthetic-directory-probe/page.tsx` only when **all** are true:
+The `tools/install-synthetic-directory-fixture.mjs` installer will create a disposable `src/app/synthetic-directory-probe/page.tsx` only when **all** are true:
 
 - The runner is GitHub Actions (`GITHUB_ACTIONS=true`).
 - `LANVERIQ_NXT17_BROWSER_FIXTURE=1` is explicitly set for the synthetic-only step.
@@ -48,7 +48,7 @@ The browser workflow then runs a **second temporary build** and starts the gener
 
 A shell cleanup trap removes the generated `src/app/synthetic-directory-probe` directory and terminates the ephemeral Next.js process. The published GitHub Pages job always checks out the **unchanged repository** and builds without this test route.
 
-The ordinary `scripts/verify-route-contract.mjs` explicitly **rejects** a committed `src/app/synthetic-directory-probe` folder or any runtime source importing the unmounted fixture.
+The ordinary `tools/verify-route-contract.mjs` explicitly **rejects** a committed `src/app/synthetic-directory-probe` folder or any runtime source importing the unmounted fixture.
 
 ## Verified automated acceptance (2026-11-08)
 

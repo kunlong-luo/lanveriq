@@ -20,7 +20,7 @@
 --
 -- Explicit manual invocation, after inspecting the target container:
 --   docker exec -i spark-postgres psql -X -v ON_ERROR_STOP=1 \
---     -U root -d postgres < apps/server/scripts/provision-lanveriq-database.sql
+--     -U root -d postgres < apps/server/tools/provision-lanveriq-database.sql
 --
 -- The role starts NOLOGIN so failed/interrupted provisioning cannot accidentally
 -- expose a usable credentialless application login. Set its password separately

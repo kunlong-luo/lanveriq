@@ -117,7 +117,7 @@ if ! docker exec -i "$cid" pg_restore -U lanveriq -d lanveriq \
 fi
 fingerprint() {
     docker exec -i "$cid" psql -U lanveriq -d lanveriq -XAt -v ON_ERROR_STOP=1 \
-        < "$root/apps/server/scripts/pg18-inventory-canonical-fingerprint.sql" \
+        < "$root/apps/server/tools/pg18-inventory-canonical-fingerprint.sql" \
         | sha256sum | awk '{print $1}'
 }
 if [[ "$(fingerprint)" != "$expected_rows" ]]; then

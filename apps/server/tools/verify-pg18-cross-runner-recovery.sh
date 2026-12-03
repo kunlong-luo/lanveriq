@@ -39,7 +39,7 @@ expected="$(cat "$dir/source-fingerprint.sha256")"
     echo "FAIL: source SHA/run/runner-host/fingerprint mismatch" >&2
     exit 1
 }
-python3 "$ROOT/apps/server/scripts/pg_backup_evidence.py" verify \
+python3 "$ROOT/apps/server/tools/pg_backup_evidence.py" verify \
     "$dir/synthetic-pg18-recovery.dump" \
     "$dir/synthetic-pg18-recovery.evidence.json"
 
@@ -80,7 +80,7 @@ docker exec -i "$cid" pg_restore -U lanveriq -d lanveriq \
 }
 fingerprint() {
     docker exec -i "$cid" psql -U lanveriq -d lanveriq -XAt -v ON_ERROR_STOP=1 \
-        < "$ROOT/apps/server/scripts/pg18-inventory-canonical-fingerprint.sql" \
+        < "$ROOT/apps/server/tools/pg18-inventory-canonical-fingerprint.sql" \
         | sha256sum | awk '{print $1}'
 }
 [[ "$(fingerprint)" == "$expected" ]] || {

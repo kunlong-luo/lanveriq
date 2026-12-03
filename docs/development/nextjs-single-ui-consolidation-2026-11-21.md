@@ -16,7 +16,7 @@
 | Public static showcase | `.github/workflows/pages-static-preview.yml`, export from `apps/web/out`, GitHub Pages |
 | Contract checking | `apps/server/contract-client-check` + `apps/web/contract-check`, milestone-only generated Orval types |
 | Staged restricted runtime | `apps/web/src/lib/staged-console-auth.ts`, `staged-console-read.ts`, `console-device-projection.ts`; **unmounted** |
-| Source safety guard | `apps/web/scripts/verify-single-ui.mjs` with `test_verify_single_ui.mjs` |
+| Source safety guard | `apps/web/tools/verify-single-ui.mjs` with `test_verify_single_ui.mjs` |
 
 The active single-UI guard rejects **reintroduced `apps/web-next`**, `web-next-unit.yml`, Vite configs/dependencies or Vite dev commands inside `apps/web`, and stale readme instructions that launch `apps/web-next` or port 5173. It **requires** the Next.js `apps/web` manifest and **requires** the Next.js `web-unit.yml` workflow. This is the precise current behavior of the checked-in script, not the outdated negative checks in the first NXT-23 audit.
 

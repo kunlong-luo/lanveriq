@@ -47,7 +47,7 @@ class DbRoleSeparationProfileTest(unittest.TestCase):
             "${LANVERIQ_CADDY_UPSTREAM_CLIENT_DER_SHA256}",
         ):
             self.assertIn(setting, text)
-        script = (ROOT / "scripts/verify-agent-upstream-tls.sh").read_text(encoding="utf-8")
+        script = (ROOT / "tools/verify-agent-upstream-tls.sh").read_text(encoding="utf-8")
         self.assertEqual(3, script.count("--spring.profiles.active=mtls"))
         self.assertNotIn("--spring.profiles.active=agent-upstream-mtls-acceptance", script)
 

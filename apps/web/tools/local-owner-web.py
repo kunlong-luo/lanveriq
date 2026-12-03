@@ -563,7 +563,7 @@ def main():
     sha = command("git", "-C", str(root), "rev-parse", "HEAD").decode().strip()
     require(command("git", "-C", str(root), "branch", "--show-current").strip() == b"main",
             "Expected main branch")
-    rel = "apps/web/scripts/local-owner-web.py"
+    rel = "apps/web/tools/local-owner-web.py"
     require(command("git", "-C", str(root), "show", f"{sha}:{rel}") ==
             Path(__file__).read_bytes(), "Run committed helper only")
     runtime = Path(os.environ["XDG_RUNTIME_DIR"])
@@ -584,7 +584,7 @@ def main():
     validate(args.container)
     require(baseline(context), "Trusted HTTPS baseline must be 503 before opening")
     print("PASS: Baseline, trusted HTTPS and Caddy preflight", flush=True)
-    launch = ["bash", str(root / "apps/web/scripts/run-local-console-probe.sh"),
+    launch = ["bash", str(root / "apps/web/tools/run-local-console-probe.sh"),
               "--accept-local-owner-web"]
     if args.allow_online_install:
         launch.append("--allow-online-install")

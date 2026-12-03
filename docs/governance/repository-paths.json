@@ -34,7 +34,6 @@
       "apps/server",
       "apps/server/gradle",
       "apps/server/gradle/wrapper",
-      "apps/server/scripts",
       "apps/server/src",
       "apps/server/src/integrationTest",
       "apps/server/src/integrationTest/java",
@@ -73,7 +72,6 @@
       "apps/server/src/test/resources/security/untrusted-reference-only",
       "apps/web",
       "apps/web/contract-check",
-      "apps/web/scripts",
       "apps/web/src",
       "apps/web/src/app",
       "apps/web/src/app/(auth)",
@@ -388,6 +386,20 @@
       "purpose": "登记仓库目录与文档路径，供现有治理门禁核验。",
       "authority": "docs/governance/document-lifecycle.md",
       "decision": "2026-12-03 维护者要求：新增文档或目录必须遵守全仓规范。"
+    },
+    {
+      "kind": "directory",
+      "path": "apps/server/tools",
+      "purpose": "迁移既有 server 辅助工具，统一应用工具目录命名，不建立平行工程。",
+      "authority": "docs/development/standards.md",
+      "decision": "2026-12-03 维护者明确批准应用工具统一为 tools/，共享工具按职责分阶段迁移。"
+    },
+    {
+      "kind": "directory",
+      "path": "apps/web/tools",
+      "purpose": "迁移既有 web 辅助工具，统一应用工具目录命名，不建立平行工程。",
+      "authority": "docs/development/standards.md",
+      "decision": "2026-12-03 维护者明确批准应用工具统一为 tools/，共享工具按职责分阶段迁移。"
     }
   ]
 }

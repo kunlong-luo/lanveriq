@@ -6,7 +6,7 @@ umask 077
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 [[ $# == 1 && ( "$1" == prepare || "$1" == register ) ]] ||
-    fail 'Usage: bash apps/server/scripts/initialize-local-device.sh prepare|register'
+    fail 'Usage: bash apps/server/tools/initialize-local-device.sh prepare|register'
 [[ -t 0 && -t 1 && ! -v CI && ! -v GITHUB_ACTIONS ]] ||
     fail 'An interactive local terminal is required; never execute in CI.'
 [[ "$(id -u)" != 0 ]] || fail 'Do not run Java as root.'

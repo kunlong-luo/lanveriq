@@ -25,8 +25,8 @@ Before NXT-27, the monitoring activity chart, inventory-freshness rows, device-d
 ## Acceptance gates
 
 1. **Unit/SSR:** `evidence-state.test.tsx` checks all three statuses, message semantics, contextual accessible labels and no invented zero/health; `detail-and-monitoring.test.tsx` checks monitoring and default hardware tab. Base UI may unmount inactive panels during SSR, so **Chromium** activates network and health tabs before checking each status.
-2. **Source fail-closed:** `scripts/test_console_visual_source.mjs` verifies cross-page reuse, non-network component boundaries, mapping for protected/unverified data and removal of the old chart-specific style.
-3. **Real Chromium:** `scripts/verify-preview-chromium.py` checks the real disconnected monitoring trend and inventory values, an unconnected UUID-only device summary, restricted **network** and unverified **health** panel after keyboard/tab navigation, no cookies, no business-API requests and unchanged disabled device operations.
+2. **Source fail-closed:** `tools/test_console_visual_source.mjs` verifies cross-page reuse, non-network component boundaries, mapping for protected/unverified data and removal of the old chart-specific style.
+3. **Real Chromium:** `tools/verify-preview-chromium.py` checks the real disconnected monitoring trend and inventory values, an unconnected UUID-only device summary, restricted **network** and unverified **health** panel after keyboard/tab navigation, no cookies, no business-API requests and unchanged disabled device operations.
 4. **Previous required gates remain:** Next.js frozen install/Vitest/TypeScript/HTTP, NXT-26 Base UI synthetic authorized-directory fixture, responsive screenshots/static Pages and RD-2 default OFF. The temporary synthetic fixture is never committed as a public route.
 
 ## Explicit exclusions and release blockers

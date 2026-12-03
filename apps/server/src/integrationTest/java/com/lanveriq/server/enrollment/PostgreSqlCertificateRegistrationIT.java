@@ -375,7 +375,7 @@ class PostgreSqlCertificateRegistrationIT {
 
     private void runRenewalBridge(String action, Path root, UUID epoch,
             ClientCertificateProfileValidator.VerifiedLeaf old) throws Exception {
-        var process = new ProcessBuilder("python3", "scripts/test-local-renewal-chain.py",
+        var process = new ProcessBuilder("python3", "tools/test-local-renewal-chain.py",
                 action, root.toString(), postgres.getContainerId(), deviceId.toString(), epoch.toString(),
                 old.fingerprint(), old.issuerId(), old.csrSpkiSha256())
                 .redirectErrorStream(true).start();

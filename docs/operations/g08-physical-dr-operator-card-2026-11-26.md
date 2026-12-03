@@ -19,21 +19,21 @@
 
 ## SRE 非生产恢复执行（目标机，必须事先独立授权）
 
-使用[隔离恢复脚本](../../apps/server/scripts/pg18-physical-dr-lab.sh)；脚本从不在 CI/Agent/服务器自动触发，不会向生产数据库连接、覆写现有库、切流或修改宿主机服务。仅在指定的独立测试机器执行。用独立保管人外部记录的摘要，不能从同一个可改写的归档目录照抄“见证”文件。
+使用[隔离恢复脚本](../../apps/server/tools/pg18-physical-dr-lab.sh)；脚本从不在 CI/Agent/服务器自动触发，不会向生产数据库连接、覆写现有库、切流或修改宿主机服务。仅在指定的独立测试机器执行。用独立保管人外部记录的摘要，不能从同一个可改写的归档目录照抄“见证”文件。
 
 ```bash
 # 审批后，由恢复机操作员在非 root 会话手动执行；值仅为占位符。
 # 事先把批准的合成 custom pg_dump 放入只属于操作者的私有目录，
 # 本机已存在、经审核的 postgres:18.7 镜像；脚本不会拉取新镜像。
 LANVERIQ_G08_SACRIFICIAL_LAB_CONSENT=YES \
-  bash apps/server/scripts/pg18-physical-dr-lab.sh --lab-only \
+  bash apps/server/tools/pg18-physical-dr-lab.sh --lab-only \
   /private/approved-synthetic-pg18.dump \
   '<independent-custodian-pinned-archive-sha256>' \
   '<independent-custodian-pinned-full-row-and-flyway-sha256>' \
   '<source-host-inventory-label>'
 ```
 
-第二个全行指纹是[共享的 PostgreSQL SQL 序列化](../../apps/server/scripts/pg18-inventory-canonical-fingerprint.sql)的 SHA256，必须由源环境**外部独立保管并验签后**提供；仅提供原始 64 位小写十六进制摘要不代表保管可信。脚本严格拒绝未批准的参数、root、GitHub CI、非私有/软链接文件、同名源机、摘要不匹配、无本地批准镜像等；成功时原生 `pg_restore --single-transaction` 到**新建无网络 PostgreSQL 18.7 临时容器**，重启并复核 inventory/Flyway，退出即销毁临时实例。输出的 `PASS` 仅证明**操作者当前主机的孤立数据库恢复**，仍是 `REVIEW_REQUIRED`；不能证明不同物理实体、可信签名、高水位和生产切流。
+第二个全行指纹是[共享的 PostgreSQL SQL 序列化](../../apps/server/tools/pg18-inventory-canonical-fingerprint.sql)的 SHA256，必须由源环境**外部独立保管并验签后**提供；仅提供原始 64 位小写十六进制摘要不代表保管可信。脚本严格拒绝未批准的参数、root、GitHub CI、非私有/软链接文件、同名源机、摘要不匹配、无本地批准镜像等；成功时原生 `pg_restore --single-transaction` 到**新建无网络 PostgreSQL 18.7 临时容器**，重启并复核 inventory/Flyway，退出即销毁临时实例。输出的 `PASS` 仅证明**操作者当前主机的孤立数据库恢复**，仍是 `REVIEW_REQUIRED`；不能证明不同物理实体、可信签名、高水位和生产切流。
 
 ## 必须保留的现场证据（敏感内容存独立私有保管库，不放 GitHub）
 

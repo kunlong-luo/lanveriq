@@ -18,8 +18,8 @@ root="$(git rev-parse --show-toplevel)"
 # local edit, staged change, generated next-env.d.ts and untracked file.
 # Do not require a clean user worktree, but do require an unmodified launcher.
 source_sha="$(git -C "$root" rev-parse --verify HEAD)"
-launcher="$root/apps/web/scripts/run-local-console-probe.sh"
-git -C "$root" show "$source_sha:apps/web/scripts/run-local-console-probe.sh" |
+launcher="$root/apps/web/tools/run-local-console-probe.sh"
+git -C "$root" show "$source_sha:apps/web/tools/run-local-console-probe.sh" |
     cmp -s - "$launcher" || {
     echo "REFUSED: launcher differs from committed source" >&2; exit 1;
 }
@@ -54,7 +54,7 @@ else
 fi
 pnpm run verify:routes
 if [[ "$1" == "--accept-local-owner-web" ]]; then
-    node scripts/install-local-owner-web.mjs --local-owner-archive
+    node tools/install-local-owner-web.mjs --local-owner-archive
 else
 mkdir -m 700 src/app/local-console-probe
 cat > src/local-console-probe-edge.ts <<'EOF'

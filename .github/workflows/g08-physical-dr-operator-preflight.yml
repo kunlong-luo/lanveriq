@@ -4,8 +4,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/g08-physical-dr-operator-preflight.yml'
-      - 'apps/server/scripts/pg18-physical-dr-lab.sh'
-      - 'apps/server/scripts/pg18-inventory-canonical-fingerprint.sql'
+      - 'apps/server/tools/pg18-physical-dr-lab.sh'
+      - 'apps/server/tools/pg18-inventory-canonical-fingerprint.sql'
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,7 +21,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          script=apps/server/scripts/pg18-physical-dr-lab.sh
+          script=apps/server/tools/pg18-physical-dr-lab.sh
           bash -n "$script"
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT

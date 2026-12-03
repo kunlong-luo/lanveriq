@@ -30,7 +30,7 @@
 | INV-AGT-01 | Real Windows 11 + Pop!_OS asset collector using maintained `sysinfo`, OS/network libraries and an updated locked Cargo dependency graph | **Not implemented** |
 | INV-HTTP-01 | Actual Caddy→Spring mTLS, scoped Administrator read, private MAC/IP and no cross-group leakage | **Not implemented / not approved** |
 
-To execute **only on disposable synthetic test databases**, run `cd apps/server && ./gradlew integrationTest` with Java 25 and Docker or manually dispatch [PostgreSQL 18.6 integration workflow](../../.github/workflows/server-postgres18-integration.yml) from GitHub Actions. The standard push CI runs only JUnit and compiles integration-test sources, **not Docker**. The original startup smoke script `apps/server/scripts/verify-postgres18.sh` now checks Flyway V1–V8, current inventory table and absence of inserted inventory rows.
+To execute **only on disposable synthetic test databases**, run `cd apps/server && ./gradlew integrationTest` with Java 25 and Docker or manually dispatch [PostgreSQL 18.6 integration workflow](../../.github/workflows/server-postgres18-integration.yml) from GitHub Actions. The standard push CI runs only JUnit and compiles integration-test sources, **not Docker**. The original startup smoke script `apps/server/tools/verify-postgres18.sh` now checks Flyway V1–V8, current inventory table and absence of inserted inventory rows.
 
 ## Unclosed blockers
 

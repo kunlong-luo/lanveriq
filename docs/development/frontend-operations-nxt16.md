@@ -17,12 +17,12 @@ This is deliberate enterprise information hierarchy; copying a showcase/marketin
 ## Implemented changes
 
 1. `src/app/globals.css` now defines only base CSS reset and font smoothing. `src/app/craftwork-theme.css` keeps original presentation rules but no longer declares conflicting brand variables.
-2. `src/app/lanveriq-bc.css` is the **single source** of semantic tokens including colors, spacing radii, font fallback and easing. The canonical build-time `scripts/verify-route-contract.mjs` now fails if a token is duplicated in an older theme or removed from B+C. **Note:** This normalizes the theme token source, **not** the remaining CSS selector layers. Do not claim all CSS has been merged.
+2. `src/app/lanveriq-bc.css` is the **single source** of semantic tokens including colors, spacing radii, font fallback and easing. The canonical build-time `tools/verify-route-contract.mjs` now fails if a token is duplicated in an older theme or removed from B+C. **Note:** This normalizes the theme token source, **not** the remaining CSS selector layers. Do not claim all CSS has been merged.
 3. `src/app/(console)/devices/page.tsx` replaces the redundant large illustration with an operations-first header and one useful local route to enrollment. Add device stays explicitly disabled.
 4. `src/app/lanveriq-bc.css` tightens table row/heading spacing, places overflow inside the semantic table container and preserves narrow-screen readability. At mobile widths the page itself must not horizontally scroll.
 5. `src/components/device-directory.tsx` retains server-owned `DirectoryState`; on unauthorized/disconnected transitions its **local filter terms are cleared**. Search/group filters operate **only on the caller-supplied authorized page**. The label reads `匹配 x / n` in the current page, never a claimed organization-wide count. The clear-filters button is interactive only for an authorized page with active filters.
 6. `src/components/device-directory.test.tsx` checks current-page-only counts, semantic table/caption, denied/failed/throttled states, absence of retained rows and no fake global totals.
-7. `scripts/verify-preview-chromium.py` checks the compact asset header, disabled search/group/add-device controls, a canonical computed theme token, desktop asset list placement and 320/390/768/1024/1440px viewport fit.
+7. `tools/verify-preview-chromium.py` checks the compact asset header, disabled search/group/add-device controls, a canonical computed theme token, desktop asset list placement and 320/390/768/1024/1440px viewport fit.
 
 ## Automatic acceptance
 

@@ -25,7 +25,7 @@ One new independent `PostgreSqlFidoMdsAcquisitionReceiptIT` Java 25 Testcontaine
 2. Failure of out-of-order receipt, owner/source mix-up, mismatched JWS digest, replay, wrong predecessor, acquisition-key pin swap, UPDATE, DELETE and TRUNCATE; original rows remain.
 3. Audit suppression within an actual PostgreSQL trigger rolls back acquisition inserts; retry succeeds after removing suppression; audit mutations and TRUNCATE fail.
 
-`scripts/assert-postgres18-junit.py` is extended to require the new full class+methods in **actual Gradle JUnit XML**, not file existence. An additional Python gate test deletes each synthetic case to verify required failures. The PG18 CI workflow path filter includes V30, the Java writer and its integration class, so the real container job runs at the **exact function SHA**. Java 25 tests, PG18 compile, Next.js and RD-2 protection must be reported precisely as triggered, not invented.
+`tools/assert-postgres18-junit.py` is extended to require the new full class+methods in **actual Gradle JUnit XML**, not file existence. An additional Python gate test deletes each synthetic case to verify required failures. The PG18 CI workflow path filter includes V30, the Java writer and its integration class, so the real container job runs at the **exact function SHA**. Java 25 tests, PG18 compile, Next.js and RD-2 protection must be reported precisely as triggered, not invented.
 
 ## Real exact-source acceptance — 5/5 triggered workflows SUCCESS
 

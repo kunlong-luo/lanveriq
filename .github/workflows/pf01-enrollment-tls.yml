@@ -4,8 +4,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/pf01-enrollment-tls.yml'
-      - 'apps/server/scripts/verify-pf01-pairing.py'
-      - 'apps/server/scripts/verify-agent-upstream-tls.sh'
+      - 'apps/server/tools/verify-pf01-pairing.py'
+      - 'apps/server/tools/verify-agent-upstream-tls.sh'
       - 'apps/server/src/main/resources/application-mtls.yml'
       - 'apps/server/src/main/java/com/lanveriq/server/enrollment/**'
       - 'apps/server/src/main/java/com/lanveriq/server/security/ConsoleEnrollment*'
@@ -91,9 +91,9 @@ jobs:
           LANVERIQ_SYNTHETIC_CONSOLE_SESSION: '1'
         run: |
           set -euo pipefail
-          bash -n apps/server/scripts/verify-agent-upstream-tls.sh
-          python3 -m py_compile apps/server/scripts/verify-pf01-pairing.py
-          bash apps/server/scripts/verify-agent-upstream-tls.sh
+          bash -n apps/server/tools/verify-agent-upstream-tls.sh
+          python3 -m py_compile apps/server/tools/verify-pf01-pairing.py
+          bash apps/server/tools/verify-agent-upstream-tls.sh
       - name: Remove disposable pairing fixture image
         if: always()
         run: docker image rm "lanveriq-pf01-pair-ci:$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" || true

@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
-MODULE = ROOT / "apps/server/scripts/diagnose-synthetic-bootstrap.py"
+MODULE = ROOT / "apps/server/tools/diagnose-synthetic-bootstrap.py"
 spec = importlib.util.spec_from_file_location("diagnose_synthetic_bootstrap", MODULE)
 diagnose = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(diagnose)
@@ -73,7 +73,7 @@ class SyntheticBootstrapDiagnosticSafetyTest(unittest.TestCase):
         import subprocess
 
         shell_source = (
-            ROOT / "apps/server/scripts/verify-synthetic-console-session.sh"
+            ROOT / "apps/server/tools/verify-synthetic-console-session.sh"
         ).read_text(encoding="utf-8")
         function = (
             "csrf_config() {"

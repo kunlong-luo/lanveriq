@@ -9,9 +9,9 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
-HARNESS = ROOT / "apps/server/scripts/verify-agent-upstream-tls.sh"
+HARNESS = ROOT / "apps/server/tools/verify-agent-upstream-tls.sh"
 WORKFLOW = ROOT / ".github/workflows/console-https-synthetic.yml"
-BROWSER = ROOT / "apps/server/scripts/verify-synthetic-console-browser.py"
+BROWSER = ROOT / "apps/server/tools/verify-synthetic-console-browser.py"
 REFERENCE = ROOT / "deploy/caddy/Caddyfile.reference"
 
 
@@ -340,7 +340,7 @@ class SyntheticChromiumGateTest(unittest.TestCase):
             "inputs.synthetic_auth_ui_probe && (!inputs.browser_probe || !inputs.nextjs_same_origin_probe)",
             workflow)
         self.assertIn('LANVERIQ_SYNTHETIC_AUTH_UI_PROBE', workflow)
-        self.assertIn('node scripts/install-synthetic-auth-fixture.mjs', workflow)
+        self.assertIn('node tools/install-synthetic-auth-fixture.mjs', workflow)
         self.assertIn('verify_nextjs_synthetic_auth_ui(context, password)', browser)
         self.assertIn('synthetic_nextjs_auth_wire_fetch_site_', browser)
         self.assertIn('AUTH_UI_MODE="${LANVERIQ_SYNTHETIC_AUTH_UI_PROBE:-0}"', harness)
@@ -381,9 +381,9 @@ class SyntheticChromiumGateTest(unittest.TestCase):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         browser = BROWSER.read_text(encoding="utf-8")
         harness = HARNESS.read_text(encoding="utf-8")
-        installer = (ROOT / "apps/web/scripts/install-synthetic-auth-fixture.mjs"
+        installer = (ROOT / "apps/web/tools/install-synthetic-auth-fixture.mjs"
                      ).read_text(encoding="utf-8")
-        route_guard = (ROOT / "apps/web/scripts/verify-route-contract.mjs"
+        route_guard = (ROOT / "apps/web/tools/verify-route-contract.mjs"
                        ).read_text(encoding="utf-8")
         source = (ROOT / "apps/web/src/synthetic-only-auth-probe.tsx"
                   ).read_text(encoding="utf-8")
@@ -429,7 +429,7 @@ class SyntheticChromiumGateTest(unittest.TestCase):
         self.assertIn("route_boundary_forged_edge_header_still_spring_401", browser)
         # The next server refuses direct HTTP without a secret generated
         # specifically for one disposable run, not a client cookie.
-        installer = (ROOT / "apps/web/scripts/install-synthetic-auth-fixture.mjs"
+        installer = (ROOT / "apps/web/tools/install-synthetic-auth-fixture.mjs"
                      ).read_text(encoding="utf-8")
         self.assertIn("timingSafeEqual", installer)
         self.assertIn("process.env.LANVERIQ_SYNTHETIC_EDGE_SECRET", installer)
@@ -439,7 +439,7 @@ class SyntheticChromiumGateTest(unittest.TestCase):
         self.assertIn("matcher: ['/synthetic-console-route/:path*']", installer)
         self.assertIn("return new NextResponse('Not found', {status: 404", installer)
         self.assertIn("'Cache-Control': 'no-store'", installer)
-        origin = (ROOT / "apps/web/scripts/verify-synthetic-nextjs-origin.py"
+        origin = (ROOT / "apps/web/tools/verify-synthetic-nextjs-origin.py"
                   ).read_text(encoding="utf-8")
         self.assertIn("direct_origin_rsc_prefetch_must_404", origin)
         self.assertIn("direct_origin_forged_cookie_must_404", origin)
@@ -448,7 +448,7 @@ class SyntheticChromiumGateTest(unittest.TestCase):
         self.assertIn("route_boundary_revoked_group_no_rows", browser)
         # Fail closed: the native proxy's HTML forward-auth guard is installed
         # exclusively in this disposable runner, not a deployable Caddyfile.
-        tls_harness = (ROOT / "apps/server/scripts/verify-agent-upstream-tls.sh"
+        tls_harness = (ROOT / "apps/server/tools/verify-agent-upstream-tls.sh"
                        ).read_text(encoding="utf-8")
         reference = (ROOT / "deploy/caddy/Caddyfile.reference"
                      ).read_text(encoding="utf-8")
@@ -471,7 +471,7 @@ class SyntheticChromiumGateTest(unittest.TestCase):
         self.assertIn("isConsistentScopedDirectoryPage(page, metrics)", staged_route)
         self.assertIn("controller.abort()", staged_route)
         self.assertIn('href={ROOT + \'/\' + item.id}', staged_route)
-        guard = (ROOT / "apps/web/scripts/verify-route-contract.mjs"
+        guard = (ROOT / "apps/web/tools/verify-route-contract.mjs"
                  ).read_text(encoding="utf-8")
         self.assertIn("src/app/synthetic-console-route", guard)
         self.assertFalse((ROOT / "apps/web/src/app/synthetic-console-route").exists())
@@ -506,9 +506,9 @@ class SyntheticChromiumGateTest(unittest.TestCase):
         # The candidate is not activated by ordinary Next.js pages.
         self.assertFalse((ROOT / "apps/web/src/app/synthetic-console-candidate").exists())
         self.assertIn("SYNTHETIC STAGED CONSOLE UI PASS", browser)
-        installer = (ROOT / "apps/web/scripts/install-synthetic-auth-fixture.mjs"
+        installer = (ROOT / "apps/web/tools/install-synthetic-auth-fixture.mjs"
                      ).read_text(encoding="utf-8")
-        guard = (ROOT / "apps/web/scripts/verify-route-contract.mjs"
+        guard = (ROOT / "apps/web/tools/verify-route-contract.mjs"
                  ).read_text(encoding="utf-8")
         self.assertIn("src/app/synthetic-console-candidate", installer)
         self.assertIn("src/app/synthetic-console-candidate", guard)
@@ -519,9 +519,9 @@ class SyntheticChromiumGateTest(unittest.TestCase):
         self.assertIn("synthetic_auth_ui_probe:", workflow)
         self.assertIn("verify:routes", workflow)
         self.assertLess(workflow.index("pnpm run verify:routes"),
-                        workflow.index("node scripts/install-synthetic-auth-fixture.mjs"))
+                        workflow.index("node tools/install-synthetic-auth-fixture.mjs"))
         self.assertIn("LANVERIQ_SYNTHETIC_AUTH_UI_PROBE", installer)
-        self.assertIn('node scripts/install-synthetic-auth-fixture.mjs', workflow)
+        self.assertIn('node tools/install-synthetic-auth-fixture.mjs', workflow)
         self.assertIn('verify_nextjs_synthetic_auth_ui(context, password)', browser)
         self.assertIn('wire.checked_posts(expected_count=2)', browser)
         self.assertIn('AUTH_UI_MODE="${LANVERIQ_SYNTHETIC_AUTH_UI_PROBE:-0}"', harness)
@@ -536,7 +536,7 @@ class SyntheticChromiumGateTest(unittest.TestCase):
 
     def test_nonempty_chromium_fixture_respects_real_login_rate_limit(self):
         browser = BROWSER.read_text(encoding="utf-8")
-        sql = (ROOT / "apps/server/scripts/seed-synthetic-multi-admin.sql"
+        sql = (ROOT / "apps/server/tools/seed-synthetic-multi-admin.sql"
                ).read_text(encoding="utf-8")
         ui = (ROOT / "apps/web/src/synthetic-only-multi-admin-probe.tsx"
               ).read_text(encoding="utf-8")

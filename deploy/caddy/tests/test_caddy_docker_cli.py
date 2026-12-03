@@ -58,7 +58,7 @@ class DockerCaddyEntrypointTest(unittest.TestCase):
         self.assertNotIn('chmod -R 777', script)
 
     def test_real_bridge_private_ca_stays_in_docker_storage(self):
-        script = (ROOT / "apps/server/scripts/verify-agent-upstream-tls.sh").read_text()
+        script = (ROOT / "apps/server/tools/verify-agent-upstream-tls.sh").read_text()
         self.assertIn('CADDY_DATA_VOLUME="$(docker volume create)"', script)
         self.assertIn('CADDY_CONFIG_VOLUME="$(docker volume create)"', script)
         self.assertIn('"$CADDY_DATA_VOLUME:/data"', script)
@@ -74,7 +74,7 @@ class DockerCaddyEntrypointTest(unittest.TestCase):
         self.assertNotIn('chmod -R 777', script)
 
     def test_real_tomcat_negative_probe_requires_live_trusted_tls13_peer(self):
-        script = (ROOT / "apps/server/scripts/verify-agent-upstream-tls.sh").read_text()
+        script = (ROOT / "apps/server/tools/verify-agent-upstream-tls.sh").read_text()
         self.assertIn("assert_trusted_upstream_healthy() {", script)
         self.assertIn('kill -0 "$APP_PID"', script)
         self.assertIn("--tlsv1.3 --tls-max 1.3", script)
@@ -87,7 +87,7 @@ class DockerCaddyEntrypointTest(unittest.TestCase):
         self.assertNotIn("--no-check-certificate", script)
 
     def test_bridge_has_positive_caddy_to_real_tomcat_health_proof(self):
-        script = (ROOT / "apps/server/scripts/verify-agent-upstream-tls.sh").read_text()
+        script = (ROOT / "apps/server/tools/verify-agent-upstream-tls.sh").read_text()
         reference = (ROOT / "deploy/caddy/Caddyfile.reference").read_text()
         # Never modify the deploy reference to enable Tomcat's health route
         # on the Agent host; inject it ONLY into the synthetic throwaway copy.
@@ -111,9 +111,9 @@ class DockerCaddyEntrypointTest(unittest.TestCase):
         self.assertNotIn("curl --insecure", script)
 
     def test_console_session_probe_cannot_run_without_isolated_manual_bridge(self):
-        script = (ROOT / "apps/server/scripts/verify-agent-upstream-tls.sh").read_text()
+        script = (ROOT / "apps/server/tools/verify-agent-upstream-tls.sh").read_text()
         workflow = (ROOT / ".github/workflows/console-https-synthetic.yml").read_text()
-        standalone = (ROOT / "apps/server/scripts/verify-synthetic-console-session.sh").read_text()
+        standalone = (ROOT / "apps/server/tools/verify-synthetic-console-session.sh").read_text()
         reference = (ROOT / "deploy/caddy/Caddyfile.reference").read_text()
         self.assertIn('CONSOLE_MODE="${LANVERIQ_SYNTHETIC_CONSOLE_SESSION:-0}"', script)
         self.assertIn('[[ "$CONSOLE_MODE" == 0 || "$BRIDGE_MODE" == 1 ]]', script)
@@ -166,7 +166,7 @@ class DockerCaddyEntrypointTest(unittest.TestCase):
         self.assertNotIn("curl -k", standalone)
 
     def test_real_spring_bridge_harness_always_invokes_explicit_binary(self):
-        script = (ROOT / "apps/server/scripts/verify-agent-upstream-tls.sh").read_text()
+        script = (ROOT / "apps/server/tools/verify-agent-upstream-tls.sh").read_text()
         self.assertIn('"$IMAGE" caddy "$@"', script)
         self.assertIn('"$IMAGE" caddy run --config /etc/caddy/Caddyfile', script)
         self.assertIn('run_caddy_command "$CADDY_REFERENCE" adapt', script)

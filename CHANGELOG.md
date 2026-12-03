@@ -26,7 +26,7 @@
 
 ## 2026-11-26 — G-08 独立实体机恢复执行准备与上线复评（L1 PASS；L3 NOT RUN）
 
-- [恢复机非 root/明确授权的原生 PG18.7 隔离恢复脚本](apps/server/scripts/pg18-physical-dr-lab.sh) 及 [SRE 实体机执行卡](docs/operations/g08-physical-dr-operator-card-2026-11-26.md) 已备。源脚本初版 `1eef4a87`、远程 Docker daemon 防误用加固 `524df043`，功能/门禁 workflow SHA [`6d3bb03a`](https://github.com/kunlong-luo/lanveriq/commit/6d3bb03a8b55a6a3d1d3b8dfb94a8bde56c902a5)，[原生 L1 #45743526852 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45743526852) 仅证明语法、未授权、CI 冒充、同名源机和远程 Docker 拒绝。**未实际执行跨物理机恢复，无独立 WORM/KMS/SRE 签收。**
+- [恢复机非 root/明确授权的原生 PG18.7 隔离恢复脚本](apps/server/tools/pg18-physical-dr-lab.sh) 及 [SRE 实体机执行卡](docs/operations/g08-physical-dr-operator-card-2026-11-26.md) 已备。源脚本初版 `1eef4a87`、远程 Docker daemon 防误用加固 `524df043`，功能/门禁 workflow SHA [`6d3bb03a`](https://github.com/kunlong-luo/lanveriq/commit/6d3bb03a8b55a6a3d1d3b8dfb94a8bde56c902a5)，[原生 L1 #45743526852 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45743526852) 仅证明语法、未授权、CI 冒充、同名源机和远程 Docker 拒绝。**未实际执行跨物理机恢复，无独立 WORM/KMS/SRE 签收。**
 - [最新工程评分 71/100、发布 Gate 0/10 关闭](docs/planning/project-scorecard.md)（旧版 70/100，增加 1 分是上轮三 job L2 跨 runner 真恢复，而非此 L1 准备）。**生产 NO-GO、G-01–G-10 OPEN；v0.1 NOT RELEASE READY。**
 
 ## 2026-11-26 — G-08 跨 GitHub runner 合成 PG18 备份交接与原生恢复（L2 PASS）
@@ -123,7 +123,7 @@
 
 - 在唯一 `main` 保留 `apps/web` Next.js、`apps/server` Java/Spring/Gradle/PG18、`apps/agent` Rust、`apps/desktop` Tauri；没有新的 `web-next`、Maven、第二控制平面、root 安装器或生产权限。
 - 精简 [`CURRENT_STATUS`](docs/CURRENT_STATUS.md)、[唯一 G-01～10 Gate](docs/planning/release-gap-register.md)、[工程评分](docs/planning/project-scorecard.md)、[Linux 首发路线](docs/planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)、[发布/回滚操作](docs/operations/release.md)及桌面 README；根 [中文](README.zh.md) / [English](README.md) README 展示真实源代码与文档目录结构。
-- 从工作树清理两份重复大快照（约 19 KB 旧 docs 首页、约 189 KB 旧 AGENTS 里程碑流水账），用 [governance/archive pinned Git 索引](docs/governance/archive/README.md) 保留**完整可核验历史内容**。增强 [文档结构负例 CI](apps/web/scripts/verify-documentation-baseline.mjs) 和 [对应突变测试](apps/web/scripts/test_verify_documentation_baseline.mjs)：限制 LIVE 文件过度膨胀、禁止恢复过期目录和旧相对链接。**不批量删除唯一 FIDO/WORM/PKI/真实失败证据**。[精确删除与保留审计](docs/governance/repository-layout-audit-2026-11-24.md)。
+- 从工作树清理两份重复大快照（约 19 KB 旧 docs 首页、约 189 KB 旧 AGENTS 里程碑流水账），用 [governance/archive pinned Git 索引](docs/governance/archive/README.md) 保留**完整可核验历史内容**。增强 [文档结构负例 CI](apps/web/tools/verify-documentation-baseline.mjs) 和 [对应突变测试](apps/web/tools/test_verify_documentation_baseline.mjs)：限制 LIVE 文件过度膨胀、禁止恢复过期目录和旧相对链接。**不批量删除唯一 FIDO/WORM/PKI/真实失败证据**。[精确删除与保留审计](docs/governance/repository-layout-audit-2026-11-24.md)。
 
 ## 2026-11-24 — 原生安装/权限边界 L2B-21～26 真实隔离验收
 

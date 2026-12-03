@@ -45,7 +45,7 @@ For an execution to close the *database-only* acceptance gate, record the Git SH
 The disposable PostgreSQL 18.6 [manual smoke script](server-postgres18-manual.md) may be run with **synthetic-only** data in an approved local environment:
 
 ```sh
-bash apps/server/scripts/verify-postgres18.sh
+bash apps/server/tools/verify-postgres18.sh
 ```
 
 This script checks schema, constraints, no seeds and HTTP deny-all, **not** actual ingestion. For true acceptance, use an independently provisioned loopback-only PostgreSQL 18 test database plus a separately approved mTLS Caddy setup; verify real transaction/rollback/concurrency and capture sanitized evidence with commit SHA and environment details. Never weaken certificate verification, expose raw fingerprints from untrusted headers or use real employee data to make a test pass.

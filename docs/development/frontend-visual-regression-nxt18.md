@@ -18,13 +18,13 @@ The initial audit found **10 duplicate same-scope selector groups**. NXT-18 reso
 - Joined duplicate device table heading and cell appearance declarations in the existing compact table style blocks.
 - Consolidated duplicated `@media (max-width:950px)` hero layout rules without changing their values.
 
-The resulting single-theme stylesheet has **zero exact duplicate rule keys in the same responsive context**. The new dependency-free `scripts/verify-css-structure.mjs` walks CSS blocks and detects any regression. `scripts/verify-route-contract.mjs` runs that check in the existing safe source-only CI gate.
+The resulting single-theme stylesheet has **zero exact duplicate rule keys in the same responsive context**. The new dependency-free `tools/verify-css-structure.mjs` walks CSS blocks and detects any regression. `tools/verify-route-contract.mjs` runs that check in the existing safe source-only CI gate.
 
 **Important limitation:** This does not mean no declaration of a property appears in different selectors, component classes, or different media breakpoints. Those are often necessary for the CSS cascade. Avoid a blind regex-based deduplication of semantically distinct selectors.
 
 ## Browser and screenshot process
 
-The new `scripts/capture-visual-qa-chromium.py` executes only on GitHub Actions, against **127.0.0.1:3100**, immediately after the existing 11-route disconnected real-Chromium acceptance and **before** any synthetic directory fixture route is mounted.
+The new `tools/capture-visual-qa-chromium.py` executes only on GitHub Actions, against **127.0.0.1:3100**, immediately after the existing 11-route disconnected real-Chromium acceptance and **before** any synthetic directory fixture route is mounted.
 
 It visits these five primary screens:
 

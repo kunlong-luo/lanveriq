@@ -67,7 +67,7 @@ test('NXT-26 directory controls use accessible Base UI Select, no native dropdow
   const directory = read('src/components/device-directory.tsx');
   const select = read('src/components/ui/console-select.tsx');
   const style = read('src/app/console-polish.css');
-  const chromium = read('scripts/verify-directory-fixture-chromium.py');
+  const chromium = read('tools/verify-directory-fixture-chromium.py');
   assert.match(directory, /import \{ ConsoleSelect \} from '\.\/ui\/console-select'/);
   assert.match(directory, /<ConsoleSelect label="筛选设备组"/);
   assert.match(directory, /<ConsoleSelect label="排序当前授权页"/);
@@ -90,7 +90,7 @@ test('NXT-27 shared evidence states are static, scoped and consistent across pag
   const monitoring = read('src/components/health-sections.tsx');
   const detailTabs = read('src/components/device-detail-tabs.tsx');
   const detailPage = read('src/app/(console)/devices/[id]/page.tsx');
-  const chromium = read('scripts/verify-preview-chromium.py');
+  const chromium = read('tools/verify-preview-chromium.py');
   const css = read('src/app/console-polish.css');
   const legacyCss = read('src/app/lanveriq-bc.css');
   for (const token of ['unconnected', 'restricted', 'unverified', 'role="note"']) {
@@ -113,7 +113,7 @@ test('NXT-27 shared evidence states are static, scoped and consistent across pag
 
 test('NXT-28 compact navigation scrolls without native bars and uses one visual theme', () => {
   const css = read('src/app/console-polish.css');
-  const chromium = read('scripts/verify-preview-chromium.py');
+  const chromium = read('tools/verify-preview-chromium.py');
   assert.match(css, /NXT-28/);
   assert.match(css, /\.bc-console \.sidebar\s*\{\s*overflow-y: auto;/);
   assert.match(css, /\.bc-console \.sidebar::-webkit-scrollbar\s*\{ display: none;/);
@@ -182,7 +182,7 @@ test('WEB-UI-01 retired overview illustrations are absent from the live theme', 
     '.bc-illustration-', '.bc-laptop-', '.bc-hero-slogan']) {
     assert.ok(!legacy.includes(retired) && !theme.includes(retired), 'retired selector: ' + retired);
   }
-  const capture = read('scripts/capture-visual-qa-chromium.py');
+  const capture = read('tools/capture-visual-qa-chromium.py');
   for (const route of ['overview','devices','monitoring','alerts','enrollment','policies','reports','settings','design-system','login',
     'devices/00000000-0000-7000-8000-000000000001']) {
     assert.ok(capture.includes('"' + route + '"'), 'missing visual review route: ' + route);
@@ -192,7 +192,7 @@ test('WEB-UI-01 retired overview illustrations are absent from the live theme', 
 test('WEB-UI-01 detail evidence text is not overridden by a retired low-contrast color', () => {
   const globals = read('src/app/globals.css');
   const theme = read('src/app/console-polish.css');
-  const capture = read('scripts/capture-visual-qa-chromium.py');
+  const capture = read('tools/capture-visual-qa-chromium.py');
   const oldRule = globals.split('\n').find(line => line.startsWith('.detail-tab-content p{'));
   assert.ok(oldRule && !oldRule.includes('color:'));
   assert.ok(theme.includes('.bc-console .detail-tab-content .lv-evidence-description { color: var(--lv-secondary); }'));

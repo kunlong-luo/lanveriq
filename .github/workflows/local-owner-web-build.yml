@@ -4,8 +4,8 @@ on:
     branches: [main]
     paths:
       - 'apps/web/src/**'
-      - 'apps/web/scripts/install-local-owner-web.mjs'
-      - 'apps/web/scripts/run-local-console-probe.sh'
+      - 'apps/web/tools/install-local-owner-web.mjs'
+      - 'apps/web/tools/run-local-console-probe.sh'
       - 'apps/web/package.json'
       - 'apps/web/pnpm-lock.yaml'
       - 'apps/web/next.config.ts'
@@ -33,12 +33,12 @@ jobs:
         run: |
           set -euo pipefail
           pnpm run verify:routes
-          bash -n scripts/run-local-console-probe.sh
-          if node scripts/install-local-owner-web.mjs --local-owner-archive; then
+          bash -n tools/run-local-console-probe.sh
+          if node tools/install-local-owner-web.mjs --local-owner-archive; then
             echo 'FAIL: owner-only installer accepted CI checkout'
             exit 1
           fi
-          if node scripts/install-local-owner-web.mjs --synthetic-build-only; then
+          if node tools/install-local-owner-web.mjs --synthetic-build-only; then
             echo 'FAIL: synthetic build installer accepted ordinary checkout'
             exit 1
           fi
@@ -57,7 +57,7 @@ jobs:
           cd "$work/apps/web"
           pnpm install --frozen-lockfile
           pnpm run verify:routes
-          node scripts/install-local-owner-web.mjs --synthetic-build-only
+          node tools/install-local-owner-web.mjs --synthetic-build-only
           node --input-type=module <<'EOF'
           import assert from 'node:assert/strict';
           import { acceptsLocalProbeEdge as accepts } from './src/local-console-probe-edge.ts';

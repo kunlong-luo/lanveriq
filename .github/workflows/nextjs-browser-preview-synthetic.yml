@@ -12,7 +12,7 @@ on:
       - 'acceptance/v0.1-*'
     paths:
       - 'apps/web/src/**'
-      - 'apps/web/scripts/**'
+      - 'apps/web/tools/**'
       - '.github/workflows/nextjs-browser-preview-synthetic.yml'
   workflow_dispatch:
 
@@ -60,10 +60,10 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/lanveriq-nxt02-playwright"
           "$RUNNER_TEMP/lanveriq-nxt02-playwright/bin/python" -m pip install --disable-pip-version-check 'playwright==1.64.1'
           "$RUNNER_TEMP/lanveriq-nxt02-playwright/bin/python" -m playwright install --with-deps chromium
-          python3 -m py_compile apps/web/scripts/verify-preview-chromium.py
-          python3 -m py_compile apps/web/scripts/capture-visual-qa-chromium.py
-          python3 -m py_compile apps/web/scripts/verify-directory-fixture-chromium.py
-          python3 -m unittest discover -s apps/web/scripts -p 'test_verify_preview_chromium.py'
+          python3 -m py_compile apps/web/tools/verify-preview-chromium.py
+          python3 -m py_compile apps/web/tools/capture-visual-qa-chromium.py
+          python3 -m py_compile apps/web/tools/verify-directory-fixture-chromium.py
+          python3 -m unittest discover -s apps/web/tools -p 'test_verify_preview_chromium.py'
       - name: Run true Chromium UI, keyboard and network-isolation checks
         working-directory: apps/web
         shell: bash
@@ -92,9 +92,9 @@ jobs:
             sleep 0.5
           done
           [[ "$ready" == 1 ]] || { echo "FAIL: isolated Next.js did not become ready"; exit 1; }
-          "$RUNNER_TEMP/lanveriq-nxt02-playwright/bin/python" scripts/verify-preview-chromium.py
+          "$RUNNER_TEMP/lanveriq-nxt02-playwright/bin/python" tools/verify-preview-chromium.py
           LANVERIQ_NXT18_VISUAL_DIR="$RUNNER_TEMP/lanveriq-nxt18-visual-qa" \
-            "$RUNNER_TEMP/lanveriq-nxt02-playwright/bin/python" scripts/capture-visual-qa-chromium.py
+            "$RUNNER_TEMP/lanveriq-nxt02-playwright/bin/python" tools/capture-visual-qa-chromium.py
           echo "PASS: real Chromium Next.js preview and complete disconnected route screenshot matrix; no backend login approval."
       - name: Publish disconnected-only NXT-18 visual QA artifact
         uses: actions/upload-artifact@v4
@@ -120,7 +120,7 @@ jobs:
           fi
           next_pid=
           trap 'if [[ -n "${next_pid:-}" ]]; then kill -TERM -- "-$next_pid" >/dev/null 2>&1 || true; wait "$next_pid" >/dev/null 2>&1 || true; fi; rm -rf src/app/synthetic-directory-probe' EXIT
-          node scripts/install-synthetic-directory-fixture.mjs
+          node tools/install-synthetic-directory-fixture.mjs
           pnpm typecheck
           pnpm build
           setsid pnpm exec next start --hostname 127.0.0.1 --port 3100 > "$RUNNER_TEMP/nxt17-directory.log" 2>&1 &
@@ -139,6 +139,6 @@ jobs:
             sleep 0.5
           done
           [[ "$ready" == 1 ]] || { echo "FAIL: isolated directory fixture did not become ready"; exit 1; }
-          "$RUNNER_TEMP/lanveriq-nxt02-playwright/bin/python" scripts/verify-directory-fixture-chromium.py
+          "$RUNNER_TEMP/lanveriq-nxt02-playwright/bin/python" tools/verify-directory-fixture-chromium.py
           echo "PASS: disposable authorized-directory interactions; no credentials, backend, or public fixture."
 

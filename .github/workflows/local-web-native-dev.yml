@@ -28,9 +28,9 @@ jobs:
         working-directory: apps/web
         run: |
           pnpm run verify:routes
-          node --test scripts/test_runtime_isolation.mjs
-          python3 -m py_compile scripts/local-dev.py
-          python3 scripts/verify-local-native-dev.py
+          node --test tools/test_runtime_isolation.mjs
+          python3 -m py_compile tools/local-dev.py
+          python3 tools/verify-local-native-dev.py
       - name: Reject local opt-in in production builds
         working-directory: apps/web
         run: |

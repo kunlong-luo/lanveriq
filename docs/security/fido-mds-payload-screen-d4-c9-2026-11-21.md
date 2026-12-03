@@ -36,7 +36,7 @@ For local manual source-only verification (optional; CI is the release-evidence 
 cd apps/server
 ./gradlew test --tests '*StagedFidoMdsPayloadShapeScreenTest' --tests '*StagedFidoMdsSourceVerifierTest'
 cd ../..
-python3 apps/server/scripts/assert-fido-source-time-junit.py
+python3 apps/server/tools/assert-fido-source-time-junit.py
 ```
 
 The sample generated keys, leaf certificate with `mds.fidoalliance.org` SAN, root, CRL, Ed25519 time key and metadata statements are **disposable synthetic fixtures**, not approved FIDO or organizational artifacts.

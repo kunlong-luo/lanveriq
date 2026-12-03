@@ -9,20 +9,20 @@ on:
       - 'apps/web/src/components/console-shell.tsx'
       - 'apps/web/src/components/console-command-palette.tsx'
       - 'apps/web/src/app/*.css'
-      - 'apps/web/scripts/local-owner-web.py'
-      - 'apps/web/scripts/local-dev.py'
+      - 'apps/web/tools/local-owner-web.py'
+      - 'apps/web/tools/local-dev.py'
       - 'apps/web/next.config.ts'
       - 'apps/web/src/**/page.owner.tsx'
       - 'apps/web/src/proxy.owner.ts'
       - 'apps/web/src/local-dev-*.ts*'
       - 'apps/web/src/lib/staged-console-*.ts'
-      - 'apps/web/scripts/install-local-owner-web.mjs'
+      - 'apps/web/tools/install-local-owner-web.mjs'
       - 'apps/server/src/main/java/com/lanveriq/server/devices/**'
       - 'apps/web/src/lib/console-device-projection.ts'
       - 'apps/web/src/components/device-directory.tsx'
       - 'apps/web/src/components/device-detail-tabs.tsx'
-      - 'apps/server/scripts/verify-agent-upstream-tls.sh'
-      - 'apps/server/scripts/verify-synthetic-console-browser.py'
+      - 'apps/server/tools/verify-agent-upstream-tls.sh'
+      - 'apps/server/tools/verify-synthetic-console-browser.py'
       - '.github/workflows/local-owner-web-https.yml'
   workflow_dispatch:
 permissions:
@@ -60,10 +60,10 @@ jobs:
       - name: Verify script syntax and default runtime isolation
         run: |
           set -euo pipefail
-          bash -n apps/server/scripts/verify-agent-upstream-tls.sh
-          bash -n apps/web/scripts/run-local-console-probe.sh
-          python3 -m py_compile apps/server/scripts/verify-synthetic-console-browser.py
-          python3 -m unittest discover -s apps/server/scripts -p 'test_verify_synthetic_static_boundary.py'
+          bash -n apps/server/tools/verify-agent-upstream-tls.sh
+          bash -n apps/web/tools/run-local-console-probe.sh
+          python3 -m py_compile apps/server/tools/verify-synthetic-console-browser.py
+          python3 -m unittest discover -s apps/server/tools -p 'test_verify_synthetic_static_boundary.py'
           (cd apps/web && pnpm run verify:routes && pnpm test)
       - name: Install pinned Playwright Chromium and NSS trust tools
         shell: bash
@@ -100,7 +100,7 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm run verify:routes
           if [[ "$LANVERIQ_SYNTHETIC_OWNER_NATIVE" == 0 ]]; then
-            node scripts/install-local-owner-web.mjs --synthetic-build-only
+            node tools/install-local-owner-web.mjs --synthetic-build-only
             pnpm typecheck
             pnpm build
           fi
@@ -130,4 +130,4 @@ jobs:
             test "$(curl -sS --noproxy '*' -H 'X-Lanveriq-Local-Probe-Edge: forged' -o /dev/null -w '%{http_code}' "http://127.0.0.1:3100$path")" = 404
           done
           cd "$root"
-          bash apps/server/scripts/verify-agent-upstream-tls.sh
+          bash apps/server/tools/verify-agent-upstream-tls.sh

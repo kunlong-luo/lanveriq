@@ -11,7 +11,7 @@ on:
       - 'apps/web/package.json'
       - 'apps/web/pnpm-lock.yaml'
       - 'apps/web/pnpm-workspace.yaml'
-      - 'apps/server/scripts/verify-generated-openapi.py'
+      - 'apps/server/tools/verify-generated-openapi.py'
       - 'apps/web/contract-check/**'
       - 'apps/web/tsconfig.contract.json'
     tags:
@@ -47,7 +47,7 @@ jobs:
         working-directory: apps/server
         run: |
           ./gradlew test compileIntegrationTestJava bootJar
-          python3 scripts/verify-generated-openapi.py build/contracts/openapi.json
+          python3 tools/verify-generated-openapi.py build/contracts/openapi.json
       - name: Upload generated OpenAPI contract
         uses: actions/upload-artifact@v4
         with:

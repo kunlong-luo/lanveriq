@@ -466,7 +466,7 @@ if [[ "$CONSOLE_MODE" == 1 ]]; then
         --lanveriq.bootstrap.enabled=false \
         >"$TMP/console-offline-context.log" 2>&1; then
         echo "FAIL: isolated offline Spring/JPA context preflight failed" >&2
-        python3 "$ROOT/apps/server/scripts/diagnose-synthetic-bootstrap.py" \
+        python3 "$ROOT/apps/server/tools/diagnose-synthetic-bootstrap.py" \
             "$TMP/console-offline-context.log" || true
         exit 1
     fi
@@ -490,7 +490,7 @@ if [[ "$CONSOLE_MODE" == 1 ]]; then
         echo "FAIL: isolated offline first-admin bootstrap failed" >&2
         # Classify from private runner-only output using a fixed set of
         # public labels; do not print exception text, SQL, logs or secrets.
-        python3 "$ROOT/apps/server/scripts/diagnose-synthetic-bootstrap.py" \
+        python3 "$ROOT/apps/server/tools/diagnose-synthetic-bootstrap.py" \
             "$TMP/console-bootstrap.log" || true
         exit 1
     fi
@@ -498,7 +498,7 @@ if [[ "$CONSOLE_MODE" == 1 ]]; then
     # reached its post-commit success event without exposing the transcript.
     if ! grep -Fq "Initial administrator created." "$TMP/console-bootstrap.log"; then
         echo "FAIL: Java bootstrap exited without its commit confirmation" >&2
-        python3 "$ROOT/apps/server/scripts/diagnose-synthetic-bootstrap.py" \
+        python3 "$ROOT/apps/server/tools/diagnose-synthetic-bootstrap.py" \
             "$TMP/console-bootstrap.log" || true
         exit 1
     fi
@@ -794,7 +794,7 @@ if sys.argv[2] == "1":
             if os.environ.get("LANVERIQ_SYNTHETIC_OWNER_NATIVE") == "1":
                 import runpy
                 daily = runpy.run_path(str(Path(os.environ["GITHUB_WORKSPACE"]) /
-                                           "apps/web/scripts/local-owner-web.py"))["DAILY_HMR"]
+                                           "apps/web/tools/local-owner-web.py"))["DAILY_HMR"]
                 proxy = proxy.replace("    handle /_next/static/* {",
                                       daily + "    handle /_next/static/* {", 1)
         else:
@@ -1150,7 +1150,7 @@ PY
         else
             BROWSER_HOME="$HOME"
         fi
-        HOME="$BROWSER_HOME" "$PAIRING_PYTHON" "$ROOT/apps/server/scripts/verify-pf01-pairing.py" \
+        HOME="$BROWSER_HOME" "$PAIRING_PYTHON" "$ROOT/apps/server/tools/verify-pf01-pairing.py" \
             "$TMP" "$DB_CID" "$ROOT_CA" "$ROOT/apps/agent/target/debug/examples/linux_pairing_synthetic" \
             3<<< "$SYNTHETIC_PASSWORD"
         unset SYNTHETIC_PASSWORD
@@ -1327,7 +1327,7 @@ JSON
                 exit 1
             }
             if [[ "$LINUX_SAMPLE_MODE" == 1 ]]; then
-                python3 "$ROOT/apps/server/scripts/verify-linux-readonly-inventory-sample.py" \
+                python3 "$ROOT/apps/server/tools/verify-linux-readonly-inventory-sample.py" \
                     "$TMP/synthetic-inventory-request.json"
             fi
             # Same physical PostgreSQL row; source payload is checked again
@@ -1599,8 +1599,8 @@ PY
                 # pg_dump must match its private same-admin JSON before any
                 # pg_restore; this is NOT independent custody or a signature.
                 backup_evidence="$TMP/synthetic-pg18-recovery.evidence.json"
-                python3 "$ROOT/apps/server/scripts/pg_backup_evidence.py" create "$backup_archive" "$backup_evidence"
-                python3 "$ROOT/apps/server/scripts/pg_backup_evidence.py" verify "$backup_archive" "$backup_evidence"
+                python3 "$ROOT/apps/server/tools/pg_backup_evidence.py" create "$backup_archive" "$backup_evidence"
+                python3 "$ROOT/apps/server/tools/pg_backup_evidence.py" verify "$backup_archive" "$backup_evidence"
                 docker exec -i "$DB_CID" pg_restore --list < "$backup_archive" > "$TMP/synthetic-pg18-recovery.toc"
                 grep -F 'device_inventory_current' "$TMP/synthetic-pg18-recovery.toc" >/dev/null || {
                     echo "FAIL: disposable PG18 archive omitted current inventory table" >&2
@@ -1684,7 +1684,7 @@ PY
                     local database_container="$1"
                     docker exec -i "$database_container" psql -U lanveriq -d lanveriq \
                         -XAt -v ON_ERROR_STOP=1 \
-                        < "$ROOT/apps/server/scripts/pg18-inventory-canonical-fingerprint.sql" \
+                        < "$ROOT/apps/server/tools/pg18-inventory-canonical-fingerprint.sql" \
                         | sha256sum | awk '{print $1}'
                 }
                 original_full_fingerprint="$(pg18_full_restore_fingerprint "$DB_CID")"
@@ -1799,7 +1799,7 @@ PY
                     --lanveriq.bootstrap.enabled=false \
                     > "$TMP/restored-spring-jpa-context.log" 2>&1; then
                     echo "FAIL: real Spring Boot/Hibernate cannot start against recovered PG18" >&2
-                    python3 "$ROOT/apps/server/scripts/diagnose-synthetic-bootstrap.py" \
+                    python3 "$ROOT/apps/server/tools/diagnose-synthetic-bootstrap.py" \
                         "$TMP/restored-spring-jpa-context.log" || true
                     exit 1
                 fi
@@ -1869,7 +1869,7 @@ PY
                         echo "FAIL: deliberately corrupted backup still equals approved CI digest" >&2
                         exit 1
                     }
-                    if python3 "$ROOT/apps/server/scripts/pg_backup_evidence.py" verify \
+                    if python3 "$ROOT/apps/server/tools/pg_backup_evidence.py" verify \
                         "$bad_archive" "$backup_evidence" > "$TMP/bad-backup-evidence.log" 2>&1; then
                         echo "FAIL: local-only evidence verifier accepted a corrupted archive" >&2
                         exit 1
@@ -1892,7 +1892,7 @@ data["production_restore_authorized"] = True
 forged.write_text(json.dumps(data, sort_keys=True), encoding="utf-8")
 forged.chmod(0o600)
 PY
-                if python3 "$ROOT/apps/server/scripts/pg_backup_evidence.py" verify \
+                if python3 "$ROOT/apps/server/tools/pg_backup_evidence.py" verify \
                     "$backup_archive" "$TMP/forged-pg18-evidence.json" > "$TMP/forged-backup-evidence.log" 2>&1; then
                     echo "FAIL: local-only verifier accepted forged production restore authorization" >&2
                     exit 1
@@ -1902,7 +1902,7 @@ PY
                     echo "FAIL: forged-authorization refusal was not the evidence verifier" >&2
                     exit 1
                 }
-                python3 "$ROOT/apps/server/scripts/pg_backup_evidence.py" verify "$backup_archive" "$backup_evidence"
+                python3 "$ROOT/apps/server/tools/pg_backup_evidence.py" verify "$backup_archive" "$backup_evidence"
                 echo "PASS: actual PG18 custom archive matched private same-admin evidence; corrupted dumps and forged restore permission refused (CI-only)."
                 if docker exec -i "$RESTORE_CID" pg_restore --list \
                     < "$TMP/invalid-pg18-magic.dump" > "$TMP/invalid-pg18-magic.log" 2>&1; then
@@ -2457,11 +2457,11 @@ PY
         # environment. FD 3 is a one-shot private stdin channel to the
         # verifier, not an exposed CLI option or runner log.
         if [[ "$CHAIN_READ_MODE" == 1 ]]; then
-            bash "$ROOT/apps/server/scripts/verify-synthetic-console-session.sh" \
+            bash "$ROOT/apps/server/tools/verify-synthetic-console-session.sh" \
                 "$ROOT_CA" "$TMP" "$DB_CID" "$SYNTHETIC_LOGIN" "$DEVICE_ID" \
                 3<<< "$SYNTHETIC_PASSWORD"
         else
-            bash "$ROOT/apps/server/scripts/verify-synthetic-console-session.sh" \
+            bash "$ROOT/apps/server/tools/verify-synthetic-console-session.sh" \
                 "$ROOT_CA" "$TMP" "$DB_CID" "$SYNTHETIC_LOGIN" \
                 3<<< "$SYNTHETIC_PASSWORD"
         fi
@@ -2502,7 +2502,7 @@ PY
                     LANVERIQ_SYNTHETIC_MULTI_ADMIN_PROBE="$MULTI_ADMIN_MODE" \
                     LANVERIQ_SYNTHETIC_CHAIN_DB_CID="$DB_CID" \
                     "$LANVERIQ_BROWSER_PYTHON" \
-                    "$ROOT/apps/server/scripts/verify-synthetic-rust-chain-browser.py" \
+                    "$ROOT/apps/server/tools/verify-synthetic-rust-chain-browser.py" \
                     3<<< "$SYNTHETIC_PASSWORD"
             else
                 HOME="$BROWSER_HOME" \
@@ -2510,7 +2510,7 @@ PY
                     LANVERIQ_SYNTHETIC_MULTI_ADMIN_PROBE="$MULTI_ADMIN_MODE" \
                     LANVERIQ_SYNTHETIC_MULTI_ADMIN_DB_CID="${DB_CID}" \
                     "$LANVERIQ_BROWSER_PYTHON" \
-                    "$ROOT/apps/server/scripts/verify-synthetic-console-browser.py" \
+                    "$ROOT/apps/server/tools/verify-synthetic-console-browser.py" \
                     3<<< "$SYNTHETIC_PASSWORD"
             fi
         fi

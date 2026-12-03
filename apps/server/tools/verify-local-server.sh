@@ -11,7 +11,7 @@ die() {
 
 port="${1:-8080}"
 [[ "$#" -le 1 && "$port" =~ ^[0-9]+$ ]] ||
-  die 'Usage: bash apps/server/scripts/verify-local-server.sh [8080|18081|other-local-port]'
+  die 'Usage: bash apps/server/tools/verify-local-server.sh [8080|18081|other-local-port]'
 (( 10#$port >= 1024 && 10#$port <= 65535 )) ||
   die 'Port must be an unprivileged TCP port in range 1024..65535.'
 command -v curl >/dev/null || die 'curl is required.'

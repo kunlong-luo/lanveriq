@@ -7,7 +7,7 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
-SCRIPT = ROOT / "apps/web/scripts/verify-preview-chromium.py"
+SCRIPT = ROOT / "apps/web/tools/verify-preview-chromium.py"
 WORKFLOW = ROOT / ".github/workflows/nextjs-browser-preview-synthetic.yml"
 LOGIN = ROOT / "apps/web/src/components/login-preview.tsx"
 
@@ -57,7 +57,7 @@ class NextPreviewChromiumSourceTest(unittest.TestCase):
         self.assertIn("    branches: [main]", workflow)
         self.assertIn("    paths:", workflow)
         self.assertIn("'apps/web/src/**'", workflow)
-        self.assertIn("'apps/web/scripts/**'", workflow)
+        self.assertIn("'apps/web/tools/**'", workflow)
         self.assertIn("'.github/workflows/nextjs-browser-preview-synthetic.yml'", workflow)
         for forbidden in ("apps/server/", "apps/agent/", "apps/web-next/"):
             self.assertNotIn("      - '" + forbidden, workflow)

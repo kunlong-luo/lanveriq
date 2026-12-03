@@ -15,7 +15,7 @@ The old Vite code remains recoverable in historical commits, but there is only o
 - Springdoc / Orval synthetic contract milestone, Caddy upstream HTTPS and disposable multi-admin browser workflows use `apps/web`. They do not enable credentials, business routes or a live frontend.
 - RD-2 source guards and negative fixtures examine the new Next.js route location, retaining default-OFF remote access and safety checks.
 - NXT-17 synthetic directory, NXT-18 Chromium and synthetic auth fixture scripts still require their exact CI flags; the directory basename check changes from `web-next` to `web` without weakening it.
-- The fast Next.js and Pages CI jobs execute the revised `scripts/verify-single-ui.mjs` and its negative tests, refusing Vite resurrection, the obsolete `apps/web-next` path, a stale Vite workflow or conflicting launch documentation.
+- The fast Next.js and Pages CI jobs execute the revised `tools/verify-single-ui.mjs` and its negative tests, refusing Vite resurrection, the obsolete `apps/web-next` path, a stale Vite workflow or conflicting launch documentation.
 - Update canonical documentation and path links to `apps/web`. Earlier milestone commit SHAs and historical evidence are retained. Old source snapshots in Git history still use their original paths.
 
 ## NXT-25 documentation alignment / accepted evidence

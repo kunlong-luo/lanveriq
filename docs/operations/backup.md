@@ -12,15 +12,15 @@
 
 ## G-08 本地 PG18 归档证据工具（2026-11-25 · L1/L2 PASS）
 
-[源码](../../apps/server/scripts/pg_backup_evidence.py) · [12 项拒绝测试](../../apps/server/scripts/test_pg_backup_evidence.py) · 功能 [`06897384`](https://github.com/kunlong-luo/lanveriq/commit/06897384adff08fe63d4fe875045890857960a6b) · [Server unit #45588705792 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45588705792)。
+[源码](../../apps/server/tools/pg_backup_evidence.py) · [12 项拒绝测试](../../apps/server/tools/test_pg_backup_evidence.py) · 功能 [`06897384`](https://github.com/kunlong-luo/lanveriq/commit/06897384adff08fe63d4fe875045890857960a6b) · [Server unit #45588705792 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45588705792)。
 
 此 Python 标准库工具**不进行数据库备份或恢复**，仅对明确授权的隔离测试中已有的 `pg_dump --format=custom` 归档建立同 OS 用户域的本地 SHA-256 证据，并在恢复前核对格式头 `PGDMP`、文件字节数、摘要、所有权、只限所有者的访问权限、非软链接及非多重硬链接。JSON 证据严格限定字段及值；默认不可覆盖现有证据；始终标注 `production_restore_authorized=false`、`independent_custody_verified=false`。用法仅针对一次性合成备份文件：
 
 ```bash
 umask 077
 # 在批准的离线合成测试目录事先生成 /private/lab.dump
-python3 apps/server/scripts/pg_backup_evidence.py create /private/lab.dump /private/lab.evidence.json
-python3 apps/server/scripts/pg_backup_evidence.py verify /private/lab.dump /private/lab.evidence.json
+python3 apps/server/tools/pg_backup_evidence.py create /private/lab.dump /private/lab.evidence.json
+python3 apps/server/tools/pg_backup_evidence.py verify /private/lab.dump /private/lab.evidence.json
 ```
 
 如果同一管理员同时改写归档和证据，依然可以生成一致 SHA-256：**这不是签名、高水位、独立 WORM、可信时间、生产灾备或可恢复性证明**。现已在 [真实 Linux PG18 WAL→备份→新库恢复验收](../development/linux-pg18-wal-backup-fresh-restore-l2-2026-11-25.md) 中接入 `create/verify`，要求正常归档通过、格式损坏及截断档与冒充生产授权的 JSON 被拒绝，且原有真实 Rust/mTLS/Next.js 链不断。功能 [`94f21974`](https://github.com/kunlong-luo/lanveriq/commit/94f219747d767761f31de036470eb630ec535b89)，[Linux #45589325627 两 jobs SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45589325627)。原生执行日志已验证归档证据 create/verify、损坏档和伪造生产授权拒绝及完整 Rust/mTLS/PG18 恢复；**同一 CI 管理域**不是外部保管。[全库存/子表/Flyway 完整内容比对及等数量篡改拒绝](../development/linux-pg18-full-row-restore-tamper-l2-2026-11-25.md) `8e52d9ab` / [Linux #45612605286 两 jobs SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45612605286)。本轮 [恢复库独立重启](../development/linux-pg18-restored-restart-measured-drill-l2-2026-11-25.md) `e6a7ae12` / [#45615090308 两 jobs SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45615090308)，单次合成 dump 0.125s、恢复重启复查 4.052s。下一步 [真实 Spring Boot/Hibernate 无 Web 连接恢复库](../development/linux-pg18-restored-spring-jpa-context-l2-2026-11-25.md) `dcde55e1` / [#45616194271 FAIL](https://github.com/kunlong-luo/lanveriq/actions/runs/45616194271)（Docker none 后续不能挂 bridge）；修复 `45683e64` / [#45618414247 两 jobs SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45618414247)；这只是同 runner 内部私网连通性，不是自动恢复/生产切流或真实 RPO/RTO。G-08 OPEN。
@@ -31,7 +31,7 @@ python3 apps/server/scripts/pg_backup_evidence.py verify /private/lab.dump /priv
 
 ## 下一阶段 G-02/G-08：独立保管、真实跨机器恢复、SRE 签收（NOT RUN）
 
-**2026-11-26 执行准备：** [获批非生产物理恢复机的 SRE 执行卡](g08-physical-dr-operator-card-2026-11-26.md)和[仅手动执行的隔离 PG18.7 恢复脚本](../../apps/server/scripts/pg18-physical-dr-lab.sh)已提交；[精确功能 SHA `9052844f` 的 L1 拒绝 CI #45743205846 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45743205846)。只验 shell/未授权/CI/同主机声明拒绝，**没有在真实独立机器执行恢复**；无保管人证据、RPO/RTO 或 SRE 签名，以下五阶段仍全 NOT RUN。
+**2026-11-26 执行准备：** [获批非生产物理恢复机的 SRE 执行卡](g08-physical-dr-operator-card-2026-11-26.md)和[仅手动执行的隔离 PG18.7 恢复脚本](../../apps/server/tools/pg18-physical-dr-lab.sh)已提交；[精确功能 SHA `9052844f` 的 L1 拒绝 CI #45743205846 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45743205846)。只验 shell/未授权/CI/同主机声明拒绝，**没有在真实独立机器执行恢复**；无保管人证据、RPO/RTO 或 SRE 签名，以下五阶段仍全 NOT RUN。
 
 **严格前置：** [恢复库 Spring/JPA 实测](../development/linux-pg18-restored-spring-jpa-context-l2-2026-11-25.md) 的修复功能 SHA 两个 job 必须先 L2 PASS。当前修复 L2 PASS（首轮 FAIL 证据保留），仅满足进入下一阶段的技术前置。以下任务为**待审批的实际验收清单**，不可用加密单测、同一 runner 或签字模板代替实证。
 

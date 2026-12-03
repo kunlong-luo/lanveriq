@@ -14,7 +14,7 @@
 - 仅需以下统一命令；doctor 不改 DB/服务，configure 保存一次私有 profile，run 缺 profile 自动准备，已有 profile 不覆盖。现有数据库须停止所有 writer、空队列、正确绑定、无正式/旧 heartbeat 历史；真实 Rust/服务端仍独立拒绝不符合条件的发送。自动预检不是信任授权。
 
 ```bash
-python3 apps/web/scripts/local-owner-heartbeat.py doctor
+python3 apps/web/tools/local-owner-heartbeat.py doctor
 ```
 
 凭据续期及最终隔离 CI 已通过（本机为所有人报告）；无需再运行 doctor。普通 IDEA 配置不变；之后使用既有 [MVP-14 Web](mvp14-local-owner-web.md) 专用 IDEA Local Web、pnpm dev 环境，复用已获准的 [mTLS 专项 Profile](../../apps/server/src/main/resources/application-mtls.yml)（Active profiles=`test,mtls`，Working directory=`apps/server`，删除指向旧 upstream-mtls.yml 的 Program arguments；TLS1.3、client-auth=need、原已批准 LANVERIQ_CADDY_UPSTREAM_CLIENT_DER_SHA256、canonical host 保持不变；旧专项 Profile 禁止使用），仅在专用 IDEA 临时启用 LANVERIQ_AGENT_INGRESS_ASSERTIONS_ENABLED、LANVERIQ_AGENT_CREDENTIAL_EPOCH_HTTP_ENABLED、LANVERIQ_AGENT_HEARTBEAT_HTTP_ENABLED；原普通配置保持 false。核对有效 JVM 参数、loopback、其他业务 OFF。工具不控制共享 IDEA 进程或更改默认 application.yml。
@@ -27,7 +27,7 @@ python3 apps/web/scripts/local-owner-heartbeat.py doctor
 
 ```bash
 git pull --ff-only origin main
-python3 -B apps/web/scripts/local-owner-renewal.py renew
+python3 -B apps/web/tools/local-owner-renewal.py renew
 ```
 
 仅确认原独立批准的 client CA、一次 48 小时测试叶和所有 writer 已停止时，输入 `RENEW LOCAL TEST`；按工具提示进行本机密码和真实管理员认证、确认。原 CA/key 或本机状态不满足则 STOP，不替换或生成新 CA。只回报 `LOCAL_RENEWAL=PASS; no Agent ingress opened` 或脱敏 STOP；若存在 pending journal，不重复 renew、不删除，按现有 recover 语义处理。成功后才启动专用 IDEA/Web 和下述心跳入口。2026-11-30 所有人终端报告 LOCAL_RENEWAL_DATABASE_COMMITTED、正常关闭 JPA/Hikari 和 LOCAL_RENEWAL=PASS; no Agent ingress opened。后续本机心跳及收尾已 OWNER_REPORTED_PASS；未独立见证本机或核实 HEAD。
@@ -37,7 +37,7 @@ python3 -B apps/web/scripts/local-owner-renewal.py renew
 在根目录执行：
 
 ```bash
-python3 -B apps/web/scripts/local-owner-heartbeat.py run
+python3 -B apps/web/tools/local-owner-heartbeat.py run
 ```
 
 确认其它 SQLite writer 停止并输入 yes。先离线构建，再核对原 Caddy 503、备份并临时开启限定 GET/POST，验证错路径/方法、缺证书、当前 epoch 后启动 Rust 前台会话。授权窗口 10 分钟、最多 12 次，间隔至少 30 秒；异常拒绝即停止。勿同时执行 pnpm dev:off 或修改 Caddy。只观察既有 Web 设备列表/详情，必要时使用页面刷新：

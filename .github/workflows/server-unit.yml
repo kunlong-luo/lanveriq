@@ -45,50 +45,50 @@ jobs:
         run: ./gradlew --version | grep -F 'Gradle 9.9.2'
       - name: Verify localhost smoke probe (synthetic-only, no database)
         run: |
-          bash -n apps/server/scripts/verify-local-server.sh
-          python3 -m unittest discover -s apps/server/scripts -p 'test_verify_local_server.py'
+          bash -n apps/server/tools/verify-local-server.sh
+          python3 -m unittest discover -s apps/server/tools -p 'test_verify_local_server.py'
       - name: Syntax-check manual PostgreSQL and enrollment helpers (do not execute)
         run: |
-          bash -n apps/server/scripts/setup-local-postgres.sh
-          bash -n apps/server/scripts/setup-local-enrollment-postgres.sh
-          bash -n apps/server/scripts/initialize-local-device.sh
+          bash -n apps/server/tools/setup-local-postgres.sh
+          bash -n apps/server/tools/setup-local-enrollment-postgres.sh
+          bash -n apps/server/tools/initialize-local-device.sh
       - name: Check manual SQL bootstrap portability and safety (no DB or Docker)
-        run: python3 -m unittest discover -s apps/server/scripts -p 'test_provision_lanveriq_database.py'
+        run: python3 -m unittest discover -s apps/server/tools -p 'test_provision_lanveriq_database.py'
       - name: Validate manual PostgreSQL script syntax (do not execute integration)
-        run: bash -n apps/server/scripts/verify-postgres18.sh
+        run: bash -n apps/server/tools/verify-postgres18.sh
       - name: Validate manual Spring upstream TLS script syntax (no TLS/Docker execution)
-        run: bash -n apps/server/scripts/verify-agent-upstream-tls.sh
+        run: bash -n apps/server/tools/verify-agent-upstream-tls.sh
       - name: Verify Caddy Docker command prefix (source regression only, no Docker/TLS)
         run: python3 -m unittest discover -s deploy/caddy/tests -p 'test_*.py'
       - name: Syntax-check manual Caddy mTLS acceptance harness only (no Docker or TLS)
         run: |
           bash -n deploy/caddy/tests/verify-reference.sh
-          bash -n apps/server/scripts/verify-synthetic-console-session.sh
+          bash -n apps/server/tools/verify-synthetic-console-session.sh
           python3 -m py_compile deploy/caddy/tests/synthetic-mtls-backend.py
       - name: Verify official Gradle Wrapper binary
         working-directory: apps/server
         run: echo '3b8a25775a69158b5ad2b1d17a80a88dc7b40a352a73eb27d06c612a7ce68e98  gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
       - name: Unit-test the manual PostgreSQL evidence checker (synthetic XML only)
-        run: python3 -m unittest discover -s apps/server/scripts -p 'test_assert_postgres18_junit.py'
+        run: python3 -m unittest discover -s apps/server/tools -p 'test_assert_postgres18_junit.py'
       - name: Unit-test Springdoc contract validator (invented JSON, no DB)
-        run: python3 -m unittest discover -s apps/server/scripts -p 'test_verify_generated_openapi.py'
+        run: python3 -m unittest discover -s apps/server/tools -p 'test_verify_generated_openapi.py'
       - name: Self-test strict FIDO source-time JUnit evidence guard
-        run: python3 -m unittest discover -s apps/server/scripts -p 'test_assert_fido_source_time_junit.py'
+        run: python3 -m unittest discover -s apps/server/tools -p 'test_assert_fido_source_time_junit.py'
       - name: Verify explicit acceptance configuration and three bundled environments
-        run: python3 -m unittest discover -s apps/server/scripts -p 'test_db_runtime_separation_profile.py'
+        run: python3 -m unittest discover -s apps/server/tools -p 'test_db_runtime_separation_profile.py'
       - name: Enforce cloud-neutral default backend (no AWS/S3 vendor SDK)
-        run: python3 -m unittest discover -s apps/server/scripts -p 'test_cloud_neutral_witness_boundary.py'
+        run: python3 -m unittest discover -s apps/server/tools -p 'test_cloud_neutral_witness_boundary.py'
       - name: C18i WORM control-graph intake negatives (synthetic-only; no approval)
-        run: python3 -m unittest discover -s apps/server/scripts -p 'test_inspect_worm_acceptance_bundle.py'
+        run: python3 -m unittest discover -s apps/server/tools -p 'test_inspect_worm_acceptance_bundle.py'
       - name: Test local-only PostgreSQL backup evidence refusal contract
-        run: python3 -m unittest discover -s apps/server/scripts -p 'test_pg_backup_evidence.py' -v
+        run: python3 -m unittest discover -s apps/server/tools -p 'test_pg_backup_evidence.py' -v
       - name: Run real unit tests (no integration/E2E; standard report)
         run: python3 tools/check.py unit server
       - name: Verify actual Springdoc generated enrollment and console contract
         working-directory: apps/server
-        run: python3 scripts/verify-generated-openapi.py build/contracts/openapi.json
+        run: python3 tools/verify-generated-openapi.py build/contracts/openapi.json
       - name: Build actual Spring Boot 4.2 server bootJar (no deployment)
         working-directory: apps/server
         run: ./gradlew bootJar
       - name: Fail closed unless all FIDO source-time v2 negative tests executed
-        run: python3 apps/server/scripts/assert-fido-source-time-junit.py
+        run: python3 apps/server/tools/assert-fido-source-time-junit.py

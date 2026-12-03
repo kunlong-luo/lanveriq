@@ -427,7 +427,7 @@ def dispatch(args):
     require(web.command("git", "-C", str(root), "branch", "--show-current").strip() == b"main",
             "Expected main branch")
     for name in ("local-owner-web.py", "local-owner-heartbeat.py"):
-        rel = "apps/web/scripts/" + name
+        rel = "apps/web/tools/" + name
         require(web.command("git", "-C", str(root), "show", f"{sha}:{rel}")
                 == (root / rel).read_bytes(), "Use committed helpers only")
     require(not web.command("git", "-C", str(root), "status", "--porcelain",

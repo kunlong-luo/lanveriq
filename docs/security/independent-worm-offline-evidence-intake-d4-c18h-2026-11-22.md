@@ -10,8 +10,8 @@ There is no vendor SDK, real provider adapter, Spring Bean, network operation or
 
 ## Code, usage, outcomes
 
-- [Offline standard-library intake checker](../../apps/server/scripts/inspect_worm_acceptance_bundle.py) and [synthetic negative regression suite](../../apps/server/scripts/test_inspect_worm_acceptance_bundle.py), wired into [server-unit CI](../../.github/workflows/server-unit.yml).
-- Invoke only on explicitly authorized isolated lab metadata: python3 apps/server/scripts/inspect_worm_acceptance_bundle.py /secure/path/redacted-synthetic-lab-manifest.json
+- [Offline standard-library intake checker](../../apps/server/tools/inspect_worm_acceptance_bundle.py) and [synthetic negative regression suite](../../apps/server/tools/test_inspect_worm_acceptance_bundle.py), wired into [server-unit CI](../../.github/workflows/server-unit.yml).
+- Invoke only on explicitly authorized isolated lab metadata: python3 apps/server/tools/inspect_worm_acceptance_bundle.py /secure/path/redacted-synthetic-lab-manifest.json
 - Complete metadata -> exit 0: **READY_FOR_INDEPENDENT_REVIEW**; incomplete/contradictory metadata -> exit 2: **INCOMPLETE — FAIL CLOSED**. Exit 0 is *never* approval.
 - The tool does not perform destructive testing, download evidence, verify a receipt signature or submit any data.
 

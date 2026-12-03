@@ -327,7 +327,7 @@ def main():
 def dispatch(args):
     require(hb.web.command("git", "-C", str(ROOT), "branch", "--show-current").strip() == b"main"
             and not hb.web.command("git", "-C", str(ROOT), "status", "--porcelain",
-                 "--untracked-files=normal", "--", "apps/server", "apps/agent", "apps/web/scripts"),
+                 "--untracked-files=normal", "--", "apps/server", "apps/agent", "apps/web/tools"),
             "RENEWAL_REVIEW_LOCAL_SOURCE_CHANGES_FIRST")
     data = hb.xdg("XDG_DATA_HOME", ".local/share")
     config = hb.xdg("XDG_CONFIG_HOME", ".config")

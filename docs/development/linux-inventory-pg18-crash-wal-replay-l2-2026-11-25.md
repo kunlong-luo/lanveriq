@@ -10,7 +10,7 @@
 
 ## 代码与严格退出条件
 
-- 功能 SHA：[9ee4681ec4b7689fd0e7b2f0ef1251889c196cc3](https://github.com/kunlong-luo/lanveriq/commit/9ee4681ec4b7689fd0e7b2f0ef1251889c196cc3)。只修改现有 [真实隔离 Linux 链路脚本](../../apps/server/scripts/verify-agent-upstream-tls.sh)，不改 Java/Rust 产品逻辑、不增加守护进程、自动重试、采集或新协议。
+- 功能 SHA：[9ee4681ec4b7689fd0e7b2f0ef1251889c196cc3](https://github.com/kunlong-luo/lanveriq/commit/9ee4681ec4b7689fd0e7b2f0ef1251889c196cc3)。只修改现有 [真实隔离 Linux 链路脚本](../../apps/server/tools/verify-agent-upstream-tls.sh)，不改 Java/Rust 产品逻辑、不增加守护进程、自动重试、采集或新协议。
 - 首次 L2：[GitHub Actions #45583252985 FAIL](https://github.com/kunlong-luo/lanveriq/actions/runs/45583252985)（同功能 SHA 的 PG18 Testcontainers job SUCCESS，完整 Rust→Caddy→PG18→Chromium job FAIL）。同 SHA [Server unit #45583252967 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45583252967)、[RD-2 #45583252958 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45583252958)。
 - 首轮失败根因：Docker 自动随机映射的宿主回环 PostgreSQL 端口在容器 SIGKILL 后重新 docker start 时变化，真实测试正是在 *固定端口断言* 处 FAIL；**没有得到 WAL 数据保持或 Rust 最终重送的验收结论**。
 - 修复功能 SHA：[3e5b70090aaf35cf4845ae4055877cbbb117515d](https://github.com/kunlong-luo/lanveriq/commit/3e5b70090aaf35cf4845ae4055877cbbb117515d)，复用 Python 标准库 socket 在回环地址内选择临时端口，并在 docker run 显式锁定该端口，防止重启换映射；[Linux L2 #45583968475 两 jobs SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45583968475)。
