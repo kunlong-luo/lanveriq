@@ -191,6 +191,43 @@ class PostgreSqlDeviceDirectoryIT {
     }
 
     @Test
+    void scopedDirectoryReadUsesOneSqlStatementAcrossPageSizes() {
+        var group = (UUID) manager.createNativeQuery(
+                "SELECT group_id FROM devices WHERE id=:id")
+                .setParameter("id", first).getSingleResult();
+        new TransactionTemplate(managerTx).executeWithoutResult(ignored -> {
+            for (int i = 0; i < 30; i++) {
+                insertDevice(group, "Synthetic query budget " + i, "active");
+            }
+        });
+
+        // Statistics are enabled only in this isolated test, after fixture
+        // writes. Never change the ordinary application configuration.
+        var factory = manager.getEntityManagerFactory().unwrap(org.hibernate.SessionFactory.class);
+        var stats = factory.getStatistics();
+        boolean wasEnabled = stats.isStatisticsEnabled();
+        try {
+            stats.setStatisticsEnabled(true);
+            for (int limit : new int[]{1, 10, 100}) {
+                long before = stats.getPrepareStatementCount();
+                var page = directory.list(null, limit);
+                long statements = stats.getPrepareStatementCount() - before;
+                assertEquals(Math.min(limit, 32), page.items().size());
+                assertEquals(1L, statements, "scoped page must not perform per-row queries");
+                assertFalse(page.items().stream().anyMatch(row -> outsider.equals(row.deviceId())));
+            }
+            long before = stats.getPrepareStatementCount();
+            assertTrue(directory.find(first).isPresent());
+            assertEquals(1L, stats.getPrepareStatementCount() - before);
+            before = stats.getPrepareStatementCount();
+            assertTrue(directory.find(outsider).isEmpty());
+            assertEquals(1L, stats.getPrepareStatementCount() - before);
+        } finally {
+            stats.setStatisticsEnabled(wasEnabled);
+        }
+    }
+
+    @Test
     void filteredUuidPagesIntersectLiveScopesAndEscapeLiteralWildcardPrefixes() {
         UUID ownGroup = (UUID) manager.createNativeQuery(
                 "SELECT group_id FROM devices WHERE id=:id")

@@ -54,6 +54,40 @@ class PostgresEvidenceGateTest(unittest.TestCase):
                     verify_reports(Path(tmp)),
                 )
 
+    def test_pool_and_query_budget_cases_cannot_disappear(self):
+        for cls, method in (
+            ("PostgreSqlDeviceDirectoryIT", "scopedDirectoryReadUsesOneSqlStatementAcrossPageSizes"),
+            ("PostgreSqlConsoleSecurityWiringIT", "actuatorOnlyDiscoversReadOnlyHealth"),
+            ("PostgreSqlConsoleSecurityWiringIT", "postgresPoolBaselinePreservesSafeDefaults"),
+        ):
+            with self.subTest(method=method), tempfile.TemporaryDirectory() as tmp:
+                synthetic_reports(Path(tmp), omit=(cls, method))
+                self.assertIn("Missing mandatory test: " + cls + "." + method,
+                              verify_reports(Path(tmp)))
+
+    def test_pool_baseline_only_emits_one_allowlisted_numeric_record(self):
+        read = gate["read_pool_baseline"]
+        good = ("POOL_BASELINE max=10 minIdle=10 acquireTimeoutMs=30000 "
+                "validationTimeoutMs=5000 idleTimeoutMs=600000 maxLifetimeMs=1800000 "
+                "active=1 idle=9 waiting=0 sampleAcquireUs=25")
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            path = directory / "TEST-com.lanveriq.server.security.PostgreSqlConsoleSecurityWiringIT.xml"
+            def write(value):
+                root = ElementTree.Element("testsuite")
+                ElementTree.SubElement(root, "system-out").text = value
+                ElementTree.ElementTree(root).write(path, encoding="utf-8")
+            write("unrelated synthetic log\n" + good)
+            self.assertEqual(good, read(directory))
+            for bad in ("", good + "\n" + good, good + " private-extra",
+                        good.replace("max=10", "max=0"),
+                        good.replace("active=1", "active=10"),
+                        good.replace("sampleAcquireUs=25", "sampleAcquireUs=not-a-number")):
+                with self.subTest(value=bad):
+                    write(bad)
+                    with self.assertRaises(ValueError):
+                        read(directory)
+
     def test_complete_synthetic_junit_matrix_passes(self):
         with tempfile.TemporaryDirectory() as tmp:
             synthetic_reports(Path(tmp))

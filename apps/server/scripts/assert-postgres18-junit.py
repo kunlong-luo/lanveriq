@@ -6,6 +6,7 @@ This script never starts PostgreSQL or runs a test; it validates what Gradle
 actually reported after the explicit manual integrationTest execution.
 """
 
+import re
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -118,12 +119,15 @@ REQUIRED_CASES = {
     },
     "PostgreSqlDeviceDirectoryIT": {
         "groupScopedKeysetAndDetailDoNotLeakOtherGroupOrPrivateNetwork",
+        "scopedDirectoryReadUsesOneSqlStatementAcrossPageSizes",
         "disabledAdministratorLosesAllHealthScopeDespiteStalePrincipal",
         "monitoringOverviewCountsOnlyCurrentGroupsAndExcludesPendingFromOffline",
         "monitoringOverviewDisablesAllCountsAfterCurrentGrantIsRemoved",
     },
     "PostgreSqlConsoleSecurityWiringIT": {
         "bootDiscoversConditionalConsoleChainsAndBlocksAnonymousReads",
+        "actuatorOnlyDiscoversReadOnlyHealth",
+        "postgresPoolBaselinePreservesSafeDefaults",
         "realPostgresGroupsAreIsolatedAtActualServletEndpoints",
         "fullBootPostgresNeverAutoMountsPasskeyRoutesFromDependency",
         "passkeyUserHandleIsStableGloballyUniqueAndReadThroughJpa",
@@ -280,6 +284,42 @@ def verify_reports(directory: Path) -> list[str]:
     return errors
 
 
+# Emit only the exact allowlisted numeric record from the real suite XML.
+_POOL_LINE = re.compile(
+    r"POOL_BASELINE max=([0-9]{1,9}) minIdle=([0-9]{1,9}) "
+    r"acquireTimeoutMs=([0-9]{1,12}) validationTimeoutMs=([0-9]{1,12}) "
+    r"idleTimeoutMs=([0-9]{1,12}) maxLifetimeMs=([0-9]{1,12}) "
+    r"active=([0-9]{1,9}) idle=([0-9]{1,9}) waiting=([0-9]{1,9}) "
+    r"sampleAcquireUs=([0-9]{1,12})"
+)
+
+
+def read_pool_baseline(directory: Path) -> str:
+    """Require one bounded numeric sample; never print arbitrary test stdout."""
+    path = directory / "TEST-com.lanveriq.server.security.PostgreSqlConsoleSecurityWiringIT.xml"
+    try:
+        root = ElementTree.parse(path).getroot()
+        lines = [
+            line.strip()
+            for node in root.iter("system-out")
+            for line in (node.text or "").splitlines()
+            if line.strip().startswith("POOL_BASELINE")
+        ]
+    except (ElementTree.ParseError, OSError):
+        raise ValueError("Pool baseline report unreadable") from None
+    if len(lines) != 1:
+        raise ValueError("Require exactly one pool baseline sample")
+    match = _POOL_LINE.fullmatch(lines[0])
+    if not match:
+        raise ValueError("Invalid pool baseline sample format")
+    maximum, minimum, acquire, validation, _, _, active, idle, _, _ = map(int, match.groups())
+    if not (maximum >= 1 and 0 <= minimum <= maximum
+            and acquire > 0 and validation > 0 and 1 <= active <= maximum
+            and active + idle <= maximum):
+        raise ValueError("Inconsistent pool baseline sample")
+    return match.group(0)
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         print("Usage: assert-postgres18-junit.py <Gradle integrationTest XML directory>",
@@ -290,6 +330,11 @@ def main() -> int:
     if errors:
         for error in errors:
             print("PG18 EVIDENCE BLOCKED: " + error, file=sys.stderr)
+        return 1
+    try:
+        print(read_pool_baseline(directory))
+    except ValueError as error:
+        print("PG18 EVIDENCE BLOCKED: " + str(error), file=sys.stderr)
         return 1
     print(f"PG18 synthetic JUnit evidence verified: all {len(PACKAGES)} "
           f"Testcontainers classes, at least {sum(MIN_COUNTS.values())} "
