@@ -20,6 +20,10 @@
 
 菜单、页标题、无障碍名称和折叠提示共享四字标签；ID、图标、顺序稳定。不得把未实现的动作显示为可用。
 
+### 1A. 应用品牌图标（2026-12-03）
+
+桌面品牌资源统一放在 [apps/desktop/assets/branding/](../../apps/desktop/assets/branding/)；当前用户选定生成图的 128×128 PNG 开发候选为 [lanveriq.png](../../apps/desktop/assets/branding/lanveriq.png)，SHA-256 `d9adaee3b564c2fafd748fccab29380da7786a858b903e910c0df054a3bb2ef6`。从生成原图缩放并优化为索引色 PNG，保留品牌用途；不替换 GPUI Kit 的 Lucide 功能图标，也不改变菜单、应用 ID、运行时权限或安装包成员。此轮仅纳入源码资源；任务栏、应用菜单、窗口图标及各平台尺寸/透明边缘、正式包资产许可与实际显示需后续单独接入验收，当前 NOT RUN，G-05 仍 FROZEN。
+
 ## 2. 布局和尺寸
 
 所有尺寸为逻辑像素，服从原生窗口管理器与用户缩放。保留系统标题栏、关闭与焦点行为，不自绘窗口控制按钮。
