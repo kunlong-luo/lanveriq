@@ -73,3 +73,5 @@ Use profiling before changing architecture: existing system perf/JFR, query plan
 **数据库查询预算（2026-12-03，新增源码待 CI）**：在既有隔离 PG18 集成套件测量单个 service 调用的 Hibernate prepareStatementCount 增量；对设备目录 32 个合成可见设备与外组隔离，1/10/100 页大小及允许/拒绝详情各限定一条 SQL。统计仅在独立测试内开启并恢复，禁止在默认配置开启或把此预算外推至完整 HTTP 认证/会话链路。现有 PG18 JUnit gate 要求查询预算、池安全配置、Actuator 发现测试实际通过，并仅输出一条校验过的数字池样本。单次连接获取不是吞吐/尾延迟基线，负载、饱和及真实运行调参仍遵守上述重复测量协议。详细 SHA/CI 见[工程标准](../development/standards.md)。
 
 **连接池饱和回归（2026-12-03）**：既有 PG18 查询预算与池基线 `b5d3cb83` #47025500392 SUCCESS。新增 `b0edbe95` 独立临时两连接池三轮超时/归还/恢复；1000ms 获取超时，接受 900–3500ms 实测区间，实际 SQLTransientConnectionException 及零活跃/等待连接断言；通过 JUnit gate 校验三条数字样本，普通应用池参数保持不变。此为有界行为回归，不代表生产 P95、吞吐或推荐池容量。CI 待复核；负载测试仍按可重复同配置实验与原安全边界进行，见[工程标准](../development/standards.md)。
+
+**事务局部超时（2026-12-03）**：前轮 `b0edbe95` PG18 #47026680444 三轮池饱和超时与恢复 SUCCESS（1002/1000/1000ms）。新增 `5d3ec798` 在真实隔离 PG18 事务中验证 SET LOCAL statement_timeout=500ms、SQLSTATE 57014、前序合成写入回滚及下一事务原设置/连接恢复；与 Hikari 获取连接超时、Spring 事务 timeout、HTTP/Caddy deadline 分别记录，不混称。新增真实 Hibernate 分页保护与 SQL init 配置断言。新 CI 待复核，不设置全局运行时 timeout 或生产容量阈值。参见[工程标准](../development/standards.md)。
