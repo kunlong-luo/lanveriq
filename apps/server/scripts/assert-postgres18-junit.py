@@ -128,6 +128,7 @@ REQUIRED_CASES = {
         "bootDiscoversConditionalConsoleChainsAndBlocksAnonymousReads",
         "actuatorOnlyDiscoversReadOnlyHealth",
         "postgresPoolBaselinePreservesSafeDefaults",
+        "isolatedPoolSaturationTimesOutAndRecovers",
         "realPostgresGroupsAreIsolatedAtActualServletEndpoints",
         "fullBootPostgresNeverAutoMountsPasskeyRoutesFromDependency",
         "passkeyUserHandleIsStableGloballyUniqueAndReadThroughJpa",
@@ -320,6 +321,39 @@ def read_pool_baseline(directory: Path) -> str:
     return match.group(0)
 
 
+_SATURATION_LINE = re.compile(
+    r"POOL_SATURATION attempt=([1-3]) capacity=2 timeoutMs=1000 "
+    r"elapsedMs=([0-9]{1,4}) recovered=1"
+)
+
+
+def read_pool_saturation(directory: Path) -> list[str]:
+    """Read three successful bounded synthetic trials, never raw stdout."""
+    path = directory / "TEST-com.lanveriq.server.security.PostgreSqlConsoleSecurityWiringIT.xml"
+    try:
+        root = ElementTree.parse(path).getroot()
+        lines = [
+            line.strip()
+            for node in root.iter("system-out")
+            for line in (node.text or "").splitlines()
+            if line.strip().startswith("POOL_SATURATION")
+        ]
+    except (ElementTree.ParseError, OSError):
+        raise ValueError("Pool saturation report unreadable") from None
+    if len(lines) != 3:
+        raise ValueError("Require exactly three pool saturation trials")
+    seen = {}
+    for line in lines:
+        match = _SATURATION_LINE.fullmatch(line)
+        if not match:
+            raise ValueError("Invalid pool saturation sample format")
+        attempt, elapsed = map(int, match.groups())
+        if attempt in seen or not 900 <= elapsed <= 3500:
+            raise ValueError("Duplicate or out-of-range pool saturation trial")
+        seen[attempt] = match.group(0)
+    return [seen[attempt] for attempt in (1, 2, 3)]
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         print("Usage: assert-postgres18-junit.py <Gradle integrationTest XML directory>",
@@ -332,7 +366,11 @@ def main() -> int:
             print("PG18 EVIDENCE BLOCKED: " + error, file=sys.stderr)
         return 1
     try:
-        print(read_pool_baseline(directory))
+        baseline = read_pool_baseline(directory)
+        saturation = read_pool_saturation(directory)
+        print(baseline)
+        for line in saturation:
+            print(line)
     except ValueError as error:
         print("PG18 EVIDENCE BLOCKED: " + str(error), file=sys.stderr)
         return 1

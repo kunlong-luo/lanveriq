@@ -129,6 +129,67 @@ class PostgreSqlConsoleSecurityWiringIT {
     }
 
     @Test
+    @org.junit.jupiter.api.Timeout(value = 30)
+    void isolatedPoolSaturationTimesOutAndRecovers() throws Exception {
+        // A separate disposable pool against the existing PG18 container:
+        // never exhaust or reconfigure the application's own shared pool.
+        var config = new com.zaxxer.hikari.HikariConfig();
+        config.setJdbcUrl(postgres.getJdbcUrl());
+        config.setUsername(postgres.getUsername());
+        config.setPassword(postgres.getPassword());
+        config.setPoolName("synthetic-pool-saturation");
+        config.setMaximumPoolSize(2);
+        config.setMinimumIdle(0);
+        config.setConnectionTimeout(1000);
+        config.setValidationTimeout(500);
+        config.setRegisterMbeans(false);
+        config.setAllowPoolSuspension(false);
+        try (var pool = new com.zaxxer.hikari.HikariDataSource(config)) {
+            var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+            try {
+                for (int attempt = 0; attempt < 3; attempt++) {
+                    long elapsedMs;
+                    try (var first = pool.getConnection(); var second = pool.getConnection()) {
+                        assertTrue(first.isValid(2));
+                        assertTrue(second.isValid(2));
+                        var state = pool.getHikariPoolMXBean();
+                        assertEquals(2, state.getActiveConnections());
+                        assertEquals(0, state.getIdleConnections());
+                        var started = new java.util.concurrent.CountDownLatch(1);
+                        var blocked = executor.submit(() -> {
+                            long start = System.nanoTime();
+                            started.countDown();
+                            assertThrows(java.sql.SQLTransientConnectionException.class, () -> {
+                                try (var unexpected = pool.getConnection()) {
+                                    // Close even an unexpected successful acquisition.
+                                }
+                            });
+                            return java.util.concurrent.TimeUnit.NANOSECONDS
+                                    .toMillis(System.nanoTime() - start);
+                        });
+                        assertTrue(started.await(3, java.util.concurrent.TimeUnit.SECONDS));
+                        elapsedMs = blocked.get(4, java.util.concurrent.TimeUnit.SECONDS);
+                        assertTrue(elapsedMs >= 900 && elapsedMs <= 3500,
+                                "bounded synthetic acquisition timeout");
+                        assertEquals(2, state.getActiveConnections());
+                    }
+                    try (var recovered = pool.getConnection()) {
+                        assertTrue(recovered.isValid(2));
+                    }
+                    assertEquals(0, pool.getHikariPoolMXBean().getActiveConnections());
+                    assertEquals(0, pool.getHikariPoolMXBean().getThreadsAwaitingConnection());
+                    System.out.printf(java.util.Locale.ROOT,
+                            "POOL_SATURATION attempt=%d capacity=2 timeoutMs=1000 elapsedMs=%d recovered=1%n",
+                            attempt + 1, elapsedMs);
+                }
+            } finally {
+                executor.shutdownNow();
+                assertTrue(executor.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS));
+            }
+        }
+    }
+
+    @Test
     void actuatorOnlyDiscoversReadOnlyHealth() {
         assertEquals("none", context.getEnvironment().getProperty("management.endpoints.access.default"));
         assertEquals("read-only", context.getEnvironment().getProperty("management.endpoints.access.max-permitted"));

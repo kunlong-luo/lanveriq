@@ -59,6 +59,7 @@ class PostgresEvidenceGateTest(unittest.TestCase):
             ("PostgreSqlDeviceDirectoryIT", "scopedDirectoryReadUsesOneSqlStatementAcrossPageSizes"),
             ("PostgreSqlConsoleSecurityWiringIT", "actuatorOnlyDiscoversReadOnlyHealth"),
             ("PostgreSqlConsoleSecurityWiringIT", "postgresPoolBaselinePreservesSafeDefaults"),
+            ("PostgreSqlConsoleSecurityWiringIT", "isolatedPoolSaturationTimesOutAndRecovers"),
         ):
             with self.subTest(method=method), tempfile.TemporaryDirectory() as tmp:
                 synthetic_reports(Path(tmp), omit=(cls, method))
@@ -84,6 +85,33 @@ class PostgresEvidenceGateTest(unittest.TestCase):
                         good.replace("active=1", "active=10"),
                         good.replace("sampleAcquireUs=25", "sampleAcquireUs=not-a-number")):
                 with self.subTest(value=bad):
+                    write(bad)
+                    with self.assertRaises(ValueError):
+                        read(directory)
+
+    def test_pool_saturation_rejects_missing_duplicate_and_unbounded_trials(self):
+        read = gate["read_pool_saturation"]
+        good = [
+            f"POOL_SATURATION attempt={i} capacity=2 timeoutMs=1000 elapsedMs=1002 recovered=1"
+            for i in (1, 2, 3)
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            path = directory / "TEST-com.lanveriq.server.security.PostgreSqlConsoleSecurityWiringIT.xml"
+
+            def write(lines):
+                root = ElementTree.Element("testsuite")
+                ElementTree.SubElement(root, "system-out").text = "\n".join(lines)
+                ElementTree.ElementTree(root).write(path, encoding="utf-8")
+
+            write(["unrelated log"] + good)
+            self.assertEqual(good, read(directory))
+            for bad in (good[:2], good + [good[0]], [good[0], good[0], good[2]],
+                        [good[0].replace("elapsedMs=1002", "elapsedMs=899"), *good[1:]],
+                        [good[0].replace("elapsedMs=1002", "elapsedMs=3501"), *good[1:]],
+                        [good[0].replace("recovered=1", "recovered=0"), *good[1:]],
+                        [good[0] + " private-extra", *good[1:]]):
+                with self.subTest(lines=bad):
                     write(bad)
                     with self.assertRaises(ValueError):
                         read(directory)
