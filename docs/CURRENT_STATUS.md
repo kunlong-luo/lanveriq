@@ -36,6 +36,8 @@
 
 **2026-12-03 工程配置维护：** 后端集中依赖仓库、Actuator 只读 health 默认授权配置（741336a7）六项隔离 CI SUCCESS；前批 Web/GPUI 构建配置回归已通过。普通 dev/test/prod 配置与环境保护（9d59ad63）server unit/bootJar #47020098503、集成编译 #47020098468、RD-2 #47020098452 SUCCESS；prod 启动拒绝，实际环境启动 NOT RUN。详见[工程标准配置审计](development/standards.md)。这不是 PF-01 结项或生产许可，评分及 Gate 不变。
 
+**工程配置后续：** Gradle 专项审计（28ec5773）#47021148523 两 jobs SUCCESS，编译缓存命中、受测配置缓存严格复用；依赖摘要仅候选，未启用全局缓存或正式依赖验证。HikariCP 安全默认与 Hibernate 基础配置（5c1b1aa0）PG18 #47023595781、Caddy/PG18 #47023595737、PF-01 TLS #47023595736 SUCCESS；性能容量未验。详见[工程标准](development/standards.md)，PF-01 与 release Gate 不变。
+
 ## 证据、历史及维护
 
 FIDO D4-C10、早期 NXT-28、旧合成测试 `2368163e588e6e94f74a748bdc6e162b9c4c6b9a` 与首轮失败，均保存在 [历史完整账本](planning/release-readiness-2026-11-13.md)、日期报告、[CHANGELOG](../CHANGELOG.md) 及 GitHub Actions；**它们不是当前生产批准**。技术决议按 [文档生命周期](governance/document-lifecycle.md) 维护，新功能必须先有真实**功能 SHA + run ID + PASS** 才更新本页；未执行标 **NOT RUN**。
