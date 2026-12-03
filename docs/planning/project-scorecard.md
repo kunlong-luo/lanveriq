@@ -20,7 +20,7 @@
 
 **本机 16/16（限定本机），WEB-UI-01 DONE：** 见[本机任务账本](local-mvp-tasks.md)。PF-01 BLOCKED、G-05 FROZEN（Gate OPEN）；完整合成 TLS/Agent/Chromium、独立 history 交付/核验与原生交互证据、原失败和分层退出限制保留于[固定前版评分](https://github.com/kunlong-luo/lanveriq/blob/15c0289b83ca8ee1ba8e5259e7a38ad58e51300f/docs/planning/project-scorecard.md)及[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。完整隔离配对/导入/激活的本机观察、独立 L3 和发行许可未取得。
 
-**2026-12-03 基础治理复评：** 单库/Redis/日志/目录、Gradle、Next/Orval 与私有 health 已有对应 CI（15c0289b 三项 SUCCESS），详见[目录审计](../governance/repository-layout-audit-2026-11-24.md)。不重复计入现有 L1/L2 及文档分；真实共享实例、日志、可信依赖、生产拓扑和独立签收仍缺，71/100 不变。回归 PF-01，收尾文档 CI PENDING。
+**2026-12-03 基础治理复评：** 单库/Redis/日志/目录、Gradle、Next/Orval 与私有 health 已有对应 CI（15c0289b 三项 SUCCESS），详见[目录审计](../governance/repository-layout-audit-2026-11-24.md)。不重复计入现有 L1/L2 及文档分；真实共享实例、日志、可信依赖、生产拓扑和独立签收仍缺，71/100 不变。回归 PF-01，bd44396 收尾四项 CI SUCCESS；b776b3f5 原生 #46997004144 四 jobs SUCCESS，普通完整注册仍 NOT RUN/未结项，71/100 不变。
 
 **2026-12-02 优化规划：** 长期目标 90/100（18+14+20+14+10+14），非性能实测、非发行阈值；按 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[性能规范](../testing/strategy.md#performance)逐项取得证据。安装/安全需独立批准，当前仍 71/100。
 

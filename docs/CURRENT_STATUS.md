@@ -32,11 +32,11 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-**2026-12-03 维护者批准 PF-01 产品优先/分层结项及本机普通交互观察。** 停止逐轮像素调试；4316010b 普通重启、分页/登出 PASS，旧 ordinary import joint FAIL 保留。c52437d3 Agent #46996648796 105 核心单测/实际导入负测 SUCCESS，core #46996648711 job 143877910502 独立 history 材料交付、撤回短期批准后历史核验/错绑拒绝/实际激活/登出 PASS，browser #46996648677 job 143877906810 SUCCESS；b776b3f5 boundary #46997004689 job 143879021199 19 mutation/9 fixture/51 Rust/2 timeout SUCCESS，native candidate #46997004144 仍 RUNNING（依赖/供应链 jobs PASS）。本机先普通无参数启动、只读核验与可用控件同意/撤回观察；真实注册/宿主信任变更未授权，隔离完整业务仍需准备材料及验收，NOT RUN。PF-01 BLOCKED，71/100、Gate 0/10；本机操作卡、准确证据及历史失败见 ACTIVE PLAN。
+**2026-12-03 维护者批准 PF-01 产品优先/分层结项及本机普通交互观察。** 停止逐轮像素调试；4316010b 普通重启、分页/登出 PASS，旧 ordinary import joint FAIL 保留。c52437d3 Agent #46996648796 105 核心单测/实际导入负测 SUCCESS，core #46996648711 job 143877910502 独立 history 材料交付、撤回短期批准后历史核验/错绑拒绝/实际激活/登出 PASS，browser #46996648677 job 143877906810 SUCCESS；b776b3f5 boundary #46997004689 job 143879021199 19 mutation/9 fixture/51 Rust/2 timeout SUCCESS，native candidate #46997004144 最终四 jobs SUCCESS（含合成 X11/Wayland，非完整普通注册）。本机先普通无参数启动、只读核验与可用控件同意/撤回观察；真实注册/宿主信任变更未授权，隔离完整业务仍需准备材料及验收，NOT RUN。PF-01 BLOCKED，71/100、Gate 0/10；本机操作卡、准确证据及历史失败见 ACTIVE PLAN。
 
 **2026-12-03 工程配置维护：** dev/test/prod 三种普通环境（prod 拒绝启动），专项 mTLS 已收敛到 application-mtls.yml（显式 test,mtls / dev,mtls 或隔离 CI mtls）；数据库角色仍用进程内参数；Boot 4.2 forwarded 属性与两 ingress guard 修复（40f2f4ee）8/8 隔离 CI SUCCESS，含 unit #47029722244、PF-01 TLS/browser #47029722235/#47029722324、Caddy/PG18 #47029722264、docs #47029722251。原 TLS/断链失败保留；Gradle 缓存、Actuator、HikariCP 安全基线、查询预算、饱和与事务局部回滚的完整 SHA/CI 见[工程标准](development/standards.md)与其固定历史原文；依赖校验仍未审信、未证生产容量。新增配置元数据自动检查 45853ec2 经同源码 b00450ce 单元 #47030501060 SUCCESS，原单元取消保留。这不是 PF-01 结项或生产许可。
 
-**工程目录与配置治理：** 本轮基础范围验收通过，四应用 tools/单库/Redis/日志/Gradle/Next/Orval/私有 health 收敛；15c0289b 三项 CI SUCCESS（health 10/10），全仓 1046 文件/113 目录/208 工具及测试，无相同工具 blob。收尾文档 CI PENDING；真实部署/共享实例/日志与独立审信 NOT RUN，71/100、生产 OFF。回归唯一 PF-01，详见[目录审计](governance/repository-layout-audit-2026-11-24.md)。
+**工程目录与配置治理：** 本轮基础范围验收通过，四应用 tools/单库/Redis/日志/Gradle/Next/Orval/私有 health 收敛；15c0289b 三项 CI SUCCESS（health 10/10），全仓 1046 文件/113 目录/208 工具及测试，无相同工具 blob。收尾 bd44396 四项 CI SUCCESS；真实部署/共享实例/日志与独立审信 NOT RUN，71/100、生产 OFF。回归唯一 PF-01，29b5f375 TLS #47085142655、709a77b0 browser #47075247772 SUCCESS；详见[目录审计](governance/repository-layout-audit-2026-11-24.md)。
 
 ## 证据、历史及维护
 
