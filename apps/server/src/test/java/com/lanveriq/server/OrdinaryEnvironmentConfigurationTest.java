@@ -89,6 +89,23 @@ class OrdinaryEnvironmentConfigurationTest {
     }
 
     @Test
+    void bundledForwardedHeadersUseCurrentBootPropertyAndDenyImplicitTrust() throws Exception {
+        var env = new MockEnvironment();
+        var loader = new YamlPropertySourceLoader();
+        for (String file : new String[]{"application.yml", "application-dev.yml",
+                "application-test.yml", "application-prod.yml"}) {
+            for (var source : loader.load(file, new ClassPathResource(file))) {
+                assertThat(source.containsProperty("server.forward-headers-strategy")).isFalse();
+                if (!file.equals("application.yml")) {
+                    assertThat(source.containsProperty("server.request.header.forwarded.strategy")).isFalse();
+                }
+                env.getPropertySources().addLast(source);
+            }
+        }
+        assertThat(env.getProperty("server.request.header.forwarded.strategy")).isEqualTo("none");
+    }
+
+    @Test
     void bundledDevAndProdContainNoFixtureCredentialsOrCapabilityOverrides() throws Exception {
         var loader = new YamlPropertySourceLoader();
         for (String profile : new String[]{"dev", "prod"}) {

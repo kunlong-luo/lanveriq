@@ -191,6 +191,8 @@ class PostgreSqlConsoleSecurityWiringIT {
 
     @Test
     void actuatorOnlyDiscoversReadOnlyHealth() {
+        assertEquals("none", context.getEnvironment().getProperty("server.request.header.forwarded.strategy"));
+        assertNull(context.getEnvironment().getProperty("server.forward-headers-strategy"));
         assertEquals("none", context.getEnvironment().getProperty("management.endpoints.access.default"));
         assertEquals("read-only", context.getEnvironment().getProperty("management.endpoints.access.max-permitted"));
         assertEquals("read-only", context.getEnvironment().getProperty("management.endpoint.health.access"));
