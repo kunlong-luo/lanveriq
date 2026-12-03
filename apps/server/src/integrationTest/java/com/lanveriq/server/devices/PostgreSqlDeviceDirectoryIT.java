@@ -46,6 +46,7 @@ class PostgreSqlDeviceDirectoryIT {
     @Autowired private MonitoringOverviewService monitoring;
     @Autowired private EntityManager manager;
     @Autowired private PlatformTransactionManager managerTx;
+    @Autowired private org.springframework.core.env.Environment environment;
 
     private UUID first;
     private UUID second;
@@ -188,6 +189,50 @@ class PostgreSqlDeviceDirectoryIT {
         assertEquals(1, otherRows.size());
         assertEquals(outsider, otherRows.getFirst().deviceId());
         assertTrue(directory.find(first).isEmpty());
+    }
+
+    @Test
+    @org.junit.jupiter.api.Timeout(20)
+    void transactionLocalStatementTimeoutRollsBackAndDoesNotLeak() {
+        var template = new TransactionTemplate(managerTx);
+        String initialTimeout = template.execute(ignored -> (String) manager
+                .createNativeQuery("SHOW statement_timeout").getSingleResult());
+        UUID id = UUID.randomUUID();
+        var failure = org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+                () -> template.executeWithoutResult(ignored -> {
+                    manager.createNativeQuery("""
+                            INSERT INTO device_groups(id,name) VALUES(:id,:name)
+                            """).setParameter("id", id)
+                            .setParameter("name", "timeout-synthetic-" + id).executeUpdate();
+                    // Local to this isolated transaction, not the pool or global DB.
+                    manager.createNativeQuery("SET LOCAL statement_timeout = '500ms'").executeUpdate();
+                    assertEquals("500ms", manager.createNativeQuery("SHOW statement_timeout").getSingleResult());
+                    manager.createNativeQuery("SELECT 1 FROM pg_sleep(3)").getSingleResult();
+                }));
+        boolean cancelled = false;
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof java.sql.SQLException sql && "57014".equals(sql.getSQLState())) {
+                cancelled = true;
+                break;
+            }
+        }
+        assertTrue(cancelled, "expected actual PostgreSQL query cancellation SQLSTATE 57014");
+        template.executeWithoutResult(ignored -> {
+            assertEquals(initialTimeout, manager.createNativeQuery("SHOW statement_timeout").getSingleResult());
+            Number count = (Number) manager.createNativeQuery(
+                    "SELECT count(*) FROM device_groups WHERE id=:id")
+                    .setParameter("id", id).getSingleResult();
+            assertEquals(0L, count.longValue(), "timed-out transaction must roll back preceding write");
+            assertEquals(1, ((Number) manager.createNativeQuery("SELECT 1").getSingleResult()).intValue());
+        });
+    }
+
+    @Test
+    void persistenceSafetyConfigurationIsEffective() {
+        var factory = manager.getEntityManagerFactory().unwrap(org.hibernate.SessionFactory.class);
+        assertTrue(factory.getSessionFactoryOptions().isFailOnPaginationOverCollectionFetchEnabled());
+        assertFalse(factory.getStatistics().isStatisticsEnabled());
+        assertEquals("never", environment.getProperty("spring.sql.init.mode"));
     }
 
     @Test

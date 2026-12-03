@@ -57,6 +57,8 @@ class PostgresEvidenceGateTest(unittest.TestCase):
     def test_pool_and_query_budget_cases_cannot_disappear(self):
         for cls, method in (
             ("PostgreSqlDeviceDirectoryIT", "scopedDirectoryReadUsesOneSqlStatementAcrossPageSizes"),
+            ("PostgreSqlDeviceDirectoryIT", "transactionLocalStatementTimeoutRollsBackAndDoesNotLeak"),
+            ("PostgreSqlDeviceDirectoryIT", "persistenceSafetyConfigurationIsEffective"),
             ("PostgreSqlConsoleSecurityWiringIT", "actuatorOnlyDiscoversReadOnlyHealth"),
             ("PostgreSqlConsoleSecurityWiringIT", "postgresPoolBaselinePreservesSafeDefaults"),
             ("PostgreSqlConsoleSecurityWiringIT", "isolatedPoolSaturationTimesOutAndRecovers"),

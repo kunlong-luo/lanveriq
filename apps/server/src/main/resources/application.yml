@@ -37,8 +37,14 @@ spring:
     show-sql: false
     properties:
       hibernate.generate_statistics: false
+      # Reject collection-fetch pagination that would otherwise load unbounded rows.
+      hibernate.query.fail_on_pagination_over_collection_fetch: true
     hibernate:
       ddl-auto: validate
+  # Flyway is the sole schema/data migration mechanism.
+  sql:
+    init:
+      mode: never
   flyway:
     enabled: true
     validate-on-migrate: true
