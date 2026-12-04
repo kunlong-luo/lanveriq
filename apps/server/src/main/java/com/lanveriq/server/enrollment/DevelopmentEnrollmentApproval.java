@@ -66,7 +66,8 @@ final class DevelopmentEnrollmentApproval {
      * Observation only: no caller may treat a matching record as a consumed
      * approval. A future transaction must lock/recheck the exact DB scope,
      * durably consume the unique approval ID, and perform only the bound issue
-     * operation. No current service/controller invokes this method.
+     * operation. EnrollmentSelectionService only reobserves it around the
+     * locked precondition; no current caller consumes it or writes a token.
      */
     static Optional<IssueTokenApproval> currentIssueToken(UUID admin, UUID group,
             long sessionVersion, long notice, Duration lifetime) {

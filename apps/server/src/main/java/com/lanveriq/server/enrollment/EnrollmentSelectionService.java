@@ -3,12 +3,15 @@ package com.lanveriq.server.enrollment;
 import com.lanveriq.server.security.AdminPrincipal;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.EntityManager;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** Bounded, live owner-group projection for enrollment selection, including empty groups.
  * No bearer tokens, CSR bodies, credentials or device inventory are returned.
@@ -115,6 +118,87 @@ public class EnrollmentSelectionService {
         if (DevelopmentEnrollmentApproval.current().filter(approval::equals).isEmpty()) {
             throw new AccessDeniedException("Development enrollment scope not ready");
         }
+    }
+
+    /**
+     * Internal first-issue precondition. Join the caller's existing writable
+     * READ COMMITTED transaction; never create a short-lived reservation.
+     * Parent row locks conflict with foreign-key key-share locks for new
+     * dependent rows. Lock existing grants too (including revoked data grants,
+     * which might otherwise be reactivated without changing their FK).
+     * Reuse the original exact empty-scope predicate AFTER acquiring the locks,
+     * in a fresh statement snapshot. Locks survive until the outer transaction
+     * completes. This is not durable action consumption or host isolation.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireLockedEmptyDevelopmentScope(UUID expectedAdmin, UUID expectedGroup) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+            throw new AccessDeniedException("Development enrollment scope not ready");
+        }
+        Object transactionReady = manager.createNativeQuery("""
+                SELECT current_setting('transaction_isolation')='read committed'
+                   AND current_setting('transaction_read_only')='off'
+                """).getSingleResult();
+        if (!Boolean.TRUE.equals(transactionReady)) {
+            throw new AccessDeniedException("Development enrollment scope not ready");
+        }
+        // Reject arbitrary or already-invalid scopes before acquiring locks.
+        requireEmptyDevelopmentScope(expectedAdmin, expectedGroup);
+        // A fixed parent-lock order, then the existing owner grant and data
+        // grants. The final query must be a separate statement after any wait.
+        var actors = manager.createNativeQuery("""
+                SELECT id FROM users WHERE id=:actor FOR UPDATE
+                """).setParameter("actor", expectedAdmin).getResultList();
+        var groups = manager.createNativeQuery("""
+                SELECT id FROM device_groups WHERE id=:group
+                FOR UPDATE /* PF01 locked development group */
+                """).setParameter("group", expectedGroup).getResultList();
+        if (actors.size() != 1 || groups.size() != 1) {
+            throw new AccessDeniedException("Development enrollment scope not ready");
+        }
+        var grants = manager.createNativeQuery("""
+                SELECT s.user_id FROM user_role_scopes s JOIN roles r ON r.id=s.role_id
+                WHERE s.user_id=:actor AND s.device_group_id=:group
+                  AND r.code='owner_security_admin'
+                FOR SHARE OF s,r
+                """).setParameter("actor", expectedAdmin).setParameter("group", expectedGroup)
+                .getResultList();
+        if (grants.size() != 1) {
+            throw new AccessDeniedException("Development enrollment scope not ready");
+        }
+        manager.createNativeQuery("""
+                SELECT user_id FROM user_data_grants
+                WHERE user_id=:actor OR device_group_id=:group
+                ORDER BY user_id,device_group_id,classification
+                FOR UPDATE
+                """).setParameter("actor", expectedAdmin).setParameter("group", expectedGroup)
+                .getResultList();
+        requireEmptyDevelopmentScope(expectedAdmin, expectedGroup);
+    }
+
+    /**
+     * Connect the independently managed issue record to the locked first-issue
+     * precondition. Derive the actor and session from authentication, and
+     * reobserve the exact action after any lock wait. No service/controller
+     * currently spends this approval or writes a token through this boundary.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    DevelopmentEnrollmentApproval.IssueTokenApproval requireLockedIssueTokenScope(
+            UUID group, long notice, Duration lifetime) {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated()
+                || !(auth.getPrincipal() instanceof AdminPrincipal admin) || !admin.isEnabled()) {
+            throw new AccessDeniedException("Development enrollment scope not ready");
+        }
+        var approval = DevelopmentEnrollmentApproval.currentIssueToken(
+                admin.userId(), group, admin.sessionVersion(), notice, lifetime).orElseThrow(() ->
+                new AccessDeniedException("Development enrollment scope not ready"));
+        requireLockedEmptyDevelopmentScope(approval.baseline().admin(), approval.baseline().group());
+        return DevelopmentEnrollmentApproval.currentIssueToken(
+                admin.userId(), group, admin.sessionVersion(), notice, lifetime)
+                .filter(approval::equals).orElseThrow(() ->
+                        new AccessDeniedException("Development enrollment scope not ready"));
     }
 
     @Transactional(readOnly = true)
