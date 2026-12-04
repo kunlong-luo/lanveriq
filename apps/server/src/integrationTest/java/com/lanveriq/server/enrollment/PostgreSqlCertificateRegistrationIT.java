@@ -54,7 +54,9 @@ import org.mockito.Mockito;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -152,11 +154,8 @@ class PostgreSqlCertificateRegistrationIT {
         });
     }
 
-    @Test
-    void emptyDevelopmentScopeRequiresExactExclusiveLiveActorAndEmptyGroup() {
-        // Keep the existing populated group/device intact; use separate fresh
-        // synthetic rows. Never call the owner host or provision a real group.
-        UUID[] candidate = transaction().execute(ignored -> {
+    private UUID[] createEmptyDevelopmentScope() {
+        return transaction().execute(ignored -> {
             UUID group = (UUID) manager.createNativeQuery("""
                     INSERT INTO device_groups(name) VALUES(:name) RETURNING id
                     """).setParameter("name", "dev-scope-" + UUID.randomUUID()).getSingleResult();
@@ -170,6 +169,12 @@ class PostgreSqlCertificateRegistrationIT {
                     """).setParameter("actor", actor).setParameter("group", group).executeUpdate();
             return new UUID[]{actor, group};
         });
+    }
+
+    @Test
+    void emptyDevelopmentScopeRequiresExactExclusiveLiveActorAndEmptyGroup() {
+        // Keep existing populated group/device intact, use separate synthetic rows.
+        UUID[] candidate = createEmptyDevelopmentScope();
         UUID actor = candidate[0], group = candidate[1];
         assertThrows(AccessDeniedException.class,
                 () -> selection.requireEmptyDevelopmentScope(actor, group));
@@ -228,6 +233,114 @@ class PostgreSqlCertificateRegistrationIT {
         } finally {
             SecurityContextHolder.clearContext();
         }
+    }
+
+    @Test
+    void lockedDevelopmentScopeRequiresWritableReadCommittedOuterTransaction() {
+        UUID[] candidate = createEmptyDevelopmentScope();
+        UUID actor = candidate[0], group = candidate[1];
+        AdminPrincipal principal = Mockito.mock(AdminPrincipal.class);
+        Mockito.when(principal.isEnabled()).thenReturn(true);
+        Mockito.when(principal.userId()).thenReturn(actor);
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of()));
+        try {
+            assertThrows(IllegalTransactionStateException.class,
+                    () -> selection.requireLockedEmptyDevelopmentScope(actor, group));
+            var readOnly = transaction();
+            readOnly.setReadOnly(true);
+            assertThrows(AccessDeniedException.class, () -> readOnly.executeWithoutResult(
+                    ignored -> selection.requireLockedEmptyDevelopmentScope(actor, group)));
+            var repeatable = transaction();
+            repeatable.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+            assertThrows(AccessDeniedException.class, () -> repeatable.executeWithoutResult(
+                    ignored -> selection.requireLockedEmptyDevelopmentScope(actor, group)));
+            transaction().executeWithoutResult(
+                    ignored -> selection.requireLockedEmptyDevelopmentScope(actor, group));
+            // The lock-only precondition is not an approval or token grant.
+            selection.requireEmptyDevelopmentScope(actor, group);
+            assertEquals(0L, count("credentials"));
+            assertEquals(0L, count("audit"));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    void lockedDevelopmentScopeRechecksAfterRealConcurrentGroupLockWait() throws Exception {
+        UUID[] candidate = createEmptyDevelopmentScope();
+        UUID actor = candidate[0], group = candidate[1];
+        AdminPrincipal principal = Mockito.mock(AdminPrincipal.class);
+        Mockito.when(principal.isEnabled()).thenReturn(true);
+        Mockito.when(principal.userId()).thenReturn(actor);
+        var holderHasLock = new CountDownLatch(1);
+        var releaseHolder = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var holder = pool.submit(() -> transaction().executeWithoutResult(ignored -> {
+                manager.createNativeQuery("""
+                        SELECT id FROM device_groups WHERE id=:group FOR UPDATE
+                        """).setParameter("group", group).getSingleResult();
+                holderHasLock.countDown();
+                try {
+                    if (!releaseHolder.await(25, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("Synthetic group lock timed out");
+                    }
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(error);
+                }
+                // Change only this disposable group's state before the waiter
+                // can acquire its lock. The first read saw an empty group.
+                manager.createNativeQuery("""
+                        INSERT INTO devices(group_id,enrollment_state) VALUES(:group,'retired')
+                        """).setParameter("group", group).executeUpdate();
+            }));
+            try {
+                assertTrue(holderHasLock.await(15, TimeUnit.SECONDS));
+                var attempt = pool.submit(() -> {
+                    SecurityContextHolder.getContext().setAuthentication(
+                            UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of()));
+                    try {
+                        return assertThrows(AccessDeniedException.class, () ->
+                                transaction().executeWithoutResult(ignored ->
+                                        selection.requireLockedEmptyDevelopmentScope(actor, group)));
+                    } finally {
+                        SecurityContextHolder.clearContext();
+                    }
+                });
+                boolean blocked = false;
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+                while (System.nanoTime() < deadline) {
+                    long waits = ((Number) manager.createNativeQuery("""
+                            SELECT COUNT(*) FROM pg_stat_activity
+                            WHERE datname=current_database() AND wait_event_type='Lock'
+                              AND query LIKE '%PF01 locked development group%'
+                            """).getSingleResult()).longValue();
+                    if (waits > 0) {
+                        blocked = true;
+                        break;
+                    }
+                    Thread.sleep(50);
+                }
+                assertTrue(blocked, "Must observe actual development group lock wait");
+                releaseHolder.countDown();
+                holder.get(25, TimeUnit.SECONDS);
+                attempt.get(25, TimeUnit.SECONDS);
+            } finally {
+                releaseHolder.countDown();
+            }
+        }
+        assertEquals(1L, ((Number) manager.createNativeQuery("""
+                SELECT COUNT(*) FROM devices WHERE group_id=:group AND enrollment_state='retired'
+                """).setParameter("group", group).getSingleResult()).longValue());
+        assertEquals(0L, ((Number) manager.createNativeQuery("""
+                SELECT COUNT(*) FROM enrollment_tokens WHERE group_id=:group OR created_by=:actor
+                """).setParameter("group", group).setParameter("actor", actor).getSingleResult()).longValue());
+        assertEquals("pending_certificate", manager.createNativeQuery("""
+                SELECT enrollment_state FROM devices WHERE id=:device
+                """).setParameter("device", deviceId).getSingleResult());
+        assertEquals(0L, count("credentials"));
+        assertEquals(0L, count("audit"));
     }
 
     private void rejectDevelopmentScopeMutation(UUID actor, UUID group, Runnable mutation) {

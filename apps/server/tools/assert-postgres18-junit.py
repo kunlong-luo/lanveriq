@@ -105,6 +105,8 @@ REQUIRED_CASES = {
     },
     "PostgreSqlCertificateRegistrationIT": {
         "emptyDevelopmentScopeRequiresExactExclusiveLiveActorAndEmptyGroup",
+        "lockedDevelopmentScopeRequiresWritableReadCommittedOuterTransaction",
+        "lockedDevelopmentScopeRechecksAfterRealConcurrentGroupLockWait",
         "localExpiredRenewalIsScopedAtomicAndIssuesNewEpochWithoutRebindingHistory",
         "realPasswordManifestOpenSslAndPostgresCommitInstallSameIdentity",
         "scopedTokenCsrAndReviewFormOnePostgresPendingIdentityLifecycle",
