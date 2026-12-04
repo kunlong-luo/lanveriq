@@ -22,7 +22,7 @@
 
 **2026-12-03 基础治理复评：** 单库/Redis/日志/目录、Gradle、Next/Orval 与私有 health（15c0289b、bd44396）CI SUCCESS，详见[目录审计](../governance/repository-layout-audit-2026-11-24.md)。不重复加分；真实共享实例、可信依赖、生产拓扑和独立签收仍缺。
 
-**PF-01 复评（2026-12-04）：** 96b6f9ee 8/8 workflows 最终 SUCCESS，含 [PG18 #47258897863](https://github.com/kunlong-luo/lanveriq/actions/runs/47258897863) 真实整体事务终止、回滚及期限负测、TLS/browser/Batch A。既有身份保护、独立只读基线、锁与等待预算证据及历史失败见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[固定前版评分](https://github.com/kunlong-luo/lanveriq/blob/6f69129270e43ac43a361a4b93fd8343c8d15d8f/docs/planning/project-scorecard.md)。三阶段集中交付获批，但持久消费、实际受限写事务/归属链、完整四端与本机观察未完成；不因调整计划加分。71/100、Gate 0/10 不变。
+**PF-01 复评（2026-12-04）：** 96b6f9ee 8/8 SUCCESS，含 [PG18 #47258897863](https://github.com/kunlong-luo/lanveriq/actions/runs/47258897863) 事务终止/回滚/期限负测；def97d0d V31 持久签发审批消费/token/audit 源码已入 main，L1 PASS、PG18 首次夹具 FAIL，75bd3015 修复复验 PENDING。完整动作/归属链、受限角色、四端和本机观察仍缺。历史证据、失败和确切 CI 见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)；不因源码或计划变更提前计分。71/100、Gate 0/10 不变。
 
 **2026-12-02 优化规划：** 长期目标 90/100（18+14+20+14+10+14），非性能实测、非发行阈值；按 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[性能规范](../testing/strategy.md#performance)逐项取得证据。安装/安全需独立批准，当前仍 71/100。
 
