@@ -218,7 +218,17 @@ public class EnrollmentSelectionService {
                 || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
             throw new AccessDeniedException("Development enrollment scope not ready");
         }
-        long remaining = requireDevelopmentIssueWindow(approval);
+        applyDevelopmentWriteBudget(Math.max(approval.notBefore(), approval.baseline().notBefore()),
+                Math.min(approval.expires(), approval.baseline().expires()-approval.lifetimeSeconds()));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    void applyDevelopmentPairBudget(DevelopmentEnrollmentApproval.PairApproval approval) {
+        applyDevelopmentWriteBudget(approval.notBefore(), Math.min(approval.expires(), approval.baseline().expires()));
+    }
+
+    private void applyDevelopmentWriteBudget(long notBefore, long deadline) {
+        long remaining = requireDevelopmentWindow(notBefore, deadline);
         Object[] settings = (Object[]) manager.createNativeQuery("""
                 SELECT CAST(ceil(extract(epoch FROM
                            (clock_timestamp()-transaction_timestamp()))*1000) AS bigint),
@@ -252,7 +262,7 @@ public class EnrollmentSelectionService {
                 """).setParameter("lock", lock + "ms")
                 .setParameter("statement", statement + "ms")
                 .setParameter("transaction", transaction + "ms").getSingleResult();
-        requireDevelopmentIssueWindow(approval);
+        requireDevelopmentWindow(notBefore, deadline);
     }
 
     /**
@@ -289,9 +299,15 @@ public class EnrollmentSelectionService {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new AccessDeniedException("Development enrollment scope not ready");
         }
-        long deadline = Math.min(approval.expires(),
-                approval.baseline().expires() - approval.lifetimeSeconds());
-        long notBefore = Math.max(approval.notBefore(), approval.baseline().notBefore());
+        return requireDevelopmentWindow(Math.max(approval.notBefore(), approval.baseline().notBefore()),
+                Math.min(approval.expires(), approval.baseline().expires()-approval.lifetimeSeconds()));
+    }
+
+    long requireDevelopmentWindow(long notBefore, long deadline) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+            throw new AccessDeniedException("Development enrollment scope not ready");
+        }
         Number remaining = (Number) manager.createNativeQuery("""
                 WITH observed AS MATERIALIZED (SELECT clock_timestamp() AS now)
                 SELECT CASE WHEN now >= to_timestamp(:notBefore)
@@ -346,6 +362,7 @@ public class EnrollmentSelectionService {
                 JOIN device_groups g ON g.id=d.group_id
                 JOIN device_enrollment_csrs csr ON csr.device_id=d.id
                 WHERE d.enrollment_state='pending_certificate'
+                  AND d.development_pair_approval_id IS NULL
                   AND d.group_id IN (:pageGroups)
                   AND (CAST(:after AS uuid) IS NULL OR d.id > CAST(:after AS uuid))
                   AND d.revoked_at IS NULL

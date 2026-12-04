@@ -93,6 +93,9 @@ class PostgreSqlCertificateRegistrationIT {
     private JpaEnrollmentTokenRepository developmentTokens;
 
     @Autowired
+    private JpaPendingEnrollmentRepository developmentPairs;
+
+    @Autowired
     private AuthenticatedEnrollmentTokenIssuer scopedTokens;
 
     @Autowired
@@ -789,6 +792,163 @@ class PostgreSqlCertificateRegistrationIT {
             SecurityContextHolder.clearContext();
         }
         assertEquals(0L, developmentGroupTokenCount(scope[1]));
+    }
+
+
+    private DevelopmentEnrollmentApproval.PairApproval pairApproval(
+            DevelopmentEnrollmentApproval.IssueTokenApproval issue, UUID token,
+            CertificateSigningRequestValidator.ValidatedCsr csr, UUID id) {
+        long now=Instant.now().getEpochSecond();
+        return new DevelopmentEnrollmentApproval.PairApproval(issue.baseline(),id,issue.approvalId(),
+                token,issue.noticeVersion(),csr.csrSha256Digest(),csr.spkiSha256Digest(),now-1,now+60);
+    }
+
+    private PendingEnrollmentRepository.PendingDevice persistPair(
+            DevelopmentEnrollmentApproval.PairApproval a, byte[] verifier,
+            CertificateSigningRequestValidator.ValidatedCsr csr) {
+        // Only disposable synthetic DB evidence. No runtime approval file bypass.
+        return transaction().execute(ignored -> {
+            selection.requireFreshDevelopmentIssueTimer();
+            selection.applyDevelopmentPairBudget(a);
+            return developmentPairs.registerApprovedPair(a,verifier,csr);
+        });
+    }
+
+    private long pairDeviceCount(UUID group) {
+        return ((Number)manager.createNativeQuery("SELECT count(*) FROM devices WHERE group_id=:group")
+                .setParameter("group",group).getSingleResult()).longValue();
+    }
+
+    @Test
+    void approvedDevelopmentPairBindsTokenCsrDeviceAuditAndDeniesLegacyReview() throws Exception {
+        var scope=createEmptyDevelopmentScope();
+        var issue=persistableIssue(scope,developmentApprovalId());
+        var secret=new EnrollmentTokenCodec().generate();
+        UUID token=persistDevelopmentIssue(issue,secret.verifier());
+        var csr=new CertificateSigningRequestValidator().validate(syntheticP256Csr());
+        var pair=pairApproval(issue,token,csr,developmentApprovalId());
+        assertThrows(AccessDeniedException.class,() -> persistPair(pair,
+                new EnrollmentTokenCodec().generate().verifier(),csr));
+        var otherCsr=new CertificateSigningRequestValidator().validate(syntheticP256Csr());
+        assertThrows(AccessDeniedException.class,() -> persistPair(pair,secret.verifier(),otherCsr));
+        assertThrows(AccessDeniedException.class,() -> persistPair(
+                pairApproval(issue,token,csr,issue.approvalId()),secret.verifier(),csr));
+        assertThrows(AccessDeniedException.class,() -> pendingEnrollment.registerApprovedDevelopment(
+                secret.plaintext(),issue.noticeVersion(),csr.publicPem()));
+        assertEquals(0L,pairDeviceCount(scope[1]));
+        var result=persistPair(pair,secret.verifier(),csr);
+        assertEquals(scope[1],result.deviceGroupId());
+        assertEquals(Boolean.TRUE,manager.createNativeQuery("""
+                SELECT EXISTS (
+                  SELECT 1 FROM development_enrollment_pair_receipts p
+                  JOIN development_enrollment_issue_receipts i ON i.approval_id=p.issue_approval_id
+                  JOIN enrollment_tokens t ON t.id=p.token_id AND t.id=i.token_id
+                  JOIN devices d ON d.id=p.device_id AND d.development_pair_approval_id=p.approval_id
+                  JOIN device_enrollment_csrs c ON c.device_id=d.id
+                  JOIN development_enrollment_approval_claims cl ON cl.approval_id=p.approval_id
+                  JOIN admin_access_log a ON a.resource_id=d.id
+                  WHERE p.approval_id=:approval AND d.id=:device
+                    AND t.consumed_at=p.consumed_at AND d.group_id=i.group_id
+                    AND c.csr_sha256_digest=p.csr_sha256 AND c.csr_spki_digest=p.spki_sha256
+                    AND c.reviewed_by IS NULL AND d.enrollment_state='pending_certificate'
+                    AND cl.action='pair' AND a.principal_id=i.admin_id AND a.device_group_id=i.group_id
+                    AND a.action='development_enrollment_token.pair' AND a.outcome='allowed')
+                """).setParameter("approval",pair.approvalId()).setParameter("device",result.deviceId())
+                .getSingleResult());
+        assertThrows(AccessDeniedException.class,() -> persistPair(pair,secret.verifier(),csr));
+        assertThrows(AccessDeniedException.class,() -> persistPair(
+                pairApproval(issue,token,csr,developmentApprovalId()),secret.verifier(),csr));
+        assertThrows(AccessDeniedException.class,() -> transaction().execute(ignored ->
+                registration.lockPendingForScopedAdmin(scope[0],result.deviceId())));
+        for (String sql:List.of(
+                "UPDATE devices SET enrollment_state='active' WHERE id=:id",
+                "UPDATE device_enrollment_csrs SET reviewed_at=clock_timestamp() WHERE device_id=:id",
+                "DELETE FROM development_enrollment_pair_receipts WHERE device_id=:id",
+                "DELETE FROM admin_access_log WHERE resource_id=:id")) {
+            assertThrows(RuntimeException.class,() -> transaction().executeWithoutResult(ignored ->
+                    manager.createNativeQuery(sql).setParameter("id",result.deviceId()).executeUpdate()));
+        }
+        assertEquals(1L,pairDeviceCount(scope[1]));
+        assertEquals(0L,count("credentials"));
+        assertEquals(0L,count("audit"));
+    }
+
+    @Test
+    void approvedDevelopmentPairAuditFailureRollsBackAllRowsAndRetainsToken() throws Exception {
+        var scope=createEmptyDevelopmentScope();
+        var issue=persistableIssue(scope,developmentApprovalId());
+        var secret=new EnrollmentTokenCodec().generate();
+        UUID token=persistDevelopmentIssue(issue,secret.verifier());
+        var csr=new CertificateSigningRequestValidator().validate(syntheticP256Csr());
+        var pair=pairApproval(issue,token,csr,developmentApprovalId());
+        transaction().executeWithoutResult(ignored -> {
+            manager.createNativeQuery("""
+                    CREATE FUNCTION synthetic_pair_audit_suppress() RETURNS trigger LANGUAGE plpgsql AS $$
+                    BEGIN
+                      IF NEW.action='development_enrollment_token.pair' THEN RETURN NULL; END IF;
+                      RETURN NEW;
+                    END
+                    $$
+                    """).executeUpdate();
+            manager.createNativeQuery("""
+                    CREATE TRIGGER synthetic_pair_audit_suppress BEFORE INSERT ON admin_access_log
+                    FOR EACH ROW EXECUTE FUNCTION synthetic_pair_audit_suppress()
+                    """).executeUpdate();
+        });
+        try {
+            var failure=assertThrows(RuntimeException.class,() -> persistPair(pair,secret.verifier(),csr));
+            boolean exact=false;
+            for(Throwable cause=failure;cause!=null;cause=cause.getCause()) {
+                if(cause instanceof java.sql.SQLException sql && "23514".equals(sql.getSQLState())
+                        && sql.getMessage().contains("development pairing audit cannot be suppressed")) {
+                    exact=true;
+                    break;
+                }
+            }
+            assertTrue(exact,"Must reach the database audit suppression fault");
+            assertEquals(0L,pairDeviceCount(scope[1]));
+            assertEquals(Boolean.TRUE,manager.createNativeQuery("""
+                    SELECT consumed_at IS NULL FROM enrollment_tokens WHERE id=:id
+                    """).setParameter("id",token).getSingleResult());
+            assertEquals(0L,((Number)manager.createNativeQuery("""
+                    SELECT count(*) FROM development_enrollment_approval_claims WHERE approval_id=:id
+                    """).setParameter("id",pair.approvalId()).getSingleResult()).longValue());
+            assertEquals(0L,((Number)manager.createNativeQuery("""
+                    SELECT count(*) FROM development_enrollment_pair_receipts WHERE approval_id=:id
+                    """).setParameter("id",pair.approvalId()).getSingleResult()).longValue());
+        } finally {
+            transaction().executeWithoutResult(ignored -> {
+                manager.createNativeQuery("DROP TRIGGER synthetic_pair_audit_suppress ON admin_access_log").executeUpdate();
+                manager.createNativeQuery("DROP FUNCTION synthetic_pair_audit_suppress()").executeUpdate();
+            });
+        }
+        persistPair(pair,secret.verifier(),csr);
+        assertEquals(1L,pairDeviceCount(scope[1]));
+    }
+
+    @Test
+    void approvedDevelopmentPairRejectsRotatedSessionAndCrossScopeToken() throws Exception {
+        var scope=createEmptyDevelopmentScope();
+        var other=createEmptyDevelopmentScope();
+        var issue=persistableIssue(scope,developmentApprovalId());
+        var otherIssue=persistableIssue(other,developmentApprovalId());
+        var secret=new EnrollmentTokenCodec().generate();
+        var otherSecret=new EnrollmentTokenCodec().generate();
+        UUID token=persistDevelopmentIssue(issue,secret.verifier());
+        UUID otherToken=persistDevelopmentIssue(otherIssue,otherSecret.verifier());
+        var csr=new CertificateSigningRequestValidator().validate(syntheticP256Csr());
+        var pair=pairApproval(issue,token,csr,developmentApprovalId());
+        assertThrows(AccessDeniedException.class,() -> persistPair(
+                pairApproval(issue,otherToken,csr,developmentApprovalId()),otherSecret.verifier(),csr));
+        transaction().executeWithoutResult(ignored -> manager.createNativeQuery("""
+                UPDATE users SET session_version=session_version+1 WHERE id=:id
+                """).setParameter("id",scope[0]).executeUpdate());
+        assertThrows(AccessDeniedException.class,() -> persistPair(pair,secret.verifier(),csr));
+        assertEquals(0L,pairDeviceCount(scope[1]));
+        assertEquals(0L,pairDeviceCount(other[1]));
+        assertEquals(Boolean.TRUE,manager.createNativeQuery("""
+                SELECT consumed_at IS NULL FROM enrollment_tokens WHERE id=:id
+                """).setParameter("id",token).getSingleResult());
     }
 
     private void rejectDevelopmentScopeMutation(UUID actor, UUID group, Runnable mutation) {

@@ -23,6 +23,8 @@ final class DevelopmentEnrollmentApproval {
             Path.of("/etc/lanveriq-server/enrollment-development-session.properties");
     private static final Path ISSUE_TOKEN_APPROVAL =
             Path.of("/etc/lanveriq-server/enrollment-development-issue-token.properties");
+    private static final Path PAIR_APPROVAL =
+            Path.of("/etc/lanveriq-server/enrollment-development-pair.properties");
     static final int MAX_BYTES = 1024;
     private static final long MAX_WINDOW_SECONDS = 900;
     private static final long MAX_ACTION_WINDOW_SECONDS = 120;
@@ -81,6 +83,55 @@ final class DevelopmentEnrollmentApproval {
         return readProtected(ISSUE_TOKEN_APPROVAL).flatMap(bytes ->
                 parseIssueToken(bytes, baseline.get(), Instant.now().getEpochSecond()))
                 .filter(candidate.get()::equals);
+    }
+
+    record PairApproval(Baseline baseline, UUID approvalId, UUID issueApprovalId, UUID tokenId,
+                        long noticeVersion, String csrSha256, String spkiSha256, long notBefore, long expires) {
+        @Override public String toString() { return "DevelopmentPairApproval[REDACTED]"; }
+    }
+
+    static Optional<PairApproval> currentPair(long notice, CertificateSigningRequestValidator.ValidatedCsr csr) {
+        var baseline = current();
+        if (baseline.isEmpty() || csr == null) return Optional.empty();
+        var candidate = readProtected(PAIR_APPROVAL).flatMap(bytes ->
+                parsePair(bytes, baseline.get(), Instant.now().getEpochSecond()));
+        if (candidate.isEmpty() || candidate.get().noticeVersion()!=notice
+                || !candidate.get().csrSha256().equals(csr.csrSha256Digest())
+                || !candidate.get().spkiSha256().equals(csr.spkiSha256Digest())
+                || current().filter(baseline.get()::equals).isEmpty()) return Optional.empty();
+        return readProtected(PAIR_APPROVAL).flatMap(bytes ->
+                parsePair(bytes, baseline.get(), Instant.now().getEpochSecond())).filter(candidate.get()::equals);
+    }
+
+    static Optional<PairApproval> parsePair(byte[] bytes, Baseline baseline, long now) {
+        if (!canonicalAscii(bytes) || baseline == null || now < 0) return Optional.empty();
+        try {
+            String[] lines = new String(bytes, StandardCharsets.US_ASCII).split("\\n", -1);
+            if (lines.length != 17 || !lines[16].isEmpty()
+                    || !lines[0].equals("schema_version=1")
+                    || !lines[1].equals("purpose=development-pair")) return Optional.empty();
+            var bound = new Baseline(decimal(value(lines[2], "server_uid")),
+                    uuid(value(lines[3], "admin_id")), uuid(value(lines[4], "group_id")),
+                    decimal(value(lines[5], "session_version")),
+                    decimal(value(lines[6], "baseline_not_before_unix")),
+                    decimal(value(lines[7], "baseline_expires_unix")));
+            UUID id = uuid(value(lines[8], "approval_id"));
+            UUID issue = uuid(value(lines[9], "issue_approval_id"));
+            UUID token = uuid(value(lines[10], "token_id"));
+            long notice = decimal(value(lines[11], "notice_version"));
+            String csr = value(lines[12], "csr_sha256");
+            String spki = value(lines[13], "spki_sha256");
+            long start = decimal(value(lines[14], "not_before_unix"));
+            long end = decimal(value(lines[15], "expires_unix"));
+            if (!bound.equals(baseline) || bound.uid()<=0 || bound.uid()>=0xffffffffL
+                    || bound.notBefore()>now || bound.expires()<=now
+                    || bound.expires()-bound.notBefore()>MAX_WINDOW_SECONDS
+                    || id.equals(issue) || notice<1 || !csr.matches("[0-9a-f]{64}")
+                    || !spki.matches("[0-9a-f]{64}") || start<bound.notBefore()
+                    || start>now || end<=now || end>bound.expires() || end<=start
+                    || end-start>MAX_ACTION_WINDOW_SECONDS) return Optional.empty();
+            return Optional.of(new PairApproval(bound,id,issue,token,notice,csr,spki,start,end));
+        } catch (RuntimeException ignored) { return Optional.empty(); }
     }
 
     // Runtime readers use only the constants above. Package visibility

@@ -449,8 +449,9 @@ class PostgreSqlDeviceActivationIT {
         // V29 guards legacy source TRUNCATE and serializes one fence per owner.
         // V30 stages only immutable acquisition receipts, never trusted FIDO.
         // V31 adds development issue receipts; legacy tokens remain unbound.
-        // The V9 -> V31 upgrade executes 22 forward migrations V10..V31.
-        assertEquals(22, upgraded.migrate().migrationsExecuted);
+        // V32 adds separate pairing lineage without changing legacy identities.
+        // The V9 -> V32 upgrade executes 23 forward migrations V10..V32.
+        assertEquals(23, upgraded.migrate().migrationsExecuted);
         try (var connection = DriverManager.getConnection(
                 postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
             connection.setSchema(schema);

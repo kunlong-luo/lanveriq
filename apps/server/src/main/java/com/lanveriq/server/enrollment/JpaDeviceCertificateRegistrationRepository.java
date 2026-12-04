@@ -27,6 +27,7 @@ class JpaDeviceCertificateRegistrationRepository
                 FROM devices AS d
                 JOIN device_enrollment_csrs AS r ON r.device_id=d.id
                 WHERE d.id=:device_id
+                  AND d.development_pair_approval_id IS NULL
                   AND d.enrollment_state='pending_certificate'
                   AND d.revoked_at IS NULL
                   AND r.pending_expires_at>clock_timestamp()
@@ -114,6 +115,7 @@ class JpaDeviceCertificateRegistrationRepository
                    SET reviewed_by=:admin_id, reviewed_at=clock_timestamp()
                 FROM devices AS d
                 WHERE r.device_id=:device_id AND d.id=r.device_id
+                  AND d.development_pair_approval_id IS NULL
                   AND d.enrollment_state='pending_certificate'
                   AND d.revoked_at IS NULL
                   AND r.pending_expires_at>clock_timestamp()
@@ -144,6 +146,7 @@ class JpaDeviceCertificateRegistrationRepository
                 FROM devices AS d
                 JOIN device_enrollment_csrs AS r ON r.device_id=d.id
                 WHERE d.id=:device_id
+                  AND d.development_pair_approval_id IS NULL
                   AND d.enrollment_state='pending_certificate'
                   AND d.revoked_at IS NULL
                   AND r.reviewed_by=:admin_id AND r.reviewed_at IS NOT NULL

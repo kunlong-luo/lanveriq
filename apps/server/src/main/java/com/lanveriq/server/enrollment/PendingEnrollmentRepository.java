@@ -10,6 +10,15 @@ interface PendingEnrollmentRepository {
     PendingDevice consumeAndRegister(byte[] verifier, long policyNoticeVersion,
                                      CertificateSigningRequestValidator.ValidatedCsr csr);
 
+    default void lockApprovedPair(DevelopmentEnrollmentApproval.PairApproval approval, byte[] verifier) {
+        throw new org.springframework.security.access.AccessDeniedException("Development pairing not authorized");
+    }
+
+    default PendingDevice registerApprovedPair(DevelopmentEnrollmentApproval.PairApproval approval,
+            byte[] verifier, CertificateSigningRequestValidator.ValidatedCsr csr) {
+        throw new org.springframework.security.access.AccessDeniedException("Development pairing not authorized");
+    }
+
     record PendingDevice(UUID deviceId, UUID deviceGroupId) {
     }
 }

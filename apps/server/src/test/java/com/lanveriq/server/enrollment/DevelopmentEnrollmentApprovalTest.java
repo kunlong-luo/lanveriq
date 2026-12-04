@@ -137,6 +137,40 @@ class DevelopmentEnrollmentApprovalTest {
     }
 
     @Test
+    void pairApprovalBindsIssuedTokenAndExactCsrAndWindow() {
+        var baseline=DevelopmentEnrollmentApproval.parse(bytes(wire()),1000,200).orElseThrow();
+        String pair="""
+                schema_version=1
+                purpose=development-pair
+                server_uid=1000
+                admin_id=%s
+                group_id=%s
+                session_version=3
+                baseline_not_before_unix=100
+                baseline_expires_unix=1000
+                approval_id=018f0000-0000-7000-8000-000000000004
+                issue_approval_id=018f0000-0000-7000-8000-000000000003
+                token_id=018f0000-0000-7000-8000-000000000005
+                notice_version=7
+                csr_sha256=%s
+                spki_sha256=%s
+                not_before_unix=200
+                expires_unix=320
+                """.formatted(ADMIN,GROUP,"a".repeat(64),"b".repeat(64));
+        var valid=DevelopmentEnrollmentApproval.parsePair(bytes(pair),baseline,200).orElseThrow();
+        assertEquals("a".repeat(64),valid.csrSha256());
+        assertEquals("b".repeat(64),valid.spkiSha256());
+        assertEquals(UUID.fromString("018f0000-0000-7000-8000-000000000005"),valid.tokenId());
+        for(String bad:List.of(issueWire(),pair.replace("development-pair","development-issue-token"),
+                pair.replace("000000000004","000000000003"),pair.replace("session_version=3","session_version=4"),
+                pair.replace("a".repeat(64),"A".repeat(64)),pair.replace("expires_unix=320","expires_unix=321"),
+                pair+"unknown=1\\n")) {
+            assertTrue(DevelopmentEnrollmentApproval.parsePair(bytes(bad),baseline,200).isEmpty());
+        }
+        assertTrue(DevelopmentEnrollmentApproval.parsePair(bytes(pair),baseline,320).isEmpty());
+    }
+
+    @Test
     void missingRelativeUntrustedParentAndSymlinkAreRejected(@TempDir Path temp) throws Exception {
         assertTrue(DevelopmentEnrollmentApproval.readProtected(Path.of("approval.properties")).isEmpty());
         assertTrue(DevelopmentEnrollmentApproval.readProtected(temp.resolve("missing")).isEmpty());
