@@ -333,6 +333,121 @@ def pf01_docker(args, *, timeout=15):
     return result.stdout.strip()
 
 
+
+def pf01_local_readiness(sha, *, uid, euid, home, env,
+                         query=pf01_readonly_query, absent=absent_path, docker=pf01_docker):
+    """Redacted metadata only, for the existing owner development machine.
+
+    No service start/stop, identity reads, password prompt, SQL mutation or
+    provisioning. A present original identity is expected, never a grant.
+    """
+    names = ("ordinary_user", "checkout", "identity_metadata", "listeners",
+             "postgresql", "flyway_v34", "independent_runtime",
+             "independent_trust", "owner_approval_and_cleanup")
+    checks = {name: {"status": "NOT_RUN"} for name in names}
+
+    def mark(name, status, observation):
+        checks[name] = {"status": status, "observation": observation}
+
+    def finish():
+        data = report("PF01_LOCAL_READINESS_ONLY", sha, "existing-local-development", checks)
+        data.update(execution_authorized=False, registration_authorized=False,
+                    environment_prepared=False, independent_l3="NOT_APPROVED")
+        return data
+
+    if uid <= 0 or uid != euid or "CI" in env or "GITHUB_ACTIONS" in env:
+        mark("ordinary_user", "FAIL", "ORDINARY_NON_CI_USER_REQUIRED")
+        return finish()
+    mark("ordinary_user", "PASS", "ORDINARY_USER_METADATA_ONLY")
+    try:
+        code, rows = query(("/usr/bin/git", "--no-optional-locks", "-C", str(ROOT),
+                            "status", "--porcelain=v1", "--untracked-files=normal"))
+        mark("checkout", "PASS" if code == 0 and not rows else "FAIL",
+             "CLEAN_CHECKOUT" if code == 0 and not rows else "DIRTY_OR_UNVERIFIED_CHECKOUT")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        mark("checkout", "NOT_RUN", "GIT_STATUS_UNAVAILABLE")
+    try:
+        home = Path(home)
+        if not home.is_absolute() or home.resolve() != home or env.get("HOME") != str(home):
+            raise ValueError("noncanonical home")
+        paths = [Path(p) for p in PF01_SYSTEM_PATHS]
+        for name, default in PF01_USER_ROOTS:
+            fallback = str(home / default) if default is not None else f"/run/user/{uid}"
+            root = Path(env.get(name) or fallback)
+            if (not root.is_absolute() or root.resolve() != root or
+                    (name == "XDG_RUNTIME_DIR" and root != Path(f"/run/user/{uid}")) or
+                    (name != "XDG_RUNTIME_DIR" and not root.is_relative_to(home))):
+                raise ValueError("noncanonical XDG root")
+            paths.append(root / "lanveriq")
+        paths.extend(home / default / "lanveriq" for _, default in PF01_USER_ROOTS if default is not None)
+        # Do not read contents, follow final symlinks, or disclose locations.
+        observed = [not absent(path) for path in dict.fromkeys(paths)]
+        mark("identity_metadata", "NOT_RUN",
+             "EXISTING_PATHS_REQUIRE_PROTECTION" if any(observed) else "NO_STANDARD_PATHS_OBSERVED_NOT_PROOF")
+    except (OSError, ValueError, RuntimeError):
+        mark("identity_metadata", "NOT_RUN", "IDENTITY_PATHS_UNVERIFIED")
+    try:
+        expression = "( " + " or ".join(f"sport = :{port}" for port in PF01_PORTS) + " )"
+        code, rows = query(("/usr/bin/ss", "-H", "-ltn", expression))
+        states = [listener_state(rows, port) for port in PF01_PORTS] if code == 0 else []
+        if not states:
+            mark("listeners", "NOT_RUN", "LISTENER_QUERY_UNAVAILABLE")
+        elif any(state == "FAIL" for state, _ in states):
+            mark("listeners", "FAIL", "NON_LOOPBACK_OR_UNVERIFIED_LISTENER")
+        else:
+            mark("listeners", "PASS", "OBSERVED_LISTENERS_LOOPBACK_OR_ABSENT")
+        checks["listeners"]["ports"] = {str(port): observation
+                                       for port, (_, observation) in zip(PF01_PORTS, states)}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        mark("listeners", "NOT_RUN", "LISTENER_QUERY_UNAVAILABLE")
+
+    try:
+        # Existing project container only. Never start it, use remote Docker,
+        # inspect environment/passwords or run arbitrary user-provided SQL.
+        info = docker(("container", "inspect", "--format",
+                       "{{.Id}}|{{.Name}}|{{.State.Running}}", "spark-postgres"))
+        match = re.fullmatch(r"([a-f0-9]{64})\|/spark-postgres\|true", info)
+        if not match:
+            raise ValueError("expected existing running container")
+        cid = match.group(1)
+        if docker(("port", cid, "5432/tcp")) != "127.0.0.1:5432":
+            raise ValueError("unexpected database bind")
+
+        def sql(statement):
+            return docker(("exec", "-e",
+                           "PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=3000 -c lock_timeout=1000",
+                           cid, "psql", "-X", "-w", "-qAt", "-v", "ON_ERROR_STOP=1",
+                           "-U", "root", "-d", "lanveriq", "-c",
+                           "BEGIN READ ONLY; " + statement + "; COMMIT"), timeout=10)
+
+        metadata = sql("""SELECT current_database()='lanveriq',
+            current_setting('server_version_num')::int BETWEEN 180000 AND 189999,
+            EXISTS (SELECT 1 FROM pg_database WHERE datname=current_database()
+                    AND pg_get_userbyid(datdba)='lanveriq'),
+            current_setting('transaction_read_only')='on',
+            to_regclass('public.flyway_schema_history') IS NOT NULL""")
+        if metadata not in ("t|t|t|t|t", "t|t|t|t|f"):
+            mark("postgresql", "FAIL", "EXPECTED_DATABASE_OWNER_VERSION_OR_READONLY_NOT_CONFIRMED")
+        else:
+            mark("postgresql", "PASS", "EXISTING_LOOPBACK_PG18_METADATA_ONLY")
+            if metadata.endswith("|f"):
+                mark("flyway_v34", "NOT_RUN", "FLYWAY_HISTORY_ABSENT_REVIEW_REQUIRED")
+            else:
+                migration = sql("""SELECT count(*) FILTER (WHERE version='34' AND success)=1,
+                    count(*) FILTER (WHERE NOT success)=0,
+                    to_regclass('public.development_enrollment_close_receipts') IS NOT NULL
+                    FROM public.flyway_schema_history""")
+                mark("flyway_v34", "PASS" if migration == "t|t|t" else "FAIL",
+                     "V34_SUCCESS_ROW_AND_CLOSE_TABLE_OBSERVED_NOT_VALIDATION" if migration == "t|t|t"
+                     else "V34_ABSENT_OR_UNVERIFIED_REVIEW_REQUIRED")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        mark("postgresql", "NOT_RUN", "EXISTING_LOCAL_DATABASE_METADATA_UNAVAILABLE")
+    mark("independent_runtime", "NOT_RUN", "SEPARATE_ROLE_AND_SCOPE_REVIEW_REQUIRED")
+    mark("independent_trust", "NOT_RUN", "SEPARATE_PKI_AND_TLS_REVIEW_REQUIRED")
+    mark("owner_approval_and_cleanup", "NOT_RUN", "SEPARATE_APPROVAL_AND_RECOVERY_REQUIRED")
+    return finish()
+
+
 class PF01Postgres:
     """Own a single fixed, networkless synthetic PostgreSQL container."""
     def __init__(self, session, password_file, docker=pf01_docker):
@@ -525,7 +640,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action")
     commands.add_parser("status", help="Read-only local listener status (default)")
-    commands.add_parser("pf01-preflight", help="Read-only candidate VM metadata; never authorizes or starts PF-01")
+    preflight = commands.add_parser("pf01-preflight", help="Read-only candidate metadata; never authorizes or starts PF-01")
+    preflight.add_argument("--local", action="store_true", help="Existing local development machine, not empty VM")
     commands.add_parser("pf01-lifecycle-rehearsal", help="Hosted Linux CI only: verify owned dummy child and private workspace cleanup")
     commands.add_parser("pf01-postgres-rehearsal", help="Hosted Linux CI only: verify networkless temporary PostgreSQL lifecycle")
     commands.add_parser("pf01-browser-session", help="Hosted Linux CI only: own Next.js around existing PF-01 TLS probe")
@@ -553,8 +669,9 @@ def main():
             home = pwd.getpwuid(os.getuid()).pw_dir
         except KeyError:
             home = ""
-        result = pf01_candidate_readiness(sha, uid=os.getuid(), euid=os.geteuid(),
-                                         home=home, env=os.environ)
+        observe = pf01_local_readiness if args.local else pf01_candidate_readiness
+        result = observe(sha, uid=os.getuid(), euid=os.geteuid(),
+                         home=home, env=os.environ)
     else:
         result = local_status(sha)
     print(json.dumps(result, indent=2, sort_keys=True), flush=True)

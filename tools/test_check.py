@@ -65,6 +65,58 @@ class CheckTests(unittest.TestCase):
         self.assertTrue(all(v["status"] == "NOT_RUN" for v in out["checks"].values()))
 
 
+class PF01LocalReadinessTests(unittest.TestCase):
+    def test_existing_identity_and_v34_are_metadata_not_authority(self):
+        query = Mock(side_effect=[(0, ""), (0, "LISTEN 0 5 127.0.0.1:5432 *:*")])
+        docker = Mock(side_effect=["a"*64 + "|/spark-postgres|true",
+                                  "127.0.0.1:5432", "t|t|t|t|t", "t|t|t"])
+        out = check.pf01_local_readiness("b"*40, uid=1000, euid=1000,
+                    home="/home/fixture", env={"HOME":"/home/fixture"},
+                    query=query, absent=lambda path: False, docker=docker)
+        self.assertEqual(out["kind"], "PF01_LOCAL_READINESS_ONLY")
+        self.assertEqual(out["status"], "NOT_RUN")
+        self.assertEqual(out["checks"]["flyway_v34"]["status"], "PASS")
+        self.assertEqual(out["checks"]["identity_metadata"]["observation"], "EXISTING_PATHS_REQUIRE_PROTECTION")
+        self.assertFalse(out["execution_authorized"])
+        self.assertFalse(out["registration_authorized"])
+        self.assertNotIn("a"*64, json.dumps(out))
+        self.assertNotIn("/home/fixture", json.dumps(out))
+        for call in docker.call_args_list[2:]:
+            command = call.args[0]
+            self.assertEqual(command[0], "exec")
+            self.assertIn("BEGIN READ ONLY;", command[-1])
+            self.assertIn("default_transaction_read_only=on", command[2])
+            self.assertIn("-w", command)
+            self.assertIn("-X", command)
+
+    def test_wrong_bind_never_queries_database(self):
+        docker = Mock(side_effect=["a"*64 + "|/spark-postgres|true", "0.0.0.0:5432"])
+        out = check.pf01_local_readiness("b"*40, uid=1000, euid=1000,
+                    home="/home/fixture", env={"HOME":"/home/fixture"},
+                    query=Mock(return_value=(0,"")), absent=lambda path: True, docker=docker)
+        self.assertEqual(docker.call_count,2)
+        self.assertEqual(out["checks"]["postgresql"]["status"], "NOT_RUN")
+        self.assertFalse(out["execution_authorized"])
+
+    def test_root_and_ci_refuse_before_queries(self):
+        for uid, env in ((0,{}),(1000,{"CI":""}),(1000,{"GITHUB_ACTIONS":"false"})):
+            query, docker = Mock(), Mock()
+            out = check.pf01_local_readiness("b"*40, uid=uid, euid=uid,
+                        home="/home/fixture", env=env, query=query, docker=docker)
+            self.assertEqual(out["status"],"FAIL")
+            query.assert_not_called()
+            docker.assert_not_called()
+
+    def test_missing_v34_remains_blocked(self):
+        docker = Mock(side_effect=["a"*64 + "|/spark-postgres|true",
+                                  "127.0.0.1:5432", "t|t|t|t|t", "f|t|f"])
+        out = check.pf01_local_readiness("b"*40, uid=1000, euid=1000,
+                    home="/home/fixture", env={"HOME":"/home/fixture"},
+                    query=Mock(return_value=(0,"")), absent=lambda path: True, docker=docker)
+        self.assertEqual(out["checks"]["flyway_v34"]["status"],"FAIL")
+        self.assertFalse(out["environment_prepared"])
+
+
 class PF01CandidateReadinessTests(unittest.TestCase):
     def setUp(self):
         self.home = "/home/pf01-fixture"
