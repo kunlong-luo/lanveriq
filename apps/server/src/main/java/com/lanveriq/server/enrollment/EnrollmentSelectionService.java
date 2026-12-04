@@ -180,8 +180,8 @@ public class EnrollmentSelectionService {
     /**
      * Connect the independently managed issue record to the locked first-issue
      * precondition. Derive the actor and session from authentication, and
-     * reobserve the exact action after any lock wait. No service/controller
-     * currently spends this approval or writes a token through this boundary.
+     * reobserve the exact action after any lock wait. The dedicated internal
+     * issue transaction spends it through V31; no HTTP adapter is mounted.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     DevelopmentEnrollmentApproval.IssueTokenApproval requireLockedIssueTokenScope(
@@ -253,6 +253,26 @@ public class EnrollmentSelectionService {
                 .setParameter("statement", statement + "ms")
                 .setParameter("transaction", transaction + "ms").getSingleResult();
         requireDevelopmentIssueWindow(approval);
+    }
+
+    /**
+     * The dedicated write transaction must start from an unarmed timer.
+     * A positive GUC alone cannot establish an earlier timer's provenance;
+     * refuse it rather than reset it. The existing budget helper then arms
+     * the timer from zero and preserves the other stricter limits.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    void requireFreshDevelopmentIssueTimer() {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+                || !Boolean.TRUE.equals(manager.createNativeQuery("""
+                    SELECT current_setting('transaction_isolation')='read committed'
+                       AND current_setting('transaction_read_only')='off'
+                       AND (SELECT CAST(setting AS bigint) FROM pg_settings
+                            WHERE name='transaction_timeout')=0
+                    """).getSingleResult())) {
+            throw new AccessDeniedException("Development enrollment scope not ready");
+        }
     }
 
     private static long capTimeout(long cap, long existing) {

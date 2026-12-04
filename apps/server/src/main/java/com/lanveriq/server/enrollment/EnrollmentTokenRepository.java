@@ -13,4 +13,12 @@ interface EnrollmentTokenRepository {
             long policyNoticeVersion,
             int lifetimeSeconds,
             byte[] tokenVerifier);
+
+    // Default denial retains the old single-method test adapters and prevents
+    // an implementation that has no receipt support from issuing approved tokens.
+    default UUID insertApprovedDevelopment(
+            DevelopmentEnrollmentApproval.IssueTokenApproval approval, byte[] tokenVerifier) {
+        throw new org.springframework.security.access.AccessDeniedException(
+                "Development enrollment scope not ready");
+    }
 }

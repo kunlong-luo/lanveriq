@@ -13,8 +13,8 @@ import java.util.UUID;
 
 /**
  * Internal Linux development approval records, independently managed by root.
- * A baseline is observation-only. An issue-token match is NOT consumption,
- * a write permit or an HTTP mount.
+ * A baseline is observation-only. An issue-token match is NOT consumption
+ * or an HTTP mount; the dedicated V31 transaction must consume it.
  * No provisioner or path override: ordinary application configuration cannot
  * manufacture approval. Root/package updates are outside the threat model.
  */
@@ -64,10 +64,10 @@ final class DevelopmentEnrollmentApproval {
 
     /**
      * Observation only: no caller may treat a matching record as a consumed
-     * approval. A future transaction must lock/recheck the exact DB scope,
-     * durably consume the unique approval ID, and perform only the bound issue
-     * operation. EnrollmentSelectionService only reobserves it around the
-     * locked precondition; no current caller consumes it or writes a token.
+     * approval. EnrollmentSelectionService reobserves it around the locked
+     * precondition; the dedicated EnrollmentTokenIssuer write uses V31 to
+     * durably consume the unique ID with its exact token and audit. This
+     * reader alone never grants a write or mounts a route.
      */
     static Optional<IssueTokenApproval> currentIssueToken(UUID admin, UUID group,
             long sessionVersion, long notice, Duration lifetime) {

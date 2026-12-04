@@ -26,10 +26,11 @@ class JpaPendingEnrollmentRepository implements PendingEnrollmentRepository {
 
         int consumed = entityManager.createNativeQuery("""
                 UPDATE enrollment_tokens
-                   SET consumed_at = CURRENT_TIMESTAMP
+                   SET consumed_at = clock_timestamp()
                  WHERE token_sha256 = :digest
                    AND consumed_at IS NULL
-                   AND expires_at > CURRENT_TIMESTAMP
+                   AND development_approval_id IS NULL
+                   AND expires_at > clock_timestamp()
                    AND policy_notice_version = :notice
                 """)
                 .setParameter("digest", verifier)

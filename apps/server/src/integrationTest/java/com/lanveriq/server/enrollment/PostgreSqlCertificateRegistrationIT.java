@@ -90,6 +90,9 @@ class PostgreSqlCertificateRegistrationIT {
     private EnrollmentTokenIssuer tokenIssuer;
 
     @Autowired
+    private JpaEnrollmentTokenRepository developmentTokens;
+
+    @Autowired
     private AuthenticatedEnrollmentTokenIssuer scopedTokens;
 
     @Autowired
@@ -575,6 +578,207 @@ class PostgreSqlCertificateRegistrationIT {
                         .setParameter("id", transientGroup).getSingleResult()).longValue()));
         assertEquals(0L, count("credentials"));
         assertEquals(0L, count("audit"));
+    }
+
+
+    private DevelopmentEnrollmentApproval.IssueTokenApproval persistableIssue(UUID[] scope, UUID id) {
+        long now = Instant.now().getEpochSecond();
+        var synthetic = syntheticIssueWindow(scope[0], scope[1], now + 60, now + 600);
+        return new DevelopmentEnrollmentApproval.IssueTokenApproval(synthetic.baseline(), id,
+                synthetic.noticeVersion(), synthetic.lifetimeSeconds(), synthetic.notBefore(), synthetic.expires());
+    }
+
+    private UUID developmentApprovalId() {
+        return (UUID) manager.createNativeQuery("SELECT uuidv7()").getSingleResult();
+    }
+
+    // A deliberately synthetic record exercises the real locked DB write;
+    // it is not a root-file or production authorization fixture.
+    private UUID persistDevelopmentIssue(DevelopmentEnrollmentApproval.IssueTokenApproval approval,
+                                         byte[] verifier) {
+        AdminPrincipal principal = Mockito.mock(AdminPrincipal.class);
+        Mockito.when(principal.isEnabled()).thenReturn(true);
+        Mockito.when(principal.userId()).thenReturn(approval.baseline().admin());
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of()));
+        try {
+            return transaction().execute(ignored -> {
+                selection.requireFreshDevelopmentIssueTimer();
+                selection.applyDevelopmentIssueBudget(approval);
+                selection.requireLockedEmptyDevelopmentScope(
+                        approval.baseline().admin(), approval.baseline().group());
+                selection.requireDevelopmentIssueWindow(approval);
+                return developmentTokens.insertApprovedDevelopment(approval, verifier);
+            });
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    private long developmentIssueCount(UUID approval) {
+        return ((Number) manager.createNativeQuery("""
+                SELECT count(*) FROM development_enrollment_issue_receipts WHERE approval_id=:approval
+                """).setParameter("approval", approval).getSingleResult()).longValue();
+    }
+
+    private long developmentGroupTokenCount(UUID group) {
+        return ((Number) manager.createNativeQuery("""
+                SELECT count(*) FROM enrollment_tokens WHERE group_id=:group
+                """).setParameter("group", group).getSingleResult()).longValue();
+    }
+
+    @Test
+    void approvedDevelopmentIssueCommitsExactReceiptAuditAndRejectsCrossScopeReplay() throws Exception {
+        UUID[] first = createEmptyDevelopmentScope();
+        UUID[] other = createEmptyDevelopmentScope();
+        UUID approvalId = developmentApprovalId();
+        var approval = persistableIssue(first, approvalId);
+        var secret = new EnrollmentTokenCodec().generate();
+        UUID token = persistDevelopmentIssue(approval, secret.verifier());
+        assertEquals(1L, developmentIssueCount(approvalId));
+        assertEquals(Boolean.TRUE, manager.createNativeQuery("""
+                SELECT EXISTS (
+                    SELECT 1 FROM enrollment_tokens t
+                    JOIN development_enrollment_issue_receipts r
+                      ON r.token_id=t.id AND r.approval_id=t.development_approval_id
+                    JOIN admin_access_log a ON a.resource_id=t.id
+                    WHERE t.id=:token AND r.approval_id=:approval
+                      AND t.created_by=:actor AND t.group_id=:group
+                      AND r.admin_id=t.created_by AND r.group_id=t.group_id
+                      AND r.session_version=0 AND r.notice_version=t.policy_notice_version
+                      AND r.consumed_at>=t.created_at AND r.consumed_at<r.action_expires
+                      AND t.expires_at=t.created_at+INTERVAL '300 seconds'
+                      AND t.expires_at<=r.baseline_expires AND t.consumed_at IS NULL
+                      AND a.principal_id=r.admin_id AND a.device_group_id=r.group_id
+                      AND a.action='development_enrollment_token.issue' AND a.outcome='allowed'
+                )
+                """).setParameter("token", token).setParameter("approval", approvalId)
+                .setParameter("actor", first[0]).setParameter("group", first[1]).getSingleResult());
+        assertThrows(AccessDeniedException.class, () -> persistDevelopmentIssue(approval,
+                new EnrollmentTokenCodec().generate().verifier()));
+        // Same independently assigned ID, even with a different empty scope,
+        // is globally one-use after commit, not a per-group replay cache.
+        assertThrows(AccessDeniedException.class, () -> persistDevelopmentIssue(
+                persistableIssue(other, approvalId), new EnrollmentTokenCodec().generate().verifier()));
+        assertEquals(0L, developmentGroupTokenCount(other[1]));
+        assertThrows(AccessDeniedException.class, () ->
+                pendingEnrollment.register(secret.plaintext(), 1, syntheticP256Csr()));
+        assertEquals(1L, developmentGroupTokenCount(first[1]));
+        assertEquals(Boolean.TRUE, manager.createNativeQuery("""
+                SELECT consumed_at IS NULL FROM enrollment_tokens WHERE id=:id
+                """).setParameter("id", token).getSingleResult());
+        assertEquals(1L, developmentIssueCount(approvalId));
+        assertEquals(0L, count("credentials"));
+        assertEquals(0L, count("audit"));
+    }
+
+    @Test
+    void approvedDevelopmentIssueAuditSuppressionRollsBackAndAllowsSameApprovalRetry() {
+        UUID[] scope = createEmptyDevelopmentScope();
+        UUID approvalId = developmentApprovalId();
+        var approval = persistableIssue(scope, approvalId);
+        transaction().executeWithoutResult(ignored -> {
+            manager.createNativeQuery("""
+                    CREATE FUNCTION synthetic_development_issue_audit_suppress()
+                    RETURNS trigger LANGUAGE plpgsql AS $
+                    BEGIN
+                      IF NEW.action='development_enrollment_token.issue' THEN RETURN NULL; END IF;
+                      RETURN NEW;
+                    END
+                    $
+                    """).executeUpdate();
+            manager.createNativeQuery("""
+                    CREATE TRIGGER synthetic_development_issue_audit_suppress
+                    BEFORE INSERT ON admin_access_log FOR EACH ROW
+                    EXECUTE FUNCTION synthetic_development_issue_audit_suppress()
+                    """).executeUpdate();
+        });
+        try {
+            assertThrows(RuntimeException.class, () -> persistDevelopmentIssue(approval,
+                    new EnrollmentTokenCodec().generate().verifier()));
+            assertEquals(0L, developmentIssueCount(approvalId));
+            assertEquals(0L, developmentGroupTokenCount(scope[1]));
+            assertEquals(0L, ((Number) manager.createNativeQuery("""
+                    SELECT count(*) FROM admin_access_log
+                    WHERE principal_id=:actor AND action='development_enrollment_token.issue'
+                    """).setParameter("actor", scope[0]).getSingleResult()).longValue());
+        } finally {
+            transaction().executeWithoutResult(ignored -> {
+                manager.createNativeQuery("""
+                        DROP TRIGGER synthetic_development_issue_audit_suppress ON admin_access_log
+                        """).executeUpdate();
+                manager.createNativeQuery("""
+                        DROP FUNCTION synthetic_development_issue_audit_suppress()
+                        """).executeUpdate();
+            });
+        }
+        persistDevelopmentIssue(approval, new EnrollmentTokenCodec().generate().verifier());
+        assertEquals(1L, developmentIssueCount(approvalId));
+        assertEquals(1L, developmentGroupTokenCount(scope[1]));
+    }
+
+    @Test
+    void approvedDevelopmentIssueCannotEraseRebindOrCommitWithoutReceipt() {
+        UUID[] scope = createEmptyDevelopmentScope();
+        UUID approvalId = developmentApprovalId();
+        UUID token = persistDevelopmentIssue(persistableIssue(scope, approvalId),
+                new EnrollmentTokenCodec().generate().verifier());
+        for (String sql : List.of(
+                "DELETE FROM development_enrollment_issue_receipts WHERE approval_id=:id",
+                "UPDATE development_enrollment_issue_receipts SET notice_version=2 WHERE approval_id=:id")) {
+            assertThrows(RuntimeException.class, () -> transaction().executeWithoutResult(ignored ->
+                    manager.createNativeQuery(sql).setParameter("id", approvalId).executeUpdate()));
+        }
+        for (String sql : List.of(
+                "DELETE FROM enrollment_tokens WHERE id=:id",
+                "UPDATE enrollment_tokens SET consumed_at=clock_timestamp() WHERE id=:id",
+                "UPDATE enrollment_tokens SET development_approval_id=NULL WHERE id=:id",
+                "DELETE FROM admin_access_log WHERE resource_id=:id")) {
+            assertThrows(RuntimeException.class, () -> transaction().executeWithoutResult(ignored ->
+                    manager.createNativeQuery(sql).setParameter("id", token).executeUpdate()));
+        }
+        assertThrows(RuntimeException.class, () -> transaction().executeWithoutResult(ignored ->
+                manager.createNativeQuery("TRUNCATE development_enrollment_issue_receipts CASCADE").executeUpdate()));
+        UUID[] other = createEmptyDevelopmentScope();
+        UUID unbound = developmentApprovalId();
+        // Direct SQL can insert the token row tentatively, but cannot commit
+        // without its exact receipt. The deferred FK must abort the commit.
+        assertThrows(RuntimeException.class, () -> transaction().executeWithoutResult(ignored -> {
+            assertEquals(1, manager.createNativeQuery("""
+                    INSERT INTO enrollment_tokens(token_sha256,group_id,policy_notice_version,
+                        expires_at,created_by,development_approval_id)
+                    VALUES(:digest,:group,1,clock_timestamp()+INTERVAL '5 minutes',:actor,:approval)
+                    """).setParameter("digest", new EnrollmentTokenCodec().generate().verifier())
+                    .setParameter("group", other[1]).setParameter("actor", other[0])
+                    .setParameter("approval", unbound).executeUpdate());
+        }));
+        assertEquals(0L, developmentGroupTokenCount(other[1]));
+        assertEquals(0L, developmentIssueCount(unbound));
+        assertEquals(1L, developmentIssueCount(approvalId));
+        assertEquals(1L, developmentGroupTokenCount(scope[1]));
+    }
+
+    @Test
+    void approvedDevelopmentIssueRejectsUnknownTimerAndMissingIndependentRecord() {
+        UUID[] scope = createEmptyDevelopmentScope();
+        assertThrows(AccessDeniedException.class, () -> transaction().executeWithoutResult(ignored -> {
+            manager.createNativeQuery("SET LOCAL transaction_timeout='1500ms'").executeUpdate();
+            selection.requireFreshDevelopmentIssueTimer();
+        }));
+        var auth = Mockito.mock(AdminPrincipal.class);
+        Mockito.when(auth.isEnabled()).thenReturn(true);
+        Mockito.when(auth.userId()).thenReturn(scope[0]);
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(auth, null, List.of()));
+        try {
+            // The actual runtime entrypoint rejects CI and missing independent
+            // root records; no injected root file or synthetic bypass.
+            assertThrows(AccessDeniedException.class, () ->
+                    tokenIssuer.issueApprovedDevelopment(scope[1], 1, Duration.ofMinutes(5)));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+        assertEquals(0L, developmentGroupTokenCount(scope[1]));
     }
 
     private void rejectDevelopmentScopeMutation(UUID actor, UUID group, Runnable mutation) {

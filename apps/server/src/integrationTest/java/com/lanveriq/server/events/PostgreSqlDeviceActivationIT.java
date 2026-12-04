@@ -448,8 +448,9 @@ class PostgreSqlDeviceActivationIT {
         // it cannot promote V26 receipts or authorize FIDO/WebAuthn.
         // V29 guards legacy source TRUNCATE and serializes one fence per owner.
         // V30 stages only immutable acquisition receipts, never trusted FIDO.
-        // The V9 -> V30 upgrade executes 21 forward migrations V10..V30.
-        assertEquals(21, upgraded.migrate().migrationsExecuted);
+        // V31 adds development issue receipts; legacy tokens remain unbound.
+        // The V9 -> V31 upgrade executes 22 forward migrations V10..V31.
+        assertEquals(22, upgraded.migrate().migrationsExecuted);
         try (var connection = DriverManager.getConnection(
                 postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
             connection.setSchema(schema);

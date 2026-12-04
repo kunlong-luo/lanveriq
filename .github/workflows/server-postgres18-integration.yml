@@ -25,6 +25,7 @@ on:
       - 'apps/server/src/main/resources/db/migration/V28__stage_untrusted_fido_source_cross_stream_fences.sql'
       - 'apps/server/src/main/resources/db/migration/V29__guard_untrusted_source_history_truncate_and_fence_genesis.sql'
       - 'apps/server/src/main/resources/db/migration/V30__stage_immutable_fido_acquisition_receipts.sql'
+      - 'apps/server/src/main/resources/db/migration/V31__bind_development_issue_approval_to_token.sql'
       - 'apps/server/src/main/java/com/lanveriq/server/security/StagedFidoMdsAcquisitionReceiptLedger.java'
       - 'apps/server/src/main/java/com/lanveriq/server/security/StagedFidoMdsDetachedWitnessReader.java'
       - 'apps/server/src/main/java/com/lanveriq/server/security/StagedFidoMdsAnchoredWitnessHistoryReader.java'
