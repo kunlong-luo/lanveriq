@@ -6,7 +6,10 @@ import { StagedConsoleRouteBoundary } from './staged-console-route-boundary';
 export async function LocalDevPage({view}: {view: 'login' | 'devices' | 'enrollment'}) {
   const proof=(await headers()).get('x-lanveriq-local-probe-edge');
   if (!acceptsDailyEdge(proof)) notFound();
+  const independent=process.env.LANVERIQ_LOCAL_DEV_ENROLLMENT==='1';
   const developmentEnrollment=acceptsDevelopmentEnrollmentPage(proof);
-  if(view==='enrollment'&&!developmentEnrollment || view==='devices'&&developmentEnrollment) notFound();
+  // Expiry must never downgrade the isolated UI to the old owner session.
+  if(independent&&!developmentEnrollment || view==='enrollment'&&!developmentEnrollment ||
+      view==='devices'&&independent) notFound();
   return <StagedConsoleRouteBoundary view={view} localOwner developmentEnrollment={developmentEnrollment}/>;
 }

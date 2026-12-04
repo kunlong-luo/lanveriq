@@ -153,6 +153,9 @@ class OwnerTests(unittest.TestCase):
         for role in ("console","enroll","agent"):
             self.assertIn(owner.DEVELOPMENT_TLS+"/"+role+"-proxy.crt",out)
         self.assertIn("path /api/v1/devices/enroll",out)
+        pair=out.split("enroll.lanveriq.internal {",1)[1].split("agent.lanveriq.internal {",1)[0]
+        self.assertIn("header_up -X-Forwarded-*",pair)
+        self.assertIn("header_up -Forwarded",pair)
         self.assertIn("method POST\n        path_regexp developmentActivation",out)
         self.assertIn("method POST\n        path_regexp developmentDevice",out)
         for forbidden in ("tls internal","tls_insecure_skip_verify","/api/v1/*",

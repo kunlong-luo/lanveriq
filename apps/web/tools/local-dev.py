@@ -189,6 +189,8 @@ def serve(config, container, state, context, *, independent=False, ca=None):
     owner.require(owner.ports(443, True) and owner.ports(8443, True) and
                   owner.ports(3100, False), "Expected loopback Caddy/IDEA and free 3100")
     owner.validate(container)
+    if independent:
+        require_independent_edge(container, record["container"], original, ca)
     # A closed or untrusted edge must not accept administrator credentials.
     # 502 is the expected login page status before Next starts.
     owner.require(owner.https_status(context, "/login") == 502,

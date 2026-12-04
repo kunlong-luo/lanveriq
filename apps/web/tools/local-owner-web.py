@@ -317,7 +317,7 @@ def development_site(role, routes):
 
 
 def development_baseline():
-    return ("""{ 
+    return ("""{
     admin off
     auto_https disable_redirects
     servers 127.0.0.1:443 {
@@ -325,7 +325,7 @@ def development_baseline():
         strict_sni_host on
     }
 }
-""".replace("{ \n", "{\n") + "".join(
+""" + "".join(
         development_site(role, '    respond "Independent development closed" 503\n')
         for role in DEVELOPMENT_HOSTS)).encode("ascii")
 
@@ -335,6 +335,8 @@ def development_upstream(role, fingerprint=False):
     # fingerprint survives the request_header step before the proxy.
     assertion = ('            header_up X-Lanveriq-Verified-Client-Fingerprint '
                  '{http.request.tls.client.fingerprint}\n') if fingerprint else ""
+    forwarded = ('            header_up -X-Forwarded-*\n'
+                 '            header_up -Forwarded\n') if role=="enroll" else ""
     return f"""            transport http {{
                 tls
                 tls_client_auth {DEVELOPMENT_TLS}/{role}-proxy.crt {DEVELOPMENT_TLS}/{role}-proxy.key
@@ -346,7 +348,7 @@ def development_upstream(role, fingerprint=False):
             header_up -X-Forwarded-Client-Cert
             header_up -SSL-Client-Cert
             header_up -{HEADER}
-{assertion}"""
+{forwarded}{assertion}"""
 
 
 def development_proxy(matcher, role, fingerprint=False):
