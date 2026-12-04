@@ -4,6 +4,9 @@ import java.time.Clock;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
+import com.lanveriq.server.enrollment.ReviewedDeviceCertificateRegistrationService;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,8 +20,16 @@ public class DeviceActivationService {
 
     private final DeviceActivationRepository repository;
     private final Clock clock;
+    private final ObjectProvider<ReviewedDeviceCertificateRegistrationService> development;
 
     @Autowired
+    DeviceActivationService(DeviceActivationRepository repository,
+            ObjectProvider<ReviewedDeviceCertificateRegistrationService> development) {
+        this.repository=Objects.requireNonNull(repository);
+        this.clock=Clock.systemUTC();
+        this.development=Objects.requireNonNull(development);
+    }
+
     DeviceActivationService(DeviceActivationRepository repository) {
         this(repository, Clock.systemUTC());
     }
@@ -26,12 +37,35 @@ public class DeviceActivationService {
     DeviceActivationService(DeviceActivationRepository repository, Clock clock) {
         this.repository = Objects.requireNonNull(repository);
         this.clock = Objects.requireNonNull(clock);
+        this.development = null;
     }
 
     @Transactional
     public DeviceActivationReceipt activate(VerifiedDeviceCertificate verifiedPeer,
                                              UUID pathDeviceId,
                                              DeviceActivationRequest request) {
+        validate(verifiedPeer,pathDeviceId,request);
+        repository.activate(verifiedPeer, pathDeviceId);
+        return new DeviceActivationReceipt(1, pathDeviceId, "active",
+                clock.instant(), request.requestId());
+    }
+
+    // No HTTP adapter calls this yet. Only an independently verified peer may
+    // enter the development branch; the existing route retains its old scope.
+    DeviceActivationReceipt activateApprovedDevelopment(VerifiedDeviceCertificate verifiedPeer,
+                                                         UUID pathDeviceId,DeviceActivationRequest request) {
+        validate(verifiedPeer,pathDeviceId,request);
+        var service=development==null?null:development.getIfAvailable();
+        if (service==null) throw new DeviceActivationRejection(DeviceActivationRejection.Reason.DENIED);
+        try {
+            service.activateApprovedDevelopment(pathDeviceId,verifiedPeer.sha256Fingerprint());
+        } catch (AccessDeniedException denied) {
+            throw new DeviceActivationRejection(DeviceActivationRejection.Reason.DENIED);
+        }
+        return new DeviceActivationReceipt(1,pathDeviceId,"active",clock.instant(),request.requestId());
+    }
+
+    private static void validate(VerifiedDeviceCertificate verifiedPeer,UUID pathDeviceId,DeviceActivationRequest request) {
         if (verifiedPeer == null || pathDeviceId == null || request == null
                 || !pathDeviceId.equals(verifiedPeer.deviceId())
                 || !pathDeviceId.equals(request.deviceId())
@@ -43,8 +77,5 @@ public class DeviceActivationService {
                 || !request.agentVersion().matches("[A-Za-z0-9][A-Za-z0-9._-]{0,63}")) {
             throw new DeviceActivationRejection(DeviceActivationRejection.Reason.INVALID_REQUEST);
         }
-        repository.activate(verifiedPeer, pathDeviceId);
-        return new DeviceActivationReceipt(1, pathDeviceId, "active",
-                clock.instant(), request.requestId());
     }
 }

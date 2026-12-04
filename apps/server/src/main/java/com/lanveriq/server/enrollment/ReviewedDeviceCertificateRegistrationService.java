@@ -10,6 +10,9 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * Strictly opt-in registrar. It is not a certificate authority.
@@ -23,12 +26,22 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReviewedDeviceCertificateRegistrationService {
     private final DeviceCertificateRegistrationRepository repository;
     private final ClientCertificateProfileValidator validator;
+    private final EnrollmentSelectionService selection;
+
+    @Autowired
+    ReviewedDeviceCertificateRegistrationService(DeviceCertificateRegistrationRepository repository,
+            ClientCertificateProfileValidator validator, EnrollmentSelectionService selection) {
+        this.repository=Objects.requireNonNull(repository);
+        this.validator=Objects.requireNonNull(validator);
+        this.selection=Objects.requireNonNull(selection);
+    }
 
     ReviewedDeviceCertificateRegistrationService(
             DeviceCertificateRegistrationRepository repository,
             ClientCertificateProfileValidator validator) {
         this.repository = Objects.requireNonNull(repository);
         this.validator = Objects.requireNonNull(validator);
+        this.selection = null;
     }
 
     @Transactional
@@ -73,6 +86,82 @@ public class ReviewedDeviceCertificateRegistrationService {
         }
         return new ReviewRequest(stored.deviceId(), stored.groupId(),
                 csr.publicPem(), csr.csrSha256Digest(), csr.spkiSha256Digest());
+    }
+
+    /** Dedicated internal review; the audit and exact CSR review commit together. */
+    @Transactional(propagation=Propagation.REQUIRES_NEW,isolation=Isolation.READ_COMMITTED)
+    public ReviewRequest prepareApprovedDevelopmentReview(UUID device) {
+        var a=approved(DevelopmentEnrollmentApproval.Action.REVIEW,device,true);
+        var csr=validatedDevelopmentCsr(a);
+        finalObservation(a);
+        repository.commitDevelopmentLifecycle(a,null);
+        return new ReviewRequest(device,a.baseline().group(),csr.publicPem(),csr.csrSha256Digest(),csr.spkiSha256Digest());
+    }
+
+    /** Dedicated internal registration, never silently spends a review approval. */
+    @Transactional(propagation=Propagation.REQUIRES_NEW,isolation=Isolation.READ_COMMITTED)
+    public RegisteredCertificate registerApprovedDevelopment(UUID device,String signedPublicChainPem) {
+        var a=approved(DevelopmentEnrollmentApproval.Action.REGISTER,device,true);
+        var csr=validatedDevelopmentCsr(a);
+        var leaf=validator.validate(signedPublicChainPem,device,csr.spkiSha256Digest());
+        if (!a.fingerprint().equals(leaf.fingerprint()) || !a.issuer().equals(leaf.issuerId())) throw developmentDenied();
+        finalObservation(a);
+        repository.commitDevelopmentLifecycle(a,leaf);
+        return new RegisteredCertificate(device,leaf.fingerprint(),leaf.expiresAt());
+    }
+
+    /**
+     * Internal only, invoked by the typed verified-peer activation service.
+     * These primitives do not themselves establish a TLS identity. Never map
+     * this method to an HTTP request; independent ingress is still required.
+     * Exact previously committed active replay performs no business write.
+     */
+    @Transactional(propagation=Propagation.REQUIRES_NEW,isolation=Isolation.READ_COMMITTED)
+    public void activateApprovedDevelopment(UUID device,String verifiedFingerprint) {
+        if (selection==null || device==null || verifiedFingerprint==null
+                || !verifiedFingerprint.matches("[0-9a-f]{64}")) throw developmentDenied();
+        if (repository.alreadyActivatedDevelopment(device,verifiedFingerprint)) return;
+        var a=approved(DevelopmentEnrollmentApproval.Action.ACTIVATE,device,false);
+        if (!a.fingerprint().equals(verifiedFingerprint)) throw developmentDenied();
+        validatedDevelopmentCsr(a);
+        finalObservation(a);
+        repository.commitDevelopmentLifecycle(a,null);
+    }
+
+    private DevelopmentEnrollmentApproval.LifecycleApproval approved(
+            DevelopmentEnrollmentApproval.Action action,UUID device,boolean requireAdmin) {
+        if (selection==null) throw developmentDenied();
+        var a=DevelopmentEnrollmentApproval.currentLifecycle(action,device)
+                .orElseThrow(ReviewedDeviceCertificateRegistrationService::developmentDenied);
+        if (requireAdmin) {
+            UUID actor=authenticatedAdminId();
+            var principal=(AdminPrincipal)SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+            if (!actor.equals(a.baseline().admin()) || principal.sessionVersion()!=a.baseline().sessionVersion())
+                throw developmentDenied();
+        }
+        selection.requireFreshDevelopmentIssueTimer();
+        selection.applyDevelopmentLifecycleBudget(a);
+        return a;
+    }
+
+    private CertificateSigningRequestValidator.ValidatedCsr validatedDevelopmentCsr(
+            DevelopmentEnrollmentApproval.LifecycleApproval a) {
+        var stored=repository.lockDevelopmentLifecycle(a);
+        var csr=new CertificateSigningRequestValidator().validate(stored.publicPem());
+        if (!a.csrSha256().equals(csr.csrSha256Digest()) || !a.spkiSha256().equals(csr.spkiSha256Digest())
+                || !stored.csrSha256().equals(csr.csrSha256Digest()) || !stored.spkiSha256().equals(csr.spkiSha256Digest()))
+            throw developmentDenied();
+        return csr;
+    }
+
+    private void finalObservation(DevelopmentEnrollmentApproval.LifecycleApproval a) {
+        if (DevelopmentEnrollmentApproval.currentLifecycle(a.action(),a.deviceId()).filter(a::equals).isEmpty())
+            throw developmentDenied();
+        selection.requireDevelopmentWindow(a.notBefore(),a.expires());
+    }
+
+    private static AccessDeniedException developmentDenied() {
+        return new AccessDeniedException("Development lifecycle not authorized");
     }
 
     @Schema(name = "EnrollmentCsrReview")

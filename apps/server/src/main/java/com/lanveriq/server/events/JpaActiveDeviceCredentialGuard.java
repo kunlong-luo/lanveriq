@@ -31,7 +31,7 @@ final class JpaActiveDeviceCredentialGuard {
         var device = manager.createNativeQuery("""
                 SELECT d.id FROM devices AS d
                 WHERE d.id=:device_id AND d.enrollment_state='active'
-                  AND d.revoked_at IS NULL
+                  AND d.development_pair_approval_id IS NULL AND d.revoked_at IS NULL
                 FOR UPDATE OF d
                 """)
                 .setParameter("device_id", deviceId)

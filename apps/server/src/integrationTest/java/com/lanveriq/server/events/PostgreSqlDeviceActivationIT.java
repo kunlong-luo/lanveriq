@@ -450,8 +450,9 @@ class PostgreSqlDeviceActivationIT {
         // V30 stages only immutable acquisition receipts, never trusted FIDO.
         // V31 adds development issue receipts; legacy tokens remain unbound.
         // V32 adds separate pairing lineage without changing legacy identities.
-        // The V9 -> V32 upgrade executes 23 forward migrations V10..V32.
-        assertEquals(23, upgraded.migrate().migrationsExecuted);
+        // V33 adds independent lifecycle receipt transitions; legacy rows remain unbound.
+        // The V9 -> V33 upgrade executes 24 forward migrations V10..V33.
+        assertEquals(24, upgraded.migrate().migrationsExecuted);
         try (var connection = DriverManager.getConnection(
                 postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
             connection.setSchema(schema);

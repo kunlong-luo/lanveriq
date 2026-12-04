@@ -32,7 +32,7 @@ class JpaDeviceActivationRepository implements DeviceActivationRepository {
         // including a concurrent successful activation before this lock.
         List<?> deviceLock = entityManager.createNativeQuery("""
                 SELECT d.id FROM devices AS d
-                WHERE d.id=:device_id
+                WHERE d.id=:device_id AND d.development_pair_approval_id IS NULL
                 FOR UPDATE OF d
                 """)
                 .setParameter("device_id", deviceId)

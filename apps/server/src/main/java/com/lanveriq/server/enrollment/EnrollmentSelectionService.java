@@ -227,6 +227,11 @@ public class EnrollmentSelectionService {
         applyDevelopmentWriteBudget(approval.notBefore(), Math.min(approval.expires(), approval.baseline().expires()));
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    void applyDevelopmentLifecycleBudget(DevelopmentEnrollmentApproval.LifecycleApproval approval) {
+        applyDevelopmentWriteBudget(approval.notBefore(),Math.min(approval.expires(),approval.baseline().expires()));
+    }
+
     private void applyDevelopmentWriteBudget(long notBefore, long deadline) {
         long remaining = requireDevelopmentWindow(notBefore, deadline);
         Object[] settings = (Object[]) manager.createNativeQuery("""

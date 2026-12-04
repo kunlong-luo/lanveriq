@@ -17,6 +17,17 @@ interface DeviceCertificateRegistrationRepository {
     void registerReviewed(UUID adminId, UUID deviceId,
                           ClientCertificateProfileValidator.VerifiedLeaf signedLeaf);
 
+    default PendingCsr lockDevelopmentLifecycle(DevelopmentEnrollmentApproval.LifecycleApproval approval) {
+        throw new org.springframework.security.access.AccessDeniedException("Development lifecycle not authorized");
+    }
+
+    default void commitDevelopmentLifecycle(DevelopmentEnrollmentApproval.LifecycleApproval approval,
+            ClientCertificateProfileValidator.VerifiedLeaf leaf) {
+        throw new org.springframework.security.access.AccessDeniedException("Development lifecycle not authorized");
+    }
+
+    default boolean alreadyActivatedDevelopment(UUID device, String fingerprint) { return false; }
+
     record PendingReview(UUID deviceId, UUID groupId, String csrSpkiSha256) {
     }
 }

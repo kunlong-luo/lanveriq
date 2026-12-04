@@ -5,6 +5,8 @@ import java.util.Objects;
 import java.util.UUID;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * No SQL operation trusts a claimed group or principal from request JSON.
@@ -186,6 +188,109 @@ class JpaDeviceCertificateRegistrationRepository
             // Refuse to commit review and credential without one audit row.
             throw denied();
         }
+    }
+
+    /**
+     * Validate the exact persisted tuple before locking, then repeat the
+     * database predicate after all parent/device/credential locks. V33
+     * rechecks the scope and legal transition in the actual receipt INSERT.
+     */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public PendingCsr lockDevelopmentLifecycle(DevelopmentEnrollmentApproval.LifecycleApproval a) {
+        if (developmentCsr(a)==null || !Boolean.TRUE.equals(manager.createNativeQuery("""
+                SELECT pf01_lock_lifecycle_scope(:pair,:device)
+                """).setParameter("pair",a.pairApprovalId()).setParameter("device",a.deviceId())
+                .getSingleResult())) throw denied();
+        var csr=developmentCsr(a);
+        if (csr==null) throw denied();
+        return csr;
+    }
+
+    private PendingCsr developmentCsr(DevelopmentEnrollmentApproval.LifecycleApproval a) {
+        var b=a.baseline();
+        var rows=manager.createNativeQuery("""
+                SELECT c.csr_pem_public,trim(c.csr_sha256_digest),trim(c.csr_spki_digest)
+                FROM development_enrollment_pair_receipts p
+                JOIN development_enrollment_issue_receipts i ON i.approval_id=p.issue_approval_id
+                JOIN devices d ON d.id=p.device_id
+                JOIN device_enrollment_csrs c ON c.device_id=d.id
+                JOIN users u ON u.id=i.admin_id
+                WHERE p.approval_id=:pair AND d.id=:device AND d.group_id=:group
+                  AND d.development_pair_approval_id=p.approval_id AND d.enrollment_state='pending_certificate'
+                  AND d.revoked_at IS NULL AND c.pending_expires_at>clock_timestamp()
+                  AND i.admin_id=:actor AND i.group_id=:group AND i.server_uid=:uid
+                  AND i.session_version=:session AND u.session_version=i.session_version AND u.disabled_at IS NULL
+                  AND i.baseline_not_before=to_timestamp(:baseStart) AND i.baseline_expires=to_timestamp(:baseEnd)
+                  AND clock_timestamp()>=to_timestamp(:start) AND clock_timestamp()<to_timestamp(:end)
+                  AND to_timestamp(:start)>=i.baseline_not_before AND to_timestamp(:end)<=i.baseline_expires
+                  AND c.csr_sha256_digest=p.csr_sha256 AND c.csr_spki_digest=p.spki_sha256
+                  AND p.csr_sha256=:csr AND p.spki_sha256=:spki
+                  AND NOT EXISTS (SELECT 1 FROM development_enrollment_approval_claims cl WHERE cl.approval_id=:approval)
+                  AND NOT EXISTS (SELECT 1 FROM development_enrollment_lifecycle_receipts l
+                     WHERE l.device_id=d.id AND l.action=:action)
+                  AND ((:action='review' AND p.approval_id=:parent)
+                    OR EXISTS (SELECT 1 FROM development_enrollment_lifecycle_receipts l
+                      WHERE l.approval_id=:parent AND l.device_id=d.id AND l.pair_approval_id=p.approval_id
+                        AND ((:action='register' AND l.action='review')
+                          OR (:action='activate' AND l.action='register'
+                              AND l.fingerprint=:fingerprint AND l.issuer_id=:issuer))))
+                """).setParameter("pair",a.pairApprovalId()).setParameter("device",a.deviceId())
+                .setParameter("group",b.group()).setParameter("actor",b.admin()).setParameter("uid",b.uid())
+                .setParameter("session",b.sessionVersion()).setParameter("baseStart",b.notBefore())
+                .setParameter("baseEnd",b.expires()).setParameter("start",a.notBefore()).setParameter("end",a.expires())
+                .setParameter("csr",a.csrSha256()).setParameter("spki",a.spkiSha256())
+                .setParameter("approval",a.approvalId()).setParameter("action",a.action().code())
+                .setParameter("parent",a.parentApprovalId()).setParameter("fingerprint",a.fingerprint())
+                .setParameter("issuer",a.issuer()).getResultList();
+        if (rows.size()!=1) return null;
+        Object[] row=(Object[])rows.getFirst();
+        return new PendingCsr(a.deviceId(),b.group(),(String)row[0],(String)row[1],(String)row[2]);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void commitDevelopmentLifecycle(DevelopmentEnrollmentApproval.LifecycleApproval a,
+            ClientCertificateProfileValidator.VerifiedLeaf leaf) {
+        if (a.action()==DevelopmentEnrollmentApproval.Action.REGISTER) {
+            if (leaf==null || !a.fingerprint().equals(leaf.fingerprint()) || !a.issuer().equals(leaf.issuerId())
+                    || !a.spkiSha256().equals(leaf.csrSpkiSha256())) throw denied();
+        } else if (leaf!=null) throw denied();
+        lockDevelopmentLifecycle(a);
+        var query=manager.createNativeQuery("""
+                INSERT INTO development_enrollment_lifecycle_receipts
+                    (approval_id,action,parent_approval_id,pair_approval_id,device_id,csr_sha256,spki_sha256,
+                     fingerprint,issuer_id,serial_number,issued_at,expires_at,action_not_before,action_expires)
+                VALUES (:approval,:action,:parent,:pair,:device,:csr,:spki,
+                    NULLIF(:fingerprint,'-'),NULLIF(:issuer,'-'),NULLIF(:serial,'-'),
+                    CAST(NULLIF(:issued,'-') AS timestamptz),CAST(NULLIF(:expires,'-') AS timestamptz),
+                    to_timestamp(:start),to_timestamp(:end))
+                """).setParameter("approval",a.approvalId()).setParameter("action",a.action().code())
+                .setParameter("parent",a.parentApprovalId()).setParameter("pair",a.pairApprovalId())
+                .setParameter("device",a.deviceId()).setParameter("csr",a.csrSha256()).setParameter("spki",a.spkiSha256())
+                .setParameter("fingerprint",a.fingerprint()).setParameter("issuer",a.issuer())
+                .setParameter("serial",leaf==null?"-":leaf.serial())
+                .setParameter("issued",leaf==null?"-":leaf.issuedAt().toString())
+                .setParameter("expires",leaf==null?"-":leaf.expiresAt().toString())
+                .setParameter("start",a.notBefore()).setParameter("end",a.expires());
+        if (query.executeUpdate()!=1) throw denied();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean alreadyActivatedDevelopment(UUID device,String fingerprint) {
+        return Boolean.TRUE.equals(manager.createNativeQuery("""
+                SELECT EXISTS (SELECT 1 FROM devices d
+                  JOIN development_enrollment_lifecycle_receipts l ON l.device_id=d.id
+                  JOIN device_credentials c ON c.id=l.credential_id AND c.device_id=d.id
+                  WHERE d.id=:device AND d.development_pair_approval_id=l.pair_approval_id
+                    AND l.action='activate' AND l.fingerprint=:fingerprint
+                    AND c.client_cert_sha256_fingerprint=l.fingerprint AND c.issuer_id=l.issuer_id
+                    AND d.enrollment_state='active' AND d.revoked_at IS NULL
+                    AND c.status='active' AND c.revoked_at IS NULL
+                    AND c.issued_at<=clock_timestamp() AND c.expires_at>clock_timestamp()
+                    FOR SHARE OF d,c)
+                """).setParameter("device",device).setParameter("fingerprint",fingerprint).getSingleResult());
     }
 
     private static AccessDeniedException denied() {

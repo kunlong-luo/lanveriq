@@ -951,6 +951,202 @@ class PostgreSqlCertificateRegistrationIT {
                 """).setParameter("id",token).getSingleResult());
     }
 
+
+    private record LifecycleFixture(UUID[] scope, DevelopmentEnrollmentApproval.PairApproval pair,
+            UUID device, KeyPair keys, CertificateSigningRequestValidator.ValidatedCsr csr) {}
+
+    private LifecycleFixture lifecycleFixture() throws Exception {
+        UUID[] scope=createEmptyDevelopmentScope();
+        var issue=persistableIssue(scope,developmentApprovalId());
+        var secret=new EnrollmentTokenCodec().generate();
+        UUID token=persistDevelopmentIssue(issue,secret.verifier());
+        var keys=syntheticP256Keys();
+        var csr=new CertificateSigningRequestValidator().validate(syntheticP256Csr(keys));
+        var pair=pairApproval(issue,token,csr,developmentApprovalId());
+        var device=persistPair(pair,secret.verifier(),csr);
+        return new LifecycleFixture(scope,pair,device.deviceId(),keys,csr);
+    }
+
+    private DevelopmentEnrollmentApproval.LifecycleApproval lifecycleApproval(
+            LifecycleFixture f,DevelopmentEnrollmentApproval.Action action,UUID parent,
+            ClientCertificateProfileValidator.VerifiedLeaf leaf,UUID id) {
+        long now=Instant.now().getEpochSecond();
+        return new DevelopmentEnrollmentApproval.LifecycleApproval(f.pair().baseline(),action,id,parent,
+                f.pair().approvalId(),f.device(),f.csr().csrSha256Digest(),f.csr().spkiSha256Digest(),
+                leaf==null?"-":leaf.fingerprint(),leaf==null?"-":leaf.issuerId(),now-1,now+60);
+    }
+
+    private void persistLifecycle(DevelopmentEnrollmentApproval.LifecycleApproval a,
+            ClientCertificateProfileValidator.VerifiedLeaf leaf) {
+        // Synthetic root-record tuple only; runtime path cannot accept this object.
+        transaction().executeWithoutResult(ignored -> {
+            selection.requireFreshDevelopmentIssueTimer();
+            selection.applyDevelopmentLifecycleBudget(a);
+            var stored=registration.lockDevelopmentLifecycle(a);
+            var checked=new CertificateSigningRequestValidator().validate(stored.publicPem());
+            assertEquals(a.csrSha256(),checked.csrSha256Digest());
+            assertEquals(a.spkiSha256(),checked.spkiSha256Digest());
+            registration.commitDevelopmentLifecycle(a,leaf);
+        });
+    }
+
+    private long lifecycleCount(UUID device) {
+        return ((Number)manager.createNativeQuery("""
+                SELECT count(*) FROM development_enrollment_lifecycle_receipts WHERE device_id=:device
+                """).setParameter("device",device).getSingleResult()).longValue();
+    }
+
+    @Test
+    void approvedDevelopmentLifecycleCommitsReviewPkixRegistrationAndActivationInOrder() throws Exception {
+        var f=lifecycleFixture();
+        var review=lifecycleApproval(f,DevelopmentEnrollmentApproval.Action.REVIEW,
+                f.pair().approvalId(),null,developmentApprovalId());
+        var issuer=syntheticIssuer();
+        var validator=new ClientCertificateProfileValidator(issuer.root(),Clock.systemUTC());
+        var leaf=validator.validate(syntheticSignedLeaf(issuer,f.device(),f.keys()),f.device(),f.csr().spkiSha256Digest());
+        var register=lifecycleApproval(f,DevelopmentEnrollmentApproval.Action.REGISTER,
+                review.approvalId(),leaf,developmentApprovalId());
+        var activate=lifecycleApproval(f,DevelopmentEnrollmentApproval.Action.ACTIVATE,
+                register.approvalId(),leaf,developmentApprovalId());
+        assertThrows(AccessDeniedException.class,()->persistLifecycle(register,leaf));
+        assertThrows(AccessDeniedException.class,()->persistLifecycle(activate,null));
+        persistLifecycle(review,null);
+        assertThrows(AccessDeniedException.class,()->persistLifecycle(review,null));
+        assertThrows(AccessDeniedException.class,()->persistLifecycle(
+                lifecycleApproval(f,DevelopmentEnrollmentApproval.Action.REGISTER,
+                        review.approvalId(),leaf,review.approvalId()),leaf));
+        var wrongLeaf=validator.validate(syntheticSignedLeaf(issuer,f.device(),f.keys()),
+                f.device(),f.csr().spkiSha256Digest());
+        assertThrows(AccessDeniedException.class,()->persistLifecycle(register,wrongLeaf));
+        assertThrows(IllegalArgumentException.class,()->validator.validate(
+                syntheticSignedLeaf(syntheticIssuer(),f.device(),f.keys()),f.device(),f.csr().spkiSha256Digest()));
+        persistLifecycle(register,leaf);
+        assertEquals(Boolean.TRUE,manager.createNativeQuery("""
+                SELECT EXISTS(SELECT 1 FROM device_credentials c JOIN devices d ON d.id=c.device_id
+                  WHERE d.id=:device AND d.enrollment_state='pending_certificate' AND c.status='pending')
+                """).setParameter("device",f.device()).getSingleResult());
+        assertThrows(RuntimeException.class,()->transaction().executeWithoutResult(ignored ->
+                manager.createNativeQuery("UPDATE device_credentials SET status='active' WHERE device_id=:device")
+                        .setParameter("device",f.device()).executeUpdate()));
+        assertThrows(AccessDeniedException.class,()->persistLifecycle(
+                lifecycleApproval(f,DevelopmentEnrollmentApproval.Action.ACTIVATE,
+                        register.approvalId(),wrongLeaf,developmentApprovalId()),null));
+        persistLifecycle(activate,null);
+        assertEquals(3L,lifecycleCount(f.device()));
+        assertEquals(Boolean.TRUE,manager.createNativeQuery("""
+                SELECT EXISTS(SELECT 1 FROM development_enrollment_lifecycle_receipts r
+                JOIN development_enrollment_lifecycle_receipts c ON c.parent_approval_id=r.approval_id
+                JOIN development_enrollment_lifecycle_receipts a ON a.parent_approval_id=c.approval_id
+                JOIN devices d ON d.id=a.device_id
+                JOIN device_credentials cert ON cert.id=c.credential_id AND cert.id=a.credential_id
+                JOIN device_enrollment_csrs csr ON csr.device_id=d.id
+                WHERE d.id=:device AND r.action='review' AND c.action='register' AND a.action='activate'
+                  AND csr.reviewed_at=r.consumed_at AND d.enrolled_at=a.consumed_at
+                  AND d.enrollment_state='active' AND cert.status='active'
+                  AND cert.client_cert_sha256_fingerprint=c.fingerprint AND a.fingerprint=c.fingerprint
+                  AND cert.credential_epoch_id IS NOT NULL AND r.csr_sha256=csr.csr_sha256_digest
+                  AND (SELECT count(*) FROM admin_access_log log WHERE log.resource_id=d.id
+                    AND log.action IN ('development_enrollment_device.review','development_enrollment_device.register',
+                        'development_enrollment_device.activate'))=3)
+                """).setParameter("device",f.device()).getSingleResult());
+        assertEquals(Boolean.TRUE,transaction().execute(ignored ->
+                registration.alreadyActivatedDevelopment(f.device(),leaf.fingerprint())));
+        assertEquals(Boolean.FALSE,transaction().execute(ignored ->
+                registration.alreadyActivatedDevelopment(f.device(),wrongLeaf.fingerprint())));
+        assertThrows(AccessDeniedException.class,()->persistLifecycle(activate,null));
+        assertEquals(3L,lifecycleCount(f.device()));
+        assertEquals(0L,count("credentials"));
+        assertEquals(0L,count("audit"));
+    }
+
+    @Test
+    void approvedDevelopmentLifecycleAuditFailureRollsBackEveryStage() throws Exception {
+        var f=lifecycleFixture();
+        var issuer=syntheticIssuer();
+        var leaf=new ClientCertificateProfileValidator(issuer.root(),Clock.systemUTC()).validate(
+                syntheticSignedLeaf(issuer,f.device(),f.keys()),f.device(),f.csr().spkiSha256Digest());
+        UUID parent=f.pair().approvalId();
+        int committed=0;
+        for(var action:DevelopmentEnrollmentApproval.Action.values()) {
+            var a=lifecycleApproval(f,action,parent,action==DevelopmentEnrollmentApproval.Action.REVIEW?null:leaf,
+                    developmentApprovalId());
+            var input=action==DevelopmentEnrollmentApproval.Action.REGISTER?leaf:null;
+            transaction().executeWithoutResult(ignored -> {
+                manager.createNativeQuery("""
+                        CREATE FUNCTION synthetic_lifecycle_audit_suppress() RETURNS trigger LANGUAGE plpgsql AS $$
+                        BEGIN
+                          IF NEW.action LIKE 'development_enrollment_device.%' THEN RETURN NULL; END IF;
+                          RETURN NEW;
+                        END
+                        $$
+                        """).executeUpdate();
+                manager.createNativeQuery("""
+                        CREATE TRIGGER synthetic_lifecycle_audit_suppress BEFORE INSERT ON admin_access_log
+                        FOR EACH ROW EXECUTE FUNCTION synthetic_lifecycle_audit_suppress()
+                        """).executeUpdate();
+            });
+            try {
+                var failure=assertThrows(RuntimeException.class,()->persistLifecycle(a,input));
+                boolean exact=false;
+                for(Throwable cause=failure;cause!=null;cause=cause.getCause()) {
+                    if(cause instanceof java.sql.SQLException sql && "23514".equals(sql.getSQLState())
+                            && sql.getMessage().contains("development lifecycle audit failed")) {
+                        exact=true; break;
+                    }
+                }
+                assertTrue(exact,"Must reach the exact audit suppression fault");
+                assertEquals((long)committed,lifecycleCount(f.device()));
+                assertEquals(0L,((Number)manager.createNativeQuery("""
+                        SELECT count(*) FROM development_enrollment_approval_claims WHERE approval_id=:id
+                        """).setParameter("id",a.approvalId()).getSingleResult()).longValue());
+                assertEquals("pending_certificate",manager.createNativeQuery("""
+                        SELECT enrollment_state FROM devices WHERE id=:id
+                        """).setParameter("id",f.device()).getSingleResult());
+                assertEquals(committed==0,manager.createNativeQuery("""
+                        SELECT reviewed_at IS NULL FROM device_enrollment_csrs WHERE device_id=:id
+                        """).setParameter("id",f.device()).getSingleResult());
+                assertEquals(committed<2?0L:1L,((Number)manager.createNativeQuery("""
+                        SELECT count(*) FROM device_credentials WHERE device_id=:id AND status='pending'
+                        """).setParameter("id",f.device()).getSingleResult()).longValue());
+            } finally {
+                transaction().executeWithoutResult(ignored -> {
+                    manager.createNativeQuery("DROP TRIGGER synthetic_lifecycle_audit_suppress ON admin_access_log").executeUpdate();
+                    manager.createNativeQuery("DROP FUNCTION synthetic_lifecycle_audit_suppress()").executeUpdate();
+                });
+            }
+            persistLifecycle(a,input);
+            parent=a.approvalId();
+            committed++;
+        }
+        assertEquals(3L,lifecycleCount(f.device()));
+    }
+
+    @Test
+    void approvedDevelopmentLifecycleRejectsExpiredRotatedAndCrossDeviceScope() throws Exception {
+        var f=lifecycleFixture();
+        var other=lifecycleFixture();
+        var a=lifecycleApproval(f,DevelopmentEnrollmentApproval.Action.REVIEW,
+                f.pair().approvalId(),null,developmentApprovalId());
+        long now=Instant.now().getEpochSecond();
+        var expired=new DevelopmentEnrollmentApproval.LifecycleApproval(a.baseline(),a.action(),a.approvalId(),
+                a.parentApprovalId(),a.pairApprovalId(),a.deviceId(),a.csrSha256(),a.spkiSha256(),
+                a.fingerprint(),a.issuer(),now-30,now-1);
+        assertThrows(AccessDeniedException.class,()->persistLifecycle(expired,null));
+        var foreign=new DevelopmentEnrollmentApproval.LifecycleApproval(a.baseline(),a.action(),a.approvalId(),
+                a.parentApprovalId(),a.pairApprovalId(),other.device(),a.csrSha256(),a.spkiSha256(),
+                a.fingerprint(),a.issuer(),a.notBefore(),a.expires());
+        assertThrows(AccessDeniedException.class,()->persistLifecycle(foreign,null));
+        var runtime=new ReviewedDeviceCertificateRegistrationService(registration,
+                new ClientCertificateProfileValidator(syntheticIssuer().root(),Clock.systemUTC()),selection);
+        assertThrows(AccessDeniedException.class,()->runtime.prepareApprovedDevelopmentReview(f.device()));
+        transaction().executeWithoutResult(ignored -> manager.createNativeQuery("""
+                UPDATE users SET session_version=session_version+1 WHERE id=:id
+                """).setParameter("id",f.scope()[0]).executeUpdate());
+        assertThrows(AccessDeniedException.class,()->persistLifecycle(a,null));
+        assertEquals(0L,lifecycleCount(f.device()));
+        assertEquals(0L,lifecycleCount(other.device()));
+    }
+
     private void rejectDevelopmentScopeMutation(UUID actor, UUID group, Runnable mutation) {
         // Each synthetic negative is rolled back. The check observes the same
         // transaction snapshot and must not leave any fixture mutation behind.

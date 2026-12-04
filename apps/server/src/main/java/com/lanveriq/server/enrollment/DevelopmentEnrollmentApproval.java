@@ -134,6 +134,63 @@ final class DevelopmentEnrollmentApproval {
         } catch (RuntimeException ignored) { return Optional.empty(); }
     }
 
+    enum Action {
+        REVIEW("review"), REGISTER("register"), ACTIVATE("activate");
+        private final String code;
+        Action(String code) { this.code=code; }
+        String code() { return code; }
+        Path file() { return Path.of("/etc/lanveriq-server/enrollment-development-"+code+".properties"); }
+    }
+
+    record LifecycleApproval(Baseline baseline, Action action, UUID approvalId,
+            UUID parentApprovalId, UUID pairApprovalId, UUID deviceId, String csrSha256,
+            String spkiSha256, String fingerprint, String issuer, long notBefore, long expires) {
+        @Override public String toString() { return "DevelopmentLifecycleApproval[REDACTED]"; }
+    }
+
+    static Optional<LifecycleApproval> currentLifecycle(Action action, UUID device) {
+        if (action==null || device==null) return Optional.empty();
+        var baseline=current();
+        if (baseline.isEmpty()) return Optional.empty();
+        var candidate=readProtected(action.file()).flatMap(bytes ->
+                parseLifecycle(bytes,baseline.get(),action,Instant.now().getEpochSecond()));
+        if (candidate.isEmpty() || !device.equals(candidate.get().deviceId())
+                || current().filter(baseline.get()::equals).isEmpty()) return Optional.empty();
+        return readProtected(action.file()).flatMap(bytes ->
+                parseLifecycle(bytes,baseline.get(),action,Instant.now().getEpochSecond()))
+                .filter(candidate.get()::equals);
+    }
+
+    static Optional<LifecycleApproval> parseLifecycle(byte[] bytes, Baseline baseline, Action action, long now) {
+        if (!canonicalAscii(bytes) || baseline==null || action==null || now<0) return Optional.empty();
+        try {
+            String[] lines=new String(bytes,StandardCharsets.US_ASCII).split("\\n",-1);
+            if (lines.length!=19 || !lines[18].isEmpty() || !lines[0].equals("schema_version=1")
+                    || !lines[1].equals("purpose=development-"+action.code())) return Optional.empty();
+            var bound=new Baseline(decimal(value(lines[2],"server_uid")),uuid(value(lines[3],"admin_id")),
+                    uuid(value(lines[4],"group_id")),decimal(value(lines[5],"session_version")),
+                    decimal(value(lines[6],"baseline_not_before_unix")),decimal(value(lines[7],"baseline_expires_unix")));
+            UUID id=uuid(value(lines[8],"approval_id"));
+            UUID parent=uuid(value(lines[9],"parent_approval_id"));
+            UUID pair=uuid(value(lines[10],"pair_approval_id"));
+            UUID device=uuid(value(lines[11],"device_id"));
+            String csr=value(lines[12],"csr_sha256"),spki=value(lines[13],"spki_sha256");
+            String fingerprint=value(lines[14],"certificate_sha256"),issuer=value(lines[15],"issuer_sha256");
+            long start=decimal(value(lines[16],"not_before_unix")),end=decimal(value(lines[17],"expires_unix"));
+            if (!bound.equals(baseline) || bound.uid()<=0 || bound.uid()>=0xffffffffL
+                    || bound.notBefore()>now || bound.expires()<=now || bound.expires()-bound.notBefore()>MAX_WINDOW_SECONDS
+                    || id.equals(parent) || id.equals(pair)
+                    || (action==Action.REVIEW)!=parent.equals(pair)
+                    || !csr.matches("[0-9a-f]{64}") || !spki.matches("[0-9a-f]{64}")
+                    || start<bound.notBefore() || start>now || end<=now || end>bound.expires()
+                    || end<=start || end-start>MAX_ACTION_WINDOW_SECONDS) return Optional.empty();
+            if (action==Action.REVIEW ? !("-".equals(fingerprint) && "-".equals(issuer))
+                    : !(fingerprint.matches("[0-9a-f]{64}") && issuer.matches("[0-9a-f]{64}"))) return Optional.empty();
+            return Optional.of(new LifecycleApproval(bound,action,id,parent,pair,device,csr,spki,
+                    fingerprint,issuer,start,end));
+        } catch (RuntimeException ignored) { return Optional.empty(); }
+    }
+
     // Runtime readers use only the constants above. Package visibility
     // permits rejection tests without installing files into /etc.
     static Optional<byte[]> readProtected(Path path) {

@@ -171,6 +171,53 @@ class DevelopmentEnrollmentApprovalTest {
     }
 
     @Test
+    void lifecycleApprovalBindsPurposeParentDeviceCsrAndPinnedLeaf() {
+        var baseline=DevelopmentEnrollmentApproval.parse(bytes(wire()),1000,200).orElseThrow();
+        String review="""
+                schema_version=1
+                purpose=development-review
+                server_uid=1000
+                admin_id=%s
+                group_id=%s
+                session_version=3
+                baseline_not_before_unix=100
+                baseline_expires_unix=1000
+                approval_id=018f0000-0000-7000-8000-000000000006
+                parent_approval_id=018f0000-0000-7000-8000-000000000004
+                pair_approval_id=018f0000-0000-7000-8000-000000000004
+                device_id=018f0000-0000-7000-8000-000000000005
+                csr_sha256=%s
+                spki_sha256=%s
+                certificate_sha256=-
+                issuer_sha256=-
+                not_before_unix=200
+                expires_unix=320
+                """.formatted(ADMIN,GROUP,"a".repeat(64),"b".repeat(64));
+        var action=DevelopmentEnrollmentApproval.Action.REVIEW;
+        var valid=DevelopmentEnrollmentApproval.parseLifecycle(bytes(review),baseline,action,200).orElseThrow();
+        assertEquals(valid.pairApprovalId(),valid.parentApprovalId());
+        assertTrue(DevelopmentEnrollmentApproval.parseLifecycle(bytes(review),baseline,action,320).isEmpty());
+        assertTrue(DevelopmentEnrollmentApproval.parseLifecycle(bytes(review),baseline,
+                DevelopmentEnrollmentApproval.Action.REGISTER,200).isEmpty());
+        String register=review.replace("purpose=development-review","purpose=development-register")
+                .replace("parent_approval_id=018f0000-0000-7000-8000-000000000004",
+                         "parent_approval_id=018f0000-0000-7000-8000-000000000007")
+                .replace("certificate_sha256=-","certificate_sha256="+"c".repeat(64))
+                .replace("issuer_sha256=-","issuer_sha256="+"d".repeat(64));
+        assertTrue(DevelopmentEnrollmentApproval.parseLifecycle(bytes(register),baseline,
+                DevelopmentEnrollmentApproval.Action.REGISTER,200).isPresent());
+        for(String bad:List.of(register.replace("issuer_sha256="+"d".repeat(64),"issuer_sha256=-"),
+                register.replace("session_version=3","session_version=4"),
+                register.replace("expires_unix=320","expires_unix=321"),
+                register.replace("csr_sha256="+"a".repeat(64),"csr_sha256="+"A".repeat(64)))) {
+            assertTrue(DevelopmentEnrollmentApproval.parseLifecycle(bytes(bad),baseline,
+                    DevelopmentEnrollmentApproval.Action.REGISTER,200).isEmpty());
+        }
+        assertTrue(DevelopmentEnrollmentApproval.parseLifecycle(bytes(register.replace("development-register","development-activate")),
+                baseline,DevelopmentEnrollmentApproval.Action.ACTIVATE,200).isPresent());
+    }
+
+    @Test
     void missingRelativeUntrustedParentAndSymlinkAreRejected(@TempDir Path temp) throws Exception {
         assertTrue(DevelopmentEnrollmentApproval.readProtected(Path.of("approval.properties")).isEmpty());
         assertTrue(DevelopmentEnrollmentApproval.readProtected(temp.resolve("missing")).isEmpty());
