@@ -277,6 +277,10 @@ db95b26d 文档 4/4 SUCCESS（docs #47221587206、Next #47221587081、RD-2 #4722
 
 本轮在原 token CAS 后、任何 device/CSR INSERT 前，以新语句按 token.created_by + token.group_id 重核当前启用 owner_security_admin grant，FOR SHARE OF u,s 持锁至同一 Spring 事务提交；未取得唯一 grant 则统一拒绝并回滚临时 token 消费。锁等待后用 clock_timestamp 再核令牌期限，按锁定 token group 仅 INSERT 新设备；拒绝时不更新原有设备/credential、不写新 CSR。权限恢复前拒绝；此机制不是永久撤销令牌、恢复权限后未过期令牌仍按现有规则处理。两项现有 PendingEnrollmentServiceTest JPA 负测（mock 不证明真实事务回滚）；在现有 hosted-only PF-01 core TLS 双设备组测试增加签发有效未用 token→撤回组 grant→HTTP 403→未消费且仍有效、设备/凭据数不变、原 active 不变验证，真实 PG18/TLS CI PENDING。无需新表/迁移/配置/接口或新工具，既有身份数据不动；仅源码开发，未本机写入。未来本机独立开发组及专属身份、信任分离和清理仍需实际核实，不将 scoped group 等同完整安全隔离。PF-01 BLOCKED、71/100、G-05 FROZEN、PF-02 未开始、生产/发行 OFF。
 
+**2026-12-04 本机身份保护及真实浏览器复验、下一项产品 UX 边界：** 70e2b284 Agent #47238841940 job 144724804986 SUCCESS，实际 core 108/108（含旧 runtime/PKI 新测试）、broker ledger 22 PASS/1 ignored、实际 non-root Agent 调用/独立 pin 拒绝/独立导入与 duplicate 拒绝均 PASS。[实际 browser #47238842115](https://github.com/kunlong-luo/lanveriq/actions/runs/47238842115) job 144724806174 SUCCESS，00:52:31Z Chromium 登录、00:52:33Z exact public leaf 交付与清除、00:53:14Z Rust durable intent/exact ACK/offline reopen/duplicate refusal、真实组分页/授权撤回、00:53:19Z 原单设备 fixture 恢复与业务 logout，00:53:20Z TLS 已登记资源及 private workspace 清除，PF01_BROWSER_SESSION_ONLY 报告 cleanup_next/cleanup_workspace/status PASS。36c50ac6 原 browser CANCELLED 保留，新的同入口实测成功仅归 70e2b284；未覆盖普通 GPUI 联合操作/物理 L3。该次 core #47238841766 仍在途，75065a9a 新实时 issuer grant 检查 push 查询尚无 run，不宣称通过。
+
+复核 apps/web/src/staged-enrollment-panel.tsx 及现有 ConsoleSelect、pf01_browser_fixture.py：load() 当前自动 setGroup(data.groups[0]?.id??'')，可能让多授权组管理员误签发；现有浏览器本来就显式选择 SyntheticQA。下一项产品改动为去除默认首组，保留空选项及按钮未选禁用，明确显示实际选择的签发目标，翻页/重载清空选择和旧 token，审核选择与签发选择各自受原服务端实时权限和精确绑定约束，不改变分页协议或角色/数据库。已有双组、分页及证书验收复用；补“加载/翻页后未选不能发起”浏览器断言。当前只记录新实测证据及明确改动范围，不提交会触发并取消在途关键 TLS workflow 的 Web 修改；不得把计划记作已实施。当前无实际本机操作/注册/新独立开发组创建，不要求 VM，不直接调整授权；原有 local-test-devices 可能已有真实运行记录，不可作为空白隔离组的假设。待 75065a9a 真实权限复核证据，结合已验 UI 再推进。PF-01 BLOCKED，71/100、G-05 FROZEN、PF-02 未开始、生产/发行 OFF。
+
 #### 本机普通 GPUI 观察入口（2026-12-03，已观察；后续隔离验收未执行）
 下列原操作卡已完成首次观察（身份未确认时按原规则停止），仅保留为历史/后续确有必要时使用；当前无需重跑。从现有本机仓库根目录，普通用户执行一次（保留本机改动，不强制清理）：
  

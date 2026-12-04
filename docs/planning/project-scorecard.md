@@ -22,7 +22,7 @@
 
 **2026-12-03 基础治理复评：** 单库/Redis/日志/目录、Gradle、Next/Orval 与私有 health 已有对应 CI（15c0289b 三项 SUCCESS），详见[目录审计](../governance/repository-layout-audit-2026-11-24.md)。不重复计入现有 L1/L2 及文档分；真实共享实例、日志、可信依赖、生产拓扑和独立签收仍缺，71/100 不变。回归 PF-01，bd44396 收尾四项 CI SUCCESS；b776b3f5 原生 #46997004144 四 jobs SUCCESS，普通完整注册仍 NOT RUN/未结项，71/100 不变。
 
-**PF-01 复评（2026-12-04）：** 分层 TLS/Agent/历史/原生/清理 PASS；普通连续导入四次 FAIL、真实身份未确认。历史证据见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。维护者批准本机优先，取消强制 VM，保护既有身份/数据/信任；Next contract 39/39 PASS、browser CANCELLED；GPUI 只读边界 PASS，旧 runtime/PKI 及令牌消费权限复核待 CI，完整普通注册未验。71/100、Gate 0/10 不变。
+**PF-01 复评（2026-12-04）：** 分层 TLS/Agent/历史/原生/清理 PASS；普通连续导入四次 FAIL、真实身份未确认。历史证据见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。维护者批准本机优先，取消强制 VM，保护既有身份/数据/信任；Next contract 39/39 PASS、70e2b284 实际 browser/Next 清理 PASS（原取消保留）；GPUI 只读边界及 Agent 108 PASS；令牌消费权限复核待 CI，完整普通注册未验。71/100、Gate 0/10 不变。
 
 **2026-12-02 优化规划：** 长期目标 90/100（18+14+20+14+10+14），非性能实测、非发行阈值；按 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[性能规范](../testing/strategy.md#performance)逐项取得证据。安装/安全需独立批准，当前仍 71/100。
 
