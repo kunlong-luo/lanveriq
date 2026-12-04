@@ -69,6 +69,11 @@ public final class DevelopmentEnrollmentHttpMode {
                     parse(bytes,uid,Instant.now().getEpochSecond())));
     }
 
+    /** Reobserve the independently pinned role inside the actual JPA transaction. */
+    static String approvedRuntimeRole() {
+        return current().map(Transport::runtimeRole).orElseThrow(DevelopmentEnrollmentHttpMode::denied);
+    }
+
     /** Fail closed before a dedicated controller calls any business method. */
     public static String require(Environment env,HttpServletRequest request,Route route) {
         var t=current().orElseThrow(DevelopmentEnrollmentHttpMode::denied);

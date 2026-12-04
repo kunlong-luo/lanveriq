@@ -1337,6 +1337,30 @@ class PostgreSqlCertificateRegistrationIT {
             var pairs=ctx.getBean(JpaPendingEnrollmentRepository.class);
             var reg=ctx.getBean(JpaDeviceCertificateRegistrationRepository.class);
             assertEquals(role,rt.execute(ignored->em.createNativeQuery("SELECT current_user").getSingleResult()));
+            rt.executeWithoutResult(ignored->sel.requireRestrictedDevelopmentRuntime(role));
+            assertThrows(AccessDeniedException.class,()->rt.executeWithoutResult(ignored->
+                    sel.requireRestrictedDevelopmentRuntime("other_runtime")));
+            assertThrows(AccessDeniedException.class,()->transaction().executeWithoutResult(ignored->
+                    selection.requireRestrictedDevelopmentRuntime(null)));
+            transaction().executeWithoutResult(ignored->manager.createNativeQuery(
+                    "GRANT UPDATE(action) ON development_enrollment_close_receipts TO pf01_runtime_synthetic").executeUpdate());
+            try {
+                assertThrows(AccessDeniedException.class,()->rt.executeWithoutResult(ignored->
+                        sel.requireRestrictedDevelopmentRuntime(role)));
+            } finally {
+                transaction().executeWithoutResult(ignored->manager.createNativeQuery(
+                        "REVOKE UPDATE(action) ON development_enrollment_close_receipts FROM pf01_runtime_synthetic").executeUpdate());
+            }
+            transaction().executeWithoutResult(ignored->manager.createNativeQuery(
+                    "GRANT pg_read_all_data TO pf01_runtime_synthetic").executeUpdate());
+            try {
+                assertThrows(AccessDeniedException.class,()->rt.executeWithoutResult(ignored->
+                        sel.requireRestrictedDevelopmentRuntime(role)));
+            } finally {
+                transaction().executeWithoutResult(ignored->manager.createNativeQuery(
+                        "REVOKE pg_read_all_data FROM pf01_runtime_synthetic").executeUpdate());
+            }
+            rt.executeWithoutResult(ignored->sel.requireRestrictedDevelopmentRuntime(role));
             UUID[] scope=createEmptyDevelopmentScope();
             var issue=persistableIssue(scope,developmentApprovalId());
             var secret=new EnrollmentTokenCodec().generate();
@@ -1350,6 +1374,7 @@ class PostgreSqlCertificateRegistrationIT {
                 java.util.function.Supplier<UUID> issueTx=()->rt.execute(ignored->{
                     sel.requireFreshDevelopmentIssueTimer();
                     sel.applyDevelopmentIssueBudget(issue);
+                    sel.requireRestrictedDevelopmentRuntime(role);
                     sel.requireLockedEmptyDevelopmentScope(scope[0],scope[1]);
                     return tokens.insertApprovedDevelopment(issue,secret.verifier());
                 });
@@ -1370,6 +1395,7 @@ class PostgreSqlCertificateRegistrationIT {
             var pair=pairApproval(issue,token,csr,developmentApprovalId());
             var pending=rt.execute(ignored->{
                 sel.requireFreshDevelopmentIssueTimer();sel.applyDevelopmentPairBudget(pair);
+                sel.requireRestrictedDevelopmentRuntime(role);
                 return pairs.registerApprovedPair(pair,secret.verifier(),csr);
             });
             var f=new LifecycleFixture(scope,pair,pending.deviceId(),keys,csr);
@@ -1382,6 +1408,7 @@ class PostgreSqlCertificateRegistrationIT {
                         developmentApprovalId());
                 rt.executeWithoutResult(ignored->{
                     sel.requireFreshDevelopmentIssueTimer();sel.applyDevelopmentLifecycleBudget(a);
+                    sel.requireRestrictedDevelopmentRuntime(role);
                     reg.commitDevelopmentLifecycle(a,action==DevelopmentEnrollmentApproval.Action.REGISTER?leaf:null);
                 });
                 prior=a.approvalId();
@@ -1392,6 +1419,7 @@ class PostgreSqlCertificateRegistrationIT {
             var close=closeApproval(f,credential,leaf.fingerprint());
             rt.executeWithoutResult(ignored->{
                 sel.requireFreshDevelopmentIssueTimer();sel.applyDevelopmentCloseBudget(close);
+                sel.requireRestrictedDevelopmentRuntime(null);
                 sel.commitDevelopmentClose(close);
             });
             assertEquals(Boolean.FALSE,rt.execute(ignored->reg.alreadyActivatedDevelopment(f.device(),leaf.fingerprint())));

@@ -128,14 +128,16 @@ public class ReviewedDeviceCertificateRegistrationService {
 
     /**
      * Internal only, invoked by the typed verified-peer activation service.
-     * These primitives do not themselves establish a TLS identity. Never map
-     * this method to an HTTP request; independent ingress is still required.
-     * Exact previously committed active replay performs no business write.
+     * These primitives do not themselves establish a TLS identity; the
+     * independent ingress must have validated the verified peer first.
+     * Exact previously committed active replay is a read-only snapshot, not
+     * a current authorization for another endpoint or a new business write.
      */
     @Transactional(propagation=Propagation.REQUIRES_NEW,isolation=Isolation.READ_COMMITTED)
     public void activateApprovedDevelopment(UUID device,String verifiedFingerprint,String issuer) {
         if (selection==null || device==null || verifiedFingerprint==null
                 || !verifiedFingerprint.matches("[0-9a-f]{64}") || issuer==null || !issuer.matches("[0-9a-f]{64}")) throw developmentDenied();
+        selection.requireApprovedDevelopmentRuntime();
         if (repository.alreadyActivatedDevelopment(device,verifiedFingerprint,issuer)) return;
         var a=approved(DevelopmentEnrollmentApproval.Action.ACTIVATE,device,false);
         if (!a.fingerprint().equals(verifiedFingerprint) || !a.issuer().equals(issuer)) throw developmentDenied();
@@ -157,6 +159,7 @@ public class ReviewedDeviceCertificateRegistrationService {
         }
         selection.requireFreshDevelopmentIssueTimer();
         selection.applyDevelopmentLifecycleBudget(a);
+        selection.requireApprovedDevelopmentRuntime();
         return a;
     }
 

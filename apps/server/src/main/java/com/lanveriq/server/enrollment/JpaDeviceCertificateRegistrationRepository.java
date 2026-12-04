@@ -296,8 +296,7 @@ class JpaDeviceCertificateRegistrationRepository
                     AND c.client_cert_sha256_fingerprint=l.fingerprint AND c.issuer_id=l.issuer_id
                     AND d.enrollment_state='active' AND d.revoked_at IS NULL
                     AND c.status='active' AND c.revoked_at IS NULL
-                    AND c.issued_at<=clock_timestamp() AND c.expires_at>clock_timestamp()
-                    FOR SHARE OF d,c)
+                    AND c.issued_at<=clock_timestamp() AND c.expires_at>clock_timestamp())
                 """).setParameter("device",device).setParameter("fingerprint",fingerprint).setParameter("issuer",issuer).getSingleResult());
     }
 

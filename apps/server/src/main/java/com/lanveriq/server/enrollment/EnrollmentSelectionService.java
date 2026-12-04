@@ -196,6 +196,7 @@ public class EnrollmentSelectionService {
                 admin.userId(), group, admin.sessionVersion(), notice, lifetime).orElseThrow(() ->
                 new AccessDeniedException("Development enrollment scope not ready"));
         applyDevelopmentIssueBudget(approval);
+        requireApprovedDevelopmentRuntime();
         requireLockedEmptyDevelopmentScope(approval.baseline().admin(), approval.baseline().group());
         requireDevelopmentIssueWindow(approval);
         var reobserved = DevelopmentEnrollmentApproval.currentIssueToken(
@@ -242,6 +243,7 @@ public class EnrollmentSelectionService {
         var a=DevelopmentEnrollmentApproval.currentClose(issue).orElseThrow(EnrollmentSelectionService::closeDenied);
         requireFreshDevelopmentIssueTimer();
         applyDevelopmentWriteBudget(a.notBefore(),a.expires());
+        requireRestrictedDevelopmentRuntime(null);
         lockDevelopmentClose(a);
         if (DevelopmentEnrollmentApproval.currentClose(issue).filter(a::equals).isEmpty()) throw closeDenied();
         requireDevelopmentWindow(a.notBefore(),a.expires());
@@ -350,6 +352,52 @@ public class EnrollmentSelectionService {
         }
     }
 
+    /**
+     * Observe the actual login and effective privileges on the same
+     * transaction connection, not just the configured datasource username.
+     * This is a denial guard, not a grant or a complete production ACL audit.
+     * Closure may outlive the independent transport record; it still requires
+     * an unprivileged direct login and the separate closure approval.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    void requireRestrictedDevelopmentRuntime(String expectedRole) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || !Boolean.TRUE.equals(manager.createNativeQuery("""
+                    SELECT current_user=session_user
+                       AND (CAST(:role AS text) IS NULL OR current_user=CAST(:role AS text))
+                       AND current_user NOT IN ('lanveriq','postgres')
+                       AND EXISTS (
+                           SELECT 1 FROM pg_roles r WHERE r.rolname=current_user
+                             AND r.rolcanlogin AND NOT r.rolsuper AND NOT r.rolcreaterole
+                             AND NOT r.rolcreatedb AND NOT r.rolreplication AND NOT r.rolbypassrls
+                             AND NOT EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.member=r.oid)
+                             AND NOT EXISTS (SELECT 1 FROM pg_database d
+                                  WHERE d.datname=current_database() AND d.datdba=r.oid)
+                             AND NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                                  WHERE n.nspname='public' AND c.relowner=r.oid)
+                             AND NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                                  WHERE n.nspname='public' AND p.proowner=r.oid)
+                       )
+                       AND NOT has_database_privilege(current_database(),'CREATE')
+                       AND NOT has_schema_privilege('public','CREATE')
+                       AND NOT EXISTS (
+                           SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                           WHERE n.nspname='public' AND c.relname IN (
+                               'development_enrollment_approval_claims','development_enrollment_issue_receipts',
+                               'development_enrollment_pair_receipts','development_enrollment_lifecycle_receipts',
+                               'development_enrollment_close_receipts','admin_access_log')
+                             AND (has_table_privilege(c.oid,'UPDATE,DELETE,TRUNCATE,TRIGGER')
+                                  OR has_any_column_privilege(c.oid,'UPDATE'))
+                       )
+                    """).setParameter("role",expectedRole).getSingleResult())) {
+            throw new AccessDeniedException("Development enrollment runtime not authorized");
+        }
+    }
+
+    void requireApprovedDevelopmentRuntime() {
+        requireRestrictedDevelopmentRuntime(DevelopmentEnrollmentHttpMode.approvedRuntimeRole());
+    }
+
     private static long capTimeout(long cap, long existing) {
         return existing > 0 ? Math.min(cap, existing) : cap;
     }
@@ -390,6 +438,7 @@ public class EnrollmentSelectionService {
     public Selection developmentPage(UUID groupsAfter,UUID pendingAfter) {
         if (groupsAfter!=null || pendingAfter!=null) throw new IllegalArgumentException("Development selection has one scope");
         var a=DevelopmentEnrollmentApproval.current().orElseThrow(EnrollmentSelectionService::closeDenied);
+        requireApprovedDevelopmentRuntime();
         var auth=SecurityContextHolder.getContext().getAuthentication();
         if (auth==null || !auth.isAuthenticated() || !(auth.getPrincipal() instanceof AdminPrincipal admin)
                 || !admin.isEnabled() || !a.admin().equals(admin.userId()) || a.sessionVersion()!=admin.sessionVersion())

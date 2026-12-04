@@ -70,6 +70,7 @@ public class PendingEnrollmentService {
         var approval=DevelopmentEnrollmentApproval.currentPair(notice,csr).orElseThrow(PendingEnrollmentService::denied);
         selection.requireFreshDevelopmentIssueTimer();
         selection.applyDevelopmentPairBudget(approval);
+        selection.requireApprovedDevelopmentRuntime();
         repository.lockApprovedPair(approval,verifier);
         if (DevelopmentEnrollmentApproval.currentPair(notice,csr).filter(approval::equals).isEmpty())
             throw denied();
