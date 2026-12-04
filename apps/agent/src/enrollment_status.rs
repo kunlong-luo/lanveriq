@@ -6,7 +6,7 @@
 
 use crate::enrollment_linux::{
     inspect_activation_intent, inspect_activation_observation, inspect_reviewed_leaf,
-    reopen_pending_receipt,
+    reopen_pending_receipt, reopen_prepared_development,
 };
 use std::{
     ffi::OsStr,
@@ -18,6 +18,7 @@ use std::{
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum EnrollmentStatus {
     NotPrepared,
+    PreparedCsr,
     AwaitingReview,
     ReviewedLeaf,
     ActivationUnconfirmed,
@@ -29,6 +30,7 @@ impl EnrollmentStatus {
     pub const fn code(self) -> &'static str {
         match self {
             Self::NotPrepared => "NOT_PREPARED",
+            Self::PreparedCsr => "CSR_PREPARED",
             Self::AwaitingReview => "AWAITING_REVIEW",
             Self::ReviewedLeaf => "REVIEWED_LEAF",
             Self::ActivationUnconfirmed => "ACTIVATION_UNCONFIRMED",
@@ -113,7 +115,8 @@ pub(crate) fn existing_runtime_namespaces_absent(bundle: &Path) -> bool {
 
 fn inspect_ordinary_pairing_candidate(bundle: &Path) -> EnrollmentStatus {
     let status = inspect_enrollment_status(bundle, None);
-    if status == EnrollmentStatus::NotPrepared && !existing_runtime_namespaces_absent(bundle) {
+    if matches!(status, EnrollmentStatus::NotPrepared | EnrollmentStatus::PreparedCsr)
+        && !existing_runtime_namespaces_absent(bundle) {
         EnrollmentStatus::ReconciliationRequired
     } else {
         status
@@ -177,6 +180,9 @@ fn inspect(bundle: &Path, trust: Option<ReviewedTrust<'_>>) -> Option<Enrollment
         if present(&bundle.join(name)).ok()? {
             return None;
         }
+    }
+    if !present(&bundle.join("pending-device.json")).ok()? {
+        return reopen_prepared_development(bundle).ok().map(|_| PreparedCsr);
     }
     reopen_pending_receipt(bundle).ok()?;
     let leaf = present(&bundle.join("client-leaf.pem")).ok()?;

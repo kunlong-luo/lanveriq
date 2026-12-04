@@ -15,7 +15,7 @@ use lanveriq_desktop_gpui_candidate::{IdleInterval, Page, PackageReview, ThemePr
 
 use lanveriq_desktop_gpui_candidate::review::{runtime_review_gates, Notice, runtime_diagnostic};
 use lanveriq_desktop_gpui_candidate::host_identity::HostIdentity;
-use lanveriq_desktop_gpui_candidate::runtime_metadata::{inspect_local_enrollment_recovery_detailed, inspect_runtime, import_local_reviewed_leaf, valid_public_handoff_input, pair_local_enrollment, activate_local_enrollment};
+use lanveriq_desktop_gpui_candidate::runtime_metadata::{inspect_local_enrollment_recovery_detailed, inspect_runtime, import_local_reviewed_leaf, valid_public_handoff_input, prepare_local_enrollment, pair_local_enrollment, activate_local_enrollment};
 use lanveriq_desktop_gpui_candidate::probe_channel::{ProbeState, SessionMode, session_mode, request_once, request_rehearsal_once, request_pairing_once, request_credential_once, request_lifecycle_once, request_recovery_once, request_input_pairing_once, valid_pairing_input};
 use lanveriq_desktop_gpui_candidate::enrollment_recovery::{RecoveryStatus, RecoveryView};
 use lanveriq_desktop_gpui_candidate::enrollment_rehearsal::Rehearsal;
@@ -49,6 +49,7 @@ struct Desktop {
     pairing_input_deadline: Option<std::time::Instant>,
     recovery: RecoveryView,
     ordinary_recovery: bool,
+    ordinary_prepare: PairingState,
     ordinary_import: PairingState,
     ordinary_activation: PairingState,
     import_input: Option<Entity<InputState>>,
@@ -97,6 +98,7 @@ impl Desktop {
             pairing_input_deadline: None,
             recovery: RecoveryView::new(matches!(session, SessionMode::Recovery | SessionMode::Offline)),
             ordinary_recovery: session == SessionMode::Offline,
+            ordinary_prepare: PairingState::new(session == SessionMode::Offline),
             ordinary_import: PairingState::new(session == SessionMode::Offline),
             ordinary_activation: PairingState::new(session == SessionMode::Offline),
             import_input: None,
@@ -311,6 +313,9 @@ impl Render for Desktop {
                     this.enrollment_rehearsal.cancel();
                     if this.workspace.page() == Page::Enrollment {
                         this.recovery.invalidate();
+                        if this.ordinary_prepare != PairingState::Unavailable {
+                            this.ordinary_prepare = PairingState::Consumed;
+                        }
                         if this.ordinary_import != PairingState::Unavailable {
                             this.ordinary_import = PairingState::Consumed;
                         }
@@ -333,7 +338,7 @@ impl Render for Desktop {
                     this.pairing_input_deadline = None;
                     // Only the explicitly isolated input lifecycle starts its
                     // test timer on entry. Ordinary pairing waits for consent
-                    // and an observed NotPrepared identity.
+                    // and an observed PreparedCsr identity.
                     this.pairing_input_invalid = false;
                     if this.input_lifecycle && destination == Page::Enrollment
                         && this.credential_action == CredentialAction::Pair && this.pairing == PairingState::Ready {
@@ -440,6 +445,7 @@ impl Render for Desktop {
                 .when(self.ordinary_recovery && matches!(recovery, RecoveryView::Blocked(_)), |panel| {
                     let RecoveryView::Blocked(reason) = recovery else { return panel; };
                     let idle = self.pairing == PairingState::Ready
+                        && self.ordinary_prepare == PairingState::Ready
                         && self.ordinary_import == PairingState::Ready
                         && self.ordinary_activation == PairingState::Ready
                         && self.pairing_input.is_none() && self.import_input.is_none();
@@ -448,6 +454,7 @@ impl Render for Desktop {
                             .disabled(!idle)
                             .on_click(cx.listener(|this, _, _, cx| {
                                 if !this.ordinary_recovery || this.pairing != PairingState::Ready
+                                    || this.ordinary_prepare != PairingState::Ready
                                     || this.ordinary_import != PairingState::Ready
                                     || this.ordinary_activation != PairingState::Ready
                                     || this.pairing_input.is_some() || this.import_input.is_some() { return; }
@@ -458,16 +465,70 @@ impl Render for Desktop {
                 .child(hint("历史激活成功不是当前在线证明；未确认时保留原身份并请管理员核对。", cx))
                 .when(self.ordinary_recovery, |panel| panel.child(hint("仅独立批准回环开发配对；正式联网注册与激活仍未开放，不自动安装 Agent 或信任材料。", cx))));
         }
+        if page == Page::Enrollment && self.ordinary_recovery {
+            let prepare = self.ordinary_prepare;
+            let allowed = self.recovery == RecoveryView::Observed(RecoveryStatus::NotPrepared);
+            content = content.child(panel(cx)
+                .child(section_title("离线身份准备"))
+                .child(hint("先核验本地状态，再取得独立批准的专用普通用户和私有目录。此操作只生成新的 P-256 密钥及公有 CSR，不联网、不读取配对凭据、不覆盖原身份。准备成功后管理员须独立核对 CSR 与公钥摘要，再批准一次配对。", cx))
+                .child(Checkbox::new("prepare-consent").label("同意一次离线身份准备")
+                    .checked(prepare == PairingState::Consented)
+                    .disabled(!allowed || !matches!(prepare, PairingState::Ready | PairingState::Consented))
+                    .on_change(cx.listener(|this, checked: &bool, _, cx| {
+                        if this.recovery != RecoveryView::Observed(RecoveryStatus::NotPrepared) { return; }
+                        this.ordinary_prepare.consent(*checked);
+                        cx.notify();
+                    })))
+                .child(Label::new(match prepare {
+                    PairingState::Confirmed => "离线身份已准备 · 尚未配对",
+                    PairingState::Running => "离线准备中 · 尚未确认",
+                    PairingState::Unconfirmed => "准备未确认 · 保留原身份并核对",
+                    PairingState::Consumed => "本次准备结束 · 不自动重试",
+                    PairingState::Consented => "已同意一次准备 · 尚未执行",
+                    _ => "等待明确同意 · 尚未准备",
+                }))
+                .child(div().flex().flex_wrap().gap_2()
+                    .child(Button::new("prepare-submit").primary().label("准备离线身份")
+                        .disabled(!allowed || prepare != PairingState::Consented)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if this.recovery != RecoveryView::Observed(RecoveryStatus::NotPrepared)
+                                || !this.ordinary_prepare.begin() { return; }
+                            this.recovery.invalidate();
+                            cx.notify();
+                            cx.spawn(async move |this, cx| {
+                                let result = cx.background_spawn(async { prepare_local_enrollment(true) }).await;
+                                this.update(cx, |this, cx| {
+                                    if this.workspace.page() != Page::Enrollment
+                                        || this.ordinary_prepare != PairingState::Running { return; }
+                                    this.ordinary_prepare.finish(result);
+                                    if this.ordinary_prepare == PairingState::Confirmed {
+                                        this.recovery = RecoveryView::Observed(RecoveryStatus::PreparedCsr);
+                                    }
+                                    cx.notify();
+                                }).ok();
+                            }).detach();
+                        })))
+                    .child(Button::new("prepare-cancel").label("取消或清除结果")
+                        .disabled(!prepare.can_cancel())
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let previous = this.ordinary_prepare;
+                            this.ordinary_prepare.cancel();
+                            if matches!(previous, PairingState::Running | PairingState::Confirmed) {
+                                this.recovery.invalidate();
+                            }
+                            cx.notify();
+                        }))));
+        }
         if page == Page::Enrollment && self.pairing != PairingState::Unavailable {
             let pairing = self.pairing;
             let action = self.credential_action;
             let ordinary = self.ordinary_recovery;
-            let allowed = !ordinary || self.recovery == RecoveryView::Observed(RecoveryStatus::NotPrepared);
+            let allowed = !ordinary || self.recovery == RecoveryView::Observed(RecoveryStatus::PreparedCsr);
             content = content.child(panel(cx)
                 .child(section_title(if ordinary { "设备配对 · 回环开发" } else { action.title() }))
                 .when(self.credential_lifecycle, |panel| panel.child(Label::new(action.lifecycle_step())))
                 .child(hint(if ordinary {
-                    "仅限独立批准的回环 TLS 开发配对。先核验尚未准备身份，取得管理员独立批准和一次性凭据，再明确同意；同意后 120 秒内输入并提交，撤回即清除。只提交公有 CSR，不上传私钥或资产，不启动 Agent。"
+                    "仅限独立批准的回环 TLS 开发配对。先完成离线身份准备，取得绑定精确 CSR/SPKI 的独立批准和一次性凭据，再明确同意；同意后 120 秒内输入并提交，撤回即清除。只提交公有 CSR，不上传私钥或资产，不启动 Agent。"
                 } else if self.input_lifecycle && action == CredentialAction::Pair {
                     "仅限显式隔离测试。120 秒内输入并提交一次性凭据；仅提交公有 CSR，不上传私钥或资产，不启动 Agent。"
                 } else { action.notice() }, cx))
@@ -476,7 +537,7 @@ impl Render for Desktop {
                     .checked(pairing == PairingState::Consented)
                     .disabled(!allowed || !matches!(pairing, PairingState::Ready | PairingState::Consented))
                     .on_change(cx.listener(|this, checked: &bool, window, cx| {
-                        if this.ordinary_recovery && this.recovery != RecoveryView::Observed(RecoveryStatus::NotPrepared) { return; }
+                        if this.ordinary_recovery && this.recovery != RecoveryView::Observed(RecoveryStatus::PreparedCsr) { return; }
                         this.pairing.consent(*checked);
                         if this.ordinary_recovery && *checked && this.pairing == PairingState::Consented
                             && this.pairing_input.is_none() {
@@ -504,7 +565,7 @@ impl Render for Desktop {
                         .on_click(cx.listener(|this, _, window, cx| {
                             if this.pairing != PairingState::Consented { return; }
                             let ordinary = this.ordinary_recovery;
-                            if ordinary && this.recovery != RecoveryView::Observed(RecoveryStatus::NotPrepared) { return; }
+                            if ordinary && this.recovery != RecoveryView::Observed(RecoveryStatus::PreparedCsr) { return; }
                             let token = if (this.input_lifecycle || ordinary) && this.credential_action == CredentialAction::Pair {
                                 let Some(input) = this.pairing_input.as_ref() else { return; };
                                 if !this.pairing_input_deadline.is_some_and(|deadline| std::time::Instant::now() < deadline) {

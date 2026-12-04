@@ -331,34 +331,37 @@ else:
         assert bridge.is_file() and bridge.stat().st_uid == os.getuid()
         assert not (parent / "agent").exists()
         config = {
-            "schema_version": 1,
             "uid": os.getuid(),
+            # Synthetic declared original UID; actual host custody is NOT
+            # established by this disposable fixture.
+            "original_uid": 1000 if os.getuid() == 65534 else 65534,
             "bundle_path_sha256": hashlib.sha256(b"/mnt/data/lanveriq/enrollment/agent").hexdigest(),
             "token_sha256": hashlib.sha256(token.encode("ascii")).hexdigest(),
             "server_ca_sha256": hashlib.sha256(Path(ca).read_bytes()).hexdigest(),
             "policy_notice_version": 1,
-            "expires_unix": int(time.time()) + 120,
         }
-        # Only the public CA and the independently constructed synthetic
-        # approval are passed as fixture files. Token stays in anonymous pipes.
+        # Only public CA and synthetic approval inputs are passed as files.
+        # Token remains in anonymous pipes. Root in this disposable OCI
+        # approves the public CSR only AFTER a distinct offline preparation.
         approval = root / "pair-loopback-approval.json"
         approval.write_text(json.dumps(config))
         approval.chmod(0o600)
         driver = """
-import hashlib, json, os, pathlib, shutil, subprocess, sys
+import hashlib, json, os, pathlib, shutil, subprocess, sys, time
 assert os.getuid() == 0
 shutil.copyfile('/mnt/agent', '/usr/bin/lanveriq-agent')
 os.chmod('/usr/bin/lanveriq-agent', 0o755)
 root = pathlib.Path('/etc/lanveriq-agent')
 policy = root / 'enrollment-pair-loopback.json'
+prepare_policy = root / 'enrollment-prepare.json'
 ca = root / 'enrollment-pair-server-ca.pem'
-assert not policy.exists() and not ca.exists()
+assert not policy.exists() and not prepare_policy.exists() and not ca.exists()
 ca.write_bytes(pathlib.Path('/mnt/ca').read_bytes())
 ca.chmod(0o644)
-approved = json.loads(pathlib.Path('/mnt/approval').read_bytes())
-uid = approved['uid']
+inputs = json.loads(pathlib.Path('/mnt/approval').read_bytes())
+uid = inputs['uid']
 gid = int(sys.argv[1])
-assert uid > 0 and gid > 0
+assert uid > 0 and gid > 0 and uid != inputs['original_uid']
 parent = pathlib.Path('/mnt/data/lanveriq/enrollment')
 assert parent.stat().st_uid == uid and parent.stat().st_mode & 0o777 == 0o700
 target = parent / 'agent'
@@ -370,22 +373,69 @@ command = ['/usr/bin/setpriv', '--reuid='+str(uid), '--regid='+str(gid),
 def call(body, confirm=True):
     return subprocess.run(command+(['--confirm'] if confirm else []),
                           input=body, capture_output=True, timeout=25)
+def snapshot():
+    return {p.name:p.read_bytes() for p in target.iterdir()} if target.exists() else {}
 def deny(body=frame, confirm=True):
+    before = snapshot()
     out = call(body, confirm)
     assert out.returncode != 0 and not out.stdout
-    assert not target.exists()
-def provision(value):
-    policy.write_text(json.dumps(value))
-    policy.chmod(0o644)
+    assert snapshot() == before
+def provision(path, value):
+    path.write_text(json.dumps(value))
+    path.chmod(0o644)
+def prepare(confirm=True):
+    return subprocess.run(command[:-1]+['enrollment-prepare']+(['--confirm'] if confirm else []),
+                          stdin=subprocess.DEVNULL, capture_output=True, timeout=12)
+def deny_prepare(confirm=True):
+    before = snapshot()
+    out = prepare(confirm)
+    assert out.returncode != 0 and not out.stdout
+    assert snapshot() == before
 deny()
-provision(approved)
+deny_prepare()
+now = int(time.time())
+prepare_id = '018f0000-0000-7000-8000-000000000001'
+prep = {k:inputs[k] for k in ('uid','original_uid','bundle_path_sha256')}
+prep.update(schema_version=1,purpose='development-prepare',approval_id=prepare_id,
+            not_before_unix=now-1,expires_unix=now+119)
+provision(prepare_policy, prep)
+deny_prepare(False)
+provision(prepare_policy,dict(prep,original_uid=uid))
+deny_prepare()
+provision(prepare_policy,prep)
+prepare_policy.chmod(0o666)
+deny_prepare()
+prepare_policy.chmod(0o644)
+assert not target.exists()
+result = prepare()
+assert result.returncode == 0 and result.stdout == b'CSR_PREPARED\\n' and not result.stderr
+assert target.is_dir()
+deny_prepare()
+prepared = json.loads((target/'development-prepared.json').read_bytes())
+assert prepared['approval_id'] == prepare_id and prepared['uid'] == uid
+def openssl(args, body=None):
+    return subprocess.run(['/usr/bin/openssl']+args, input=body, capture_output=True, check=True).stdout
+csr = target/'device-p256-request.pem'
+csr_der = openssl(['req','-in',str(csr),'-outform','DER'])
+pub = openssl(['req','-in',str(csr),'-pubkey','-noout'])
+spki_der = openssl(['pkey','-pubin','-outform','DER'],pub)
+assert hashlib.sha256(csr_der).hexdigest() == prepared['csr_sha256']
+assert hashlib.sha256(spki_der).hexdigest() == prepared['spki_sha256']
+now = int(time.time())
+approved = dict(inputs, schema_version=2, purpose='development-pair',
+    approval_id='018f0000-0000-7000-8000-000000000002',
+    prepare_approval_id=prepare_id, csr_sha256=prepared['csr_sha256'],
+    spki_sha256=prepared['spki_sha256'], not_before_unix=now-1, expires_unix=now+119)
+deny()
+provision(policy, approved)
 deny(confirm=False)
-for key, value in [('uid',uid+1), ('bundle_path_sha256','0'*64),
+for key, value in [('schema_version',1), ('uid',uid+1), ('original_uid',uid),
+                   ('bundle_path_sha256','0'*64), ('csr_sha256','0'*64), ('spki_sha256','0'*64),
                    ('token_sha256','0'*64), ('server_ca_sha256','0'*64),
                    ('expires_unix',1), ('policy_notice_version',0)]:
-    provision(dict(approved, **{key:value}))
+    provision(policy,dict(approved, **{key:value}))
     deny()
-provision(approved)
+provision(policy,approved)
 policy.chmod(0o666)
 deny()
 policy.chmod(0o644)
@@ -400,22 +450,25 @@ status_pin = root / 'enrollment-status.sha256'
 digest = hashlib.sha256(pathlib.Path('/usr/bin/lanveriq-agent').read_bytes()).hexdigest()
 status_pin.write_text(digest+'\\n')
 status_pin.chmod(0o644)
-assert desktop() == b'Unconfirmed\\n' and not target.exists()
+before = snapshot()
+assert desktop() == b'Unconfirmed\\n' and snapshot() == before
 pin.write_text('0'*64+'\\n')
 pin.chmod(0o644)
-assert desktop() == b'Unconfirmed\\n' and not target.exists()
+assert desktop() == b'Unconfirmed\\n' and snapshot() == before
 pin.write_text(digest+'\\n')
-provision(dict(approved, uid=uid+1))
-assert desktop() == b'Unconfirmed\\n' and not target.exists()
-provision(approved)
-assert desktop(b'A'*42+b'B\\n') == b'Unconfirmed\\n' and not target.exists()
+provision(policy,dict(approved,uid=uid+1))
+assert desktop() == b'Unconfirmed\\n' and snapshot() == before
+provision(policy,approved)
+assert desktop(b'A'*42+b'B\\n') == b'Unconfirmed\\n' and snapshot() == before
 assert desktop() == b'Pending\\n'
-assert target.is_dir()
-original = {p.name:p.read_bytes() for p in target.iterdir()}
+assert target.is_dir() and (target/'development-pair-attempt.json').is_file()
+assert (target/'device-p256-private.pem').read_bytes() == before['device-p256-private.pem']
+assert (target/'device-p256-request.pem').read_bytes() == before['device-p256-request.pem']
+original = snapshot()
 again = call(frame)
 assert again.returncode != 0 and not again.stdout
 assert desktop() == b'Unconfirmed\\n'
-assert {p.name:p.read_bytes() for p in target.iterdir()} == original
+assert snapshot() == original
 print('PASS: actual non-root Agent independent loopback pairing and replay refusal', flush=True)
 """
         name = f"lanveriq-pf01-pair-{run_id}-{attempt}"
@@ -492,6 +545,12 @@ review = (browser.review(device) if browser else
 assert review["deviceId"] == device and review["groupId"] == group
 assert review["publicPem"] == csr.read_text()
 assert re.fullmatch(r"[0-9a-f]{64}", review["csrSha256"])
+# When the actual independently approved Agent fixture ran, compare its
+# pre-network DER hashes with the Server's exact PKCS#10/SPKI convention.
+if (bundle / "development-prepared.json").is_file():
+    prepared = json.loads((bundle / "development-prepared.json").read_bytes())
+    assert review["csrSha256"] == prepared["csr_sha256"]
+    assert review["spkiSha256"] == prepared["spki_sha256"]
 print("PASS: real admin issue -> Rust TLS CSR -> one pending PG18 identity; replay denied")
 # The synthetic offline signer operates on the exact administrator-reviewed
 # public CSR. Private issuer material is never sent to Spring or the browser.

@@ -122,7 +122,9 @@ fn bounded_process(args: &[&str], data_home: Option<&std::ffi::OsStr>, input: Op
     let deadline = if args == ["/usr/bin/lanveriq-agent", "enrollment-pair-loopback", "--confirm"]
         || args == ["/usr/bin/lanveriq-agent", "enrollment-activate-loopback", "--confirm"] {
         ["--kill-after=1s", "20s"]
-    } else if input.is_some() { ["--kill-after=1s", "10s"] } else { ["--kill-after=1s", "3s"] };
+    } else if input.is_some() || args == ["/usr/bin/lanveriq-agent", "enrollment-prepare", "--confirm"] {
+        ["--kill-after=1s", "10s"]
+    } else { ["--kill-after=1s", "3s"] };
     command.args(deadline).args(args)
         .env_clear().env("LANG", "C").env("PATH", "/usr/bin:/bin")
         .current_dir("/").stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
@@ -175,6 +177,7 @@ fn decode_local_status(raw: &str) -> crate::enrollment_recovery::RecoveryStatus 
     use crate::enrollment_recovery::RecoveryStatus::*;
     match raw {
         "NOT_PREPARED\n" => NotPrepared,
+        "CSR_PREPARED\n" => PreparedCsr,
         "AWAITING_REVIEW\n" => AwaitingReview,
         "RECONCILIATION_REQUIRED\n" => ReconciliationRequired,
         _ => Unconfirmed,
@@ -183,7 +186,7 @@ fn decode_local_status(raw: &str) -> crate::enrollment_recovery::RecoveryStatus 
 
 #[cfg(target_os = "linux")]
 #[derive(Clone, Copy)]
-enum LocalEnrollmentAction { Status, ReviewedStatus, HistoricalStatus, Import, Pair, Activate }
+enum LocalEnrollmentAction { Status, ReviewedStatus, HistoricalStatus, Prepare, Import, Pair, Activate }
 
 #[cfg(target_os = "linux")]
 fn trusted_agent_data_home(action: LocalEnrollmentAction) -> Option<std::path::PathBuf> {
@@ -204,6 +207,7 @@ fn checked_agent_data_home(action: LocalEnrollmentAction) -> Result<std::path::P
         LocalEnrollmentAction::ReviewedStatus => Path::new("/etc/lanveriq-agent/enrollment-reviewed-status.sha256"),
         LocalEnrollmentAction::HistoricalStatus => Path::new("/etc/lanveriq-agent/enrollment-history.sha256"),
         LocalEnrollmentAction::Import => Path::new("/etc/lanveriq-agent/enrollment-import.sha256"),
+        LocalEnrollmentAction::Prepare => Path::new("/etc/lanveriq-agent/enrollment-prepare.sha256"),
         LocalEnrollmentAction::Pair => Path::new("/etc/lanveriq-agent/enrollment-pair.sha256"),
         LocalEnrollmentAction::Activate => Path::new("/etc/lanveriq-agent/enrollment-activate.sha256"),
     };
@@ -335,6 +339,26 @@ pub fn import_local_reviewed_leaf(confirmed: bool, payload: String) -> crate::pa
     { Unconfirmed }
 }
 
+fn decode_prepare_result(raw: &str) -> crate::pairing_session::PairingState {
+    if raw == "CSR_PREPARED\n" { crate::pairing_session::PairingState::Confirmed }
+    else { crate::pairing_session::PairingState::Unconfirmed }
+}
+
+/// Offline, one-shot identity preparation under its own executable and
+/// root-managed scope approval. No pairing secret or other input.
+pub fn prepare_local_enrollment(confirmed: bool) -> crate::pairing_session::PairingState {
+    use crate::pairing_session::PairingState::Unconfirmed;
+    if !confirmed { return Unconfirmed; }
+    #[cfg(target_os = "linux")]
+    {
+        let Some(data) = trusted_agent_data_home(LocalEnrollmentAction::Prepare) else { return Unconfirmed; };
+        bounded_process(&["/usr/bin/lanveriq-agent", "enrollment-prepare", "--confirm"],
+            Some(data.as_os_str()), None).as_deref().map(decode_prepare_result).unwrap_or(Unconfirmed)
+    }
+    #[cfg(not(target_os = "linux"))]
+    { Unconfirmed }
+}
+
 fn decode_pair_result(raw: &str) -> crate::pairing_session::PairingState {
     if raw == "AWAITING_REVIEW\n" { crate::pairing_session::PairingState::Pending }
     else { crate::pairing_session::PairingState::Unconfirmed }
@@ -438,6 +462,11 @@ mod tests {
     fn local_status_never_elevates_unreviewed_or_remote_claims() {
         use crate::enrollment_recovery::RecoveryStatus::*;
         assert_eq!(decode_local_status("NOT_PREPARED\n"), NotPrepared);
+        assert_eq!(decode_local_status("CSR_PREPARED\n"), PreparedCsr);
+        assert_eq!(decode_prepare_result("CSR_PREPARED\n"), crate::pairing_session::PairingState::Confirmed);
+        for raw in ["AWAITING_REVIEW\n","CSR_PREPARED\nextra","ACTIVE\n"] {
+            assert_eq!(decode_prepare_result(raw), crate::pairing_session::PairingState::Unconfirmed);
+        }
         assert_eq!(decode_local_status("AWAITING_REVIEW\n"), AwaitingReview);
         assert_eq!(decode_local_status("RECONCILIATION_REQUIRED\n"), ReconciliationRequired);
         for raw in ["", "ACTIVE\n", "REVIEWED_LEAF\n", "HISTORICAL_ACCEPTANCE\n",

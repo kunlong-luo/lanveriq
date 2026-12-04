@@ -1,13 +1,14 @@
 //! Nonprivileged page-local display of historical enrollment observations.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RecoveryStatus {
-    NotPrepared, AwaitingReview, ReviewedLeaf, ActivationUnconfirmed,
+    NotPrepared, PreparedCsr, AwaitingReview, ReviewedLeaf, ActivationUnconfirmed,
     HistoricalAcceptance, ReconciliationRequired, Unconfirmed,
 }
 impl RecoveryStatus {
     pub fn decode(reply: &[u8]) -> Self {
         match reply {
             b"NOT_PREPARED\n" => Self::NotPrepared,
+            b"CSR_PREPARED\n" => Self::PreparedCsr,
             b"AWAITING_REVIEW\n" => Self::AwaitingReview,
             b"REVIEWED_LEAF\n" => Self::ReviewedLeaf,
             b"ACTIVATION_UNCONFIRMED\n" => Self::ActivationUnconfirmed,
@@ -19,6 +20,7 @@ impl RecoveryStatus {
     pub const fn label(self) -> &'static str {
         match self {
             Self::NotPrepared => "尚未准备本地身份 · 非注册授权",
+            Self::PreparedCsr => "离线公有 CSR 已准备 · 等待独立配对批准",
             Self::AwaitingReview => "原待审核身份已核验 · 非远端状态",
             Self::ReviewedLeaf => "原公有证书已核验 · 非激活授权",
             Self::ActivationUnconfirmed => "激活未确认 · 保留原身份并核对",
@@ -125,6 +127,7 @@ mod tests {
     fn exact_codes_only_never_online_or_activate() {
         for (wire, expected) in [
             (&b"NOT_PREPARED\n"[..], RecoveryStatus::NotPrepared),
+            (&b"CSR_PREPARED\n"[..], RecoveryStatus::PreparedCsr),
             (&b"AWAITING_REVIEW\n"[..], RecoveryStatus::AwaitingReview),
             (&b"REVIEWED_LEAF\n"[..], RecoveryStatus::ReviewedLeaf),
             (&b"ACTIVATION_UNCONFIRMED\n"[..], RecoveryStatus::ActivationUnconfirmed),
