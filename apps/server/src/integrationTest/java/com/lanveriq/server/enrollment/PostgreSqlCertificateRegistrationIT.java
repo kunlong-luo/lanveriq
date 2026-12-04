@@ -1181,7 +1181,7 @@ class PostgreSqlCertificateRegistrationIT {
         var a=closeApproval(issue,token,null,null,"-");
         var csr=new CertificateSigningRequestValidator().validate(syntheticP256Csr());
         var pair=pairApproval(issue,token,csr,developmentApprovalId());
-        assertThrows(AccessDeniedException.class,()->selection.closeApprovedDevelopment(issue.approvalId()));
+        assertThrows(AccessDeniedException.class,()->selection.closeApprovedDevelopment(a,"pf01_runtime_synthetic"));
         transaction().executeWithoutResult(ignored -> manager.createNativeQuery("""
                 UPDATE users SET session_version=session_version+1,disabled_at=clock_timestamp() WHERE id=:id
                 """).setParameter("id",scope[0]).executeUpdate());
