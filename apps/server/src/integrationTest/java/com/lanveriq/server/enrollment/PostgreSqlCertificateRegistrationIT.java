@@ -1343,13 +1343,13 @@ class PostgreSqlCertificateRegistrationIT {
             assertThrows(AccessDeniedException.class,()->transaction().executeWithoutResult(ignored->
                     selection.requireRestrictedDevelopmentRuntime(null)));
             transaction().executeWithoutResult(ignored->manager.createNativeQuery(
-                    "GRANT UPDATE(action) ON development_enrollment_close_receipts TO pf01_runtime_synthetic").executeUpdate());
+                    "GRANT UPDATE(approval_id) ON development_enrollment_close_receipts TO pf01_runtime_synthetic").executeUpdate());
             try {
                 assertThrows(AccessDeniedException.class,()->rt.executeWithoutResult(ignored->
                         sel.requireRestrictedDevelopmentRuntime(role)));
             } finally {
                 transaction().executeWithoutResult(ignored->manager.createNativeQuery(
-                        "REVOKE UPDATE(action) ON development_enrollment_close_receipts FROM pf01_runtime_synthetic").executeUpdate());
+                        "REVOKE UPDATE(approval_id) ON development_enrollment_close_receipts FROM pf01_runtime_synthetic").executeUpdate());
             }
             transaction().executeWithoutResult(ignored->manager.createNativeQuery(
                     "GRANT pg_read_all_data TO pf01_runtime_synthetic").executeUpdate());

@@ -203,6 +203,7 @@ public class EnrollmentSelectionService {
                 admin.userId(), group, admin.sessionVersion(), notice, lifetime)
                 .filter(approval::equals).orElseThrow(() ->
                         new AccessDeniedException("Development enrollment scope not ready"));
+        requireApprovedDevelopmentRuntime();
         requireDevelopmentIssueWindow(reobserved);
         return reobserved;
     }
@@ -469,6 +470,7 @@ public class EnrollmentSelectionService {
                 """).setParameter("actor",a.admin()).setParameter("group",a.group()).setParameter("session",a.sessionVersion())
                 .setParameter("uid",a.uid()).setParameter("start",a.notBefore()).setParameter("end",a.expires()).setMaxResults(2).getResultList();
         if (rows.size()!=1 || DevelopmentEnrollmentApproval.current().filter(a::equals).isEmpty()) throw closeDenied();
+        requireApprovedDevelopmentRuntime();
         Object[] row=(Object[])rows.getFirst();
         var group=new Group((UUID)row[0],(String)row[1]);
         List<Pending> pending=row[2]==null?List.of():List.of(new Pending((UUID)row[2],group.id(),group.name()));

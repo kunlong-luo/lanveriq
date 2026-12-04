@@ -176,6 +176,7 @@ public class ReviewedDeviceCertificateRegistrationService {
     private void finalObservation(DevelopmentEnrollmentApproval.LifecycleApproval a) {
         if (DevelopmentEnrollmentApproval.currentLifecycle(a.action(),a.deviceId()).filter(a::equals).isEmpty())
             throw developmentDenied();
+        selection.requireApprovedDevelopmentRuntime();
         selection.requireDevelopmentWindow(a.notBefore(),a.expires());
     }
 

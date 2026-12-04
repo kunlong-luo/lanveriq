@@ -74,6 +74,7 @@ public class PendingEnrollmentService {
         repository.lockApprovedPair(approval,verifier);
         if (DevelopmentEnrollmentApproval.currentPair(notice,csr).filter(approval::equals).isEmpty())
             throw denied();
+        selection.requireApprovedDevelopmentRuntime();
         selection.requireDevelopmentWindow(approval.notBefore(),approval.expires());
         return repository.registerApprovedPair(approval,verifier,csr);
     }
