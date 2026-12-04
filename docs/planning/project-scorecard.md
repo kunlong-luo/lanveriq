@@ -22,7 +22,7 @@
 
 **2026-12-03 基础治理复评：** 单库/Redis/日志/目录、Gradle、Next/Orval 与私有 health（15c0289b、bd44396）CI SUCCESS，详见[目录审计](../governance/repository-layout-audit-2026-11-24.md)。不重复加分；真实共享实例、可信依赖、生产拓扑和独立签收仍缺。
 
-**PF-01 复评（2026-12-04）：** 75065a9a 9/9、2cbbb844 7/7、9d24f9bb 10/10 CI SUCCESS（[PG18 #47245547576](https://github.com/kunlong-luo/lanveriq/actions/runs/47245547576) 独立组基线、真实 TLS/Chromium、Batch A）；e52806fb 治理 4/4，旧失败保留。0fa03ec54 基线、3a45535f 签发参数审批均 9/9 SUCCESS；03dbd3a4 事务锁候选经 PR #9 合入 80b4ee7f；相同文件的 9912f79d [PG18 #47256983625](https://github.com/kunlong-luo/lanveriq/actions/runs/47256983625) 12 类、至少 152 项 PASS，含两项强制事务锁用例；80b4ee7f main 7/8 SUCCESS（含 PG18 #47257583723，Batch A CANCELLED），e43bc396 文档 4/4 SUCCESS；3a944be8 等待预算源码已合入，实际 PG18 #47258149550 SUCCESS（job 144790606853，12 类、至少 152 项 PASS、含两个新增强制用例）。3a944be8 最终 8/8 SUCCESS、1b8048e7 文档 4/4 SUCCESS；96b6f9ee 计时器语义修正已合入，实际 PG18 #47258897863 SUCCESS（job 144793130352，12 类、至少 152 项 PASS、含三个新增强制用例）。持久审批消费、该锁路径受限角色、本机写会话与完整 GPUI 未验。证据见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。71/100、Gate 0/10 不变。
+**PF-01 复评（2026-12-04）：** 96b6f9ee 8/8 workflows 最终 SUCCESS，含 [PG18 #47258897863](https://github.com/kunlong-luo/lanveriq/actions/runs/47258897863) 真实整体事务终止、回滚及期限负测、TLS/browser/Batch A。既有身份保护、独立只读基线、锁与等待预算证据及历史失败见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[固定前版评分](https://github.com/kunlong-luo/lanveriq/blob/6f69129270e43ac43a361a4b93fd8343c8d15d8f/docs/planning/project-scorecard.md)。三阶段集中交付获批，但持久消费、实际受限写事务/归属链、完整四端与本机观察未完成；不因调整计划加分。71/100、Gate 0/10 不变。
 
 **2026-12-02 优化规划：** 长期目标 90/100（18+14+20+14+10+14），非性能实测、非发行阈值；按 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[性能规范](../testing/strategy.md#performance)逐项取得证据。安装/安全需独立批准，当前仍 71/100。
 
