@@ -22,7 +22,7 @@
 
 **2026-12-03 基础治理复评：** 单库/Redis/日志/目录、Gradle、Next/Orval 与私有 health（15c0289b、bd44396）CI SUCCESS，详见[目录审计](../governance/repository-layout-audit-2026-11-24.md)。不重复加分；真实共享实例、可信依赖、生产拓扑和独立签收仍缺。
 
-**PF-01 复评（2026-12-04）：** V31–V34 PG18 PASS（受限角色测试非部署授权）；bb44a357 GPUI 10/10 SUCCESS；307af535 Server 3/3 SUCCESS，4c1df607 TLS/browser/Batch A PASS。bab851cd 旧导航断言 FAIL，738dc2bc 修正并独立 Caddy 候选 10/10 SUCCESS；1c3fb237 配对头/期限修正，50a6babf 累积复验 [#47296630121](https://github.com/kunlong-luo/lanveriq/actions/runs/47296630121) SUCCESS。真实独立 trust/runtime、四端及本机验收未完成，详见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。71/100、Gate 0/10 不变。
+**PF-01 复评（2026-12-04）：** V31–V34 PG18 PASS（受限角色测试非部署授权）；bb44a357 GPUI 10/10、307af535 Server 3/3 SUCCESS，4c1df607 TLS/browser/Batch A PASS；50a6babf Web/Caddy 7/7 SUCCESS。7e783b56/0334cbeb Agent 格式首验 FAIL，aab53d11 格式修正；266aa9b2 V2 导入/激活归属链 [Agent #47297872243](https://github.com/kunlong-luo/lanveriq/actions/runs/47297872243) PENDING、TLS PENDING。真实独立 trust/runtime、四端及本机验收未完成，详见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。71/100、Gate 0/10 不变。
 
 **2026-12-02 优化规划：** 长期目标 90/100（18+14+20+14+10+14），非性能实测、非发行阈值；按 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[性能规范](../testing/strategy.md#performance)逐项取得证据。安装/安全需独立批准，当前仍 71/100。
 
