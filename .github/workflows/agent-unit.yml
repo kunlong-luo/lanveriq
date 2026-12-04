@@ -213,8 +213,8 @@ jobs:
           data = pathlib.Path("/tmp/pf01-review-data")
           parent = data / "lanveriq/enrollment"
           bundle = parent / "agent"
-          bundle.mkdir(parents=True, mode=0o700)
-          for directory in (data, data / "lanveriq", parent, bundle):
+          parent.mkdir(parents=True, mode=0o700)
+          for directory in (data, data / "lanveriq", parent):
               directory.chmod(0o700)
               os.chown(directory, uid, uid)
           device = "00000000-0000-7000-8000-000000000001"
@@ -234,11 +234,32 @@ jobs:
                                     env={}, capture_output=True, check=True,
                                     timeout=10).stdout
 
-          # Construct synthetic historical receipt fixture only. Real receipt
-          # acquisition is covered separately by the existing TLS joint.
-          openssl("req", "-new", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
-                  "-nodes", "-sha256", "-subj", "/CN=PF01 Synthetic Review",
-                  "-keyout", key, "-out", csr)
+          def agent(args, body=b""):
+              return subprocess.run(["/usr/bin/setpriv", "--reuid=65534", "--regid=65534",
+                  "--clear-groups", "--no-new-privs", "/usr/bin/env", "-i",
+                  "XDG_DATA_HOME=" + str(data), "/usr/bin/lanveriq-agent", *args],
+                  input=body, capture_output=True, check=False, timeout=10)
+
+          # Run actual approved offline preparation. Only the pending receipt
+          # and pair-attempt fixture are synthetic here; live pairing remains
+          # separately verified in the actual TLS workflow.
+          prep_id = "018f0000-0000-7000-8000-000000000001"
+          pair_id = "018f0000-0000-7000-8000-000000000002"
+          bundle_sha = hashlib.sha256(str(bundle).encode()).hexdigest()
+          now = int(time.time())
+          prep_policy = pathlib.Path("/etc/lanveriq-agent/enrollment-prepare.json")
+          prep_policy.write_text(json.dumps({"schema_version":1, "purpose":"development-prepare",
+              "uid":uid, "original_uid":1000, "bundle_path_sha256":bundle_sha,
+              "approval_id":prep_id, "not_before_unix":now, "expires_unix":now+120}))
+          prep_policy.chmod(0o644)
+          result = agent(["enrollment-prepare", "--confirm"])
+          assert result.returncode == 0 and result.stdout == b"CSR_PREPARED\n"
+          prep_policy.unlink()
+          prepared_path = bundle / "development-prepared.json"
+          prepared = json.loads(prepared_path.read_bytes())
+          assert prepared["approval_id"] == prep_id and prepared["uid"] == uid
+          attempt = bundle / "development-pair-attempt.json"
+          attempt.write_text(json.dumps({"schema_version":1,"approval_id":pair_id,"preparation":prepared}))
           pending.write_text(json.dumps({"receipt": {"schema_version": 1,
               "device_id": device, "request_id": request,
               "enrollment_state": "pending_certificate",
@@ -253,22 +274,23 @@ jobs:
           openssl("x509", "-req", "-in", csr, "-CA", issuer, "-CAkey", ca_key,
                   "-set_serial", "1", "-days", "1", "-sha256", "-extfile", ext, "-out", leaf)
           ca_key.unlink()
-          for path in (key, csr, pending, issuer):
+          for path in (pending, issuer, attempt):
               path.chmod(0o600)
               os.chown(path, uid, uid)
-          before = {p: p.read_bytes() for p in (key, csr, pending, issuer)}
+          before = {p: p.read_bytes() for p in (key, csr, pending, issuer, prepared_path, attempt)}
           fingerprint = hashlib.sha256(openssl("x509", "-in", leaf, "-outform", "DER")).hexdigest()
           material = json.dumps({"fingerprint": fingerprint, "pem": leaf.read_text()}).encode()
-          approved = {"schema_version": 1, "uid": uid, "device_id": device,
+          now = int(time.time())
+          approved = {"schema_version": 2, "uid": uid, "device_id": device,
                       "leaf_sha256": fingerprint,
                       "issuer_pem_sha256": hashlib.sha256(issuer.read_bytes()).hexdigest(),
-                      "expires_unix": int(time.time()) + 300}
-
-          def agent(args, body=b""):
-              return subprocess.run(["/usr/bin/setpriv", "--reuid=65534", "--regid=65534",
-                  "--clear-groups", "--no-new-privs", "/usr/bin/env", "-i",
-                  "XDG_DATA_HOME=" + str(data), "/usr/bin/lanveriq-agent", *args],
-                  input=body, capture_output=True, check=False, timeout=10)
+                      "expires_unix": now + 120,
+                      "development": {"purpose":"development-import",
+                          "approval_id":"018f0000-0000-7000-8000-000000000003",
+                          "prepare_approval_id":prep_id, "pair_approval_id":pair_id,
+                          "original_uid":1000, "bundle_path_sha256":bundle_sha,
+                          "csr_sha256":prepared["csr_sha256"], "spki_sha256":prepared["spki_sha256"],
+                          "not_before_unix":now}}
 
           def unchanged():
               assert all(p.read_bytes() == value for p, value in before.items())
@@ -292,6 +314,14 @@ jobs:
           assert not target.exists()
           provision(approved)
           deny(confirm=False)
+          legacy = {k:v for k,v in approved.items() if k != "development"}
+          provision(dict(legacy, schema_version=1))
+          deny()
+          for field, bad in (("purpose","development-activate"), ("original_uid",uid),
+                             ("pair_approval_id","00000000-0000-7000-8000-000000000009"),
+                             ("csr_sha256","0"*64), ("spki_sha256","0"*64)):
+              provision(dict(approved, development=dict(approved["development"], **{field:bad})))
+              deny()
           for field, bad in (("uid", 65533), ("device_id", request),
                              ("leaf_sha256", "0" * 64), ("issuer_pem_sha256", "0" * 64),
                              ("expires_unix", int(time.time()) - 1)):
@@ -368,7 +398,7 @@ jobs:
           recover(b"ReconciliationRequired\n")
           assert not pathlib.Path("/etc/lanveriq-agent/agent.toml").exists()
           print("PASS: same-source reviewed recovery bridge requires separate executable pin and live review approval")
-          print("PASS: actual non-root offline import requires independent approval and preserves identity; duplicate denied")
+          print("PASS: actual non-root offline import requires V2 exact prepared pair lineage; legacy downgrade and duplicate denied")
           PY
           OCI
       - name: Preserve committed Cargo.lock
