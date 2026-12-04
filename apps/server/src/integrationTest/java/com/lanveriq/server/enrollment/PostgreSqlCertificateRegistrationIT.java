@@ -680,12 +680,12 @@ class PostgreSqlCertificateRegistrationIT {
         transaction().executeWithoutResult(ignored -> {
             manager.createNativeQuery("""
                     CREATE FUNCTION synthetic_development_issue_audit_suppress()
-                    RETURNS trigger LANGUAGE plpgsql AS $
+                    RETURNS trigger LANGUAGE plpgsql AS $$
                     BEGIN
                       IF NEW.action='development_enrollment_token.issue' THEN RETURN NULL; END IF;
                       RETURN NEW;
                     END
-                    $
+                    $$
                     """).executeUpdate();
             manager.createNativeQuery("""
                     CREATE TRIGGER synthetic_development_issue_audit_suppress
@@ -694,8 +694,18 @@ class PostgreSqlCertificateRegistrationIT {
                     """).executeUpdate();
         });
         try {
-            assertThrows(RuntimeException.class, () -> persistDevelopmentIssue(approval,
+            var failure = assertThrows(RuntimeException.class, () -> persistDevelopmentIssue(approval,
                     new EnrollmentTokenCodec().generate().verifier()));
+            boolean suppressedAudit = false;
+            for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+                if (cause instanceof java.sql.SQLException sql
+                        && "23514".equals(sql.getSQLState())
+                        && sql.getMessage().contains("development issuance audit cannot be suppressed")) {
+                    suppressedAudit = true;
+                    break;
+                }
+            }
+            assertTrue(suppressedAudit, "Must observe the exact database audit suppression rejection");
             assertEquals(0L, developmentIssueCount(approvalId));
             assertEquals(0L, developmentGroupTokenCount(scope[1]));
             assertEquals(0L, ((Number) manager.createNativeQuery("""
