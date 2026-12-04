@@ -283,6 +283,12 @@ db95b26d 文档 4/4 SUCCESS（docs #47221587206、Next #47221587081、RD-2 #4722
 
 **2026-12-04 实时权限验收与 Web 明确选组：** 75065a9a [真实 TLS #47239707744](https://github.com/kunlong-luo/lanveriq/actions/runs/47239707744) job 144727840913 SUCCESS，原日志确认有效未用令牌在签发者撤权后拒绝、事务回滚/原记录不变、跨组与过期 CSR 拒绝、清理 PASS；Server #47239707736、browser #47239707765 SUCCESS，8/9 工作流 SUCCESS，Batch A #47239707709 查询仍在途；39eac75c 文档提交查询无 run/check-run，不将其算作通过。现有 Web 注册面板取消默认首组（即使仅一组），增加空选项与实际签发目标名称/ID，未选或不在当前授权页的组禁用且 handler 拒绝；加载、翻页及清除仍清空选择，选择变化清除显示凭据而不撤销服务器令牌。复用既有 ConsoleSelect 与 hosted Chromium fixture，新增单组/清空/实际 POST group_id/多组与翻页后未选断言，不新增请求或改变 API、数据库、权限、生产门禁。新源码及回归尚未实际运行，CI PENDING。后续核实准确新功能 SHA 的浏览器/相关 CI，独立核实本机开发身份/记录/信任隔离与逐次审批，才可安排一次普通完整 GPUI 观察；不操作现有身份、数据库、证书，不新增工具。PF-01 BLOCKED、71/100、G-05 FROZEN、PF-02 未开始、生产/发行 OFF。
 
+**2026-12-04 Batch A 最终结果及本机入口差距核对：** 75065a9a [Batch A #47239707709](https://github.com/kunlong-luo/lanveriq/actions/runs/47239707709) 三 jobs 最终 SUCCESS：144727841370 PG18 synthetic registration/activation/heartbeat/Console security、144727842009 real Rust double-mTLS/PG18/Next Chromium、144730650702 second disposable runner PG18.7 restore（同 GitHub 管理域）；同功能 SHA 9/9 SUCCESS。4e11d2ab 当前 main 的 exact head_sha workflow-runs 和 check-runs 均为 0，未取得明确选组新测试结果；不称失败或成功，不重发/取消在途验证。
+
+**本机普通工作流缺口（源码核实，不是宿主实测）：** local-dev-page.tsx 仅允许 login/devices，StagedConsoleRouteBoundary localOwner 为只读，普通 /enrollment 仍为禁用预览；StagedConsoleWorkspace 的 enrollment=true 仅由 hosted-only install-synthetic-pf01-fixture.mjs 临时挂载，不能伪造 CI 环境迁到本机。现有 local-dev.py/daily edge proof 仅证明受限开发入口与请求拒绝，非注册授权；现有 LocalDeviceEnrollmentConfiguration 是非 Web、固定 local-test-devices 的手工 prepare/register/renew，不能假设该组空白或改作隔离验收。Agent 普通 pair/activate 独立 root 管理批准绑定 UID、bundle 路径摘要和 CA 摘要，review/history 各有独立边界，现有 XDG data root sibling 拒绝不是 host-wide 隔离，也不能以修改 XDG 绕过旧身份。
+
+**下一实施范围（待实现/验收）：** 先核实 4e11d2ab 的真实 Chromium CI；复用现有 dev Web、Caddy、Spring、PG 与普通 GPUI，限定另行批准的开发写会话，保持普通 preview、日常只读、prod、hosted-only guard 不变。会话必须独立确认实际空白开发组的唯一 ID、仅该组的管理员范围及原业务基线；采用独立受控执行身份/私有数据根且无旧状态写权限，不仅靠同 UID 环境变量；独立测试信任与原系统信任分离，现有固定 root approval/pin 路径若占用则拒绝，不覆盖；每次动作维持独立授权，记录本会话新建记录和资源的归属，退出撤回临时访问并核对原有身份/记录/信任不变，保留合法审计，不直接删除历史或共享库。如果不能证实可恢复的独立写边界，暂停对应动作并选择隔离环境，不要求全量 VM。后续源码/负测至少覆盖默认/缺审批拒绝、跨组/旧身份拒绝、停止后不可写、原数据/信任及其他服务不变；通过后才安排一次普通 Web→GPUI 业务观察。此轮仅核实证据及源码入口差距，未修改运行时代码或新增工具，未在宿主执行、未开注册路由、未建立组或批准、未写数据库/证书；本机完整业务 NOT RUN。PF-01 BLOCKED、71/100、G-05 FROZEN、PF-02 未开始、生产/发行 OFF。
+
 #### 本机普通 GPUI 观察入口（2026-12-03，已观察；后续隔离验收未执行）
 下列原操作卡已完成首次观察（身份未确认时按原规则停止），仅保留为历史/后续确有必要时使用；当前无需重跑。从现有本机仓库根目录，普通用户执行一次（保留本机改动，不强制清理）：
  
