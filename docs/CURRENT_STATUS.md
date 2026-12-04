@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-**PF-01 当前交接（2026-12-04）：** 按 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 三阶段集中交付。V31–V34 PG18 PASS，V34 [#47270004227](https://github.com/kunlong-luo/lanveriq/actions/runs/47270004227) 实际受限非所有者 JPA 全链、并发与终止通过，browser CANCELLED；测试授权非部署授权。阶段 2 [026c3eb5](https://github.com/kunlong-luo/lanveriq/commit/026c3eb51aca054a7693819bbedc8552685d9eb0) Agent/GPUI 先独立离线准备、再精确 CSR/SPKI 批准及一次性提交，Agent CI FAILURE。新 Server HTTP/Web 与独立 UID/信任/本机完整验收仍未完成，不执行宿主迁移或创建替代运行身份。PF-01 BLOCKED、71/100、Gate 0/10。
+**PF-01 当前交接（2026-12-04）：** 按 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 三阶段集中交付。V31–V34 PG18 PASS，V34 [#47270004227](https://github.com/kunlong-luo/lanveriq/actions/runs/47270004227) 实际受限非所有者 JPA 全链、并发与终止通过，browser CANCELLED；测试授权非部署授权。阶段 2 026c3eb5 Agent/GPUI 离线准备与精确配对，首轮 Rustfmt/GPUI 源码守卫 FAIL；[79e69a49](https://github.com/kunlong-luo/lanveriq/commit/79e69a4951e03baf3ec169f92ca6f2ae33d35d65) 格式及严格固定命令边界修正，[Agent #47271484858](https://github.com/kunlong-luo/lanveriq/actions/runs/47271484858) 复验 PENDING。新 Server HTTP/Web 与真实独立 UID/信任/本机完整验收仍缺，不执行宿主迁移或创建替代运行身份。PF-01 BLOCKED、71/100、Gate 0/10。
 
 **工程配置维护（2026-12-03）：** dev/test/prod（prod 拒绝启动）、显式 mTLS profile；40f2f4ee 8/8 CI SUCCESS，45853ec2 配置元数据检查经同源码 b00450ce 单元 #47030501060 SUCCESS。Gradle、Actuator、HikariCP、查询预算及历史失败见[工程标准](development/standards.md)；生产容量/依赖独立审信未验。
 

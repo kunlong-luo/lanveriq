@@ -22,7 +22,7 @@
 
 **2026-12-03 基础治理复评：** 单库/Redis/日志/目录、Gradle、Next/Orval 与私有 health（15c0289b、bd44396）CI SUCCESS，详见[目录审计](../governance/repository-layout-audit-2026-11-24.md)。不重复加分；真实共享实例、可信依赖、生产拓扑和独立签收仍缺。
 
-**PF-01 复评（2026-12-04）：** V31–V34 PG18 PASS，V34 686c907c [#47270004227](https://github.com/kunlong-luo/lanveriq/actions/runs/47270004227) 含受限非所有者 JPA/终止/并发，browser CANCELLED。026c3eb5 阶段 2 独立 CSR 前置/Agent GPUI 源码入 main，Agent CI FAILURE；新 Server HTTP/Web、真实隔离和集中本机验收仍缺，详见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。71/100、Gate 0/10 不变。
+**PF-01 复评（2026-12-04）：** V31–V34 PG18 PASS，V34 686c907c [#47270004227](https://github.com/kunlong-luo/lanveriq/actions/runs/47270004227) 含受限非所有者 JPA/终止/并发，browser CANCELLED。026c3eb5 独立 CSR/Agent GPUI 首轮格式与固定源码边界 FAIL；79e69a49 修正复验 PENDING。新 Server HTTP/Web、真实隔离和集中本机验收仍缺，详见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。71/100、Gate 0/10 不变。
 
 **2026-12-02 优化规划：** 长期目标 90/100（18+14+20+14+10+14），非性能实测、非发行阈值；按 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[性能规范](../testing/strategy.md#performance)逐项取得证据。安装/安全需独立批准，当前仍 71/100。
 
