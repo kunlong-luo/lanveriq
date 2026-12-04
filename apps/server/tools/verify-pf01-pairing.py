@@ -695,7 +695,6 @@ elif os.environ.get("LANVERIQ_SYNTHETIC_PF01_ACTUAL_AGENT", "0") == "1":
     prepared = json.loads((bundle / "development-prepared.json").read_bytes())
     attempt = json.loads((bundle / "development-pair-attempt.json").read_bytes())
     assert attempt["preparation"] == prepared
-    import uuid
     now = int(time.time())
     config = {
         "schema_version": 2,
@@ -704,7 +703,7 @@ elif os.environ.get("LANVERIQ_SYNTHETIC_PF01_ACTUAL_AGENT", "0") == "1":
         "bundle_path_sha256": hashlib.sha256(b"/mnt/data/lanveriq/enrollment/agent").hexdigest(),
         "development": {
             "purpose": "development-activate",
-            "approval_id": str(uuid.uuid7()),
+            "approval_id": "018f0000-0000-7000-8000-000000000003",
             "prepare_approval_id": prepared["approval_id"],
             "pair_approval_id": attempt["approval_id"],
             "original_uid": prepared["original_uid"],

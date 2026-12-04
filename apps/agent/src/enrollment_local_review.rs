@@ -471,6 +471,73 @@ mod tests {
     }
 
     #[test]
+    fn development_import_requires_exact_durable_pair_lineage() {
+        use crate::enrollment_linux::{
+            prepare_development_identity, reserve_development_pair_attempt,
+        };
+        let owner = fs::metadata("/proc/self").unwrap().uid();
+        if owner == 0 {
+            return;
+        }
+        let data = tempfile::tempdir().unwrap();
+        let parent = data.path().join("lanveriq/enrollment");
+        fs::create_dir_all(&parent).unwrap();
+        fs::set_permissions(&parent, fs::Permissions::from_mode(0o700)).unwrap();
+        let bundle = parent.join("agent");
+        let original = if owner == 65534 { 1000 } else { 65534 };
+        let prep = uuid::Uuid::now_v7();
+        let pair = uuid::Uuid::now_v7();
+        let prepared = prepare_development_identity(&bundle, prep, owner, original).unwrap();
+        reserve_development_pair_attempt(&bundle, &prepared, pair).unwrap();
+        let device = uuid::Uuid::now_v7();
+        let receipt: PendingPairingReceipt = serde_json::from_value(serde_json::json!({
+            "schema_version":1, "device_id":device, "request_id":uuid::Uuid::now_v7(),
+            "enrollment_state":"pending_certificate", "server_time":"2026-12-02T00:00:00Z"
+        })).unwrap();
+        let wire = serde_json::json!({
+            "schema_version":2, "uid":owner, "device_id":device,
+            "leaf_sha256":"a".repeat(64), "issuer_pem_sha256":"b".repeat(64),
+            "expires_unix":220,
+            "development":{
+                "purpose":"development-import", "approval_id":uuid::Uuid::now_v7(),
+                "prepare_approval_id":prep, "pair_approval_id":pair, "original_uid":original,
+                "bundle_path_sha256":format!("{:x}", Sha256::digest(bundle.as_os_str().as_bytes())),
+                "csr_sha256":prepared.csr_sha256, "spki_sha256":prepared.spki_sha256,
+                "not_before_unix":100
+            }
+        });
+        let parsed = parse_approval(&serde_json::to_vec(&wire).unwrap(),owner,100).unwrap();
+        let valid = |a: &Approval, now| permits_local_write(
+            &bundle, owner, a.development.as_ref(), "development-import", a.expires_unix, now);
+        assert!(!valid(&parsed, 100)); // attempt alone is not a pairing receipt
+        save_pending_receipt(&bundle,&receipt).unwrap();
+        let key = fs::read(bundle.join("device-p256-private.pem")).unwrap();
+        assert!(valid(&parsed,100));
+        assert!(!valid(&parsed,220));
+        assert!(!permits_local_write(&bundle,owner,None,"development-import",220,100));
+        assert!(!permits_local_write(&bundle,owner,parsed.development.as_ref(),
+            "development-activate",220,100));
+        for (field,value) in [
+            ("pair_approval_id",serde_json::json!(uuid::Uuid::now_v7())),
+            ("csr_sha256",serde_json::json!("0".repeat(64))),
+            ("spki_sha256",serde_json::json!("0".repeat(64))),
+            ("bundle_path_sha256",serde_json::json!("0".repeat(64))),
+        ] {
+            let mut wrong=wire.clone();
+            wrong["development"][field]=value;
+            let bad=parse_approval(&serde_json::to_vec(&wrong).unwrap(),owner,100).unwrap();
+            assert!(!valid(&bad,100));
+        }
+        let legacy=data.path().join("lanveriq/pki");
+        fs::create_dir(&legacy).unwrap();
+        let marker=legacy.join("original-marker");
+        fs::write(&marker,b"original").unwrap();
+        assert!(!valid(&parsed,100));
+        assert_eq!(fs::read(&marker).unwrap(),b"original");
+        assert_eq!(fs::read(bundle.join("device-p256-private.pem")).unwrap(),key);
+    }
+
+    #[test]
     fn history_is_bounded_and_cannot_be_used_as_import_approval() {
         let bundle = Path::new("/data/lanveriq/enrollment/agent");
         let wire = serde_json::json!({
