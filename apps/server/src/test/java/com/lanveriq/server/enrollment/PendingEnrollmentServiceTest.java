@@ -9,7 +9,11 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Query;
 import java.io.StringWriter;
+import java.util.List;
+import org.springframework.security.access.AccessDeniedException;
 import java.security.KeyPairGenerator;
 import java.security.spec.ECGenParameterSpec;
 import java.util.UUID;
@@ -54,6 +58,70 @@ class PendingEnrollmentServiceTest {
         assertThrows(IllegalArgumentException.class, () -> service.register("bad", 1, "bad"));
         assertThrows(IllegalArgumentException.class, () -> service.register(token, 1, "bad"));
         verify(repository, never()).consumeAndRegister(any(), any(Long.class), any());
+    }
+
+    @Test
+    void pendingRepositoryRequiresCurrentIssuerGrantBeforeCreatingDevice() throws Exception {
+        var manager = Mockito.mock(EntityManager.class);
+        var consume = Mockito.mock(Query.class);
+        var grant = Mockito.mock(Query.class);
+        var create = Mockito.mock(Query.class);
+        var csr = new CertificateSigningRequestValidator().validate(validCsr());
+        byte[] digest = tokens.generate().verifier();
+        when(manager.createNativeQuery(Mockito.anyString())).thenAnswer(invocation -> {
+            String sql = invocation.getArgument(0);
+            if (sql.contains("UPDATE enrollment_tokens")) return consume;
+            if (sql.contains("FOR SHARE OF u, s")) return grant;
+            if (sql.contains("INSERT INTO devices")) return create;
+            throw new AssertionError("Unexpected write");
+        });
+        for (Query query : List.of(consume, grant, create)) {
+            when(query.setParameter(Mockito.anyString(), any())).thenReturn(query);
+        }
+        when(consume.executeUpdate()).thenReturn(1);
+        when(grant.getResultList()).thenReturn(List.of());
+        var pendingRepository = new JpaPendingEnrollmentRepository(manager);
+        assertThrows(AccessDeniedException.class,
+                () -> pendingRepository.consumeAndRegister(digest, 1, csr));
+        verify(create, never()).getResultList();
+        var statements = ArgumentCaptor.forClass(String.class);
+        verify(manager, Mockito.times(2)).createNativeQuery(statements.capture());
+        String lockedGrant = statements.getAllValues().get(1);
+        org.junit.jupiter.api.Assertions.assertTrue(lockedGrant.contains("u.id=t.created_by"));
+        org.junit.jupiter.api.Assertions.assertTrue(lockedGrant.contains("s.device_group_id=t.group_id"));
+        org.junit.jupiter.api.Assertions.assertTrue(lockedGrant.contains("u.disabled_at IS NULL"));
+        org.junit.jupiter.api.Assertions.assertTrue(lockedGrant.contains("r.code='owner_security_admin'"));
+    }
+
+    @Test
+    void pendingRepositoryRefusesExpiryAfterGrantLockBeforeCsrInsert() throws Exception {
+        var manager = Mockito.mock(EntityManager.class);
+        var consume = Mockito.mock(Query.class);
+        var grant = Mockito.mock(Query.class);
+        var create = Mockito.mock(Query.class);
+        UUID group = UUID.randomUUID();
+        var csr = new CertificateSigningRequestValidator().validate(validCsr());
+        byte[] digest = tokens.generate().verifier();
+        when(manager.createNativeQuery(Mockito.anyString())).thenAnswer(invocation -> {
+            String sql = invocation.getArgument(0);
+            if (sql.contains("UPDATE enrollment_tokens")) return consume;
+            if (sql.contains("FOR SHARE OF u, s")) return grant;
+            if (sql.contains("INSERT INTO devices")) return create;
+            throw new AssertionError("Unexpected CSR insert");
+        });
+        for (Query query : List.of(consume, grant, create)) {
+            when(query.setParameter(Mockito.anyString(), any())).thenReturn(query);
+        }
+        when(consume.executeUpdate()).thenReturn(1);
+        when(grant.getResultList()).thenReturn(List.of(group));
+        when(create.getResultList()).thenReturn(List.of());
+        assertThrows(AccessDeniedException.class,
+                () -> new JpaPendingEnrollmentRepository(manager).consumeAndRegister(digest, 1, csr));
+        verify(create).setParameter("group_id", group);
+        var statements = ArgumentCaptor.forClass(String.class);
+        verify(manager, Mockito.times(3)).createNativeQuery(statements.capture());
+        org.junit.jupiter.api.Assertions.assertTrue(statements.getAllValues().get(2)
+                .contains("t.expires_at>clock_timestamp()"));
     }
 
     private static String validCsr() throws Exception {

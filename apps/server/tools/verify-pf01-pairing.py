@@ -1126,6 +1126,11 @@ if other_session is not None:
     assert sql(f"SELECT (pending_expires_at > CURRENT_TIMESTAMP)::int "
                f"FROM device_enrollment_csrs WHERE device_id='{other_device}'") == "1"
 
+    # Issue a separate unused token while the issuer still has live scope.
+    # Its valid lifetime must not mask a missing consume-time scope check.
+    revoked_token_id, revoked_token = issue_other()
+    revoked_request = request_for(revoked_token)
+
     # Revoke the group grant while the CSR is still valid: expiration must
     # not mask a missing live authorization check. Preserve the role id.
     revoked_role = str(uuid.UUID(sql(
@@ -1140,6 +1145,14 @@ if other_session is not None:
     assert sql(f"SELECT (pending_expires_at > CURRENT_TIMESTAMP)::int "
                f"FROM device_enrollment_csrs WHERE device_id='{other_device}'") == "1"
     print("PASS: actual TLS revoked scope rejects issue/read/register while CSR is still valid")
+    http(enroll, "/api/v1/devices/enroll", 403, revoked_request)
+    assert sql(f"SELECT (consumed_at IS NULL AND expires_at > clock_timestamp())::int "
+               f"FROM enrollment_tokens WHERE id='{revoked_token_id}'") == "1"
+    assert sql("SELECT count(*) FROM devices") == "2"
+    assert sql("SELECT count(*) FROM device_credentials") == "1"
+    assert sql(f"SELECT status FROM device_credentials WHERE device_id='{device}'") == "active"
+    del revoked_token, revoked_request
+    print("PASS: live issuer scope loss denies unused token consumption, preserves existing records")
 
     # Restore only this synthetic fixture grant to independently exercise
     # CSR expiration with a currently authorized actor. Not product recovery.
