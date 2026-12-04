@@ -37,6 +37,8 @@
 4. 更新相应 SPEC/ADR；测试实际 PASS 才写入 CURRENT_STATUS。记录 exact **functional SHA、run ID、环境、PASS/FAIL/PENDING/NOT RUN**，不要用 docs-only CI 替代产品验收；仅在真实外部验收变化时更新 LIVE-GAP。
 5. 执行 `node tools/verify-documentation-baseline.mjs` 与 `node --test tools/test_verify_documentation_baseline.mjs`。[docs-governance workflow](../../.github/workflows/docs-governance.yml) 验证目录、入口、所有 `docs/**/*.md` 本地链接和过时路径负例；不验证外链/标题锚、法务批准或 Pop!_OS L3。
 
+6. LIVE 页提交前按现有检查器核对 UTF-8 字节及行数：`CURRENT_STATUS.md` ≤ 8000 bytes / 65 行、`release-gap-register.md` ≤ 7500 bytes / 55 行、`project-scorecard.md` ≤ 5500 bytes / 55 行（按 LF split，含末尾空行）。用当前摘要和固定 SHA 链接替代旧交接，详细功能证据归 ACTIVE PLAN/既有报告；不增阈值、不绕过检查器。
+
 早期目录清理出现过真实断链 FAIL [#45372711463](https://github.com/kunlong-luo/lanveriq/actions/runs/45372711463)，后经固定 SHA 引用修复；不得抹去失败历史。详细旧文档治理过程可从[本次精简前固定原文](https://github.com/kunlong-luo/lanveriq/blob/234850dfef72b4fbe4dcc5f4157270c4dc7860e6/docs/governance/document-lifecycle.md)查询。
 
 **安全 Gate 全部 OPEN。v0.1 NOT RELEASE READY。**

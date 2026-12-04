@@ -20,9 +20,9 @@
 
 **本机 16/16（限定本机），WEB-UI-01 DONE：** 见[本机任务账本](local-mvp-tasks.md)。PF-01 BLOCKED、G-05 FROZEN（Gate OPEN）；完整合成 TLS/Agent/Chromium、独立 history 交付/核验与原生交互证据、原失败和分层退出限制保留于[固定前版评分](https://github.com/kunlong-luo/lanveriq/blob/15c0289b83ca8ee1ba8e5259e7a38ad58e51300f/docs/planning/project-scorecard.md)及[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。完整隔离配对/导入/激活的本机观察、独立 L3 和发行许可未取得。
 
-**2026-12-03 基础治理复评：** 单库/Redis/日志/目录、Gradle、Next/Orval 与私有 health 已有对应 CI（15c0289b 三项 SUCCESS），详见[目录审计](../governance/repository-layout-audit-2026-11-24.md)。不重复计入现有 L1/L2 及文档分；真实共享实例、日志、可信依赖、生产拓扑和独立签收仍缺，71/100 不变。回归 PF-01，bd44396 收尾四项 CI SUCCESS；b776b3f5 原生 #46997004144 四 jobs SUCCESS，普通完整注册仍 NOT RUN/未结项，71/100 不变。
+**2026-12-03 基础治理复评：** 单库/Redis/日志/目录、Gradle、Next/Orval 与私有 health（15c0289b、bd44396）CI SUCCESS，详见[目录审计](../governance/repository-layout-audit-2026-11-24.md)。不重复加分；真实共享实例、可信依赖、生产拓扑和独立签收仍缺。
 
-**PF-01 复评（2026-12-04）：** 分层 TLS/Agent/历史/原生/清理 PASS；普通连续导入四次 FAIL、真实身份未确认。历史证据见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。维护者批准本机优先，取消强制 VM，保护既有身份/数据/信任；Next contract 39/39 PASS、70e2b284 实际 browser/Next 清理 PASS（原取消保留）；GPUI 只读边界及 Agent 108 PASS；75065a9a 令牌消费权限复核真实 TLS #47239707744 原日志 PASS（撤权拒绝、事务回滚及旧记录不变）；75065a9a Batch A #47239707709 三 jobs SUCCESS、同 SHA 9/9；4e11d2ab Web 明确选组 exact workflow/check-run 尚无记录。日常 Web 仍只读，本机独立写会话边界未证、完整普通注册未验。71/100、Gate 0/10 不变。
+**PF-01 复评（2026-12-04）：** 75065a9a 9/9 CI SUCCESS；4e11d2ab [真实 Chromium #47242064356](https://github.com/kunlong-luo/lanveriq/actions/runs/47242064356) 明确选组及注册/激活/清理 PASS。f6bf5a1f 文档/Next 篇幅门禁 FAIL、RD-2 CANCELLED，现精简复验 PENDING。日常 Web 只读、独立本机写会话与完整 GPUI NOT RUN，旧失败及全部证据见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 和 [固定前版评分](https://github.com/kunlong-luo/lanveriq/blob/f6bf5a1fc3854fb44c260c0ad2399171ae6ee157/docs/planning/project-scorecard.md)。71/100、Gate 0/10 不变。
 
 **2026-12-02 优化规划：** 长期目标 90/100（18+14+20+14+10+14），非性能实测、非发行阈值；按 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[性能规范](../testing/strategy.md#performance)逐项取得证据。安装/安全需独立批准，当前仍 71/100。
 
