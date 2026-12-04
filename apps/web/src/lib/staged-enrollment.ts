@@ -113,14 +113,23 @@ export function createStagedEnrollment(expectedOrigin: string, browserOrigin: st
     if(body&&((mode==='development')!==!!development))throw new Error('Enrollment mode changed');
     const data: unknown = await response.json();
     await checkSession();
-    return path==='/api/v1/enrollments/selection'&&mode==='development'
-      ? {...object(data),developmentApprovalRequired:true}:data;
+    if(path==='/api/v1/enrollments/selection'){
+      const projection=object(data);
+      // Only the transport response header, not a JSON field, observes mode.
+      if(Object.hasOwn(projection,'developmentApprovalRequired'))throw new Error('Unexpected selection authority field');
+      return mode==='development'?{...projection,developmentApprovalRequired:true}:projection;
+    }
+    return data;
   }
   return {
-    async selection(cursor: EnrollmentCursor = {}): Promise<EnrollmentSelection> {
+    async selection(cursor: EnrollmentCursor = {}, requireDevelopment=false): Promise<EnrollmentSelection> {
       if((cursor.groupsAfter!==undefined&&!id(cursor.groupsAfter))||
          (cursor.pendingAfter!==undefined&&!id(cursor.pendingAfter)))throw new Error('Invalid cursor');
-      return parseSelection(await request('/api/v1/enrollments/selection',200,undefined,cursor),cursor);
+      const selection=parseSelection(await request('/api/v1/enrollments/selection',200,undefined,cursor),cursor);
+      if(requireDevelopment&&(!selection.developmentApprovalRequired||selection.groups.length!==1||
+          selection.pending.length>1||selection.groupsTruncated||selection.pendingTruncated))
+        throw new Error('Independent development scope not confirmed');
+      return selection;
     },
     async issue(groupId: string,development=false): Promise<EnrollmentReceipt> {
       if (!id(groupId)) throw new Error('Invalid group');

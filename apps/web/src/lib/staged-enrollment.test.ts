@@ -57,6 +57,18 @@ describe('PF-01 staged console enrollment transport',()=>{
     await expect(createStagedEnrollment(origin,origin,'synthetic',c.fetcher).review(pending,true)).rejects.toThrow();
     expect(c.calls).toHaveLength(3);
   });
+  it('refuses an ordinary or forged JSON mode in the independent local page',async()=>{
+    const payload={groups:[{id,name:'dev'}],pending:[],groupsTruncated:false,pendingTruncated:false};
+    for(const data of [payload,{...payload,developmentApprovalRequired:true}]){
+      const a=stub([session(),json(data),session()]);
+      await expect(createStagedEnrollment(origin,origin,'synthetic',a.fetcher).selection({},true)).rejects.toThrow();
+      expect(a.calls).toHaveLength(3);
+      expect(a.calls.every(c=>c.init?.method!=='POST')).toBe(true);
+    }
+    const response=json(payload);response.headers.set('X-Lanveriq-Enrollment-Mode','development');
+    const a=stub([session(),response,session()]);
+    await expect(createStagedEnrollment(origin,origin,'synthetic',a.fetcher).selection({},true)).resolves.toEqual({...payload,developmentApprovalRequired:true});
+  });
   it('issues with a fresh CSRF and same-origin no-store, never retries',async()=>{
     const receipt={token_id:id,token:'A'.repeat(43),policy_notice_version:9,expires_in_seconds:300};
     const a=stub([session(),json({csrfToken:'synthetic-csrf'}),json(receipt,201),session()]);

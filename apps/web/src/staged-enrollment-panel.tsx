@@ -10,7 +10,9 @@ const ORIGIN='https://console.lanveriq.internal';
 /** Only mounted by an explicitly authorized isolated console candidate.
  * The normal App Router and owner read-only console remain inert.
  */
-export function StagedEnrollmentPanel({principal}:{principal:string}) {
+export function StagedEnrollmentPanel({principal,requireDevelopment=false}:{
+  principal:string;requireDevelopment?:boolean;
+}) {
   const [selection,setSelection]=useState<EnrollmentSelection|null>(null);
   const [cursor,setCursor]=useState<EnrollmentCursor>({});
   const [group,setGroup]=useState('');
@@ -81,14 +83,14 @@ export function StagedEnrollmentPanel({principal}:{principal:string}) {
   function load(next:EnrollmentCursor={}){
     if(controller.current)return;
     clearReview();setSelection(null);setGroup('');setDevice('');
-    void run(c=>c.selection(next),data=>{
+    void run(c=>c.selection(next,requireDevelopment),data=>{
       setCursor(next);setSelection(data);
       setMessage(data.groups.length?'已获取当前授权分页。':
         next.groupsAfter?'本页已无授权设备组，可返回首页核对。':'没有可发起注册的授权设备组。');
     });
   }
   function issue(){
-    if(!selectedGroup||controller.current||receipt)return;
+    if(!selectedGroup||controller.current||receipt||(requireDevelopment&&!selection?.developmentApprovalRequired))return;
     clearReview();
     void run(c=>c.issue(selectedGroup.id,selection?.developmentApprovalRequired===true),(value,started)=>{
       const remaining=started+value.expires_in_seconds*1000-Date.now();
@@ -99,12 +101,12 @@ export function StagedEnrollmentPanel({principal}:{principal:string}) {
   }
   function read(){
     const selected=selection?.pending.find(p=>p.deviceId===device);
-    if(!selected)return;
+    if(!selected||(requireDevelopment&&!selection?.developmentApprovalRequired))return;
     clearReview();
     void run(c=>c.review(selected,selection?.developmentApprovalRequired===true),value=>{setReview(value);setMessage('已获取公有 CSR，须由独立审核方签名。');});
   }
   function register(){
-    if(!review||!pem.current)return;
+    if(!review||!pem.current||(requireDevelopment&&!selection?.developmentApprovalRequired))return;
     const reviewed=review;const publicLeaf=pem.current.value.trim();clearReview();
     void run(async c=>{
       const receipt=await c.register(reviewed,publicLeaf,selection?.developmentApprovalRequired===true);
@@ -120,8 +122,8 @@ export function StagedEnrollmentPanel({principal}:{principal:string}) {
       }
     });
   }
-  return <Card><CardHeader><CardTitle>设备注册 · 隔离候选</CardTitle>
-    <CardDescription>仅合成测试。不会签发 CA 证书或启动 Agent。</CardDescription></CardHeader>
+  return <Card><CardHeader><CardTitle>{requireDevelopment?'设备注册 · 独立开发会话':'设备注册 · 隔离候选'}</CardTitle>
+    <CardDescription>{requireDevelopment?'只接收独立开发模式和精确授权范围；每项写入仍由服务器验证独立限时批准。':'仅合成测试。不会签发 CA 证书或启动 Agent。'}</CardDescription></CardHeader>
     <CardContent>
       <button type="button" className="secondary-action" disabled={busy} onClick={()=>load()}>加载授权设备组与待审核设备</button>
       <p role="status">{message}</p>
@@ -141,6 +143,7 @@ export function StagedEnrollmentPanel({principal}:{principal:string}) {
         <p>{selectedGroup?'签发目标：'+selectedGroup.name+' · '+selectedGroup.id:'请明确选择目标设备组后再发起注册。'}</p>
         <button type="button" className="primary-action" disabled={busy||!selectedGroup||!!receipt} onClick={issue}>生成五分钟一次性注册凭据</button>
         {receipt&&<div><p>告知版本：{receipt.policy_notice_version}；凭据仅显示一次，不会保存。</p>
+          {requireDevelopment&&<p>令牌编号（用于独立配对审批）：{receipt.token_id}</p>}
           <output aria-label="一次性注册凭据">{receipt.token}</output>
           <button type="button" className="secondary-action" onClick={clearToken}>清除显示</button></div>}
       </section>}
@@ -150,6 +153,7 @@ export function StagedEnrollmentPanel({principal}:{principal:string}) {
           onChange={value=>{clearReview();clearToken();setDevice(value);}}/>
         <button type="button" className="secondary-action" disabled={busy||!device} onClick={read}>{selection.developmentApprovalRequired?'确认独立审核并读取 CSR':'读取公有 CSR'}</button>
         {review&&<><p>CSR SHA-256：{review.csrSha256}</p>
+          {requireDevelopment&&<p>SPKI SHA-256：{review.spkiSha256}</p>}
           <label htmlFor="pf01-public-csr">公有 CSR</label>
           <textarea id="pf01-public-csr" readOnly value={review.publicPem} rows={5}/>
           <label htmlFor="pf01-public-leaf">独立审核后签名的公有证书链（不含私钥）</label>

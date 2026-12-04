@@ -11,6 +11,7 @@ import { ConsoleSelect } from './components/ui/console-select';
 import type { ScopedDirectoryOptions, ScopedDeviceDetail } from './lib/console-device-projection';
 import { Card, CardHeader, CardDescription, CardTitle } from './components/ui/card';
 import { createStagedNextConsoleAuth } from './lib/staged-console-auth';
+import { StagedEnrollmentPanel } from './staged-enrollment-panel';
 import { createStagedConsoleReader, type BrowserFetch } from './lib/staged-console-read';
 import { createConsoleQueryClient, clearConsoleSessionState } from './lib/console-query-policy';
 import { isConsistentScopedDirectoryPage, parseScopedConsoleOverview, type ScopedConsoleOverview } from './lib/staged-console-overview';
@@ -57,10 +58,12 @@ export function invalidateRouteSession(status: Status): Status {
   return status === 'signed_out' ? 'signed_out' : 'locked';
 }
 
-export function StagedConsoleRouteBoundary({view, localOwner = false}: Readonly<{
-  view: SyntheticRouteView | 'login'; localOwner?: boolean;
+export function StagedConsoleRouteBoundary({view, localOwner = false, developmentEnrollment=false}: Readonly<{
+  view: SyntheticRouteView | 'login' | 'enrollment'; localOwner?: boolean; developmentEnrollment?:boolean;
 }>) {
-  if (localOwner ? view !== 'login' && view !== 'devices' : view === 'login') {
+  if (developmentEnrollment&&!localOwner ||
+      (localOwner ? view !== 'login' && view !== 'devices' && !(view==='enrollment'&&developmentEnrollment)
+        : view === 'login' || view==='enrollment')) {
     throw new Error('Invalid isolated Console route');
   }
   const [query] = useState(createConsoleQueryClient);
@@ -121,10 +124,19 @@ export function StagedConsoleRouteBoundary({view, localOwner = false}: Readonly<
   async function loadAuthorized(login: string, token: number, controller: AbortController,
     requested: OwnerQuery = initialOwnerQuery) {
     if (localOwner && view === 'login') {
-      if (current(token, controller)) window.location.replace('/devices');
+      if (current(token, controller)) window.location.replace(developmentEnrollment?'/enrollment':'/devices');
       return;
     }
     const {reader, auth} = clients(controller);
+    if(localOwner&&view==='enrollment'){
+      // Do not request the ordinary asset directory to start enrollment.
+      const confirmed=await auth.session();
+      if(!current(token,controller))return;
+      if(confirmed.kind!=='authenticated'||confirmed.login!==login){
+        erase();setStatus(confirmed.kind==='signed_out'?'signed_out':'locked');return;
+      }
+      setPrincipal(login);setStatus('ready');return;
+    }
     const page = await reader.list(localOwner ? requested.options : {});
     if (!current(token, controller)) return;
     if (page.kind !== 'ready') {
@@ -318,13 +330,15 @@ export function StagedConsoleRouteBoundary({view, localOwner = false}: Readonly<
       if (localOwner && result === 'signed_out') {
         const session = await auth.session();
         if (!current(token, controller)) return;
-        const page = await reader.list();
+        // The independently scoped enrollment page must not fetch old
+        // asset records merely to verify a logout.
+        const page = developmentEnrollment?null:await reader.list();
         if (!current(token, controller)) return;
-        if (session.kind !== 'signed_out' || page.kind !== 'signed_out') {
+        if (session.kind !== 'signed_out' || (page!==null&&page.kind !== 'signed_out')) {
           erase(); setStatus('locked'); return;
         }
         erase();
-        if (view === 'devices') window.location.replace('/login');
+        if (view === 'devices'||view==='enrollment') window.location.replace('/login');
         else setStatus('signed_out');
         return;
       }
@@ -341,7 +355,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false}: Readonly<
     const canLogin = isLogin && status === 'signed_out';
     const canLogout = !waiting && status !== 'signed_out';
     const message = waiting ? '正在验证会话，旧数据已清除。' :
-      status === 'ready' ? '已验证当前设备组权限。' :
+      status === 'ready' ? (view==='enrollment'?'已确认当前会话；注册范围和各项审批仍须服务器验证。':'已验证当前设备组权限。') :
       status === 'signed_out' ? '未登录或凭据未通过，不显示设备。' :
       status === 'locked' ? '会话已锁定，请验证登出。' :
       status === 'forbidden' ? '当前请求被拒绝，请核对本机后端配置。' :
@@ -375,7 +389,20 @@ export function StagedConsoleRouteBoundary({view, localOwner = false}: Readonly<
         </section>
       </LoginFrame>
     </main>;
-    return <ConsoleShell localOwner>
+    if(view==='enrollment')return <ConsoleShell localOwner developmentEnrollment>
+      <section className="page" data-local-owner-view={view} data-local-owner-state={status}>
+        <header className="bc-assets-workspace-head">
+          <div className="bc-assets-workspace-title"><h1>设备注册</h1><p role="status">{message}</p></div>
+          <div className="bc-assets-workspace-actions">
+            {status==='ready'&&<button type="button" className="secondary-action" onClick={refresh}>重新验证会话</button>}
+            {logoutButton}
+            {status==='signed_out'&&<a className="primary-action" href="/login">前往登录</a>}
+          </div>
+        </header>
+        {status==='ready'&&<StagedEnrollmentPanel principal={principal} requireDevelopment/>}
+      </section>
+    </ConsoleShell>;
+    return <ConsoleShell localOwner developmentEnrollment={developmentEnrollment}>
       <section className="page bc-assets-page" data-local-owner-view={view} data-local-owner-state={status}>
         <header className="bc-assets-workspace-head">
           <div className="bc-assets-workspace-title">

@@ -79,6 +79,15 @@ describe('MVP-13 local owner pages', () => {
     if (view === 'devices') expect(html).not.toContain('href="/overview"');
     else expect(html).toContain('重新验证会话');
   });
+  it('mounts only an empty enrollment session shell in separate development mode',()=>{
+    const html=renderToStaticMarkup(<StagedConsoleRouteBoundary view="enrollment" localOwner developmentEnrollment/>);
+    expect(html).toContain('data-local-owner-view="enrollment"');
+    expect(html).toContain('data-local-owner-state="checking"');
+    expect(html).not.toContain('生成五分钟一次性注册凭据');
+    expect(html).not.toContain('当前测试账号');
+    expect(()=>renderToStaticMarkup(<StagedConsoleRouteBoundary view="enrollment" localOwner/>)).toThrow();
+    expect(()=>renderToStaticMarkup(<StagedConsoleRouteBoundary view="enrollment" developmentEnrollment/>)).toThrow();
+  });
   it('rejects views outside the explicit local scope', () => {
     expect(() => renderToStaticMarkup(<StagedConsoleRouteBoundary view="overview" localOwner/>)).toThrow();
     expect(() => renderToStaticMarkup(<StagedConsoleRouteBoundary view="login"/>)).toThrow();

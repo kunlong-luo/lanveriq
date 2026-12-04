@@ -39,10 +39,13 @@ def run(mode):
     env = dict(os.environ)
     env.pop("LANVERIQ_LOCAL_DEV", None)
     env.pop("LANVERIQ_LOCAL_DEV_PROOF", None)
+    env.pop("LANVERIQ_LOCAL_DEV_ENROLLMENT", None)
     env.pop("LANVERIQ_PAGES_STATIC_EXPORT", None)
     env["NEXT_TELEMETRY_DISABLED"] = "1"
     if mode:
         env.update(LANVERIQ_LOCAL_DEV="1", LANVERIQ_LOCAL_DEV_PROOF=PROOF)
+    if mode=="enrollment":
+        env["LANVERIQ_LOCAL_DEV_ENROLLMENT"]="1"
     proc = subprocess.Popen(["pnpm", "exec", "next", "dev", "--hostname", "127.0.0.1",
                              "--port", str(PORT)], cwd=ROOT, env=env, start_new_session=True)
     source = ROOT / "src/components/login-preview.tsx"
@@ -56,12 +59,21 @@ def run(mode):
             print("PASS: ordinary preview remains disconnected")
             return
         wait_for(lambda: request("/login")[0] == 404, proc)
-        for path in ("/login", "/devices"):
+        for path in ("/login", "/devices") + (("/enrollment",) if mode=="enrollment" else ()):
             assert request(path)[0] == 404
             assert request(path, "b" * 64)[0] == 404
             status, body = request(path, PROOF)
             assert status == 200 and "data-local-owner-view" in body and "checking" in body
             assert 'id="local-owner-password"' not in body and "<tbody" not in body
+        if mode!="enrollment":
+            assert request("/enrollment", PROOF)[0] == 404
+        else:
+            status, body=request("/enrollment", PROOF)
+            assert status==200 and 'data-local-owner-view="enrollment"' in body
+            assert "生成五分钟一次性注册凭据" not in body
+            assert "当前测试账号" not in body
+            print("PASS: independent enrollment route starts with session-only empty SSR")
+            return
         for path in ("/overview", "/devices/unknown", "/api/v1/devices"):
             assert request(path, PROOF)[0] == 404
         marker = "LANVERIQ-DEV-SOURCE-RELOAD"
@@ -90,3 +102,4 @@ if __name__ == "__main__":
         raise SystemExit("Disposable CI only")
     run(False)
     run(True)
+    run("enrollment")

@@ -106,6 +106,8 @@ def serve(config, container, state, context):
                   "Install dependencies once with pnpm install --frozen-lockfile")
     env = dict(os.environ)
     env.pop("LANVERIQ_PAGES_STATIC_EXPORT", None)
+    # The ordinary daily launcher must never inherit the separate enrollment UI mount.
+    env.pop("LANVERIQ_LOCAL_DEV_ENROLLMENT", None)
     env.update(LANVERIQ_LOCAL_DEV="1", LANVERIQ_LOCAL_DEV_PROOF=match.group(1).decode(),
                NEXT_TELEMETRY_DISABLED="1")
     print("Local Web: https://console.lanveriq.internal/login", flush=True)

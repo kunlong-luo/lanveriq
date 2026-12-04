@@ -24,15 +24,16 @@ const routeIcons: Record<ConsoleRoute['id'], LucideIcon> = {
   'design-system': BookOpen,
 };
 
-function NavigationLinks({ current, onNavigate, localOwner = false }: Readonly<{
+function NavigationLinks({ current, onNavigate, localOwner = false, developmentEnrollment=false }: Readonly<{
   current: ConsoleRoute | null;
   onNavigate?: () => void;
   localOwner?: boolean;
+  developmentEnrollment?:boolean;
 }>) {
   return <nav className="navigation" aria-label="主导航">
     {consoleRoutes.map(({ href, label, id, planned }) => {
       const Icon = routeIcons[id];
-      if (localOwner && id !== 'devices') return <span key={href} className="nav-item"
+      if (localOwner && id !== 'devices' && !(developmentEnrollment&&id==='enrollment')) return <span key={href} className="nav-item"
         aria-disabled="true"><Icon size={18} aria-hidden="true"/><span>{label}</span>
         <span className="bc-nav-planned">未开放</span></span>;
       return <Link key={href} href={href} onClick={onNavigate}
@@ -55,10 +56,10 @@ function ConsoleBrand({ onNavigate, localOwner = false }: Readonly<{ onNavigate?
   </Link>;
 }
 
-function PreviewSafetyNotice({localOwner = false}: Readonly<{localOwner?: boolean}>) {
+function PreviewSafetyNotice({localOwner = false,developmentEnrollment=false}: Readonly<{localOwner?: boolean;developmentEnrollment?:boolean}>) {
   return <div className="sidebar-notice">
     <ShieldCheck size={20} aria-hidden="true" />
-    <span><strong>{localOwner ? '本机授权 · 只读' : '独立安全预览'}</strong><small>{localOwner ? '仅开放授权设备列表' : '无真实设备、管理员会话或业务数据'}</small></span>
+    <span><strong>{localOwner ? (developmentEnrollment?'本机独立开发':'本机授权 · 只读') : '独立安全预览'}</strong><small>{localOwner ? (developmentEnrollment?'注册写入需独立批准':'仅开放授权设备列表') : '无真实设备、管理员会话或业务数据'}</small></span>
   </div>;
 }
 
@@ -68,9 +69,9 @@ function PreviewSafetyNotice({localOwner = false}: Readonly<{localOwner?: boolea
  * Desktop sidebar remains ordinary semantic navigation, not a dialog.
  * The entire preview is disconnected from all business APIs.
  */
-export function ConsoleShell({ children, localOwner = false }: Readonly<{ children: ReactNode; localOwner?: boolean }>) {
+export function ConsoleShell({ children, localOwner = false,developmentEnrollment=false }: Readonly<{ children: ReactNode; localOwner?: boolean;developmentEnrollment?:boolean }>) {
   const pathname = usePathname();
-  const current = activeConsoleRoute(localOwner ? '/devices' : pathname);
+  const current = activeConsoleRoute(localOwner&&!developmentEnrollment ? '/devices' : pathname);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
@@ -83,8 +84,8 @@ export function ConsoleShell({ children, localOwner = false }: Readonly<{ childr
       <aside id="console-sidebar" className="sidebar">
         <div className="bc-brand-row"><ConsoleBrand localOwner={localOwner} /></div>
         <p className="nav-label">WORKSPACE / 工作空间</p>
-        <NavigationLinks current={current} localOwner={localOwner} />
-        <PreviewSafetyNotice localOwner={localOwner} />
+        <NavigationLinks current={current} localOwner={localOwner} developmentEnrollment={developmentEnrollment} />
+        <PreviewSafetyNotice localOwner={localOwner} developmentEnrollment={developmentEnrollment} />
         <p className="bc-sidebar-signoff">LANVERIQ / PRIVATE BY DESIGN</p>
       </aside>
       <div className="workspace">
@@ -109,8 +110,8 @@ export function ConsoleShell({ children, localOwner = false }: Readonly<{ childr
                     选择一个工作空间页面；关闭后焦点返回菜单按钮。
                   </Dialog.Description>
                   <p className="nav-label">WORKSPACE / 工作空间</p>
-                  <NavigationLinks current={current} localOwner={localOwner} onNavigate={() => setMobileOpen(false)} />
-                  <PreviewSafetyNotice localOwner={localOwner} />
+                  <NavigationLinks current={current} localOwner={localOwner} developmentEnrollment={developmentEnrollment} onNavigate={() => setMobileOpen(false)} />
+                  <PreviewSafetyNotice localOwner={localOwner} developmentEnrollment={developmentEnrollment} />
                   <p className="bc-sidebar-signoff">LANVERIQ / PRIVATE BY DESIGN</p>
                 </Dialog.Popup>
               </Dialog.Portal>
@@ -121,7 +122,7 @@ export function ConsoleShell({ children, localOwner = false }: Readonly<{ childr
             </div>
           </div>
           <div className="top-actions">
-            {localOwner ? <span className="backend-state"><ShieldCheck size={15}/> 本机只读</span> : <>
+            {localOwner ? <span className="backend-state"><ShieldCheck size={15}/> {developmentEnrollment?'独立开发':'本机只读'}</span> : <>
             <ConsoleCommandPalette />
             <span className="backend-state"><span aria-hidden="true" />业务 API 未连接</span>
             <button type="button" disabled aria-label="通知尚未接入" className="icon-button">
@@ -134,8 +135,8 @@ export function ConsoleShell({ children, localOwner = false }: Readonly<{ childr
         </header>
         <main id="main" tabIndex={-1} className="main-content">
           {localOwner ? <div className="warning-banner" role="status">
-            <ShieldCheck size={17} aria-hidden="true"/><strong>本机授权验收 · 只读</strong>
-            <span>生产入口、注册及设备操作关闭。</span>
+            <ShieldCheck size={17} aria-hidden="true"/><strong>{developmentEnrollment?'本机独立开发 · 逐动作审批':'本机授权验收 · 只读'}</strong>
+            <span>{developmentEnrollment?'注册仅限独立批准范围；生产与普通设备操作关闭。':'生产入口、注册及设备操作关闭。'}</span>
           </div> : <div className="warning-banner" role="status">
             <span className="bc-preview-dot" aria-hidden="true"/>
             <strong>独立预览 · 不含真实数据</strong>
@@ -145,7 +146,7 @@ export function ConsoleShell({ children, localOwner = false }: Readonly<{ childr
           {children}
         </main>
         <footer className="footer">
-          {localOwner ? 'Lanveriq · 本机授权只读 · 非生产环境' : 'Lanveriq · B+C 设计预览 · 尚未开放真实管理员登录、设备监控或操作'}
+          {localOwner ? (developmentEnrollment?'Lanveriq · 独立开发注册 · 非生产环境':'Lanveriq · 本机授权只读 · 非生产环境') : 'Lanveriq · B+C 设计预览 · 尚未开放真实管理员登录、设备监控或操作'}
         </footer>
       </div>
     </div>

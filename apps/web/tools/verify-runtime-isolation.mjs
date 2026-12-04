@@ -18,12 +18,13 @@ function within(path, parent) {
   return path === parent || path.startsWith(parent + sep);
 }
 
-// Only these three exact dev-suffix entry points are excluded as roots.
+// Only these four exact dev-suffix entry points are excluded as roots.
  // If a normal entry imports one, protectedModule still rejects the graph.
 const ownerEntries = new Set([
   'src/app/layout.owner.tsx',
   'src/app/(auth)/login/page.owner.tsx',
   'src/app/(console)/devices/page.owner.tsx',
+  'src/app/(console)/enrollment/page.owner.tsx',
 ]);
 function protectedModule(rel) {
   const path = rel.replaceAll('\\', '/');
