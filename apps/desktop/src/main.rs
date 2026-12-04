@@ -437,6 +437,24 @@ impl Render for Desktop {
                             this.recovery.cancel();
                             cx.notify();
                         }))))
+                .when(self.ordinary_recovery && matches!(recovery, RecoveryView::Blocked(_)), |panel| {
+                    let RecoveryView::Blocked(reason) = recovery else { return panel; };
+                    let idle = self.pairing == PairingState::Ready
+                        && self.ordinary_import == PairingState::Ready
+                        && self.ordinary_activation == PairingState::Ready
+                        && self.pairing_input.is_none() && self.import_input.is_none();
+                    panel.child(hint(reason.guidance(), cx))
+                        .child(Button::new("recovery-prepare-recheck").label("重新准备只读核验")
+                            .disabled(!idle)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if !this.ordinary_recovery || this.pairing != PairingState::Ready
+                                    || this.ordinary_import != PairingState::Ready
+                                    || this.ordinary_activation != PairingState::Ready
+                                    || this.pairing_input.is_some() || this.import_input.is_some() { return; }
+                                if this.recovery.prepare_blocked_recheck() { cx.notify(); }
+                            })))
+                        .child(hint("处理阻塞后可重新准备；必须再次勾选同意并点击核验，不会自动执行。", cx))
+                })
                 .child(hint("历史激活成功不是当前在线证明；未确认时保留原身份并请管理员核对。", cx))
                 .when(self.ordinary_recovery, |panel| panel.child(hint("仅独立批准回环开发配对；正式联网注册与激活仍未开放，不自动安装 Agent 或信任材料。", cx))));
         }

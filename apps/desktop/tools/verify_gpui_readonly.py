@@ -148,6 +148,16 @@ def validate(root=DESKTOP):
     main = (root / "src/main.rs").read_text()
     assert main.count("icon: Some(candidate_assets::window_icon()),") == 1
     assert 'if ordinary { inspect_local_enrollment_recovery_detailed() } else { (request_recovery_once(), None) }' in main
+    assert main.count('this.recovery.prepare_blocked_recheck()') == 1
+    recheck = main.split('Button::new("recovery-prepare-recheck")', 1)[1].split('.child(hint("处理阻塞后', 1)[0] if 'Button::new("recovery-prepare-recheck")' in main else ""
+    for anchor in ('!this.ordinary_recovery', 'this.pairing != PairingState::Ready',
+                   'this.ordinary_import != PairingState::Ready', 'this.ordinary_activation != PairingState::Ready',
+                   'this.pairing_input.is_some()', 'this.import_input.is_some()',
+                   'if this.recovery.prepare_blocked_recheck() { cx.notify(); }'):
+        assert anchor in recheck
+    assert 'begin()' not in recheck and 'background_spawn' not in recheck and 'consent(' not in recheck
+    recovery = (root / "src/enrollment_recovery.rs").read_text()
+    assert 'if !matches!(*self, Self::Blocked(_)) { return false; }' in recovery
     assert 'let ready = self.recovery == RecoveryView::Observed(RecoveryStatus::ReviewedLeaf);' in main
     assert '|| !this.ordinary_activation.begin()' in main
     assert 'if this.input_lifecycle && destination == Page::Enrollment' in main

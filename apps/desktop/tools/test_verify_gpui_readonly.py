@@ -194,6 +194,22 @@ class GPUIReadonlyTests(unittest.TestCase):
                 guard.validate(self.root)
             path.write_text(original)
 
+    def test_readonly_recheck_cannot_reset_or_bypass_business_states(self):
+        for path, old, new in (
+            ("src/main.rs", "|| this.ordinary_import != PairingState::Ready", "|| false"),
+            ("src/main.rs", "|| this.ordinary_activation != PairingState::Ready", "|| false"),
+            ("src/main.rs", "if this.recovery.prepare_blocked_recheck() { cx.notify(); }",
+             "if this.recovery.prepare_blocked_recheck() { this.recovery.consent(true); cx.notify(); }"),
+            ("src/enrollment_recovery.rs", "if !matches!(*self, Self::Blocked(_)) { return false; }",
+             "if false { return false; }"),
+        ):
+            target = self.root / path
+            original = target.read_text()
+            self.mutate(path, old, new)
+            with self.assertRaises(AssertionError):
+                guard.validate(self.root)
+            target.write_text(original)
+
     def test_process_refresh_rejected(self):
         self.mutate("src/system_summary.rs", "RefreshKind::new()", "RefreshKind::new_all()")
         with self.assertRaises(AssertionError):

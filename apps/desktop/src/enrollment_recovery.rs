@@ -35,6 +35,16 @@ pub enum RecoveryBlocker {
     DigestUnconfirmed, DataHomeUnavailable, QueryUnconfirmed,
 }
 impl RecoveryBlocker {
+    pub const fn guidance(self) -> &'static str {
+        match self {
+            Self::HostUnverified => "请使用已支持的 Linux 普通用户桌面；不要以 root 启动客户端。",
+            Self::AgentUnavailable => "请管理员核对现有受信 Agent 是否可用；不在客户端安装或替换程序。",
+            Self::ApprovalUnavailable => "请管理员核对本次只读核验的独立批准；不要复用配对、导入或激活批准。",
+            Self::DigestUnconfirmed => "请管理员核对已批准程序与摘要；不要自行更新摘要或跳过检查。",
+            Self::DataHomeUnavailable => "请核对现有用户数据目录；不要移动、删除或创建替代设备身份。",
+            Self::QueryUnconfirmed => "请管理员核对现有身份与核验结果；不要重新注册或自动重试业务操作。",
+        }
+    }
     pub const fn label(self) -> &'static str {
         match self {
             Self::HostUnverified => "本次核验未确认 · 本机环境或普通用户身份未核实",
@@ -74,6 +84,14 @@ impl RecoveryView {
             Some(reason) => Self::Blocked(reason),
             None => Self::Observed(status),
         };
+    }
+    /// A completed blocker has no actionable observation. Only re-arm a
+    /// fresh consent prompt; never invoke a query or restore a prior result.
+    /// The caller must additionally enforce the ordinary idle-action scope.
+    pub fn prepare_blocked_recheck(&mut self) -> bool {
+        if !matches!(*self, Self::Blocked(_)) { return false; }
+        *self = Self::Ready;
+        true
     }
     pub const fn can_cancel(self) -> bool {
         matches!(self, Self::Consented | Self::Running | Self::Observed(_) | Self::Blocked(_))
@@ -135,6 +153,36 @@ mod tests {
             view.finish_detailed(RecoveryStatus::ReviewedLeaf, Some(blocker));
             view.finish(RecoveryStatus::HistoricalAcceptance);
             assert_eq!(view, RecoveryView::Consumed);
+        }
+    }
+
+    #[test]
+    fn completed_blocker_recheck_requires_fresh_consent_and_cannot_reset_other_states() {
+        for initial in [RecoveryView::Unavailable, RecoveryView::Ready,
+                        RecoveryView::Consented, RecoveryView::Running,
+                        RecoveryView::Observed(RecoveryStatus::NotPrepared),
+                        RecoveryView::Observed(RecoveryStatus::HistoricalAcceptance),
+                        RecoveryView::Consumed] {
+            let mut view = initial;
+            assert!(!view.prepare_blocked_recheck());
+            assert_eq!(view, initial);
+        }
+        for reason in [RecoveryBlocker::HostUnverified, RecoveryBlocker::AgentUnavailable,
+                       RecoveryBlocker::ApprovalUnavailable, RecoveryBlocker::DigestUnconfirmed,
+                       RecoveryBlocker::DataHomeUnavailable, RecoveryBlocker::QueryUnconfirmed] {
+            assert!(!reason.guidance().is_empty());
+            let mut view = RecoveryView::Blocked(reason);
+            assert!(view.prepare_blocked_recheck());
+            assert_eq!(view, RecoveryView::Ready);
+            view.finish(RecoveryStatus::HistoricalAcceptance);
+            assert_eq!(view, RecoveryView::Ready);
+            assert!(!view.begin());
+            view.consent(true);
+            assert!(view.begin());
+            view.finish_detailed(RecoveryStatus::Unconfirmed, Some(reason));
+            assert_eq!(view, RecoveryView::Blocked(reason));
+            view.cancel();
+            assert!(!view.prepare_blocked_recheck());
         }
     }
 
