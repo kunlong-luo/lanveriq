@@ -14,6 +14,7 @@ export function StagedEnrollmentPanel({principal}:{principal:string}) {
   const [selection,setSelection]=useState<EnrollmentSelection|null>(null);
   const [cursor,setCursor]=useState<EnrollmentCursor>({});
   const [group,setGroup]=useState('');
+  const selectedGroup=selection?.groups.find(g=>g.id===group);
   const [device,setDevice]=useState('');
   const [review,setReview]=useState<EnrollmentReview|null>(null);
   const [receipt,setReceipt]=useState<EnrollmentReceipt|null>(null);
@@ -81,15 +82,15 @@ export function StagedEnrollmentPanel({principal}:{principal:string}) {
     if(controller.current)return;
     clearReview();setSelection(null);setGroup('');setDevice('');
     void run(c=>c.selection(next),data=>{
-      setCursor(next);setSelection(data);setGroup(data.groups[0]?.id??'');
+      setCursor(next);setSelection(data);
       setMessage(data.groups.length?'已获取当前授权分页。':
         next.groupsAfter?'本页已无授权设备组，可返回首页核对。':'没有可发起注册的授权设备组。');
     });
   }
   function issue(){
-    if(!selection?.groups.some(g=>g.id===group))return;
+    if(!selectedGroup||controller.current||receipt)return;
     clearReview();
-    void run(c=>c.issue(group),(value,started)=>{
+    void run(c=>c.issue(selectedGroup.id),(value,started)=>{
       const remaining=started+value.expires_in_seconds*1000-Date.now();
       if(remaining<=0){setMessage('凭据已过期，请重新发起。');return;}
       setReceipt(value);setMessage('已签发一次性凭据，设备尚未注册。');
@@ -135,9 +136,10 @@ export function StagedEnrollmentPanel({principal}:{principal:string}) {
       </div>}
       {selection&&selection.groups.length>0&&<section className="login-fields" aria-label="发起注册">
         <ConsoleSelect label="授权设备组" value={group} disabled={busy}
-          options={selection.groups.map(g=>({value:g.id,label:g.name}))}
+          options={[{value:'',label:'请选择授权设备组'},...selection.groups.map(g=>({value:g.id,label:g.name}))]}
           onChange={value=>{clearToken();setGroup(value);}}/>
-        <button type="button" className="primary-action" disabled={busy||!group||!!receipt} onClick={issue}>生成五分钟一次性注册凭据</button>
+        <p>{selectedGroup?'签发目标：'+selectedGroup.name+' · '+selectedGroup.id:'请明确选择目标设备组后再发起注册。'}</p>
+        <button type="button" className="primary-action" disabled={busy||!selectedGroup||!!receipt} onClick={issue}>生成五分钟一次性注册凭据</button>
         {receipt&&<div><p>告知版本：{receipt.policy_notice_version}；凭据仅显示一次，不会保存。</p>
           <output aria-label="一次性注册凭据">{receipt.token}</output>
           <button type="button" className="secondary-action" onClick={clearToken}>清除显示</button></div>}

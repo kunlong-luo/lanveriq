@@ -83,26 +83,49 @@ class BrowserEnrollment:
                   file=sys.stderr, flush=True)
             raise AssertionError("unexpected enrollment response")
 
-    def action(self, path, method, status, click):
+    def action(self, path, method, status, click, expected_body=None):
         with self.page.expect_response(lambda r: r.url == ORIGIN + path and r.request.method == method) as response:
             click()
         r = response.value
         self.require_response(r, status)
+        if expected_body is not None:
+            assert r.request.post_data_json == expected_body
         assert not self.rejected
         return r.json()
+
+    def assert_group_unselected(self):
+        expect(self.page.get_by_role("combobox", name="授权设备组")).to_have_text("请选择授权设备组")
+        expect(self.page.get_by_role("button", name="生成五分钟一次性注册凭据")).to_be_disabled()
+        expect(self.page.locator("output[aria-label='一次性注册凭据']")).to_have_count(0)
+
+    def choose_group(self, group):
+        self.page.get_by_role("combobox", name="授权设备组").click()
+        self.page.get_by_role("option", name=group["name"], exact=True).click()
+        expect(self.page.get_by_text("签发目标：" + group["name"] + " · " + group["id"],
+                                     exact=True)).to_be_visible()
+        expect(self.page.get_by_role("button", name="生成五分钟一次性注册凭据")).to_be_enabled()
 
     def selection(self):
         result = self.action("/api/v1/enrollments/selection", "GET", 200,
                              lambda: self.page.get_by_role("button", name="加载授权设备组与待审核设备").click())
         expect(self.page.get_by_text("已获取当前授权分页。", exact=True)).to_be_visible()
         expect(self.page.locator('[aria-label="注册分页"]')).to_be_visible()
+        if result["groups"]:
+            self.assert_group_unselected()
         return result
 
     def issue(self, group):
+        self.assert_group_unselected()
+        self.choose_group({"name": "SyntheticQA", "id": group})
         self.page.get_by_role("combobox", name="授权设备组").click()
-        self.page.get_by_role("option", name="SyntheticQA", exact=True).click()
+        self.page.get_by_role("option", name="请选择授权设备组", exact=True).click()
+        self.assert_group_unselected()
+        self.choose_group({"name": "SyntheticQA", "id": group})
         result = self.action("/api/v1/enrollments", "POST", 201,
-                             lambda: self.page.get_by_role("button", name="生成五分钟一次性注册凭据").click())
+                             lambda: self.page.get_by_role("button", name="生成五分钟一次性注册凭据").click(),
+                             expected_body={"group_id": group})
+        expect(self.page.get_by_text("签发目标：SyntheticQA · " + group, exact=True)).to_be_visible()
+        print("PASS: browser requires explicit group choice and displays exact issuance target", flush=True)
         expect(self.page.locator("output[aria-label='一次性注册凭据']")).to_be_visible()
         assert self.page.locator("output[aria-label='一次性注册凭据']").inner_text() == result["token"]
         self.page.get_by_role("button", name="清除显示").click()
@@ -221,7 +244,10 @@ class BrowserEnrollment:
                 assert request_headers.get("x-enrollment-pending-after") == pending_after
                 expect(self.page.get_by_text("已获取当前授权分页。", exact=True)).to_be_visible()
                 assert not self.rejected
-                return r.json()
+                data = r.json()
+                if data["groups"]:
+                    self.assert_group_unselected()
+                return data
 
             def click_page(label, group_after=None, pending_after=None):
                 return paced(lambda: request_page(label, group_after, pending_after))
@@ -234,6 +260,7 @@ class BrowserEnrollment:
             assert len(first_pending) == 100 and first["groupsTruncated"] and first["pendingTruncated"]
             assert all(p["groupId"] == owned[0] for p in first["pending"])
             # Select a real returned row, then use the actual pagination button.
+            self.choose_group(first["groups"][0])
             selected = first["pending"][0]
             self.page.get_by_role("combobox", name="待审核设备").click()
             self.page.get_by_role("option", name=selected["groupName"] + " · " + selected["deviceId"],
@@ -246,11 +273,13 @@ class BrowserEnrollment:
             assert more["pending"][0]["groupId"] == owned[0]
             expect(self.page.get_by_role("button", name="读取公有 CSR")).to_be_disabled()
             expect(self.page.locator("#pf01-public-csr")).to_have_count(0)
+            self.choose_group(more["groups"][0])
             second = click_page("下一页设备组", group_after=first_groups[-1])
             assert [g["id"] for g in second["groups"]] == expected_groups[100:]
             assert not second["groupsTruncated"] and second["pendingTruncated"]
             assert len(second["pending"]) == 100
             assert all(p["groupId"] == owned[-1] for p in second["pending"])
+            self.choose_group(second["groups"][0])
             second_more = click_page("本组页更多待审核设备", group_after=first_groups[-1],
                                      pending_after=second["pending"][-1]["deviceId"])
             assert second_more["groups"] == second["groups"]
