@@ -87,6 +87,39 @@ pub(crate) fn local_bundle_path(
     Some(data.join("lanveriq/enrollment/agent"))
 }
 
+// The ordinary XDG enrollment bundle and the existing local runtime store
+// are different layouts. An empty new bundle must not imply that an
+// existing data root is safe to pair. Check fixed sibling namespaces only;
+// never read, copy, migrate or delete legacy credentials or queues.
+// This is a selected-data-root refusal, not a host-wide inventory or grant.
+pub(crate) fn existing_runtime_namespaces_absent(bundle: &Path) -> bool {
+    let Some(parent) = bundle.parent() else {
+        return false;
+    };
+    let Some(root) = parent.parent() else {
+        return false;
+    };
+    if bundle != root.join("enrollment/agent")
+        || root.file_name() != Some(OsStr::new("lanveriq"))
+        || !root.is_absolute()
+        || fs::canonicalize(root).ok().as_deref() != Some(root)
+    {
+        return false;
+    }
+    ["agent", "pki"]
+        .iter()
+        .all(|name| matches!(present(&root.join(name)), Ok(false)))
+}
+
+fn inspect_ordinary_pairing_candidate(bundle: &Path) -> EnrollmentStatus {
+    let status = inspect_enrollment_status(bundle, None);
+    if status == EnrollmentStatus::NotPrepared && !existing_runtime_namespaces_absent(bundle) {
+        EnrollmentStatus::ReconciliationRequired
+    } else {
+        status
+    }
+}
+
 /// Explicit read-only CLI projection of the standard XDG enrollment store.
 /// No independently reviewed trust is available here: an imported leaf or
 /// acceptance record must not be elevated to an authenticated status.
@@ -104,7 +137,7 @@ pub fn inspect_local_enrollment_status(
     let Some(bundle) = local_bundle_path(data_home, home) else {
         return EnrollmentStatus::ReconciliationRequired;
     };
-    inspect_enrollment_status(&bundle, None)
+    inspect_ordinary_pairing_candidate(&bundle)
 }
 
 fn inspect(bundle: &Path, trust: Option<ReviewedTrust<'_>>) -> Option<EnrollmentStatus> {
@@ -234,6 +267,61 @@ mod tests {
         );
         assert!(bundle.join("device-p256-private.pem").is_file());
         assert!(!bundle.join("pending-device.json").exists());
+    }
+
+    #[test]
+    fn ordinary_empty_bundle_does_not_override_existing_runtime_namespaces() {
+        let dir = root();
+        let runtime_root = dir.path().join("lanveriq");
+        let parent = runtime_root.join("enrollment");
+        fs::create_dir_all(&parent).unwrap();
+        fs::set_permissions(&parent, fs::Permissions::from_mode(0o700)).unwrap();
+        let bundle = parent.join("agent");
+        assert!(existing_runtime_namespaces_absent(&bundle));
+        assert_eq!(
+            inspect_ordinary_pairing_candidate(&bundle),
+            EnrollmentStatus::NotPrepared
+        );
+        let legacy = runtime_root.join("agent");
+        fs::create_dir(&legacy).unwrap();
+        let marker = legacy.join("device-id.txt");
+        fs::write(&marker, b"existing-runtime-marker").unwrap();
+        assert!(!existing_runtime_namespaces_absent(&bundle));
+        assert_eq!(
+            inspect_ordinary_pairing_candidate(&bundle),
+            EnrollmentStatus::ReconciliationRequired
+        );
+        assert_eq!(fs::read(&marker).unwrap(), b"existing-runtime-marker");
+        assert!(!bundle.exists());
+
+        // A dangling legacy PKI symlink is presence, never proof of absence.
+        fs::remove_file(&marker).unwrap();
+        fs::remove_dir(&legacy).unwrap();
+        symlink(runtime_root.join("missing"), runtime_root.join("pki")).unwrap();
+        assert!(!existing_runtime_namespaces_absent(&bundle));
+        assert_eq!(
+            inspect_ordinary_pairing_candidate(&bundle),
+            EnrollmentStatus::ReconciliationRequired
+        );
+        assert!(fs::symlink_metadata(runtime_root.join("pki")).is_ok());
+        assert!(!bundle.exists());
+    }
+
+    #[test]
+    fn existing_runtime_refusal_does_not_hide_valid_pending_observation() {
+        let dir = root();
+        let runtime_root = dir.path().join("lanveriq");
+        let parent = runtime_root.join("enrollment");
+        fs::create_dir_all(&parent).unwrap();
+        fs::set_permissions(&parent, fs::Permissions::from_mode(0o700)).unwrap();
+        let bundle = parent.join("agent");
+        pending(&bundle);
+        fs::create_dir(runtime_root.join("agent")).unwrap();
+        assert!(!existing_runtime_namespaces_absent(&bundle));
+        assert_eq!(
+            inspect_ordinary_pairing_candidate(&bundle),
+            EnrollmentStatus::AwaitingReview
+        );
     }
 
     #[test]

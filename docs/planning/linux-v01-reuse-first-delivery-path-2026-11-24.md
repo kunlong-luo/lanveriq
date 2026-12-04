@@ -269,6 +269,10 @@ db95b26d 文档 4/4 SUCCESS（docs #47221587206、Next #47221587081、RD-2 #4722
 
 **本机产品交互第一步：** 现有普通 GPUI 核验的 RecoveryBlocker 已区分六类原因，但完成一次失败后只能关闭/重启客户端。本次新增六类固定脱敏处理建议及显式“重新准备只读核验”，仅普通模式、已完成 Blocked、pair/import/activate 全 Ready 且无输入时允许从 Blocked 返回 Ready；必须重新勾选同意并点击核验，绝不自动调用 Agent。不得从 Running/Observed/Consumed/Unavailable 重置，也不得重置业务事务、恢复已撤回结果或改变独立 pin/Agent/历史状态判定。新增 Rust 单元测试及源边界 mutation；CI PENDING。尚未本机验证，实际根因仍未知；已验旧状态和安全证据不得冒充新功能验收。本轮不创建 VM、不在真实宿主执行命令、不写任何身份/数据库/证书；具体本机写入保护方案尚待实现/验证，不提前要求用户配对或激活。5f5b3a25 push CI 首次查询无 run，36c50ac6 browser #47231818193 查询仍在途。PF-01 BLOCKED、71/100、G-05 FROZEN、PF-02 未开始、生产/发行 OFF。
 
+**2026-12-04 本机身份保护第一项（选定数据根旧运行时状态拒绝）：** 5f5b3a25 docs #47237480460、Next #47237479191、RD-2 #47237479119、preview #47237479107 最终 4/4 SUCCESS；d5677ad6 main 已提交，push workflows 查询空且 exact commit check-runs total_count=0，尚无该新 UI CI，不视为通过；36c50ac6 browser #47231818193 job 144700586900 查询仍在 Rust/Chromium 准备，不取消/重发。核对现有 tools/local-owner-heartbeat.py，旧本机运行时使用 XDG_DATA_HOME/lanveriq/agent（含 devices/<id>/outbox.db）及 pki/agent-identity.pem，另有 XDG_CONFIG_HOME/lanveriq/agent/device-identity.pem；新 PF-01 standard bundle 则是 XDG_DATA_HOME/lanveriq/enrollment/agent。此前仅新 bundle 不存在且父目录可信即可返回 NOT_PREPARED，不能证明旧运行时无身份。
+
+本轮仅强化普通 Agent 路径：enrollment_status.rs 新增固定选定数据根的 agent/pki sibling namespace absence 检查（精确 standard bundle、canonical lanveriq root、symlink_metadata；任何存在、dangling symlink 或错误拒绝）。普通 status 原拟 NOT_PREPARED 时遇旧状态转 RECONCILIATION_REQUIRED，保留已有 pending/历史等原核验路径；enrollment_local_pair.rs 在读取批准/一次性 token 前拒绝旧命名空间，并在既有批准/CA recheck 中再次核验。泛用 isolated fixture inspect 不变，wire codes/审批格式/信任/服务配置不变。新增 3 项 Rust 测试覆盖旧目录/marker 不变、dangling PKI、已存在 pending 仍可只读观察，以及实际普通 pair CLI handler 在旧状态时拒绝且无新 bundle。注意该检查只覆盖选定 XDG data root 的两个标准 namespace，不枚举 XDG_CONFIG_HOME、其他数据根、活跃进程或远端数据库，不能证明主机全局无身份或隔离写入批准；同 UID 并发不构成原子隔离。后续写动作仍须独立开发身份/记录和信任分离、逐次批准及清理验证，不移动、删除、替换现有材料。本轮未修改真实本机、未配对/导入/激活、未新增工具或文件，实际 CI PENDING。PF-01 BLOCKED、71/100、G-05 FROZEN、PF-02 未开始、生产/发行 OFF。
+
 #### 本机普通 GPUI 观察入口（2026-12-03，已观察；后续隔离验收未执行）
 下列原操作卡已完成首次观察（身份未确认时按原规则停止），仅保留为历史/后续确有必要时使用；当前无需重跑。从现有本机仓库根目录，普通用户执行一次（保留本机改动，不强制清理）：
  

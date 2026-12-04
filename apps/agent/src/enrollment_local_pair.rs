@@ -5,7 +5,10 @@ use crate::{
     enrollment_execution::EnrollmentExecution,
     enrollment_input::PairingToken,
     enrollment_local_review::{current_seconds, digest, read_protected_material},
-    enrollment_status::{EnrollmentStatus, inspect_enrollment_status, local_bundle_path},
+    enrollment_status::{
+        EnrollmentStatus, existing_runtime_namespaces_absent, inspect_enrollment_status,
+        local_bundle_path,
+    },
 };
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -135,6 +138,11 @@ pub async fn pair_local_loopback(
     let Some(bundle) = local_bundle_path(data_home, home) else {
         return false;
     };
+    // Never start a fresh ordinary pairing in a selected data root with
+    // legacy runtime state, even when the new enrollment bundle is absent.
+    if !existing_runtime_namespaces_absent(&bundle) {
+        return false;
+    }
     let Some(bytes) = read_protected_material(Path::new(APPROVAL), APPROVAL_LIMIT) else {
         return false;
     };
@@ -148,8 +156,9 @@ pub async fn pair_local_loopback(
         return false;
     };
     pair_approved(&bundle, &approval, &ca, reader, current_seconds, || {
-        read_protected_material(Path::new(APPROVAL), APPROVAL_LIMIT)
-            .is_some_and(|value| value == bytes)
+        existing_runtime_namespaces_absent(&bundle)
+            && read_protected_material(Path::new(APPROVAL), APPROVAL_LIMIT)
+                .is_some_and(|value| value == bytes)
             && read_protected_material(Path::new(SERVER_CA), CA_LIMIT)
                 .is_some_and(|value| value == ca)
     })
@@ -207,6 +216,24 @@ mod tests {
             );
         }
         assert!(parse_approval(b"[]", 1000, bundle, 100).is_none());
+    }
+
+    #[tokio::test]
+    async fn ordinary_pairing_refuses_existing_runtime_namespace_before_input() {
+        let parent = tempfile::tempdir().unwrap();
+        let runtime_root = parent.path().join("lanveriq");
+        let enrollment = runtime_root.join("enrollment");
+        fs::create_dir_all(&enrollment).unwrap();
+        fs::set_permissions(&enrollment, fs::Permissions::from_mode(0o700)).unwrap();
+        let legacy = runtime_root.join("agent");
+        fs::create_dir(&legacy).unwrap();
+        let marker = legacy.join("device-id.txt");
+        fs::write(&marker, b"existing-runtime-marker").unwrap();
+        assert!(
+            !pair_local_loopback(true, Some(parent.path().as_os_str()), None, Unreadable).await
+        );
+        assert!(!enrollment.join("agent").exists());
+        assert_eq!(fs::read(&marker).unwrap(), b"existing-runtime-marker");
     }
 
     #[tokio::test]
