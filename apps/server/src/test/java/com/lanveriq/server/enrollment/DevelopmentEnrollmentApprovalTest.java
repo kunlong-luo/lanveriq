@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -68,6 +69,71 @@ class DevelopmentEnrollmentApprovalTest {
             assertTrue(DevelopmentEnrollmentApproval.parse(bytes(bad), 1000, 100).isEmpty());
         }
         assertTrue(DevelopmentEnrollmentApproval.parse(null, 1000, 100).isEmpty());
+    }
+
+    private static String issueWire() {
+        return """
+                schema_version=1
+                purpose=development-issue-token
+                server_uid=1000
+                admin_id=%s
+                group_id=%s
+                session_version=3
+                baseline_not_before_unix=100
+                baseline_expires_unix=1000
+                approval_id=018f0000-0000-7000-8000-000000000003
+                notice_version=7
+                lifetime_seconds=300
+                not_before_unix=200
+                expires_unix=320
+                """.formatted(ADMIN, GROUP);
+    }
+
+    @Test
+    void issueApprovalBindsExactBaselineAndActionParameters() {
+        var baseline = DevelopmentEnrollmentApproval.parse(bytes(wire()), 1000, 200).orElseThrow();
+        var action = DevelopmentEnrollmentApproval.parseIssueToken(bytes(issueWire()), baseline, 200).orElseThrow();
+        assertEquals(baseline, action.baseline());
+        assertEquals(UUID.fromString("018f0000-0000-7000-8000-000000000003"), action.approvalId());
+        assertEquals("DevelopmentIssueTokenApproval[REDACTED]", action.toString());
+        assertTrue(action.matches(baseline.admin(), baseline.group(), 3, 7, Duration.ofMinutes(5)));
+        assertTrue(!action.matches(baseline.group(), baseline.group(), 3, 7, Duration.ofMinutes(5)));
+        assertTrue(!action.matches(baseline.admin(), baseline.admin(), 3, 7, Duration.ofMinutes(5)));
+        assertTrue(!action.matches(baseline.admin(), baseline.group(), 4, 7, Duration.ofMinutes(5)));
+        assertTrue(!action.matches(baseline.admin(), baseline.group(), 3, 8, Duration.ofMinutes(5)));
+        assertTrue(!action.matches(baseline.admin(), baseline.group(), 3, 7, Duration.ofSeconds(299)));
+        assertTrue(!action.matches(baseline.admin(), baseline.group(), 3, 7, Duration.ofSeconds(300, 1)));
+        assertTrue(DevelopmentEnrollmentApproval.parseIssueToken(bytes(issueWire()), baseline, 319).isPresent());
+        assertTrue(DevelopmentEnrollmentApproval.parseIssueToken(bytes(issueWire()), baseline, 320).isEmpty());
+        assertTrue(DevelopmentEnrollmentApproval.parseIssueToken(bytes(issueWire()), baseline, 199).isEmpty());
+    }
+
+    @Test
+    void issueApprovalRejectsDifferentBaselineAndMalformedRecords() {
+        var baseline = DevelopmentEnrollmentApproval.parse(bytes(wire()), 1000, 200).orElseThrow();
+        String good = issueWire();
+        for (String bad : List.of(wire(), "", good + "notice_version=7\n",
+                good.replace("development-issue-token", "development-register-certificate"),
+                good.replace("server_uid=1000", "server_uid=1001"),
+                good.replace(ADMIN, GROUP), good.replace(GROUP, ADMIN),
+                good.replace("session_version=3", "session_version=4"),
+                good.replace("baseline_not_before_unix=100", "baseline_not_before_unix=101"),
+                good.replace("baseline_expires_unix=1000", "baseline_expires_unix=999"),
+                good.replace("7000-8000-000000000003", "4000-8000-000000000003"),
+                good.replace("notice_version=7", "notice_version=0"),
+                good.replace("lifetime_seconds=300", "lifetime_seconds=301"),
+                good.replace("expires_unix=320", "expires_unix=321"),
+                good.replace("not_before_unix=200", "not_before_unix=99"),
+                good.replace("\n", "\r\n"), good.stripTrailing(),
+                "x".repeat(DevelopmentEnrollmentApproval.MAX_BYTES + 1))) {
+            assertTrue(DevelopmentEnrollmentApproval.parseIssueToken(bytes(bad), baseline, 200).isEmpty());
+        }
+        assertTrue(DevelopmentEnrollmentApproval.parseIssueToken(null, baseline, 200).isEmpty());
+        assertTrue(DevelopmentEnrollmentApproval.parseIssueToken(bytes(good), null, 200).isEmpty());
+        // A valid short action window cannot extend the baseline's token lifetime.
+        String late = good.replace("not_before_unix=200", "not_before_unix=701")
+                .replace("expires_unix=320", "expires_unix=800");
+        assertTrue(DevelopmentEnrollmentApproval.parseIssueToken(bytes(late), baseline, 701).isEmpty());
     }
 
     @Test

@@ -5,22 +5,28 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Internal Linux development baseline approval, independently managed by root.
- * This is NOT an action approval, bearer token, write permit or HTTP mount.
+ * Internal Linux development approval records, independently managed by root.
+ * A baseline is observation-only. An issue-token match is NOT consumption,
+ * a write permit or an HTTP mount.
  * No provisioner or path override: ordinary application configuration cannot
  * manufacture approval. Root/package updates are outside the threat model.
  */
 final class DevelopmentEnrollmentApproval {
     private static final Path APPROVAL =
             Path.of("/etc/lanveriq-server/enrollment-development-session.properties");
+    private static final Path ISSUE_TOKEN_APPROVAL =
+            Path.of("/etc/lanveriq-server/enrollment-development-issue-token.properties");
     static final int MAX_BYTES = 1024;
     private static final long MAX_WINDOW_SECONDS = 900;
+    private static final long MAX_ACTION_WINDOW_SECONDS = 120;
+    private static final long ISSUE_LIFETIME_SECONDS = 300;
 
     private DevelopmentEnrollmentApproval() {}
 
@@ -44,7 +50,39 @@ final class DevelopmentEnrollmentApproval {
         }
     }
 
-    // The only production caller uses the constant above. Package visibility
+    record IssueTokenApproval(Baseline baseline, UUID approvalId, long noticeVersion,
+                              long lifetimeSeconds, long notBefore, long expires) {
+        @Override public String toString() { return "DevelopmentIssueTokenApproval[REDACTED]"; }
+
+        boolean matches(UUID admin, UUID group, long sessionVersion,
+                        long notice, Duration lifetime) {
+            return baseline.admin().equals(admin) && baseline.group().equals(group)
+                    && baseline.sessionVersion() == sessionVersion
+                    && noticeVersion == notice && Duration.ofSeconds(lifetimeSeconds).equals(lifetime);
+        }
+    }
+
+    /**
+     * Observation only: no caller may treat a matching record as a consumed
+     * approval. A future transaction must lock/recheck the exact DB scope,
+     * durably consume the unique approval ID, and perform only the bound issue
+     * operation. No current service/controller invokes this method.
+     */
+    static Optional<IssueTokenApproval> currentIssueToken(UUID admin, UUID group,
+            long sessionVersion, long notice, Duration lifetime) {
+        var baseline = current();
+        if (baseline.isEmpty()) return Optional.empty();
+        var candidate = readProtected(ISSUE_TOKEN_APPROVAL).flatMap(bytes ->
+                parseIssueToken(bytes, baseline.get(), Instant.now().getEpochSecond()));
+        if (candidate.isEmpty() || !candidate.get().matches(admin, group, sessionVersion, notice, lifetime)
+                || current().filter(baseline.get()::equals).isEmpty()) return Optional.empty();
+        // Detect observed replacement/withdrawal or expiry, not atomic root/DB locking.
+        return readProtected(ISSUE_TOKEN_APPROVAL).flatMap(bytes ->
+                parseIssueToken(bytes, baseline.get(), Instant.now().getEpochSecond()))
+                .filter(candidate.get()::equals);
+    }
+
+    // Runtime readers use only the constants above. Package visibility
     // permits rejection tests without installing files into /etc.
     static Optional<byte[]> readProtected(Path path) {
         try {
@@ -92,11 +130,8 @@ final class DevelopmentEnrollmentApproval {
     // Canonical fixed-order ASCII properties, no duplicate/unknown fields,
     // escape syntax, comments, CRLF, whitespace or optional fields.
     static Optional<Baseline> parse(byte[] bytes, long uid, long now) {
-        if (bytes == null || bytes.length == 0 || bytes.length > MAX_BYTES
-                || uid <= 0 || uid >= 0xffffffffL || now < 0) return Optional.empty();
-        for (byte b : bytes) {
-            if (b != '\n' && (b < 0x20 || b > 0x7e)) return Optional.empty();
-        }
+        if (!canonicalAscii(bytes) || uid <= 0 || uid >= 0xffffffffL || now < 0)
+            return Optional.empty();
         try {
             String[] lines = new String(bytes, StandardCharsets.US_ASCII).split("\n", -1);
             if (lines.length != 9 || !lines[8].isEmpty()
@@ -116,6 +151,48 @@ final class DevelopmentEnrollmentApproval {
         } catch (RuntimeException ignored) {
             return Optional.empty();
         }
+    }
+
+    // Separate purpose and file: a baseline record cannot authorize issuance.
+    // Bind the complete baseline tuple, not just the administrator/group.
+    static Optional<IssueTokenApproval> parseIssueToken(byte[] bytes, Baseline baseline, long now) {
+        if (!canonicalAscii(bytes) || baseline == null || now < 0) return Optional.empty();
+        try {
+            String[] lines = new String(bytes, StandardCharsets.US_ASCII).split("\n", -1);
+            if (lines.length != 14 || !lines[13].isEmpty()
+                    || !lines[0].equals("schema_version=1")
+                    || !lines[1].equals("purpose=development-issue-token")) return Optional.empty();
+            var bound = new Baseline(decimal(value(lines[2], "server_uid")),
+                    uuid(value(lines[3], "admin_id")), uuid(value(lines[4], "group_id")),
+                    decimal(value(lines[5], "session_version")),
+                    decimal(value(lines[6], "baseline_not_before_unix")),
+                    decimal(value(lines[7], "baseline_expires_unix")));
+            UUID approvalId = uuid(value(lines[8], "approval_id"));
+            long notice = decimal(value(lines[9], "notice_version"));
+            long lifetime = decimal(value(lines[10], "lifetime_seconds"));
+            long notBefore = decimal(value(lines[11], "not_before_unix"));
+            long expires = decimal(value(lines[12], "expires_unix"));
+            if (!bound.equals(baseline) || bound.uid() <= 0 || bound.uid() >= 0xffffffffL
+                    || bound.notBefore() > now || bound.expires() <= now
+                    || bound.expires() <= bound.notBefore()
+                    || bound.expires() - bound.notBefore() > MAX_WINDOW_SECONDS
+                    || notice < 1 || lifetime != ISSUE_LIFETIME_SECONDS
+                    || notBefore < bound.notBefore() || notBefore > now || expires <= now
+                    || expires > bound.expires() || expires <= notBefore
+                    || expires - notBefore > MAX_ACTION_WINDOW_SECONDS
+                    || bound.expires() - now < lifetime) return Optional.empty();
+            return Optional.of(new IssueTokenApproval(bound, approvalId, notice, lifetime, notBefore, expires));
+        } catch (RuntimeException ignored) {
+            return Optional.empty();
+        }
+    }
+
+    private static boolean canonicalAscii(byte[] bytes) {
+        if (bytes == null || bytes.length == 0 || bytes.length > MAX_BYTES) return false;
+        for (byte b : bytes) {
+            if (b != '\n' && (b < 0x20 || b > 0x7e)) return false;
+        }
+        return true;
     }
 
     private static String value(String line, String key) {

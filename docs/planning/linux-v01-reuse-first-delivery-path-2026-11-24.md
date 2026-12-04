@@ -311,6 +311,8 @@ cargo +1.100.0 run --locked --offline --manifest-path apps/desktop/Cargo.toml
 
 ### 正式发行工作（暂缓，不豁免）
 
+**2026-12-04 限时基线审批最终验收及独立签发动作候选：** 0fa03ec54 9/9 SUCCESS（Server #47247223176 job 144753457254 BUILD SUCCESSFUL、PG18 compile #47247223251、真实 TLS #47247223196、browser #47247223156、Batch A #47247223134、Next #47247223275、docs #47247223286、RD-2 #47247223143、preview #47247223132）。复用 DevelopmentEnrollmentApproval 的固定 root 文件保护、canonical ASCII 和 non-root/CI 拒绝；新增独立 issue-token 文件记录，绑定完整 baseline tuple、UUIDv7 approval_id、实际 actor/group/session、公告版本、既有 Web 固定 300s TTL 与独立最多 120s 窗口；拒绝 token 生命周期超出 baseline 剩余期限、不同 purpose、重置基线/错 scope/版本/参数/时限。再次读取 baseline 和动作记录只作观察，不等于事务原子授权、持久消费或防重放。扩展原 JUnit 文件，CI PENDING；不挂 HTTP，不调用现有签发事务，无新目录、文件、表、迁移、配置开关或工具。下一步复用真实签发事务，在锁内重核唯一空组/actor/session/资源归属及独立审批，并设计持久单次消费和失败/并发负测；之后才扩展 pairing、带审计写入的 review、register 和 activate。实际本机执行 UID/数据根/信任隔离和完整普通 GPUI NOT RUN，未触碰现有数据库、身份或证书。PF-01 BLOCKED、71/100、G-05 FROZEN、PF-02 未开始、生产/发行 OFF。
+
 G-05 恢复须重新获得独立图形 VM 范围与信任交接、真实产品逐次 Polkit 授权、完整锁内事务和生命周期验收；正式发行还需独立 signer/见证/可信时间/撤销/高水位、COSMIC L3 与 G-01～10 全部适用 Gate 的独立批准。G-02/G-08 外部 WORM/物理 DR 等真实验收不因调整优先级而取消。不得用产品功能 DONE 替代任一发行门禁。旧优先级及完整证据见 [冻结前固定路线](https://github.com/kunlong-luo/lanveriq/blob/9cfc139c31a773ff600238cf6de76ef17ed484f6/docs/planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。
 
 ## 开发/文档治理
