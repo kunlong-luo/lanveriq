@@ -96,6 +96,27 @@ public class EnrollmentSelectionService {
         }
     }
 
+    /**
+     * Connect independent, bounded root approval to the existing empty-scope
+     * database observation. The file is reread after the SQL query, so a
+     * removed, replaced or expired approval denies the baseline. Still no
+     * write authorization, reservation or HTTP endpoint.
+     */
+    @Transactional(readOnly = true)
+    public void requireApprovedDevelopmentBaseline() {
+        var approval = DevelopmentEnrollmentApproval.current().orElseThrow(() ->
+                new AccessDeniedException("Development enrollment scope not ready"));
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !(auth.getPrincipal() instanceof AdminPrincipal admin)
+                || admin.sessionVersion() != approval.sessionVersion()) {
+            throw new AccessDeniedException("Development enrollment scope not ready");
+        }
+        requireEmptyDevelopmentScope(approval.admin(), approval.group());
+        if (DevelopmentEnrollmentApproval.current().filter(approval::equals).isEmpty()) {
+            throw new AccessDeniedException("Development enrollment scope not ready");
+        }
+    }
+
     @Transactional(readOnly = true)
     public Selection current() {
         return page(null, null);
