@@ -153,6 +153,96 @@ class PostgreSqlCertificateRegistrationIT {
     }
 
     @Test
+    void emptyDevelopmentScopeRequiresExactExclusiveLiveActorAndEmptyGroup() {
+        // Keep the existing populated group/device intact; use separate fresh
+        // synthetic rows. Never call the owner host or provision a real group.
+        UUID[] candidate = transaction().execute(ignored -> {
+            UUID group = (UUID) manager.createNativeQuery("""
+                    INSERT INTO device_groups(name) VALUES(:name) RETURNING id
+                    """).setParameter("name", "dev-scope-" + UUID.randomUUID()).getSingleResult();
+            UUID actor = (UUID) manager.createNativeQuery("""
+                    INSERT INTO users(normalized_login,password_hash)
+                    VALUES(:login,'synthetic-not-an-authentication-secret') RETURNING id
+                    """).setParameter("login", "dev-scope." + UUID.randomUUID()).getSingleResult();
+            manager.createNativeQuery("""
+                    INSERT INTO user_role_scopes(user_id,role_id,device_group_id)
+                    SELECT :actor,id,:group FROM roles WHERE code='owner_security_admin'
+                    """).setParameter("actor", actor).setParameter("group", group).executeUpdate();
+            return new UUID[]{actor, group};
+        });
+        UUID actor = candidate[0], group = candidate[1];
+        assertThrows(AccessDeniedException.class,
+                () -> selection.requireEmptyDevelopmentScope(actor, group));
+        AdminPrincipal principal = Mockito.mock(AdminPrincipal.class);
+        Mockito.when(principal.isEnabled()).thenReturn(true);
+        Mockito.when(principal.userId()).thenReturn(actor);
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of()));
+        try {
+            selection.requireEmptyDevelopmentScope(actor, group);
+            assertThrows(AccessDeniedException.class,
+                    () -> selection.requireEmptyDevelopmentScope(adminId, group));
+            assertThrows(AccessDeniedException.class,
+                    () -> selection.requireEmptyDevelopmentScope(actor, groupId));
+            assertThrows(AccessDeniedException.class,
+                    () -> selection.requireEmptyDevelopmentScope(actor, UUID.randomUUID()));
+            rejectDevelopmentScopeMutation(actor, group, () -> manager.createNativeQuery("""
+                    INSERT INTO user_role_scopes(user_id,role_id,device_group_id)
+                    SELECT :actor,id,:group FROM roles WHERE code='security_auditor'
+                    """).setParameter("actor", actor).setParameter("group", group).executeUpdate());
+            rejectDevelopmentScopeMutation(actor, group, () -> manager.createNativeQuery("""
+                    INSERT INTO user_role_scopes(user_id,role_id,device_group_id)
+                    SELECT :actor,id,:group FROM roles WHERE code='owner_security_admin'
+                    """).setParameter("actor", actor).setParameter("group", groupId).executeUpdate());
+            rejectDevelopmentScopeMutation(actor, group, () -> manager.createNativeQuery("""
+                    INSERT INTO user_role_scopes(user_id,role_id,device_group_id)
+                    SELECT :actor,id,:group FROM roles WHERE code='it_operator'
+                    """).setParameter("actor", adminId).setParameter("group", group).executeUpdate());
+            rejectDevelopmentScopeMutation(actor, group, () -> manager.createNativeQuery("""
+                    INSERT INTO user_data_grants(user_id,device_group_id,classification,granted_by)
+                    VALUES(:actor,:group,'internal_operational',:actor)
+                    """).setParameter("actor", actor).setParameter("group", group).executeUpdate());
+            rejectDevelopmentScopeMutation(actor, group, () -> manager.createNativeQuery("""
+                    UPDATE users SET session_version=session_version+1 WHERE id=:actor
+                    """).setParameter("actor", actor).executeUpdate());
+            rejectDevelopmentScopeMutation(actor, group, () -> manager.createNativeQuery("""
+                    UPDATE users SET disabled_at=clock_timestamp() WHERE id=:actor
+                    """).setParameter("actor", actor).executeUpdate());
+            rejectDevelopmentScopeMutation(actor, group, () -> manager.createNativeQuery("""
+                    INSERT INTO devices(group_id,enrollment_state) VALUES(:group,'retired')
+                    """).setParameter("group", group).executeUpdate());
+            rejectDevelopmentScopeMutation(actor, group, () -> manager.createNativeQuery("""
+                    INSERT INTO enrollment_tokens(token_sha256,group_id,policy_notice_version,
+                        expires_at,consumed_at,created_by)
+                    VALUES(decode(:digest,'hex'),:group,1,
+                        clock_timestamp()-INTERVAL '1 minute',clock_timestamp()-INTERVAL '2 minutes',:actor)
+                    """).setParameter("digest", UUID.randomUUID().toString().replace("-", "")
+                            + UUID.randomUUID().toString().replace("-", ""))
+                    .setParameter("group", group).setParameter("actor", actor).executeUpdate());
+            selection.requireEmptyDevelopmentScope(actor, group);
+            assertEquals("pending_certificate", manager.createNativeQuery("""
+                    SELECT enrollment_state FROM devices WHERE id=:device
+                    """).setParameter("device", deviceId).getSingleResult());
+            assertEquals(0L, count("credentials"));
+            assertEquals(0L, count("audit"));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    private void rejectDevelopmentScopeMutation(UUID actor, UUID group, Runnable mutation) {
+        // Each synthetic negative is rolled back. The check observes the same
+        // transaction snapshot and must not leave any fixture mutation behind.
+        transaction().executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            mutation.run();
+            assertThrows(AccessDeniedException.class,
+                    () -> selection.requireEmptyDevelopmentScope(actor, group));
+        });
+        selection.requireEmptyDevelopmentScope(actor, group);
+    }
+
+    @Test
     void enrollmentSelectionIncludesEmptyOwnedGroupAndExcludesOtherGroupsAndExpiredRequests() {
         UUID empty = transaction().execute(ignored -> {
             UUID id = (UUID) manager.createNativeQuery("""

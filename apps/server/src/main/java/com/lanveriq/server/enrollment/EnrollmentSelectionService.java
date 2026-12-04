@@ -38,6 +38,64 @@ public class EnrollmentSelectionService {
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean groupsTruncated,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean pendingTruncated) {}
 
+    /**
+     * Read-only baseline for a future independently approved development
+     * enrollment session. The expected IDs must come from that approval,
+     * not an arbitrary browser selection. This is an observation at one
+     * SQL snapshot, NOT a grant, reservation, or write authorization.
+     * No HTTP adapter currently calls it. All later actions must independently
+     * validate the approved scope, session expiry and resource custody.
+     */
+    @Transactional(readOnly = true)
+    public void requireEmptyDevelopmentScope(UUID expectedAdmin, UUID expectedGroup) {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (expectedAdmin == null || expectedGroup == null || auth == null
+                || !auth.isAuthenticated()
+                || !(auth.getPrincipal() instanceof AdminPrincipal admin)
+                || !admin.isEnabled() || !expectedAdmin.equals(admin.userId())) {
+            throw new AccessDeniedException("Development enrollment scope not ready");
+        }
+        // One statement, no writes, no returned identifiers or credential data.
+        // Empty means no device of ANY state and no token, even expired/used.
+        // Reject other actors or roles on the group and other grants of this
+        // actor. Never treat the old owner-test group as a fresh session.
+        Object ready = manager.createNativeQuery("""
+                SELECT EXISTS (
+                    SELECT 1 FROM users u
+                    JOIN user_role_scopes s ON s.user_id=u.id
+                    JOIN roles r ON r.id=s.role_id
+                    JOIN device_groups g ON g.id=s.device_group_id
+                    WHERE u.id=:actor AND g.id=:group
+                      AND u.disabled_at IS NULL AND u.session_version=:session
+                      AND u.normalized_login<>'local-test-admin'
+                      AND g.name<>'local-test-devices'
+                      AND r.code='owner_security_admin'
+                      AND NOT EXISTS (
+                        SELECT 1 FROM user_role_scopes other
+                        WHERE (other.user_id=u.id OR other.device_group_id=g.id)
+                          AND (other.user_id<>u.id OR other.device_group_id<>g.id
+                               OR other.role_id<>s.role_id)
+                      )
+                      AND NOT EXISTS (
+                        SELECT 1 FROM user_data_grants dg
+                        WHERE (dg.user_id=u.id OR dg.device_group_id=g.id)
+                          AND dg.revoked_at IS NULL
+                      )
+                      AND NOT EXISTS (SELECT 1 FROM devices d WHERE d.group_id=g.id)
+                      AND NOT EXISTS (
+                        SELECT 1 FROM enrollment_tokens t
+                        WHERE t.group_id=g.id OR t.created_by=u.id
+                      )
+                )
+                """).setParameter("actor", expectedAdmin)
+                .setParameter("group", expectedGroup)
+                .setParameter("session", admin.sessionVersion())
+                .getSingleResult();
+        if (!Boolean.TRUE.equals(ready)) {
+            throw new AccessDeniedException("Development enrollment scope not ready");
+        }
+    }
+
     @Transactional(readOnly = true)
     public Selection current() {
         return page(null, null);

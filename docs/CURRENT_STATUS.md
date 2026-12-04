@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-**PF-01 当前交接（2026-12-04）：** 本机优先、保护旧身份/数据/信任。75065a9a 9/9 CI SUCCESS；70e2b284 Agent 108/108；4e11d2ab [真实 Chromium #47242064356](https://github.com/kunlong-luo/lanveriq/actions/runs/47242064356) 明确选组、签发、激活和清理 PASS。e52806fb 治理修复 4/4 SUCCESS（旧失败/取消保留）。本轮普通 dev/test（含 mtls 叠加）拒绝配置覆盖开启注册 HTTP，源码及负测 CI PENDING；独立开发写会话尚未实现，普通 GPUI 完整注册 NOT RUN。下一步复验新启动保护并推进精确组/身份隔离；不新增持久库/Redis 或强制 VM。详见[唯一 ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF-01 BLOCKED、71/100、Gate 0/10。
+**PF-01 当前交接（2026-12-04）：** 本机优先、保护旧身份/数据/信任。75065a9a 9/9 CI SUCCESS；70e2b284 Agent 108/108；4e11d2ab [Chromium #47242064356](https://github.com/kunlong-luo/lanveriq/actions/runs/47242064356) 明确选组及注册/激活/清理 PASS；e52806fb 治理 4/4 SUCCESS；2cbbb844 启动保护 7/7 SUCCESS，PG18/Redis #47244913470 实测 12 类、至少 152 PASS。新增精确开发组/管理员空白基线只读预检，未挂载 HTTP，CI PENDING；独立写会话与完整 GPUI NOT RUN。下一步验证新 PG18 负测并推进逐次批准/期限/身份与信任隔离，不新增库/Redis 或强制 VM。详见[唯一 ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF-01 BLOCKED、71/100、Gate 0/10。
 
 **工程配置维护（2026-12-03）：** dev/test/prod（prod 拒绝启动）、显式 mTLS profile；40f2f4ee 8/8 CI SUCCESS，45853ec2 配置元数据检查经同源码 b00450ce 单元 #47030501060 SUCCESS。Gradle、Actuator、HikariCP、查询预算及历史失败见[工程标准](development/standards.md)；生产容量/依赖独立审信未验。
 
