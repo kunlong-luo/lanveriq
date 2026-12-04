@@ -53,7 +53,10 @@ fn parse_approval(bytes: &[u8], owner: u32, bundle: &Path, now: u64) -> Option<A
     if owner == 0
         || owner == u32::MAX
         || approval.uid != owner
-        || !matches!((approval.schema_version, &approval.development), (1, None) | (2, Some(_)))
+        || !matches!(
+            (approval.schema_version, &approval.development),
+            (1, None) | (2, Some(_))
+        )
         || approval.device_id.get_version_num() != 7
         || approval.device_id.get_variant() != uuid::Variant::RFC4122
         || approval.development.as_ref().is_some_and(|binding| {
@@ -161,16 +164,25 @@ pub async fn activate_local_loopback(
     let Some(ca) = read_protected_material(Path::new(SERVER_CA), 16384) else {
         return false;
     };
-    let permits = || current_seconds().is_some_and(|now| {
-        permits_local_write(&bundle, meta.uid(), approval.development.as_ref(),
-            "development-activate", approval.expires_unix, now)
-    });
+    let permits = || {
+        current_seconds().is_some_and(|now| {
+            permits_local_write(
+                &bundle,
+                meta.uid(),
+                approval.development.as_ref(),
+                "development-activate",
+                approval.expires_unix,
+                now,
+            )
+        })
+    };
     if !permits() {
         return false;
     }
     activate_approved(&bundle, &approval, &ca, reader, current_seconds, || {
         permits()
-            && read_protected_material(Path::new(APPROVAL), 4096).is_some_and(|value| value == bytes)
+            && read_protected_material(Path::new(APPROVAL), 4096)
+                .is_some_and(|value| value == bytes)
             && read_protected_material(Path::new(SERVER_CA), 16384).is_some_and(|value| value == ca)
     })
     .await

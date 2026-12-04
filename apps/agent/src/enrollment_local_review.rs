@@ -64,21 +64,36 @@ pub(crate) struct DevelopmentWriteBinding {
 
 impl DevelopmentWriteBinding {
     pub(crate) fn valid(&self, purpose: &str, uid: u32, expires: u64, now: u64) -> bool {
-        let ids = [self.approval_id, self.prepare_approval_id, self.pair_approval_id];
+        let ids = [
+            self.approval_id,
+            self.prepare_approval_id,
+            self.pair_approval_id,
+        ];
         self.purpose == purpose
-            && uid != 0 && uid != u32::MAX
-            && self.original_uid != 0 && self.original_uid != u32::MAX
+            && uid != 0
+            && uid != u32::MAX
+            && self.original_uid != 0
+            && self.original_uid != u32::MAX
             && self.original_uid != uid
-            && ids.iter().all(|id| id.get_version_num() == 7 && id.get_variant() == uuid::Variant::RFC4122)
-            && ids[0] != ids[1] && ids[0] != ids[2] && ids[1] != ids[2]
-            && digest(&self.bundle_path_sha256) && digest(&self.csr_sha256) && digest(&self.spki_sha256)
-            && self.not_before_unix > 0 && self.not_before_unix <= now && now < expires
+            && ids
+                .iter()
+                .all(|id| id.get_version_num() == 7 && id.get_variant() == uuid::Variant::RFC4122)
+            && ids[0] != ids[1]
+            && ids[0] != ids[2]
+            && ids[1] != ids[2]
+            && digest(&self.bundle_path_sha256)
+            && digest(&self.csr_sha256)
+            && digest(&self.spki_sha256)
+            && self.not_before_unix > 0
+            && self.not_before_unix <= now
+            && now < expires
             && expires - self.not_before_unix <= 120
     }
 
     fn matches(&self, bundle: &Path, uid: u32) -> bool {
         bundle.is_absolute()
-            && self.bundle_path_sha256 == format!("{:x}", Sha256::digest(bundle.as_os_str().as_bytes()))
+            && self.bundle_path_sha256
+                == format!("{:x}", Sha256::digest(bundle.as_os_str().as_bytes()))
             && reopen_development_pair_lineage(bundle).is_ok_and(|(prepared, pair)| {
                 prepared.uid == uid
                     && prepared.original_uid == self.original_uid
@@ -93,12 +108,18 @@ impl DevelopmentWriteBinding {
 /// Only unmarked legacy synthetic candidates may retain v1 compatibility.
 /// A v2 approval cannot be downgraded or attached to an unprepared bundle.
 pub(crate) fn permits_local_write(
-    bundle: &Path, uid: u32, development: Option<&DevelopmentWriteBinding>,
-    purpose: &str, expires: u64, now: u64,
+    bundle: &Path,
+    uid: u32,
+    development: Option<&DevelopmentWriteBinding>,
+    purpose: &str,
+    expires: u64,
+    now: u64,
 ) -> bool {
     existing_runtime_namespaces_absent(bundle)
         && match development {
-            Some(binding) => binding.valid(purpose, uid, expires, now) && binding.matches(bundle, uid),
+            Some(binding) => {
+                binding.valid(purpose, uid, expires, now) && binding.matches(bundle, uid)
+            }
             None => development_markers_absent(bundle) && now < expires,
         }
 }
@@ -162,8 +183,10 @@ fn parse_approval(bytes: &[u8], owner: u32, now: u64) -> Option<Approval> {
         return None;
     }
     let approval: Approval = serde_json::from_slice(bytes).ok()?;
-    if !matches!((approval.schema_version, &approval.development), (1, None) | (2, Some(_)))
-        || owner == 0
+    if !matches!(
+        (approval.schema_version, &approval.development),
+        (1, None) | (2, Some(_))
+    ) || owner == 0
         || owner == u32::MAX
         || approval.uid != owner
         || approval.device_id.get_version_num() != 7
@@ -210,23 +233,36 @@ pub(crate) fn read_protected_material(path: &Path, limit: usize) -> Option<Vec<u
     let before = fs::symlink_metadata(path).ok()?;
     let file = fs::File::open(path).ok()?;
     let same = |a: &fs::Metadata, b: &fs::Metadata| {
-        a.is_file() && b.is_file() && a.uid() == 0 && b.uid() == 0
-            && a.dev() == b.dev() && a.ino() == b.ino() && a.mode() == b.mode()
-            && a.nlink() == 1 && b.nlink() == 1 && a.len() == b.len()
-            && a.mtime() == b.mtime() && a.mtime_nsec() == b.mtime_nsec()
-            && a.ctime() == b.ctime() && a.ctime_nsec() == b.ctime_nsec()
+        a.is_file()
+            && b.is_file()
+            && a.uid() == 0
+            && b.uid() == 0
+            && a.dev() == b.dev()
+            && a.ino() == b.ino()
+            && a.mode() == b.mode()
+            && a.nlink() == 1
+            && b.nlink() == 1
+            && a.len() == b.len()
+            && a.mtime() == b.mtime()
+            && a.mtime_nsec() == b.mtime_nsec()
+            && a.ctime() == b.ctime()
+            && a.ctime_nsec() == b.ctime_nsec()
             && matches!(a.mode() & 0o7777, 0o644 | 0o444)
     };
     if !same(&before, &file.metadata().ok()?) {
         return None;
     }
     let mut bytes = Vec::new();
-    (&file).take(limit as u64 + 1).read_to_end(&mut bytes).ok()?;
+    (&file)
+        .take(limit as u64 + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
     let after = file.metadata().ok()?;
-    (bytes.len() <= limit && bytes.len() as u64 == before.len()
+    (bytes.len() <= limit
+        && bytes.len() as u64 == before.len()
         && same(&before, &after)
         && same(&after, &fs::symlink_metadata(path).ok()?))
-        .then_some(bytes)
+    .then_some(bytes)
 }
 
 pub(crate) fn current_seconds() -> Option<u64> {
@@ -407,15 +443,25 @@ pub fn import_local_reviewed_leaf(
         let bundle = local_bundle_path(data_home, home)?;
         let bytes = read_protected_approval(Path::new(APPROVAL_PATH))?;
         let approval = parse_approval(&bytes, owner, current_seconds()?)?;
-        let permits = || current_seconds().is_some_and(|now| {
-            permits_local_write(&bundle, owner, approval.development.as_ref(),
-                "development-import", approval.expires_unix, now)
-        });
+        let permits = || {
+            current_seconds().is_some_and(|now| {
+                permits_local_write(
+                    &bundle,
+                    owner,
+                    approval.development.as_ref(),
+                    "development-import",
+                    approval.expires_unix,
+                    now,
+                )
+            })
+        };
         if !permits() {
             return None;
         }
         import_approved(&bundle, &approval, owner, reader, current_seconds, || {
-            permits() && read_protected_approval(Path::new(APPROVAL_PATH)).is_some_and(|value| value == bytes)
+            permits()
+                && read_protected_approval(Path::new(APPROVAL_PATH))
+                    .is_some_and(|value| value == bytes)
         })
     })();
     result.is_some()
@@ -493,7 +539,8 @@ mod tests {
         let receipt: PendingPairingReceipt = serde_json::from_value(serde_json::json!({
             "schema_version":1, "device_id":device, "request_id":uuid::Uuid::now_v7(),
             "enrollment_state":"pending_certificate", "server_time":"2026-12-02T00:00:00Z"
-        })).unwrap();
+        }))
+        .unwrap();
         let wire = serde_json::json!({
             "schema_version":2, "uid":owner, "device_id":device,
             "leaf_sha256":"a".repeat(64), "issuer_pem_sha256":"b".repeat(64),
@@ -506,35 +553,59 @@ mod tests {
                 "not_before_unix":100
             }
         });
-        let parsed = parse_approval(&serde_json::to_vec(&wire).unwrap(),owner,100).unwrap();
-        let valid = |a: &Approval, now| permits_local_write(
-            &bundle, owner, a.development.as_ref(), "development-import", a.expires_unix, now);
+        let parsed = parse_approval(&serde_json::to_vec(&wire).unwrap(), owner, 100).unwrap();
+        let valid = |a: &Approval, now| {
+            permits_local_write(
+                &bundle,
+                owner,
+                a.development.as_ref(),
+                "development-import",
+                a.expires_unix,
+                now,
+            )
+        };
         assert!(!valid(&parsed, 100)); // attempt alone is not a pairing receipt
-        save_pending_receipt(&bundle,&receipt).unwrap();
+        save_pending_receipt(&bundle, &receipt).unwrap();
         let key = fs::read(bundle.join("device-p256-private.pem")).unwrap();
-        assert!(valid(&parsed,100));
-        assert!(!valid(&parsed,220));
-        assert!(!permits_local_write(&bundle,owner,None,"development-import",220,100));
-        assert!(!permits_local_write(&bundle,owner,parsed.development.as_ref(),
-            "development-activate",220,100));
-        for (field,value) in [
-            ("pair_approval_id",serde_json::json!(uuid::Uuid::now_v7())),
-            ("csr_sha256",serde_json::json!("0".repeat(64))),
-            ("spki_sha256",serde_json::json!("0".repeat(64))),
-            ("bundle_path_sha256",serde_json::json!("0".repeat(64))),
+        assert!(valid(&parsed, 100));
+        assert!(!valid(&parsed, 220));
+        assert!(!permits_local_write(
+            &bundle,
+            owner,
+            None,
+            "development-import",
+            220,
+            100
+        ));
+        assert!(!permits_local_write(
+            &bundle,
+            owner,
+            parsed.development.as_ref(),
+            "development-activate",
+            220,
+            100
+        ));
+        for (field, value) in [
+            ("pair_approval_id", serde_json::json!(uuid::Uuid::now_v7())),
+            ("csr_sha256", serde_json::json!("0".repeat(64))),
+            ("spki_sha256", serde_json::json!("0".repeat(64))),
+            ("bundle_path_sha256", serde_json::json!("0".repeat(64))),
         ] {
-            let mut wrong=wire.clone();
-            wrong["development"][field]=value;
-            let bad=parse_approval(&serde_json::to_vec(&wrong).unwrap(),owner,100).unwrap();
-            assert!(!valid(&bad,100));
+            let mut wrong = wire.clone();
+            wrong["development"][field] = value;
+            let bad = parse_approval(&serde_json::to_vec(&wrong).unwrap(), owner, 100).unwrap();
+            assert!(!valid(&bad, 100));
         }
-        let legacy=data.path().join("lanveriq/pki");
+        let legacy = data.path().join("lanveriq/pki");
         fs::create_dir(&legacy).unwrap();
-        let marker=legacy.join("original-marker");
-        fs::write(&marker,b"original").unwrap();
-        assert!(!valid(&parsed,100));
-        assert_eq!(fs::read(&marker).unwrap(),b"original");
-        assert_eq!(fs::read(bundle.join("device-p256-private.pem")).unwrap(),key);
+        let marker = legacy.join("original-marker");
+        fs::write(&marker, b"original").unwrap();
+        assert!(!valid(&parsed, 100));
+        assert_eq!(fs::read(&marker).unwrap(), b"original");
+        assert_eq!(
+            fs::read(bundle.join("device-p256-private.pem")).unwrap(),
+            key
+        );
     }
 
     #[test]
