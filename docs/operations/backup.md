@@ -72,3 +72,182 @@ Corrupt DB, incomplete backup, migration failure, missing volume, lost media fil
 - [D4-C18g 管理域分离与 WORM-01～11 批准/验收方案](../security/independent-worm-custody-acceptance-d4-c18g-2026-11-22.md) 和 [D4-C18j 介质毁坏、签发/ACK、高水位与恢复故障矩阵](../security/independent-worm-lab-execution-package-d4-c18j-2026-11-23.md) 均是 **NOT RUN** 的实物/跨域实验，不允许以 CI 通过替代签收。
 
 文档优先级：[当前事实](../CURRENT_STATUS.md) → [唯一发布门禁](../planning/release-gap-register.md) → 本操作边界 → 各 dated 证据。**G-02/G-08 OPEN；v0.1 NOT RELEASE READY。**
+
+
+## PF-01 本机 V30 至 V34 迁移（2026-12-04，已获限定批准）
+
+维护者已明确批准备份并验证现有 Lanveriq PostgreSQL 数据库、Flyway V30→V34，保护原业务数据/设备身份/证书，生产及正式发行 OFF。仅适用于维护者当前自有本机，不是 G-08 或正式生产操作卡。原始 V30/零失败为 owner-reported；迁移与真实备份恢复结果尚 NOT RUN。使用实际原生 pg_dump/pg_restore 和项目现有 Spring Boot/Flyway，不新增依赖、运行工程、持久数据库或工具文件。原 `pg_backup_evidence.py` 只适用合成归档，不用于给本机真实归档贴合成标签。
+
+**执行前：** 在项目根目录，确认工作区干净（先将旧 `apps/web/scripts/` 保留到仓库外，不删除文件），同步已审查 main；保持所有 Lanveriq 写入端停止，确认没有其他进程连接或写入该数据库。不得在有其他写者或不能保护原身份时继续。需要现有 Java 25/Gradle、Docker socket 权限和一次原有数据库密码；不要输入到聊天或命令行参数。下列命令会创建私有备份目录，使用同一实际 PG18 镜像创建网络隔离、tmpfs 的临时恢复容器（小型个人开发库，数据库大小限 256 MiB；实际恢复数据受内存大小限制），保留原归档与私有日志，仅清理本次容器。执行过程中不得开启其他应用。归档包含敏感业务数据，不外传，不上传 CI。现有备份保管/角色 ACL 完整恢复/数据库之外 PKI 和 SQLite 独立恢复不在该检查证明内。行摘要仅覆盖 public 原有普通表数据，保留新增 nullable 字段的单独空值核对；不证明其他 schema、外部数据或权限配置无变更。启动使用 dev 配置且无 Web listener，实际 migration-only 使用原应用非 Web 启动模式而非额外工具；JPA validate 随后检查，启动失败或超时即停止，即使迁移可能已提交，也不得自动重试。**该操作块为审核后的本机执行方案，尚未经实际本机运行，失败保留证据。**
+
+```bash
+bash <<'PF01'
+set -Eeuo pipefail
+umask 077
+[[ $(id -u) != 0 && ! -v CI && ! -v GITHUB_ACTIONS ]]
+[[ -z $(git --no-optional-locks status --porcelain=v1 --untracked-files=normal) ]] ||
+  { echo 'STOP: 工作区不干净，先保留本地文件'; exit 1; }
+git diff --quiet 6d3db42e2b0b7b9b397e3c47e562a38f8bf47b8c -- apps/server ||
+  { echo 'STOP: Server 源码与已审查版本不同'; exit 1; }
+[[ -f apps/server/gradlew ]]
+repo=$(pwd -P)
+work=$(mktemp -d "$HOME/lanveriq-pf01-v30.XXXXXXXX")
+echo "Private backup directory: $work"
+docker_local() { /usr/bin/docker --host unix:///var/run/docker.sock "$@"; }
+cid=$(docker_local inspect -f '{{.Id}}' spark-postgres)
+[[ $cid =~ ^[a-f0-9]{64}$ ]]
+[[ $(docker_local inspect -f '{{.Name}}|{{.State.Running}}' "$cid") == '/spark-postgres|true' ]]
+[[ $(docker_local port "$cid" 5432/tcp) == '127.0.0.1:5432' ]]
+image=$(docker_local inspect -f '{{.Image}}' "$cid")
+[[ $image =~ ^sha256:[a-f0-9]{64}$ ]]
+restore_id=''
+cleanup() {
+  local rc=$?
+  if [[ -n $restore_id ]]; then
+    docker_local rm -f -v "$restore_id" >/dev/null ||
+      { echo 'STOP: 临时恢复容器清理失败，保留备份'; rc=1; }
+  fi
+  if (( rc != 0 )); then echo 'STOP: 未完成；保留私有备份与日志，不自动重试/恢复'; fi
+}
+trap cleanup EXIT
+# 使用现有 Docker 内本地管理员连接，不读取密码或业务明文到终端。
+sql() {
+  local c=$1 user=$2 statement=$3
+  docker_local exec -e 'PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=10000 -c lock_timeout=1000' \
+    "$c" psql -X -w -qAt -v ON_ERROR_STOP=1 -U "$user" -d lanveriq \
+    -c "BEGIN READ ONLY; $statement; COMMIT"
+}
+history() {
+  sql "$1" "$2" "SELECT max(version::integer),count(*) FILTER (WHERE NOT success),count(*) FILTER (WHERE version IN ('31','32','33','34') AND success),to_regclass('public.development_enrollment_close_receipts') IS NOT NULL FROM public.flyway_schema_history WHERE version IS NULL OR version ~ '^[0-9]+$'"
+}
+idle() {
+  [[ $(sql "$cid" root "SELECT count(*)=0 FROM pg_stat_activity WHERE datname=current_database() AND backend_type='client backend' AND pid<>pg_backend_pid()") == t ]] ||
+    { echo 'STOP: 仍有数据库客户端；停止 Lanveriq 写入端，不自动杀进程'; exit 1; }
+}
+snapshot() {
+  # 比较原 public 表的逐行 SHA256（稳定排序），不输出明文行。
+  # 迁移新增的两个 nullable 归属字段和新收据表单独核对。
+  docker_local exec -i -e 'PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=60000 -c lock_timeout=1000' \
+    "$1" psql -X -w -qAt -v ON_ERROR_STOP=1 -U "$2" -d lanveriq <<'SQL'
+BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+SET LOCAL timezone='UTC';
+SET LOCAL datestyle='ISO, YMD';
+SET LOCAL bytea_output='hex';
+SET LOCAL extra_float_digits=3;
+SELECT format('SELECT %L; SELECT encode(sha256(convert_to((%s)::text,''UTF8'')),''hex'') FROM %I.%I t ORDER BY 1;',
+ 'table:'||tablename,
+ CASE tablename WHEN 'enrollment_tokens' THEN 'to_jsonb(t)-''development_approval_id'''
+ WHEN 'devices' THEN 'to_jsonb(t)-''development_pair_approval_id'''
+ ELSE 'to_jsonb(t)' END, schemaname,tablename)
+FROM pg_tables
+WHERE schemaname='public' AND tablename NOT IN
+ ('flyway_schema_history','development_enrollment_approval_claims',
+ 'development_enrollment_issue_receipts','development_enrollment_pair_receipts',
+ 'development_enrollment_lifecycle_receipts','development_enrollment_close_receipts')
+ORDER BY tablename COLLATE "C"
+\gexec
+COMMIT;
+SQL
+}
+[[ $(sql "$cid" root "SELECT current_database()='lanveriq' AND current_setting('server_version_num')::int BETWEEN 180000 AND 189999 AND EXISTS(SELECT 1 FROM pg_database WHERE datname=current_database() AND pg_get_userbyid(datdba)='lanveriq')") == t ]]
+[[ $(history "$cid" root) == '30|0|0|f' ]]
+[[ $(sql "$cid" root "SELECT pg_database_size(current_database())<=268435456") == t ]] ||
+  { echo 'STOP: 数据库超过本次临时内存恢复范围'; exit 1; }
+idle
+echo 'PASS: V30 baseline; no other client observed'
+# 先构建已审查 jar；失败不迁移。构建不连接业务数据库。
+(cd apps/server && ./gradlew --no-daemon bootJar) >"$work/build.log" 2>&1
+jar="$repo/apps/server/build/libs/lanveriq-server-0.1.0-SNAPSHOT.jar"
+[[ -f $jar ]]
+java_bin=$(command -v java)
+[[ $("$java_bin" -version 2>&1) == *'version "25'* ]] ||
+  { echo 'STOP: 请使用现有 Java 25 环境'; exit 1; }
+idle
+snapshot "$cid" root >"$work/original.rows.sha256" 2>"$work/snapshot.log"
+docker_local exec -e 'PGOPTIONS=-c default_transaction_read_only=on -c lock_timeout=1000' \
+  "$cid" pg_dump -w -U root -d lanveriq --format=custom >"$work/lanveriq-v30.dump" 2>"$work/dump.log"
+[[ -s "$work/lanveriq-v30.dump" ]]
+(cd "$work" && sha256sum lanveriq-v30.dump >lanveriq-v30.dump.sha256 && sha256sum -c lanveriq-v30.dump.sha256)
+docker_local exec -i "$cid" pg_restore --list <"$work/lanveriq-v30.dump" >"$work/archive.toc" 2>"$work/toc.log"
+# 一次性无网络、无宿主 bind、PG18 数据全部在 tmpfs；不新建持久数据库。
+restore_id=$(docker_local create --pull=never --network none \
+  --name "lanveriq-pf01-restore-$(basename "$work" | sed 's/.*\.//')" \
+  --security-opt no-new-privileges \
+  --tmpfs /var/lib/postgresql:rw,nosuid,nodev,noexec,size=1g \
+  -e POSTGRES_DB=lanveriq -e POSTGRES_USER=lanveriq \
+  -e POSTGRES_HOST_AUTH_METHOD=trust "$image")
+[[ $restore_id =~ ^[a-f0-9]{64}$ ]]
+[[ $(docker_local inspect -f '{{.HostConfig.NetworkMode}}|{{.HostConfig.Privileged}}' "$restore_id") == 'none|false' ]]
+[[ -z $(docker_local inspect -f '{{range .Mounts}}{{if ne .Type "tmpfs"}}unexpected{{end}}{{end}}' "$restore_id") ]]
+docker_local start "$restore_id" >/dev/null
+ready=false
+for _ in $(seq 1 60); do
+  if docker_local exec "$restore_id" pg_isready -h 127.0.0.1 -U lanveriq -d lanveriq >/dev/null 2>&1; then ready=true; break; fi
+  sleep 1
+done
+[[ $ready == true ]]
+docker_local exec -i "$restore_id" pg_restore -w -U lanveriq -d lanveriq \
+  --no-owner --no-privileges --exit-on-error --single-transaction \
+  <"$work/lanveriq-v30.dump" >"$work/restore.log" 2>&1
+[[ $(history "$restore_id" lanveriq) == '30|0|0|f' ]]
+snapshot "$restore_id" lanveriq >"$work/restored.rows.sha256" 2>"$work/restored-snapshot.log"
+cmp -s "$work/original.rows.sha256" "$work/restored.rows.sha256"
+docker_local rm -f -v "$restore_id" >/dev/null
+restore_id=''
+echo 'PASS: actual temporary restore, V30 history and original public rows match; temporary container removed'
+# 数据恢复检查不等于 ACL/外部保管/G-08 验收。
+idle
+snapshot "$cid" root >"$work/pre-migration.rows.sha256" 2>"$work/pre-migration.log"
+cmp -s "$work/original.rows.sha256" "$work/pre-migration.rows.sha256"
+[[ $(history "$cid" root) == '30|0|0|f' ]]
+(cd "$work" && sha256sum -c lanveriq-v30.dump.sha256)
+# 仅受审已构建 jar；净化继承环境，dev + 非 Web，业务保持关闭。
+# 只提示一次现有 schema owner 密码，隐藏输入、不写文件、不进 argv。
+echo 'Backup and isolated recovery verified. Applying V31-V34 only.'
+(
+  cd "$work"
+  env -i HOME="$HOME" PATH="$PATH" bash -c '
+    printf "现有 lanveriq PostgreSQL 密码（隐藏）: " >/dev/tty
+    IFS= read -rs LANVERIQ_DB_PASSWORD </dev/tty
+    printf "\n" >/dev/tty
+    [[ -n $LANVERIQ_DB_PASSWORD ]] || exit 1
+    export LANVERIQ_DB_PASSWORD
+    exec timeout --signal=TERM --kill-after=15s 240s "$@"
+  ' _ "$java_bin" -jar "$jar" \
+    --spring.profiles.active=dev \
+    --spring.config.location=classpath:/application.yml \
+    --spring.main.web-application-type=none \
+    --spring.main.keep-alive=false \
+    --spring.flyway.enabled=true \
+    --spring.flyway.target=34 \
+    --spring.flyway.group=true \
+    --spring.flyway.clean-disabled=true \
+    --spring.flyway.baseline-on-migrate=false \
+    --spring.flyway.out-of-order=false \
+    --spring.flyway.validate-on-migrate=true \
+    --spring.sql.init.mode=never \
+    --spring.jpa.hibernate.ddl-auto=validate \
+    '--spring.datasource.hikari.data-source-properties.options=-c lock_timeout=5000 -c statement_timeout=120000' \
+    --lanveriq.bootstrap.enabled=false \
+    --lanveriq.local-enrollment.enabled=false \
+    --lanveriq.enrollment.development-http-enabled=false \
+    --lanveriq.enrollment.development-close-enabled=false \
+    --lanveriq.enrollment.console-http-enabled=false \
+    --lanveriq.enrollment.pairing-http-enabled=false \
+    --lanveriq.console.auth.enabled=false \
+    --lanveriq.redis.enabled=false \
+    --lanveriq.remote.enabled=false
+) >"$work/migrate.log" 2>&1
+idle
+[[ $(history "$cid" root) == '34|0|4|t' ]]
+[[ $(sql "$cid" root "SELECT (SELECT count(*) FROM development_enrollment_approval_claims)+(SELECT count(*) FROM development_enrollment_issue_receipts)+(SELECT count(*) FROM development_enrollment_pair_receipts)+(SELECT count(*) FROM development_enrollment_lifecycle_receipts)+(SELECT count(*) FROM development_enrollment_close_receipts)+(SELECT count(*) FROM enrollment_tokens WHERE development_approval_id IS NOT NULL)+(SELECT count(*) FROM devices WHERE development_pair_approval_id IS NOT NULL)") == 0 ]]
+snapshot "$cid" root >"$work/post-migration.rows.sha256" 2>"$work/post-migration.log"
+cmp -s "$work/original.rows.sha256" "$work/post-migration.rows.sha256"
+echo 'PASS: V31-V34 applied; zero failed migrations; new development records empty'
+echo 'PASS: original public business rows unchanged; no existing identity/PKI paths touched'
+echo 'PF01_LOCAL_MIGRATION=PASS'
+echo 'Production/release OFF; independent role/trust/registration NOT_AUTHORIZED'
+PF01
+```
+
+仅回传终端 PASS/STOP 标记（私有路径可脱敏）；不要发 dump、行摘要、日志原文、密码或证书。若 STOP，先确认已应用版本及实际状态；不执行 Flyway repair/clean、不手动改历史、不原地覆盖恢复，不自行重跑。成功后再运行原 `tools/check.py pf01-preflight --local`，继续独立角色/PKI 的单独授权。工程 G-08 保持 OPEN。
