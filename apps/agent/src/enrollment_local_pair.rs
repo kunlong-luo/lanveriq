@@ -2,15 +2,17 @@
 //! Independent root approval is required before reading a one-time token.
 //! Never provisions trust, starts a daemon, or enables non-loopback networking.
 use crate::{
-    enrollment_linux::{prepare_development_identity, reopen_prepared_development,
-        reserve_development_pair_attempt, save_pending_receipt},
-    transport::SyntheticPairingTransport,
     enrollment_input::PairingToken,
+    enrollment_linux::{
+        prepare_development_identity, reopen_prepared_development,
+        reserve_development_pair_attempt, save_pending_receipt,
+    },
     enrollment_local_review::{current_seconds, digest, read_protected_material},
     enrollment_status::{
         EnrollmentStatus, existing_runtime_namespaces_absent, inspect_enrollment_status,
         local_bundle_path,
     },
+    transport::SyntheticPairingTransport,
 };
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -56,29 +58,51 @@ fn active_window(start: u64, end: u64, now: u64) -> bool {
 }
 
 fn parse_prepare(bytes: &[u8], owner: u32, bundle: &Path, now: u64) -> Option<PrepareApproval> {
-    if bytes.len() > APPROVAL_LIMIT { return None; }
+    if bytes.len() > APPROVAL_LIMIT {
+        return None;
+    }
     let a: PrepareApproval = serde_json::from_slice(bytes).ok()?;
-    if a.schema_version != 1 || a.purpose != "development-prepare"
-        || a.uid != owner || !isolated_uid(owner, a.original_uid) || !valid_uuid(a.approval_id)
-        || !bundle.is_absolute() || a.bundle_path_sha256 != sha(bundle.as_os_str().as_bytes())
-        || !active_window(a.not_before_unix, a.expires_unix, now) { return None; }
+    if a.schema_version != 1
+        || a.purpose != "development-prepare"
+        || a.uid != owner
+        || !isolated_uid(owner, a.original_uid)
+        || !valid_uuid(a.approval_id)
+        || !bundle.is_absolute()
+        || a.bundle_path_sha256 != sha(bundle.as_os_str().as_bytes())
+        || !active_window(a.not_before_unix, a.expires_unix, now)
+    {
+        return None;
+    }
     Some(a)
 }
 
 /// Explicit offline preparation under a dedicated, root-reviewed UID and
 /// private data root. No token, network, trust installation or service start.
-pub fn prepare_local_identity(confirmed: bool, data_home: Option<&OsStr>, home: Option<&OsStr>) -> bool {
+pub fn prepare_local_identity(
+    confirmed: bool,
+    data_home: Option<&OsStr>,
+    home: Option<&OsStr>,
+) -> bool {
     let result = (|| {
-        if !confirmed { return None; }
+        if !confirmed {
+            return None;
+        }
         let owner = fs::metadata("/proc/self").ok()?.uid();
         let bundle = local_bundle_path(data_home, home)?;
         if !existing_runtime_namespaces_absent(&bundle)
-            || inspect_enrollment_status(&bundle, None) != EnrollmentStatus::NotPrepared { return None; }
+            || inspect_enrollment_status(&bundle, None) != EnrollmentStatus::NotPrepared
+        {
+            return None;
+        }
         let bytes = read_protected_material(Path::new(PREPARE_APPROVAL), APPROVAL_LIMIT)?;
         let a = parse_prepare(&bytes, owner, &bundle, current_seconds()?)?;
         if !existing_runtime_namespaces_absent(&bundle)
-            || read_protected_material(Path::new(PREPARE_APPROVAL), APPROVAL_LIMIT).as_deref() != Some(bytes.as_slice())
-            || !active_window(a.not_before_unix, a.expires_unix, current_seconds()?) { return None; }
+            || read_protected_material(Path::new(PREPARE_APPROVAL), APPROVAL_LIMIT).as_deref()
+                != Some(bytes.as_slice())
+            || !active_window(a.not_before_unix, a.expires_unix, current_seconds()?)
+        {
+            return None;
+        }
         prepare_development_identity(&bundle, a.approval_id, owner, a.original_uid).ok()?;
         Some(())
     })();
@@ -119,9 +143,11 @@ fn parse_approval(bytes: &[u8], owner: u32, bundle: &Path, now: u64) -> Option<P
         || approval.uid != owner
         || approval.schema_version != 2
         || approval.purpose != "development-pair"
-        || !valid_uuid(approval.approval_id) || !valid_uuid(approval.prepare_approval_id)
+        || !valid_uuid(approval.approval_id)
+        || !valid_uuid(approval.prepare_approval_id)
         || approval.approval_id == approval.prepare_approval_id
-        || !digest(&approval.csr_sha256) || !digest(&approval.spki_sha256)
+        || !digest(&approval.csr_sha256)
+        || !digest(&approval.spki_sha256)
         || !bundle.is_absolute()
         || approval.bundle_path_sha256 != sha(bundle.as_os_str().as_bytes())
         || !digest(&approval.token_sha256)
@@ -163,23 +189,37 @@ async fn pair_approved(
     approval_current: impl FnOnce() -> bool,
 ) -> Option<()> {
     if !active_window(approval.not_before_unix, approval.expires_unix, now()?)
-        || ca.is_empty() || ca.len() > CA_LIMIT || sha(ca) != approval.server_ca_sha256 {
+        || ca.is_empty()
+        || ca.len() > CA_LIMIT
+        || sha(ca) != approval.server_ca_sha256
+    {
         return None;
     }
     let (binding, _) = reopen_prepared_development(bundle).ok()?;
-    if binding.uid != approval.uid || binding.original_uid != approval.original_uid
+    if binding.uid != approval.uid
+        || binding.original_uid != approval.original_uid
         || binding.approval_id != approval.prepare_approval_id
-        || binding.csr_sha256 != approval.csr_sha256 || binding.spki_sha256 != approval.spki_sha256 {
+        || binding.csr_sha256 != approval.csr_sha256
+        || binding.spki_sha256 != approval.spki_sha256
+    {
         return None;
     }
     let transport = SyntheticPairingTransport::new("https://enroll.lanveriq.internal", ca).ok()?;
     let token = PairingToken::read(reader).ok()?;
     if sha(token.as_str().as_bytes()) != approval.token_sha256
         || !active_window(approval.not_before_unix, approval.expires_unix, now()?)
-        || !approval_current() { return None; }
+        || !approval_current()
+    {
+        return None;
+    }
     let csr = reserve_development_pair_attempt(bundle, &binding, approval.approval_id).ok()?;
-    if !active_window(approval.not_before_unix, approval.expires_unix, now()?) { return None; }
-    let receipt = transport.submit(true, token.as_str(), approval.policy_notice_version, &csr).await.ok()?;
+    if !active_window(approval.not_before_unix, approval.expires_unix, now()?) {
+        return None;
+    }
+    let receipt = transport
+        .submit(true, token.as_str(), approval.policy_notice_version, &csr)
+        .await
+        .ok()?;
     save_pending_receipt(bundle, &receipt).ok()?;
     Some(())
 }
@@ -278,7 +318,10 @@ mod tests {
             ("purpose", serde_json::json!("historical-observation")),
             ("csr_sha256", serde_json::json!("short")),
             ("spki_sha256", serde_json::json!("A".repeat(64))),
-            ("prepare_approval_id", serde_json::json!("018f0000-0000-7000-8000-000000000001")),
+            (
+                "prepare_approval_id",
+                serde_json::json!("018f0000-0000-7000-8000-000000000001"),
+            ),
             ("bundle_path_sha256", serde_json::json!("a".repeat(64))),
             ("token_sha256", serde_json::json!("A".repeat(64))),
             ("server_ca_sha256", serde_json::json!("short")),
@@ -309,9 +352,12 @@ mod tests {
         assert!(parse_prepare(&bytes, 1000, bundle, 220).is_none());
         assert!(parse_prepare(&bytes, 0, bundle, 100).is_none());
         assert!(parse_prepare(&bytes, 1001, bundle, 100).is_none());
-        for (key, value) in [("original_uid", serde_json::json!(1000)),
-            ("expires_unix", serde_json::json!(221)), ("purpose", serde_json::json!("development-pair")),
-            ("bundle_path_sha256", serde_json::json!("0".repeat(64)))] {
+        for (key, value) in [
+            ("original_uid", serde_json::json!(1000)),
+            ("expires_unix", serde_json::json!(221)),
+            ("purpose", serde_json::json!("development-pair")),
+            ("bundle_path_sha256", serde_json::json!("0".repeat(64))),
+        ] {
             let mut bad = wire.clone();
             bad[key] = value;
             assert!(parse_prepare(&serde_json::to_vec(&bad).unwrap(), 1000, bundle, 100).is_none());
@@ -322,28 +368,53 @@ mod tests {
     #[test]
     fn preparation_preserves_exact_der_identity_and_reserves_only_one_attempt() {
         let owner = fs::metadata("/proc/self").unwrap().uid();
-        if owner == 0 { return; }
+        if owner == 0 {
+            return;
+        }
         let parent = tempfile::tempdir().unwrap();
         fs::set_permissions(parent.path(), fs::Permissions::from_mode(0o700)).unwrap();
         let bundle = parent.path().join("agent");
         let prep = uuid::Uuid::now_v7();
         assert!(prepare_development_identity(&bundle, prep, owner, owner).is_err());
         assert!(!bundle.exists());
-        let binding = prepare_development_identity(&bundle, prep, owner, if owner == 65534 { 1000 } else { 65534 }).unwrap();
+        let binding = prepare_development_identity(
+            &bundle,
+            prep,
+            owner,
+            if owner == 65534 { 1000 } else { 65534 },
+        )
+        .unwrap();
         let key = fs::read(bundle.join("device-p256-private.pem")).unwrap();
         let (observed, pem) = reopen_prepared_development(&bundle).unwrap();
         assert_eq!(observed, binding);
         assert!(digest(&binding.csr_sha256) && digest(&binding.spki_sha256));
-        assert!(prepare_development_identity(&bundle, uuid::Uuid::now_v7(), owner, binding.original_uid).is_err());
+        assert!(
+            prepare_development_identity(
+                &bundle,
+                uuid::Uuid::now_v7(),
+                owner,
+                binding.original_uid
+            )
+            .is_err()
+        );
         let mut wrong = binding.clone();
         wrong.csr_sha256 = "0".repeat(64);
         assert!(reserve_development_pair_attempt(&bundle, &wrong, uuid::Uuid::now_v7()).is_err());
         assert!(reserve_development_pair_attempt(&bundle, &binding, prep).is_err());
-        assert_eq!(reserve_development_pair_attempt(&bundle, &binding, uuid::Uuid::now_v7()).unwrap(), pem);
+        assert_eq!(
+            reserve_development_pair_attempt(&bundle, &binding, uuid::Uuid::now_v7()).unwrap(),
+            pem
+        );
         assert!(reopen_prepared_development(&bundle).is_err());
         assert!(reserve_development_pair_attempt(&bundle, &binding, uuid::Uuid::now_v7()).is_err());
-        assert_eq!(fs::read(bundle.join("device-p256-private.pem")).unwrap(), key);
-        assert_eq!(inspect_enrollment_status(&bundle, None), EnrollmentStatus::ReconciliationRequired);
+        assert_eq!(
+            fs::read(bundle.join("device-p256-private.pem")).unwrap(),
+            key
+        );
+        assert_eq!(
+            inspect_enrollment_status(&bundle, None),
+            EnrollmentStatus::ReconciliationRequired
+        );
     }
 
     #[tokio::test]

@@ -345,96 +345,171 @@ pub(crate) struct PreparedBinding {
     pub spki_sha256: String,
 }
 
-fn approved_identity_hashes(bundle: &Path, owner: u32) -> Result<(String, String), PendingCustodyError> {
+fn approved_identity_hashes(
+    bundle: &Path,
+    owner: u32,
+) -> Result<(String, String), PendingCustodyError> {
     // Reuse the existing private-file and proof-of-possession checks. The
     // approval hashes use DER (the Server PKIX/CSR convention), NOT the
     // legacy pending receipt's PEM hash.
     bound_csr_digest(bundle, owner)?;
     let csr = bundle.join(CSR_NAME);
     let key = bundle.join(KEY_NAME);
-    let csr_der = public_output(&["req", "-in", csr.to_str().ok_or(PendingCustodyError::UnsafeBundle)?,
-        "-outform", "DER"])?;
-    let spki_der = public_output(&["pkey", "-in", key.to_str().ok_or(PendingCustodyError::UnsafeBundle)?,
-        "-pubout", "-outform", "DER"])?;
+    let csr_der = public_output(&[
+        "req",
+        "-in",
+        csr.to_str().ok_or(PendingCustodyError::UnsafeBundle)?,
+        "-outform",
+        "DER",
+    ])?;
+    let spki_der = public_output(&[
+        "pkey",
+        "-in",
+        key.to_str().ok_or(PendingCustodyError::UnsafeBundle)?,
+        "-pubout",
+        "-outform",
+        "DER",
+    ])?;
     if csr_der.is_empty() || spki_der.is_empty() {
         return Err(PendingCustodyError::UnsafeBundle);
     }
-    Ok((format!("{:x}", sha2::Sha256::digest(csr_der)),
-        format!("{:x}", sha2::Sha256::digest(spki_der))))
+    Ok((
+        format!("{:x}", sha2::Sha256::digest(csr_der)),
+        format!("{:x}", sha2::Sha256::digest(spki_der)),
+    ))
 }
 
-fn write_new_development_record<T: Serialize>(bundle: &Path, name: &str, value: &T)
-    -> Result<(), PendingCustodyError> {
-    let mut file = OpenOptions::new().write(true).create_new(true).mode(0o600)
-        .open(bundle.join(name)).map_err(|_| PendingCustodyError::AlreadyExists)?;
+fn write_new_development_record<T: Serialize>(
+    bundle: &Path,
+    name: &str,
+    value: &T,
+) -> Result<(), PendingCustodyError> {
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(bundle.join(name))
+        .map_err(|_| PendingCustodyError::AlreadyExists)?;
     serde_json::to_writer(&mut file, value).map_err(|_| PendingCustodyError::Io)?;
-    file.write_all(b"\n").and_then(|_| file.sync_all()).map_err(|_| PendingCustodyError::Io)?;
-    File::open(bundle).and_then(|f| f.sync_all()).map_err(|_| PendingCustodyError::Io)
+    file.write_all(b"\n")
+        .and_then(|_| file.sync_all())
+        .map_err(|_| PendingCustodyError::Io)?;
+    File::open(bundle)
+        .and_then(|f| f.sync_all())
+        .map_err(|_| PendingCustodyError::Io)
 }
 
 /// Internal offline preparation after the root-managed action is observed.
 /// Never replace an existing bundle. A failed publication retains the key.
-pub(crate) fn prepare_development_identity(bundle: &Path, approval_id: uuid::Uuid,
-    owner: u32, original_uid: u32) -> Result<PreparedBinding, PendingCustodyError> {
+pub(crate) fn prepare_development_identity(
+    bundle: &Path,
+    approval_id: uuid::Uuid,
+    owner: u32,
+    original_uid: u32,
+) -> Result<PreparedBinding, PendingCustodyError> {
     let parent = bundle.parent().ok_or(PendingCustodyError::UnsafeBundle)?;
     let meta = fs::symlink_metadata(parent).map_err(|_| PendingCustodyError::UnsafeBundle)?;
-    if owner == 0 || original_uid == 0 || owner == original_uid || owner == u32::MAX
-        || original_uid == u32::MAX || approval_id.get_version_num() != 7
+    if owner == 0
+        || original_uid == 0
+        || owner == original_uid
+        || owner == u32::MAX
+        || original_uid == u32::MAX
+        || approval_id.get_version_num() != 7
         || approval_id.get_variant() != uuid::Variant::RFC4122
-        || fs::metadata("/proc/self").map_err(|_| PendingCustodyError::UnsafeBundle)?.uid() != owner
-        || !meta.is_dir() || meta.uid() != owner || meta.mode() & 0o777 != 0o700 {
+        || fs::metadata("/proc/self")
+            .map_err(|_| PendingCustodyError::UnsafeBundle)?
+            .uid()
+            != owner
+        || !meta.is_dir()
+        || meta.uid() != owner
+        || meta.mode() & 0o777 != 0o700
+    {
         return Err(PendingCustodyError::UnsafeBundle);
     }
     create_offline_p256_csr(bundle).map_err(|_| PendingCustodyError::UnsafeBundle)?;
-    let (csr_sha256, spki_sha256) = approved_identity_hashes(bundle, private_bundle_owner(bundle)?)?;
-    let prepared = PreparedBinding { schema_version: 1, approval_id, uid: owner,
-        original_uid, csr_sha256, spki_sha256 };
+    let (csr_sha256, spki_sha256) =
+        approved_identity_hashes(bundle, private_bundle_owner(bundle)?)?;
+    let prepared = PreparedBinding {
+        schema_version: 1,
+        approval_id,
+        uid: owner,
+        original_uid,
+        csr_sha256,
+        spki_sha256,
+    };
     write_new_development_record(bundle, PREPARED_NAME, &prepared)?;
     Ok(prepared)
 }
 
 /// Reopen only an untouched, explicitly prepared bundle. A legacy key or an
 /// attempt marker without a receipt cannot become a fresh pairing candidate.
-pub(crate) fn reopen_prepared_development(bundle: &Path)
-    -> Result<(PreparedBinding, String), PendingCustodyError> {
+pub(crate) fn reopen_prepared_development(
+    bundle: &Path,
+) -> Result<(PreparedBinding, String), PendingCustodyError> {
     let owner = private_bundle_owner(bundle)?;
     let mut count = 0;
     for entry in fs::read_dir(bundle).map_err(|_| PendingCustodyError::UnsafeBundle)? {
         let entry = entry.map_err(|_| PendingCustodyError::UnsafeBundle)?;
         let name = entry.file_name();
-        if ![KEY_NAME, CSR_NAME, PREPARED_NAME].iter().any(|value| name == std::ffi::OsStr::new(value)) {
+        if ![KEY_NAME, CSR_NAME, PREPARED_NAME]
+            .iter()
+            .any(|value| name == std::ffi::OsStr::new(value))
+        {
             return Err(PendingCustodyError::Unconfirmed);
         }
         count += 1;
     }
-    if count != 3 { return Err(PendingCustodyError::Unconfirmed); }
-    let prepared: PreparedBinding = serde_json::from_slice(
-        &private_material(&bundle.join(PREPARED_NAME), owner, 4096)?)
-        .map_err(|_| PendingCustodyError::Unconfirmed)?;
-    let (csr_sha256, spki_sha256) = approved_identity_hashes(bundle, owner)?;
-    if prepared.schema_version != 1 || owner == 0 || prepared.uid != owner
-        || prepared.original_uid == 0 || prepared.original_uid == owner || prepared.original_uid == u32::MAX
-        || prepared.approval_id.get_version_num() != 7 || prepared.approval_id.get_variant() != uuid::Variant::RFC4122
-        || prepared.csr_sha256 != csr_sha256 || prepared.spki_sha256 != spki_sha256 {
+    if count != 3 {
         return Err(PendingCustodyError::Unconfirmed);
     }
-    let pem = String::from_utf8(private_material(&bundle.join(CSR_NAME), owner, MAX_CSR_BYTES)?)
-        .map_err(|_| PendingCustodyError::UnsafeBundle)?;
+    let prepared: PreparedBinding =
+        serde_json::from_slice(&private_material(&bundle.join(PREPARED_NAME), owner, 4096)?)
+            .map_err(|_| PendingCustodyError::Unconfirmed)?;
+    let (csr_sha256, spki_sha256) = approved_identity_hashes(bundle, owner)?;
+    if prepared.schema_version != 1
+        || owner == 0
+        || prepared.uid != owner
+        || prepared.original_uid == 0
+        || prepared.original_uid == owner
+        || prepared.original_uid == u32::MAX
+        || prepared.approval_id.get_version_num() != 7
+        || prepared.approval_id.get_variant() != uuid::Variant::RFC4122
+        || prepared.csr_sha256 != csr_sha256
+        || prepared.spki_sha256 != spki_sha256
+    {
+        return Err(PendingCustodyError::Unconfirmed);
+    }
+    let pem = String::from_utf8(private_material(
+        &bundle.join(CSR_NAME),
+        owner,
+        MAX_CSR_BYTES,
+    )?)
+    .map_err(|_| PendingCustodyError::UnsafeBundle)?;
     Ok((prepared, pem))
 }
 
 /// Reserve exactly one submission before network I/O. No token is stored.
 /// The marker is retained on denial, timeout or uncertain response.
-pub(crate) fn reserve_development_pair_attempt(bundle: &Path, expected: &PreparedBinding,
-    approval_id: uuid::Uuid) -> Result<String, PendingCustodyError> {
+pub(crate) fn reserve_development_pair_attempt(
+    bundle: &Path,
+    expected: &PreparedBinding,
+    approval_id: uuid::Uuid,
+) -> Result<String, PendingCustodyError> {
     let (observed, pem) = reopen_prepared_development(bundle)?;
-    if &observed != expected || approval_id == expected.approval_id
-        || approval_id.get_version_num() != 7 || approval_id.get_variant() != uuid::Variant::RFC4122 {
+    if &observed != expected
+        || approval_id == expected.approval_id
+        || approval_id.get_version_num() != 7
+        || approval_id.get_variant() != uuid::Variant::RFC4122
+    {
         return Err(PendingCustodyError::Unconfirmed);
     }
-    write_new_development_record(bundle, PAIR_ATTEMPT, &serde_json::json!({
-        "schema_version": 1, "approval_id": approval_id, "preparation": expected
-    }))?;
+    write_new_development_record(
+        bundle,
+        PAIR_ATTEMPT,
+        &serde_json::json!({
+            "schema_version": 1, "approval_id": approval_id, "preparation": expected
+        }),
+    )?;
     Ok(pem)
 }
 

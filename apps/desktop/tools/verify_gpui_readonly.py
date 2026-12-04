@@ -56,7 +56,7 @@ def validate(root=DESKTOP):
             assert "file.take(16_385)" in data and "ordinary_user" in data
         elif path == pathlib.Path("src/runtime_metadata.rs"):
             # The sole process/pipe-write exception is pinned as reviewed source.
-            assert hashlib.sha256((root / path).read_bytes()).hexdigest() == "02f5d48a7b342497ed11b076612e4296359c3a9fb8671c3db9b4770f2d48eac4", path
+            assert hashlib.sha256((root / path).read_bytes()).hexdigest() == "03bca2d14c8614c4cfb05249075b8a5821482728d69ea2949ba0ef21f4af27b2", path
             assert data.count("std::process") == 1 and data.count("Command::new") == 1
             assert data.count("std::io::Write") == 1 and data.count("pipe.write_all(body)") == 1
             assert data.count("Stdio::piped()") == 2 and data.count("child.stdin.take()") == 1
@@ -65,6 +65,11 @@ def validate(root=DESKTOP):
             assert data.count('Some(payload.as_bytes())') == 1
             assert '"--kill-after=1s", "10s"' in data
             assert '"--kill-after=1s", "20s"' in data
+            assert 'Path::new("/etc/lanveriq-agent/enrollment-prepare.sha256")' in data
+            assert data.count('["/usr/bin/lanveriq-agent", "enrollment-prepare", "--confirm"]') == 2
+            prepare = data.split("pub fn prepare_local_enrollment(", 1)[1].split("fn decode_pair_result", 1)[0]
+            assert prepare.index('if !confirmed { return Unconfirmed; }') < prepare.index('trusted_agent_data_home(LocalEnrollmentAction::Prepare)')
+            assert 'Some(data.as_os_str()), None)' in prepare
             assert 'Path::new("/etc/lanveriq-agent/enrollment-pair.sha256")' in data
             assert data.count('["/usr/bin/lanveriq-agent", "enrollment-pair-loopback", "--confirm"]') == 2
             assert data.index('if !confirmed || !crate::probe_channel::valid_pairing_input(&token)') < data.index('trusted_agent_data_home(LocalEnrollmentAction::Pair)')
@@ -151,6 +156,7 @@ def validate(root=DESKTOP):
     assert main.count('this.recovery.prepare_blocked_recheck()') == 1
     recheck = main.split('Button::new("recovery-prepare-recheck")', 1)[1].split('.child(hint("处理阻塞后', 1)[0] if 'Button::new("recovery-prepare-recheck")' in main else ""
     for anchor in ('!this.ordinary_recovery', 'this.pairing != PairingState::Ready',
+                   'this.ordinary_prepare != PairingState::Ready',
                    'this.ordinary_import != PairingState::Ready', 'this.ordinary_activation != PairingState::Ready',
                    'this.pairing_input.is_some()', 'this.import_input.is_some()',
                    'if this.recovery.prepare_blocked_recheck() { cx.notify(); }'):
@@ -162,7 +168,15 @@ def validate(root=DESKTOP):
     assert '|| !this.ordinary_activation.begin()' in main
     assert 'if this.input_lifecycle && destination == Page::Enrollment' in main
     assert 'if this.ordinary_recovery && *checked && this.pairing == PairingState::Consented' in main
-    assert 'if this.ordinary_recovery && this.recovery != RecoveryView::Observed(RecoveryStatus::NotPrepared) { return; }' in main
+    assert 'if this.ordinary_recovery && this.recovery != RecoveryView::Observed(RecoveryStatus::PreparedCsr) { return; }' in main
+    prepare_panel = main.split('Checkbox::new("prepare-consent")', 1)[1].split('if page == Page::Enrollment && self.pairing', 1)[0]
+    for anchor in ('this.recovery != RecoveryView::Observed(RecoveryStatus::NotPrepared)',
+                   '!this.ordinary_prepare.begin()', 'prepare_local_enrollment(true)',
+                   'this.ordinary_prepare != PairingState::Running',
+                   'RecoveryView::Observed(RecoveryStatus::PreparedCsr)', 'this.ordinary_prepare.cancel()'):
+        assert anchor in prepare_panel
+    assert prepare_panel.count('prepare_local_enrollment(true)') == 1
+    assert 'if ordinary && this.recovery != RecoveryView::Observed(RecoveryStatus::PreparedCsr) { return; }' in main
     assert main.count('this.start_pairing_input(window, cx);') == 2
     import_panel = main.split('Checkbox::new("ordinary-import-consent")', 1)[1].split('Button::new("ordinary-import-submit")', 1)[0]
     assert 'if this.recovery != RecoveryView::Observed(RecoveryStatus::AwaitingReview) { return; }' in import_panel

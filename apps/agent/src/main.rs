@@ -144,8 +144,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let data_home = std::env::var_os("XDG_DATA_HOME");
                 let home = std::env::var_os("HOME");
                 if !lanveriq_agent::enrollment_local_pair::prepare_local_identity(
-                    confirm, data_home.as_deref(), home.as_deref()) {
-                    return Err("offline identity preparation not confirmed; retain original identity".into());
+                    confirm,
+                    data_home.as_deref(),
+                    home.as_deref(),
+                ) {
+                    return Err(
+                        "offline identity preparation not confirmed; retain original identity"
+                            .into(),
+                    );
                 }
                 println!("CSR_PREPARED");
                 Ok(())

@@ -115,8 +115,11 @@ pub(crate) fn existing_runtime_namespaces_absent(bundle: &Path) -> bool {
 
 fn inspect_ordinary_pairing_candidate(bundle: &Path) -> EnrollmentStatus {
     let status = inspect_enrollment_status(bundle, None);
-    if matches!(status, EnrollmentStatus::NotPrepared | EnrollmentStatus::PreparedCsr)
-        && !existing_runtime_namespaces_absent(bundle) {
+    if matches!(
+        status,
+        EnrollmentStatus::NotPrepared | EnrollmentStatus::PreparedCsr
+    ) && !existing_runtime_namespaces_absent(bundle)
+    {
         EnrollmentStatus::ReconciliationRequired
     } else {
         status
@@ -182,7 +185,9 @@ fn inspect(bundle: &Path, trust: Option<ReviewedTrust<'_>>) -> Option<Enrollment
         }
     }
     if !present(&bundle.join("pending-device.json")).ok()? {
-        return reopen_prepared_development(bundle).ok().map(|_| PreparedCsr);
+        return reopen_prepared_development(bundle)
+            .ok()
+            .map(|_| PreparedCsr);
     }
     reopen_pending_receipt(bundle).ok()?;
     let leaf = present(&bundle.join("client-leaf.pem")).ok()?;

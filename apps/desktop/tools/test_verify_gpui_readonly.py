@@ -167,6 +167,21 @@ class GPUIReadonlyTests(unittest.TestCase):
                 guard.validate(self.root)
             path.write_text(original)
 
+    def test_preparation_requires_separate_pin_consent_and_fixed_offline_command(self):
+        for path, old, new in (
+            ("src/runtime_metadata.rs", 'Path::new("/etc/lanveriq-agent/enrollment-prepare.sha256")', 'Path::new("/etc/lanveriq-agent/enrollment-pair.sha256")'),
+            ("src/runtime_metadata.rs", '["/usr/bin/lanveriq-agent", "enrollment-prepare", "--confirm"]', '["/usr/bin/lanveriq-agent", "send", "--confirm"]'),
+            ("src/main.rs", '!this.ordinary_prepare.begin()', 'false'),
+            ("src/main.rs", 'this.ordinary_prepare != PairingState::Running', 'false'),
+            ("src/main.rs", 'if ordinary && this.recovery != RecoveryView::Observed(RecoveryStatus::PreparedCsr) { return; }', 'if false { return; }'),
+        ):
+            target = self.root / path
+            original = target.read_text()
+            self.mutate(path, old, new)
+            with self.assertRaises(AssertionError):
+                guard.validate(self.root)
+            target.write_text(original)
+
     def test_pairing_requires_separate_fixed_pin_and_exact_command(self):
         for old, new in (
             ('Path::new("/etc/lanveriq-agent/enrollment-pair.sha256")', 'Path::new("/tmp/pin")'),

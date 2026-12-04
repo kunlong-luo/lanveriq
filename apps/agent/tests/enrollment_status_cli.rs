@@ -44,7 +44,8 @@ fn explicit_status_is_redacted_read_only_and_does_not_accept_path_or_config() {
     }
     status(base, b"NOT_PREPARED\n");
     for args in [
-        &["enrollment-prepare"][..], &["enrollment-prepare", "--confirm"][..],
+        &["enrollment-prepare"][..],
+        &["enrollment-prepare", "--confirm"][..],
         &["enrollment-prepare", "--confirm", "--bundle", "/tmp/other"][..],
     ] {
         let out = cli(base, args);
