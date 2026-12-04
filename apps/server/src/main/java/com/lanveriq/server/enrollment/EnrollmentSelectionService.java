@@ -197,10 +197,12 @@ public class EnrollmentSelectionService {
         applyDevelopmentIssueBudget(approval);
         requireLockedEmptyDevelopmentScope(approval.baseline().admin(), approval.baseline().group());
         requireDevelopmentIssueWindow(approval);
-        return DevelopmentEnrollmentApproval.currentIssueToken(
+        var reobserved = DevelopmentEnrollmentApproval.currentIssueToken(
                 admin.userId(), group, admin.sessionVersion(), notice, lifetime)
                 .filter(approval::equals).orElseThrow(() ->
                         new AccessDeniedException("Development enrollment scope not ready"));
+        requireDevelopmentIssueWindow(reobserved);
+        return reobserved;
     }
 
     /**
@@ -227,11 +229,19 @@ public class EnrollmentSelectionService {
         long elapsed = Math.max(0, ((Number) settings[0]).longValue());
         long previousTransaction = ((Number) settings[3]).longValue();
         long transaction = Math.min(remaining, 10_000L - elapsed);
-        if (previousTransaction > 0) {
-            transaction = Math.min(transaction, previousTransaction - elapsed);
-        }
         if (transaction <= 0) {
             throw new AccessDeniedException("Development enrollment scope not ready");
+        }
+        // PostgreSQL 18.7's assign_transaction_timeout only starts an
+        // inactive timer. Changing an already positive setting to a smaller
+        // positive value does NOT rearm the existing timer. Never disable
+        // that timer to reset it: its actual start is not observable here.
+        // Keep an already bounded timer or refuse a longer/unknown deadline.
+        if (previousTransaction > 0) {
+            if (previousTransaction > transaction) {
+                throw new AccessDeniedException("Development enrollment scope not ready");
+            }
+            transaction = previousTransaction;
         }
         long statement = capTimeout(Math.min(5_000L, transaction), ((Number) settings[2]).longValue());
         long lock = capTimeout(Math.min(2_000L, statement), ((Number) settings[1]).longValue());

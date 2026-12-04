@@ -463,6 +463,120 @@ class PostgreSqlCertificateRegistrationIT {
         assertEquals(0L, count("audit"));
     }
 
+    @Test
+    @org.junit.jupiter.api.Timeout(20)
+    void developmentIssueBudgetRejectsAlreadyArmedLongerTimer() {
+        UUID[] candidate = createEmptyDevelopmentScope();
+        long now = Instant.now().getEpochSecond();
+        var approval = syntheticIssueWindow(candidate[0], candidate[1], now + 60, now + 600);
+        // PostgreSQL does not rearm an active timer when changing from one
+        // positive value to another. The precondition must not report a
+        // narrower effective deadline based only on SHOW.
+        assertThrows(AccessDeniedException.class, () -> transaction().executeWithoutResult(ignored -> {
+            manager.createNativeQuery("SET LOCAL transaction_timeout='30s'").executeUpdate();
+            selection.applyDevelopmentIssueBudget(approval);
+        }));
+        transaction().executeWithoutResult(ignored -> {
+            assertEquals(0L, timeoutMillis("transaction_timeout"));
+            assertEquals(1, ((Number) manager.createNativeQuery("SELECT 1").getSingleResult()).intValue());
+        });
+    }
+
+    @Test
+    @org.junit.jupiter.api.Timeout(25)
+    void developmentIssueBudgetTerminatesWholeTransactionAndRecoversPool() {
+        UUID[] candidate = createEmptyDevelopmentScope();
+        long now = Instant.now().getEpochSecond();
+        var approval = syntheticIssueWindow(candidate[0], candidate[1], now + 60, now + 600);
+        UUID transientGroup = UUID.randomUUID();
+        var failedPid = new java.util.concurrent.atomic.AtomicInteger();
+        var sqlFailure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+        assertThrows(RuntimeException.class, () -> transaction().executeWithoutResult(ignored -> {
+            failedPid.set(((Number) manager.createNativeQuery("SELECT pg_backend_pid()")
+                    .getSingleResult()).intValue());
+            manager.createNativeQuery("""
+                    INSERT INTO device_groups(id,name) VALUES(:id,:name)
+                    """).setParameter("id", transientGroup)
+                    .setParameter("name", "whole-timeout-" + transientGroup).executeUpdate();
+            manager.createNativeQuery("SET LOCAL transaction_timeout='1500ms'").executeUpdate();
+            selection.applyDevelopmentIssueBudget(approval);
+            assertEquals(1500L, timeoutMillis("transaction_timeout"));
+            // Each statement fits the per-statement budget but the sum does
+            // not fit the already armed whole-transaction timer.
+            try {
+                for (int i = 0; i < 6; i++) {
+                    manager.createNativeQuery("SELECT 1 FROM pg_sleep(0.4)").getSingleResult();
+                }
+            } catch (RuntimeException failure) {
+                sqlFailure.set(failure);
+                throw failure;
+            }
+        }));
+        boolean timedOut = false;
+        for (Throwable cause = sqlFailure.get(); cause != null; cause = cause.getCause()) {
+            if (cause instanceof java.sql.SQLException sql && "25P04".equals(sql.getSQLState())) {
+                timedOut = true;
+                break;
+            }
+        }
+        assertTrue(timedOut, "Expected real PostgreSQL transaction timeout SQLSTATE 25P04");
+        transaction().executeWithoutResult(ignored -> {
+            assertTrue(failedPid.get() != ((Number) manager.createNativeQuery("SELECT pg_backend_pid()")
+                    .getSingleResult()).intValue(), "Terminated backend must not be reused");
+            assertEquals(0L, timeoutMillis("transaction_timeout"));
+            assertEquals(0L, ((Number) manager.createNativeQuery(
+                    "SELECT count(*) FROM device_groups WHERE id=:id")
+                    .setParameter("id", transientGroup).getSingleResult()).longValue());
+            assertEquals("pending_certificate", manager.createNativeQuery(
+                    "SELECT enrollment_state FROM devices WHERE id=:device")
+                    .setParameter("device", deviceId).getSingleResult());
+        });
+        assertEquals(0L, count("credentials"));
+        assertEquals(0L, count("audit"));
+    }
+
+    @Test
+    @org.junit.jupiter.api.Timeout(20)
+    void developmentIssueWindowUsesFreshDatabaseClockAfterLock() {
+        UUID[] candidate = createEmptyDevelopmentScope();
+        UUID actor = candidate[0], group = candidate[1];
+        AdminPrincipal principal = Mockito.mock(AdminPrincipal.class);
+        Mockito.when(principal.isEnabled()).thenReturn(true);
+        Mockito.when(principal.userId()).thenReturn(actor);
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of()));
+        UUID transientGroup = UUID.randomUUID();
+        try {
+            assertThrows(AccessDeniedException.class, () -> transaction().executeWithoutResult(ignored -> {
+                long now = ((Number) manager.createNativeQuery("""
+                        SELECT CAST(floor(extract(epoch FROM clock_timestamp())) AS bigint)
+                        """).getSingleResult()).longValue();
+                var approval = syntheticIssueWindow(actor, group, now + 2, now + 600);
+                assertTrue(selection.requireDevelopmentIssueWindow(approval) > 0);
+                selection.requireLockedEmptyDevelopmentScope(actor, group);
+                manager.createNativeQuery("""
+                        INSERT INTO device_groups(id,name) VALUES(:id,:name)
+                        """).setParameter("id", transientGroup)
+                        .setParameter("name", "expiry-rollback-" + transientGroup).executeUpdate();
+                // Isolate the fresh-clock predicate from the timeout timer:
+                // after the synthetic pause, transaction_timestamp is still
+                // before expiry but clock_timestamp is no longer valid.
+                manager.createNativeQuery("SELECT 1 FROM pg_sleep(2.1)").getSingleResult();
+                assertEquals(Boolean.TRUE, manager.createNativeQuery("""
+                        SELECT transaction_timestamp() < to_timestamp(:deadline)
+                        """).setParameter("deadline", approval.expires()).getSingleResult());
+                selection.requireDevelopmentIssueWindow(approval);
+            }));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+        transaction().executeWithoutResult(ignored -> assertEquals(0L,
+                ((Number) manager.createNativeQuery("SELECT count(*) FROM device_groups WHERE id=:id")
+                        .setParameter("id", transientGroup).getSingleResult()).longValue()));
+        assertEquals(0L, count("credentials"));
+        assertEquals(0L, count("audit"));
+    }
+
     private void rejectDevelopmentScopeMutation(UUID actor, UUID group, Runnable mutation) {
         // Each synthetic negative is rolled back. The check observes the same
         // transaction snapshot and must not leave any fixture mutation behind.
