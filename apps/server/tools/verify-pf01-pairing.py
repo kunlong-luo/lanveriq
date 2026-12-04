@@ -693,8 +693,8 @@ elif os.environ.get("LANVERIQ_SYNTHETIC_PF01_ACTUAL_AGENT", "0") == "1":
     issuer_copy.chmod(0o600)
     approval = root / "activation-loopback-approval.json"
     prepared = json.loads((bundle / "development-prepared.json").read_bytes())
-    attempt = json.loads((bundle / "development-pair-attempt.json").read_bytes())
-    assert attempt["preparation"] == prepared
+    pair_attempt = json.loads((bundle / "development-pair-attempt.json").read_bytes())
+    assert pair_attempt["preparation"] == prepared
     now = int(time.time())
     config = {
         "schema_version": 2,
@@ -705,7 +705,7 @@ elif os.environ.get("LANVERIQ_SYNTHETIC_PF01_ACTUAL_AGENT", "0") == "1":
             "purpose": "development-activate",
             "approval_id": "018f0000-0000-7000-8000-000000000003",
             "prepare_approval_id": prepared["approval_id"],
-            "pair_approval_id": attempt["approval_id"],
+            "pair_approval_id": pair_attempt["approval_id"],
             "original_uid": prepared["original_uid"],
             "bundle_path_sha256": hashlib.sha256(b"/mnt/data/lanveriq/enrollment/agent").hexdigest(),
             "csr_sha256": prepared["csr_sha256"],
@@ -988,6 +988,8 @@ assert {p.name:p.read_bytes() for p in target.iterdir()} == after
 print('PASS: actual non-root Agent independent activation and repeat denial', flush=True)
 print('PASS: independently delivered historical observation after action approval withdrawal; denied promotion and mismatches', flush=True)
 """
+    # Keep Docker's run attempt number separate from the persisted pair record.
+    assert run_id.isdecimal() and attempt.isdecimal()
     name = f"lanveriq-pf01-activate-{run_id}-{attempt}"
     try:
         result = subprocess.run([
@@ -1009,7 +1011,13 @@ print('PASS: independently delivered historical observation after action approva
         marker = b"PASS: actual non-root Agent independent activation and repeat denial\n"
         historical_marker = b"PASS: independently delivered historical observation after action approval withdrawal; denied promotion and mismatches\n"
         if result.returncode or result.stdout != marker + historical_marker:
-            raise SystemExit("FAIL: actual independently approved Agent activation/history fixture")
+            # Never echo captured Agent, Docker or Python output: it may
+            # contain credential material. Report only an exit code and a
+            # fixed driver line number for safe failure localization.
+            failure_lines = re.findall(rb'File "<string>", line ([0-9]{1,5}), in [^\r\n]+', result.stderr)
+            line = failure_lines[-1].decode("ascii") if failure_lines else "unknown"
+            raise SystemExit(f"FAIL: actual independently approved Agent activation/history fixture "
+                             f"(exit={result.returncode}; driver_line={line})")
         print(marker.decode("ascii").strip())
         print(historical_marker.decode("ascii").strip())
         print("PASS: same-source desktop activation bridge required separate executable pin and independent approval")
