@@ -364,3 +364,5 @@ G-05 恢复须重新获得独立图形 VM 范围与信任交接、真实产品�
 - 真实上线需满足 [L1/L2/L3 验收矩阵](../testing/linux-desktop-installer-acceptance.md)；禁止将 L1 设计、L2 受控运行或自评分替代 L3/法务/独立发行批准。
 
 **v0.1 NOT RELEASE READY。真实联网、采集、远控、自动恢复、CA 签发 OFF。**
+
+**阶段 2 本轮 Server 首验修正（2026-12-04）：** 4c1df607 Server #47276125448 job 144850197352 FAIL：新增测试缺少 JUnit assertThrows 静态 import，compileTestJava 未通过；Web fast #47276125458、集成源码 compile #47276125402、local Web #47276125514、owner routes #47276125391、docs #47276125515、RD-2 #47276125407 SUCCESS。307af535 仅补齐测试 import，保留失败、不改变产品权限或测试断言，复验 PENDING。
