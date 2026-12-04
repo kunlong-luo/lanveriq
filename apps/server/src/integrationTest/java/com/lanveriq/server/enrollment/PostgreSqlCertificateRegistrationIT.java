@@ -343,6 +343,126 @@ class PostgreSqlCertificateRegistrationIT {
         assertEquals(0L, count("audit"));
     }
 
+    private DevelopmentEnrollmentApproval.IssueTokenApproval syntheticIssueWindow(
+            UUID actor, UUID group, long actionExpires, long baselineExpires) {
+        long now = Instant.now().getEpochSecond();
+        return new DevelopmentEnrollmentApproval.IssueTokenApproval(
+                new DevelopmentEnrollmentApproval.Baseline(1000, actor, group, 0,
+                        now - 60, baselineExpires),
+                UUID.randomUUID(), 1, 300, now - 30, actionExpires);
+    }
+
+    private long timeoutMillis(String name) {
+        return ((Number) manager.createNativeQuery("""
+                SELECT CAST(setting AS bigint) FROM pg_settings WHERE name=:name
+                """).setParameter("name", name).getSingleResult()).longValue();
+    }
+
+    @Test
+    void developmentIssueBudgetPreservesStricterLimitsAndRejectsExpiredWindow() {
+        UUID[] candidate = createEmptyDevelopmentScope();
+        long now = Instant.now().getEpochSecond();
+        var approval = syntheticIssueWindow(candidate[0], candidate[1], now + 60, now + 600);
+        long[] initial = transaction().execute(ignored -> new long[]{
+                timeoutMillis("lock_timeout"), timeoutMillis("statement_timeout"),
+                timeoutMillis("transaction_timeout")});
+        transaction().executeWithoutResult(ignored -> {
+            manager.createNativeQuery("SET LOCAL lock_timeout='250ms'").executeUpdate();
+            manager.createNativeQuery("SET LOCAL statement_timeout='1500ms'").executeUpdate();
+            manager.createNativeQuery("SET LOCAL transaction_timeout='5s'").executeUpdate();
+            selection.applyDevelopmentIssueBudget(approval);
+            assertEquals(250L, timeoutMillis("lock_timeout"));
+            assertEquals(1500L, timeoutMillis("statement_timeout"));
+            assertTrue(timeoutMillis("transaction_timeout") > 0
+                    && timeoutMillis("transaction_timeout") <= 5000);
+            assertTrue(selection.requireDevelopmentIssueWindow(approval) > 0);
+        });
+        transaction().executeWithoutResult(ignored -> {
+            assertEquals(initial[0], timeoutMillis("lock_timeout"));
+            assertEquals(initial[1], timeoutMillis("statement_timeout"));
+            assertEquals(initial[2], timeoutMillis("transaction_timeout"));
+        });
+        assertThrows(AccessDeniedException.class, () -> transaction().executeWithoutResult(
+                ignored -> selection.applyDevelopmentIssueBudget(
+                        syntheticIssueWindow(candidate[0], candidate[1], now - 1, now + 600))));
+        assertThrows(AccessDeniedException.class, () -> transaction().executeWithoutResult(
+                ignored -> selection.applyDevelopmentIssueBudget(
+                        syntheticIssueWindow(candidate[0], candidate[1], now + 60, now + 299))));
+    }
+
+    @Test
+    @org.junit.jupiter.api.Timeout(35)
+    void developmentIssueBudgetCancelsRealLockWaitAndRollsBack() throws Exception {
+        UUID[] candidate = createEmptyDevelopmentScope();
+        UUID actor = candidate[0], group = candidate[1];
+        AdminPrincipal principal = Mockito.mock(AdminPrincipal.class);
+        Mockito.when(principal.isEnabled()).thenReturn(true);
+        Mockito.when(principal.userId()).thenReturn(actor);
+        long now = Instant.now().getEpochSecond();
+        var approval = syntheticIssueWindow(actor, group, now + 60, now + 600);
+        long[] initial = transaction().execute(ignored -> new long[]{
+                timeoutMillis("lock_timeout"), timeoutMillis("statement_timeout"),
+                timeoutMillis("transaction_timeout")});
+        UUID transientGroup = UUID.randomUUID();
+        var holderHasLock = new CountDownLatch(1);
+        var releaseHolder = new CountDownLatch(1);
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var holder = pool.submit(() -> transaction().executeWithoutResult(ignored -> {
+                manager.createNativeQuery("SELECT id FROM device_groups WHERE id=:group FOR UPDATE")
+                        .setParameter("group", group).getSingleResult();
+                holderHasLock.countDown();
+                try {
+                    if (!releaseHolder.await(20, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("Synthetic group lock timed out");
+                    }
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(error);
+                }
+            }));
+            try {
+                assertTrue(holderHasLock.await(10, TimeUnit.SECONDS));
+                SecurityContextHolder.getContext().setAuthentication(
+                        UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of()));
+                var failure = assertThrows(RuntimeException.class,
+                        () -> transaction().executeWithoutResult(ignored -> {
+                            manager.createNativeQuery("""
+                                    INSERT INTO device_groups(id,name) VALUES(:id,:name)
+                                    """).setParameter("id", transientGroup)
+                                    .setParameter("name", "budget-rollback-" + transientGroup).executeUpdate();
+                            manager.createNativeQuery("SET LOCAL lock_timeout='250ms'").executeUpdate();
+                            selection.applyDevelopmentIssueBudget(approval);
+                            selection.requireLockedEmptyDevelopmentScope(actor, group);
+                        }));
+                boolean timedOut = false;
+                for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+                    if (cause instanceof java.sql.SQLException sql && "55P03".equals(sql.getSQLState())) {
+                        timedOut = true;
+                        break;
+                    }
+                }
+                assertTrue(timedOut, "Expected actual PostgreSQL lock timeout SQLSTATE 55P03");
+            } finally {
+                SecurityContextHolder.clearContext();
+                releaseHolder.countDown();
+            }
+            holder.get(10, TimeUnit.SECONDS);
+        }
+        transaction().executeWithoutResult(ignored -> {
+            assertEquals(initial[0], timeoutMillis("lock_timeout"));
+            assertEquals(initial[1], timeoutMillis("statement_timeout"));
+            assertEquals(initial[2], timeoutMillis("transaction_timeout"));
+            assertEquals(0L, ((Number) manager.createNativeQuery(
+                    "SELECT count(*) FROM device_groups WHERE id=:id")
+                    .setParameter("id", transientGroup).getSingleResult()).longValue());
+            assertEquals("pending_certificate", manager.createNativeQuery(
+                    "SELECT enrollment_state FROM devices WHERE id=:device")
+                    .setParameter("device", deviceId).getSingleResult());
+        });
+        assertEquals(0L, count("credentials"));
+        assertEquals(0L, count("audit"));
+    }
+
     private void rejectDevelopmentScopeMutation(UUID actor, UUID group, Runnable mutation) {
         // Each synthetic negative is rolled back. The check observes the same
         // transaction snapshot and must not leave any fixture mutation behind.

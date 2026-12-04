@@ -107,6 +107,8 @@ REQUIRED_CASES = {
         "emptyDevelopmentScopeRequiresExactExclusiveLiveActorAndEmptyGroup",
         "lockedDevelopmentScopeRequiresWritableReadCommittedOuterTransaction",
         "lockedDevelopmentScopeRechecksAfterRealConcurrentGroupLockWait",
+        "developmentIssueBudgetPreservesStricterLimitsAndRejectsExpiredWindow",
+        "developmentIssueBudgetCancelsRealLockWaitAndRollsBack",
         "localExpiredRenewalIsScopedAtomicAndIssuesNewEpochWithoutRebindingHistory",
         "realPasswordManifestOpenSslAndPostgresCommitInstallSameIdentity",
         "scopedTokenCsrAndReviewFormOnePostgresPendingIdentityLifecycle",

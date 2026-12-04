@@ -194,11 +194,85 @@ public class EnrollmentSelectionService {
         var approval = DevelopmentEnrollmentApproval.currentIssueToken(
                 admin.userId(), group, admin.sessionVersion(), notice, lifetime).orElseThrow(() ->
                 new AccessDeniedException("Development enrollment scope not ready"));
+        applyDevelopmentIssueBudget(approval);
         requireLockedEmptyDevelopmentScope(approval.baseline().admin(), approval.baseline().group());
+        requireDevelopmentIssueWindow(approval);
         return DevelopmentEnrollmentApproval.currentIssueToken(
                 admin.userId(), group, admin.sessionVersion(), notice, lifetime)
                 .filter(approval::equals).orElseThrow(() ->
                         new AccessDeniedException("Development enrollment scope not ready"));
+    }
+
+    /**
+     * Limit only the approved development issue transaction. The fixed caps are
+     * conservative development ceilings, not a global database tuning policy.
+     * The database clock includes the time already spent in the outer
+     * transaction. Existing stricter nonzero settings are never widened.
+     * This helper establishes no approval or business write permission.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    void applyDevelopmentIssueBudget(DevelopmentEnrollmentApproval.IssueTokenApproval approval) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+            throw new AccessDeniedException("Development enrollment scope not ready");
+        }
+        long remaining = requireDevelopmentIssueWindow(approval);
+        Object[] settings = (Object[]) manager.createNativeQuery("""
+                SELECT CAST(ceil(extract(epoch FROM
+                           (clock_timestamp()-transaction_timestamp()))*1000) AS bigint),
+                       (SELECT CAST(setting AS bigint) FROM pg_settings WHERE name='lock_timeout'),
+                       (SELECT CAST(setting AS bigint) FROM pg_settings WHERE name='statement_timeout'),
+                       (SELECT CAST(setting AS bigint) FROM pg_settings WHERE name='transaction_timeout')
+                """).getSingleResult();
+        long elapsed = Math.max(0, ((Number) settings[0]).longValue());
+        long previousTransaction = ((Number) settings[3]).longValue();
+        long transaction = Math.min(remaining, 10_000L - elapsed);
+        if (previousTransaction > 0) {
+            transaction = Math.min(transaction, previousTransaction - elapsed);
+        }
+        if (transaction <= 0) {
+            throw new AccessDeniedException("Development enrollment scope not ready");
+        }
+        long statement = capTimeout(Math.min(5_000L, transaction), ((Number) settings[2]).longValue());
+        long lock = capTimeout(Math.min(2_000L, statement), ((Number) settings[1]).longValue());
+        manager.createNativeQuery("""
+                SELECT set_config('lock_timeout',:lock,true),
+                       set_config('statement_timeout',:statement,true),
+                       set_config('transaction_timeout',:transaction,true)
+                """).setParameter("lock", lock + "ms")
+                .setParameter("statement", statement + "ms")
+                .setParameter("transaction", transaction + "ms").getSingleResult();
+        requireDevelopmentIssueWindow(approval);
+    }
+
+    private static long capTimeout(long cap, long existing) {
+        return existing > 0 ? Math.min(cap, existing) : cap;
+    }
+
+    /**
+     * Check both action expiry and the latest possible issuance time (so a
+     * full token lifetime still fits the baseline), using PostgreSQL wall
+     * time rather than the transaction-start clock or truncated Java seconds.
+     * The eventual token INSERT must independently enforce actual expiry.
+     */
+    long requireDevelopmentIssueWindow(DevelopmentEnrollmentApproval.IssueTokenApproval approval) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new AccessDeniedException("Development enrollment scope not ready");
+        }
+        long deadline = Math.min(approval.expires(),
+                approval.baseline().expires() - approval.lifetimeSeconds());
+        long notBefore = Math.max(approval.notBefore(), approval.baseline().notBefore());
+        Number remaining = (Number) manager.createNativeQuery("""
+                WITH observed AS MATERIALIZED (SELECT clock_timestamp() AS now)
+                SELECT CASE WHEN now >= to_timestamp(:notBefore)
+                    THEN CAST(floor(extract(epoch FROM (to_timestamp(:deadline)-now))*1000) AS bigint)
+                    ELSE 0 END FROM observed
+                """).setParameter("notBefore", notBefore)
+                .setParameter("deadline", deadline).getSingleResult();
+        if (remaining.longValue() <= 0) {
+            throw new AccessDeniedException("Development enrollment scope not ready");
+        }
+        return remaining.longValue();
     }
 
     @Transactional(readOnly = true)
