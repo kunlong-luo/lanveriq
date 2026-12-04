@@ -517,7 +517,7 @@ impl Render for Desktop {
                                 this.recovery.invalidate();
                             }
                             cx.notify();
-                        }))));
+                        })))));
         }
         if page == Page::Enrollment && self.pairing != PairingState::Unavailable {
             let pairing = self.pairing;
