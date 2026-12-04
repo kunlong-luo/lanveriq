@@ -77,6 +77,14 @@ public final class DevelopmentEnrollmentCloseRunner implements ApplicationRunner
         issue(env);
     }
 
+    /** Main-entry guard: no datasource is initialized for an unapproved close. */
+    public static void requireApprovedOfflineStart(Environment env) {
+        requireOfflineConfiguration(env);
+        if (enabled(env) && DevelopmentEnrollmentApproval.currentClose(issue(env)).isEmpty()) {
+            throw denied();
+        }
+    }
+
     private static UUID issue(Environment env) {
         try {
             String value=env.getProperty(ISSUE,"");
@@ -97,7 +105,7 @@ public final class DevelopmentEnrollmentCloseRunner implements ApplicationRunner
         var approved=DevelopmentEnrollmentApproval.currentClose(id).orElseThrow(DevelopmentEnrollmentCloseRunner::denied);
         if (!confirmation.accepted() || DevelopmentEnrollmentApproval.currentClose(id).filter(approved::equals).isEmpty())
             throw denied();
-        selection.closeApprovedDevelopment(id,environment.getRequiredProperty("spring.datasource.username"));
+        selection.closeApprovedDevelopment(approved,environment.getRequiredProperty("spring.datasource.username"));
         System.out.println("PASS: independently approved development enrollment closed; history retained");
     }
 

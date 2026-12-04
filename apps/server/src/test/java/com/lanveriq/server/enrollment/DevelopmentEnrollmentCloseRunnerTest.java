@@ -49,6 +49,7 @@ class DevelopmentEnrollmentCloseRunnerTest {
 
     @Test
     void missingIndependentApprovalNeverPromptsOrCallsBusinessService() {
+        assertThrows(IllegalStateException.class,()->DevelopmentEnrollmentCloseRunner.requireApprovedOfflineStart(offline()));
         var selection=mock(EnrollmentSelectionService.class);
         var runner=new DevelopmentEnrollmentCloseRunner(selection,offline(),()->{
             throw new AssertionError("Must not prompt without approval");
