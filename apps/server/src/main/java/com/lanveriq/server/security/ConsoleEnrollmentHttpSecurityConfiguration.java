@@ -37,12 +37,15 @@ public class ConsoleEnrollmentHttpSecurityConfiguration {
                 .addFilterBefore(new ConsoleRequestGuardFilter(origin), CsrfFilter.class)
                 .addFilterAfter(new ConsoleSessionRevalidationFilter(accounts), SecurityContextHolderFilter.class)
                 .addFilterBefore(new ConsoleEnrollmentGuardFilter(), AuthorizationFilter.class)
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.POST, "/api/v1/enrollments",
+                .authorizeHttpRequests(auth -> {
+                    if (com.lanveriq.server.enrollment.DevelopmentEnrollmentHttpMode.enabled(environment))
+                        auth.requestMatchers(HttpMethod.POST,"/api/v1/devices/*/enrollment-csr").authenticated();
+                    auth.requestMatchers(HttpMethod.POST, "/api/v1/enrollments",
                                 "/api/v1/devices/*/client-certificates").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/enrollments/selection",
                                 "/api/v1/devices/*/enrollment-csr").authenticated()
-                        .anyRequest().denyAll())
+                        .anyRequest().denyAll();
+                })
                 .csrf(csrf -> csrf.csrfTokenRepository(new HttpSessionCsrfTokenRepository()))
                 .requestCache(cache -> cache.requestCache(new NullRequestCache()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))

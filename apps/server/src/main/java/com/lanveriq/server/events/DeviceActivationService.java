@@ -53,12 +53,12 @@ public class DeviceActivationService {
     // No HTTP adapter calls this yet. Only an independently verified peer may
     // enter the development branch; the existing route retains its old scope.
     DeviceActivationReceipt activateApprovedDevelopment(VerifiedDeviceCertificate verifiedPeer,
-                                                         UUID pathDeviceId,DeviceActivationRequest request) {
+                                                         UUID pathDeviceId,DeviceActivationRequest request,String issuer) {
         validate(verifiedPeer,pathDeviceId,request);
         var service=development==null?null:development.getIfAvailable();
         if (service==null) throw new DeviceActivationRejection(DeviceActivationRejection.Reason.DENIED);
         try {
-            service.activateApprovedDevelopment(pathDeviceId,verifiedPeer.sha256Fingerprint());
+            service.activateApprovedDevelopment(pathDeviceId,verifiedPeer.sha256Fingerprint(),issuer);
         } catch (AccessDeniedException denied) {
             throw new DeviceActivationRejection(DeviceActivationRejection.Reason.DENIED);
         }

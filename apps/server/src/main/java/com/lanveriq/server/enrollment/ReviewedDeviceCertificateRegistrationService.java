@@ -101,7 +101,23 @@ public class ReviewedDeviceCertificateRegistrationService {
     /** Dedicated internal registration, never silently spends a review approval. */
     @Transactional(propagation=Propagation.REQUIRES_NEW,isolation=Isolation.READ_COMMITTED)
     public RegisteredCertificate registerApprovedDevelopment(UUID device,String signedPublicChainPem) {
+        return registerDevelopment(device,null,signedPublicChainPem,null);
+    }
+
+    /** HTTP requires the reviewed digest and the separately pinned issuer. */
+    @Transactional(propagation=Propagation.REQUIRES_NEW,isolation=Isolation.READ_COMMITTED)
+    public RegisteredCertificate registerApprovedDevelopment(UUID device,String expectedCsr,
+            String signedPublicChainPem,String expectedIssuer) {
+        if (expectedCsr==null || !expectedCsr.matches("[0-9a-f]{64}")
+                || expectedIssuer==null || !expectedIssuer.matches("[0-9a-f]{64}")) throw developmentDenied();
+        return registerDevelopment(device,expectedCsr,signedPublicChainPem,expectedIssuer);
+    }
+
+    private RegisteredCertificate registerDevelopment(UUID device,String expectedCsr,String signedPublicChainPem,
+            String expectedIssuer) {
         var a=approved(DevelopmentEnrollmentApproval.Action.REGISTER,device,true);
+        if (expectedCsr!=null && !expectedCsr.equals(a.csrSha256())
+                || expectedIssuer!=null && !expectedIssuer.equals(a.issuer())) throw developmentDenied();
         var csr=validatedDevelopmentCsr(a);
         var leaf=validator.validate(signedPublicChainPem,device,csr.spkiSha256Digest());
         if (!a.fingerprint().equals(leaf.fingerprint()) || !a.issuer().equals(leaf.issuerId())) throw developmentDenied();
@@ -117,12 +133,12 @@ public class ReviewedDeviceCertificateRegistrationService {
      * Exact previously committed active replay performs no business write.
      */
     @Transactional(propagation=Propagation.REQUIRES_NEW,isolation=Isolation.READ_COMMITTED)
-    public void activateApprovedDevelopment(UUID device,String verifiedFingerprint) {
+    public void activateApprovedDevelopment(UUID device,String verifiedFingerprint,String issuer) {
         if (selection==null || device==null || verifiedFingerprint==null
-                || !verifiedFingerprint.matches("[0-9a-f]{64}")) throw developmentDenied();
-        if (repository.alreadyActivatedDevelopment(device,verifiedFingerprint)) return;
+                || !verifiedFingerprint.matches("[0-9a-f]{64}") || issuer==null || !issuer.matches("[0-9a-f]{64}")) throw developmentDenied();
+        if (repository.alreadyActivatedDevelopment(device,verifiedFingerprint,issuer)) return;
         var a=approved(DevelopmentEnrollmentApproval.Action.ACTIVATE,device,false);
-        if (!a.fingerprint().equals(verifiedFingerprint)) throw developmentDenied();
+        if (!a.fingerprint().equals(verifiedFingerprint) || !a.issuer().equals(issuer)) throw developmentDenied();
         validatedDevelopmentCsr(a);
         finalObservation(a);
         repository.commitDevelopmentLifecycle(a,null);

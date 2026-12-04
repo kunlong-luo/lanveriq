@@ -25,6 +25,10 @@ public final class AuthenticatedEnrollmentTokenIssuer {
         this.issuer = Objects.requireNonNull(issuer, "issuer");
     }
 
+    public EnrollmentTokenIssuer.IssuedToken issueApprovedDevelopment(UUID groupId,long noticeVersion,Duration ttl) {
+        return issuer.issueApprovedDevelopment(groupId,noticeVersion,ttl);
+    }
+
     public EnrollmentTokenIssuer.IssuedToken issue(UUID groupId, long noticeVersion, Duration ttl) {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !authentication.isAuthenticated() ||

@@ -27,6 +27,7 @@ interface DeviceCertificateRegistrationRepository {
     }
 
     default boolean alreadyActivatedDevelopment(UUID device, String fingerprint) { return false; }
+    default boolean alreadyActivatedDevelopment(UUID device,String fingerprint,String issuer) { return false; }
 
     record PendingReview(UUID deviceId, UUID groupId, String csrSpkiSha256) {
     }

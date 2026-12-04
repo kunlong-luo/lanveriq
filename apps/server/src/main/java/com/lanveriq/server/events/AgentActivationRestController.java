@@ -1,6 +1,9 @@
 package com.lanveriq.server.events;
 
 import jakarta.servlet.http.HttpServletRequest;
+import com.lanveriq.server.enrollment.DevelopmentEnrollmentHttpMode;
+import org.springframework.core.env.Environment;
+import org.springframework.security.access.AccessDeniedException;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -34,11 +37,13 @@ import org.springframework.web.bind.annotation.RestController;
 final class AgentActivationRestController {
     private final AgentIngressAssertionPolicy ingress;
     private final DeviceActivationService activation;
+    private final Environment environment;
 
     AgentActivationRestController(AgentIngressAssertionPolicy ingress,
-                                  DeviceActivationService activation) {
+                                  DeviceActivationService activation,Environment environment) {
         this.ingress = Objects.requireNonNull(ingress);
         this.activation = Objects.requireNonNull(activation);
+        this.environment=Objects.requireNonNull(environment);
     }
 
     @PostMapping(path = "/api/v1/devices/{deviceId}/activate",
@@ -50,12 +55,14 @@ final class AgentActivationRestController {
         AgentRequestDiagnostics.event("activation_controller_entered");
         VerifiedDeviceCertificate peer = ingress.resolve(request, deviceId, "activate");
         AgentRequestDiagnostics.event("activation_ingress_accepted");
+        boolean development=DevelopmentEnrollmentHttpMode.enabled(environment);
+        String issuer=development?DevelopmentEnrollmentHttpMode.require(environment,request,DevelopmentEnrollmentHttpMode.Route.ACTIVATE):null;
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(activation.activate(peer, deviceId, body));
+                .body(development?activation.activateApprovedDevelopment(peer,deviceId,body,issuer):activation.activate(peer, deviceId, body));
     }
 
-    @ExceptionHandler(SecurityException.class)
-    ResponseEntity<Void> untrustedIngress(SecurityException ignored) {
+    @ExceptionHandler({SecurityException.class,AccessDeniedException.class})
+    ResponseEntity<Void> untrustedIngress(RuntimeException ignored) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .cacheControl(CacheControl.noStore()).build();
     }

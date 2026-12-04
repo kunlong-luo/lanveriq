@@ -252,6 +252,43 @@ class DevelopmentEnrollmentApprovalTest {
     }
 
     @Test
+    void transportApprovalPinsPurposeSeparatePeersIssuerRoleAndExpiry() {
+        String transport="""
+                schema_version=1
+                purpose=development-transport
+                server_uid=1000
+                console_origin=https://console.lanveriq.internal
+                console_proxy_sha256=%s
+                enrollment_host=enroll.lanveriq.internal
+                enrollment_proxy_sha256=%s
+                agent_host=agent.lanveriq.internal
+                agent_proxy_sha256=%s
+                issuer_sha256=%s
+                runtime_role=lanveriq_dev_runtime
+                not_before_unix=200
+                expires_unix=800
+                """.formatted("a".repeat(64),"b".repeat(64),"c".repeat(64),"d".repeat(64));
+        assertTrue(DevelopmentEnrollmentHttpMode.parse(bytes(transport),1000,200).isPresent());
+        for(String invalid:List.of(transport.replace("b".repeat(64),"a".repeat(64)),
+                transport.replace("https://console","http://console"),
+                transport.replace("runtime_role=lanveriq_dev_runtime","runtime_role=lanveriq"),
+                transport.replace("expires_unix=800","expires_unix=1101"),
+                transport.replace("development-transport","development-baseline"))) {
+            assertTrue(DevelopmentEnrollmentHttpMode.parse(bytes(invalid),1000,200).isEmpty());
+        }
+        assertTrue(DevelopmentEnrollmentHttpMode.parse(bytes(transport),1001,200).isEmpty());
+        assertTrue(DevelopmentEnrollmentHttpMode.parse(bytes(transport),1000,800).isEmpty());
+        var request=new org.springframework.mock.web.MockHttpServletRequest();
+        assertTrue(!DevelopmentEnrollmentHttpMode.trustedPeer(request,"a".repeat(64)));
+        var env=new org.springframework.mock.env.MockEnvironment().withProperty("lanveriq.enrollment.development-http-enabled","true");
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,()->DevelopmentEnrollmentHttpMode.requireConsoleMode(env,request));
+        request.addHeader(DevelopmentEnrollmentHttpMode.HEADER,"development");
+        DevelopmentEnrollmentHttpMode.requireConsoleMode(env,request);
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,()->DevelopmentEnrollmentHttpMode.requireConsoleMode(new org.springframework.mock.env.MockEnvironment(),request));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,()->DevelopmentEnrollmentHttpMode.require(env,request,DevelopmentEnrollmentHttpMode.Route.CONSOLE));
+    }
+
+    @Test
     void missingRelativeUntrustedParentAndSymlinkAreRejected(@TempDir Path temp) throws Exception {
         assertTrue(DevelopmentEnrollmentApproval.readProtected(Path.of("approval.properties")).isEmpty());
         assertTrue(DevelopmentEnrollmentApproval.readProtected(temp.resolve("missing")).isEmpty());

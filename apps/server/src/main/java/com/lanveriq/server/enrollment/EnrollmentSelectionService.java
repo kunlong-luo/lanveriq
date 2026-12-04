@@ -386,6 +386,46 @@ public class EnrollmentSelectionService {
         return remaining.longValue();
     }
 
+    @Transactional(readOnly=true)
+    public Selection developmentPage(UUID groupsAfter,UUID pendingAfter) {
+        if (groupsAfter!=null || pendingAfter!=null) throw new IllegalArgumentException("Development selection has one scope");
+        var a=DevelopmentEnrollmentApproval.current().orElseThrow(EnrollmentSelectionService::closeDenied);
+        var auth=SecurityContextHolder.getContext().getAuthentication();
+        if (auth==null || !auth.isAuthenticated() || !(auth.getPrincipal() instanceof AdminPrincipal admin)
+                || !admin.isEnabled() || !a.admin().equals(admin.userId()) || a.sessionVersion()!=admin.sessionVersion())
+            throw closeDenied();
+        var rows=manager.createNativeQuery("""
+                SELECT g.id,g.name,d.id
+                FROM device_groups g JOIN users u ON u.id=:actor
+                JOIN user_role_scopes s ON s.user_id=u.id AND s.device_group_id=g.id
+                JOIN roles r ON r.id=s.role_id
+                LEFT JOIN development_enrollment_issue_receipts i ON i.admin_id=u.id AND i.group_id=g.id
+                LEFT JOIN development_enrollment_pair_receipts p ON p.issue_approval_id=i.approval_id
+                LEFT JOIN devices d ON d.id=p.device_id AND d.group_id=g.id AND d.development_pair_approval_id=p.approval_id
+                  AND d.enrollment_state='pending_certificate' AND d.revoked_at IS NULL
+                  AND EXISTS (SELECT 1 FROM device_enrollment_csrs c WHERE c.device_id=d.id AND c.pending_expires_at>clock_timestamp())
+                  AND NOT EXISTS (SELECT 1 FROM device_credentials c WHERE c.device_id=d.id)
+                WHERE g.id=:group AND u.disabled_at IS NULL AND u.session_version=:session
+                  AND u.normalized_login<>'local-test-admin' AND g.name<>'local-test-devices'
+                  AND r.code='owner_security_admin'
+                  AND NOT EXISTS (SELECT 1 FROM user_role_scopes x WHERE (x.user_id=u.id OR x.device_group_id=g.id)
+                      AND (x.user_id<>u.id OR x.device_group_id<>g.id OR x.role_id<>s.role_id))
+                  AND NOT EXISTS (SELECT 1 FROM user_data_grants x WHERE (x.user_id=u.id OR x.device_group_id=g.id) AND x.revoked_at IS NULL)
+                  AND NOT EXISTS (SELECT 1 FROM enrollment_tokens t WHERE (t.group_id=g.id OR t.created_by=u.id)
+                        AND t.id IS DISTINCT FROM i.token_id)
+                  AND NOT EXISTS (SELECT 1 FROM devices x WHERE x.group_id=g.id AND x.id IS DISTINCT FROM p.device_id)
+                  AND (i.approval_id IS NULL OR (i.server_uid=:uid AND i.session_version=:session
+                        AND i.baseline_not_before=to_timestamp(:start) AND i.baseline_expires=to_timestamp(:end)
+                        AND NOT EXISTS (SELECT 1 FROM development_enrollment_close_receipts c WHERE c.issue_approval_id=i.approval_id)))
+                """).setParameter("actor",a.admin()).setParameter("group",a.group()).setParameter("session",a.sessionVersion())
+                .setParameter("uid",a.uid()).setParameter("start",a.notBefore()).setParameter("end",a.expires()).setMaxResults(2).getResultList();
+        if (rows.size()!=1 || DevelopmentEnrollmentApproval.current().filter(a::equals).isEmpty()) throw closeDenied();
+        Object[] row=(Object[])rows.getFirst();
+        var group=new Group((UUID)row[0],(String)row[1]);
+        List<Pending> pending=row[2]==null?List.of():List.of(new Pending((UUID)row[2],group.id(),group.name()));
+        return new Selection(List.of(group),pending,false,false);
+    }
+
     @Transactional(readOnly = true)
     public Selection current() {
         return page(null, null);

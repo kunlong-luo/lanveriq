@@ -5,7 +5,7 @@ import { isCanonicalUuid } from './uuid';
 type Group = { id: string; name: string };
 type Pending = { deviceId: string; groupId: string; groupName: string };
 export type EnrollmentSelection = { groups: Group[]; pending: Pending[];
-  groupsTruncated: boolean; pendingTruncated: boolean };
+  groupsTruncated: boolean; pendingTruncated: boolean; developmentApprovalRequired?: true };
 export type EnrollmentReview = { deviceId: string; groupId: string; publicPem: string;
   csrSha256: string; spkiSha256: string };
 export type EnrollmentReceipt = { token: string; policy_notice_version: number;
@@ -69,7 +69,8 @@ function parseSelection(value: unknown, cursor: EnrollmentCursor): EnrollmentSel
      !increasing(pending.map(p=>p.deviceId),cursor.pendingAfter) ||
      (v.groupsTruncated&&groups.length!==100) || (v.pendingTruncated&&pending.length!==100))
     throw new Error('Invalid page order or truncation');
-  return {groups,pending,groupsTruncated:v.groupsTruncated,pendingTruncated:v.pendingTruncated};
+  return {groups,pending,groupsTruncated:v.groupsTruncated,pendingTruncated:v.pendingTruncated,
+    ...(v.developmentApprovalRequired===true?{developmentApprovalRequired:true as const}:{})};
 }
 
 /** Isolated staged transport only. Revalidate the same principal before and after every operation.
@@ -84,7 +85,7 @@ export function createStagedEnrollment(expectedOrigin: string, browserOrigin: st
     const session = await auth.session();
     if (session.kind !== 'authenticated' || session.login !== principal) throw new Error('Session changed');
   }
-  async function request(path: string, status: number, body?: object, cursor?: EnrollmentCursor): Promise<unknown> {
+  async function request(path: string, status: number, body?: object, cursor?: EnrollmentCursor, development?: boolean): Promise<unknown> {
     await checkSession();
     const headers: Record<string,string> = {Accept:'application/json'};
     if(cursor){
@@ -93,6 +94,7 @@ export function createStagedEnrollment(expectedOrigin: string, browserOrigin: st
       if(cursor.pendingAfter!==undefined)headers['X-Enrollment-Pending-After']=cursor.pendingAfter;
     }
     if (body) {
+      if(development)headers['X-Lanveriq-Enrollment-Mode']='development';
       const csrf = await auth.freshCsrf();
       if (!csrf) throw new Error('Missing CSRF');
       headers['X-CSRF-TOKEN'] = csrf;
@@ -106,9 +108,13 @@ export function createStagedEnrollment(expectedOrigin: string, browserOrigin: st
         !response.headers.get('content-type')?.toLowerCase().includes('application/json') ||
         !response.headers.get('cache-control')?.toLowerCase().split(',').some(x=>x.trim()==='no-store'))
       throw new Error('Enrollment operation unconfirmed');
+    const mode=response.headers.get('X-Lanveriq-Enrollment-Mode');
+    if(mode!==null&&mode!=='development')throw new Error('Untrusted enrollment mode');
+    if(body&&((mode==='development')!==!!development))throw new Error('Enrollment mode changed');
     const data: unknown = await response.json();
     await checkSession();
-    return data;
+    return path==='/api/v1/enrollments/selection'&&mode==='development'
+      ? {...object(data),developmentApprovalRequired:true}:data;
   }
   return {
     async selection(cursor: EnrollmentCursor = {}): Promise<EnrollmentSelection> {
@@ -116,17 +122,17 @@ export function createStagedEnrollment(expectedOrigin: string, browserOrigin: st
          (cursor.pendingAfter!==undefined&&!id(cursor.pendingAfter)))throw new Error('Invalid cursor');
       return parseSelection(await request('/api/v1/enrollments/selection',200,undefined,cursor),cursor);
     },
-    async issue(groupId: string): Promise<EnrollmentReceipt> {
+    async issue(groupId: string,development=false): Promise<EnrollmentReceipt> {
       if (!id(groupId)) throw new Error('Invalid group');
-      const r = object(await request('/api/v1/enrollments',201,{group_id:groupId}));
+      const r = object(await request('/api/v1/enrollments',201,{group_id:groupId},undefined,development));
       if (!id(r.token_id) || typeof r.token !== 'string' || !/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(r.token) ||
           typeof r.policy_notice_version !== 'number' || !Number.isSafeInteger(r.policy_notice_version) ||
           r.policy_notice_version < 1 || r.expires_in_seconds !== 300) throw new Error('Invalid token receipt');
       return {token:r.token,token_id:r.token_id,policy_notice_version:r.policy_notice_version,expires_in_seconds:300};
     },
-    async review(device: Pending): Promise<EnrollmentReview> {
+    async review(device: Pending,development=false): Promise<EnrollmentReview> {
       if (!id(device.deviceId) || !id(device.groupId)) throw new Error('Invalid device');
-      const r = object(await request('/api/v1/devices/'+device.deviceId+'/enrollment-csr',200));
+      const r = object(await request('/api/v1/devices/'+device.deviceId+'/enrollment-csr',200,development?{}:undefined,undefined,development));
       if (r.deviceId!==device.deviceId || r.groupId!==device.groupId ||
           typeof r.publicPem!=='string' || r.publicPem.length>16384 ||
           !r.publicPem.startsWith('-----BEGIN CERTIFICATE REQUEST-----') ||
@@ -135,13 +141,13 @@ export function createStagedEnrollment(expectedOrigin: string, browserOrigin: st
       return {deviceId:device.deviceId,groupId:device.groupId,publicPem:r.publicPem,
         csrSha256:r.csrSha256,spkiSha256:r.spkiSha256};
     },
-    async register(review: EnrollmentReview, pem: string): Promise<CertificateReceipt> {
+    async register(review: EnrollmentReview, pem: string,development=false): Promise<CertificateReceipt> {
       if (!id(review.deviceId) || !digest(review.csrSha256) || pem.length>32768 ||
           !pem.startsWith('-----BEGIN CERTIFICATE-----') ||
           !pem.trimEnd().endsWith('-----END CERTIFICATE-----') || pem.includes('PRIVATE KEY'))
         throw new Error('Invalid public certificate');
       const r = object(await request('/api/v1/devices/'+review.deviceId+'/client-certificates',201,
-        {csr_sha256:review.csrSha256,certificate_chain_pem:pem}));
+        {csr_sha256:review.csrSha256,certificate_chain_pem:pem},undefined,development));
       if (r.deviceId!==review.deviceId || !digest(r.fingerprint) ||
           typeof r.expiresAt!=='string' || !Number.isFinite(Date.parse(r.expiresAt)))
         throw new Error('Invalid registration receipt');

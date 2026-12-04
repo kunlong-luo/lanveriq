@@ -34,6 +34,7 @@ public final class ConsoleEnrollmentRestController {
     private final ReviewedDeviceCertificateRegistrationService registration;
     private final long noticeVersion;
     private final EnrollmentSelectionService selection;
+    private final Environment environment;
 
     ConsoleEnrollmentRestController(AuthenticatedEnrollmentTokenIssuer tokens,
             ReviewedDeviceCertificateRegistrationService registration, EnrollmentSelectionService selection,
@@ -41,6 +42,7 @@ public final class ConsoleEnrollmentRestController {
         this.tokens = tokens;
         this.registration = registration;
         this.selection = selection;
+        this.environment = environment;
         this.noticeVersion = environment.getRequiredProperty("lanveriq.enrollment.notice-version", Long.class);
         if (noticeVersion < 1) throw new IllegalArgumentException("Approved notice version required");
     }
@@ -86,6 +88,11 @@ public final class ConsoleEnrollmentRestController {
     ResponseEntity<EnrollmentSelectionService.Selection> selection(HttpServletRequest request) {
         UUID groupsAfter = cursor(request, "X-Enrollment-Groups-After");
         UUID pendingAfter = cursor(request, "X-Enrollment-Pending-After");
+        if (DevelopmentEnrollmentHttpMode.enabled(environment)) {
+            DevelopmentEnrollmentHttpMode.require(environment,request,DevelopmentEnrollmentHttpMode.Route.CONSOLE);
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).header(DevelopmentEnrollmentHttpMode.HEADER,"development")
+                    .body(selection.developmentPage(groupsAfter,pendingAfter));
+        }
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(selection.page(groupsAfter, pendingAfter));
     }
@@ -121,12 +128,16 @@ public final class ConsoleEnrollmentRestController {
     @ApiResponse(responseCode = "413", description = "Missing or oversized fixed-length body", content = @Content)
     @PostMapping(path = "/api/v1/enrollments", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
-    ResponseEntity<IssueReceipt> issue(@RequestBody IssueRequest request) {
+    ResponseEntity<IssueReceipt> issue(HttpServletRequest transport,@RequestBody IssueRequest request) {
         if (request == null || request.groupId() == null) throw new IllegalArgumentException("Group required");
-        var issued = tokens.issue(request.groupId(), noticeVersion, Duration.ofMinutes(5));
-        return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
-                .body(new IssueReceipt(issued.id(), issued.plaintext(), noticeVersion,
-                        issued.lifetime().toSeconds()));
+        DevelopmentEnrollmentHttpMode.requireConsoleMode(environment,transport);
+        boolean development=DevelopmentEnrollmentHttpMode.enabled(environment);
+        if (development) DevelopmentEnrollmentHttpMode.require(environment,transport,DevelopmentEnrollmentHttpMode.Route.CONSOLE);
+        var issued = development?tokens.issueApprovedDevelopment(request.groupId(),noticeVersion,Duration.ofMinutes(5))
+                :tokens.issue(request.groupId(), noticeVersion, Duration.ofMinutes(5));
+        var response=ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore());
+        if (development) response.header(DevelopmentEnrollmentHttpMode.HEADER,"development");
+        return response.body(new IssueReceipt(issued.id(),issued.plaintext(),noticeVersion,issued.lifetime().toSeconds()));
     }
 
     @Operation(operationId = "reviewEnrollmentCsr", summary = "Read a scoped public CSR",
@@ -142,7 +153,21 @@ public final class ConsoleEnrollmentRestController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<ReviewedDeviceCertificateRegistrationService.ReviewRequest> review(
             @PathVariable("deviceId") UUID deviceId) {
+        if (DevelopmentEnrollmentHttpMode.enabled(environment)) throw new AccessDeniedException("Explicit review POST required");
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(registration.prepareReview(deviceId));
+    }
+
+    // Development-only action, excluded from the ordinary public contract.
+    @io.swagger.v3.oas.annotations.Hidden
+    @PostMapping(path="/api/v1/devices/{deviceId}/enrollment-csr",consumes=MediaType.APPLICATION_JSON_VALUE,
+            produces=MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<ReviewedDeviceCertificateRegistrationService.ReviewRequest> reviewDevelopment(
+            HttpServletRequest request,@PathVariable("deviceId") UUID deviceId,@RequestBody java.util.Map<String,Object> body) {
+        if (body==null || !body.isEmpty()) throw new IllegalArgumentException("Empty review body required");
+        DevelopmentEnrollmentHttpMode.requireConsoleMode(environment,request);
+        DevelopmentEnrollmentHttpMode.require(environment,request,DevelopmentEnrollmentHttpMode.Route.CONSOLE);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).header(DevelopmentEnrollmentHttpMode.HEADER,"development")
+                .body(registration.prepareApprovedDevelopmentReview(deviceId));
     }
 
     @Operation(operationId = "registerReviewedCertificate", summary = "Register reviewed public certificate",
@@ -165,10 +190,17 @@ public final class ConsoleEnrollmentRestController {
     @PostMapping(path = "/api/v1/devices/{deviceId}/client-certificates",
             consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<ReviewedDeviceCertificateRegistrationService.RegisteredCertificate> register(
-            @PathVariable("deviceId") UUID deviceId, @RequestBody CertificateRequest request) {
+            HttpServletRequest transport,@PathVariable("deviceId") UUID deviceId, @RequestBody CertificateRequest request) {
         if (request == null || request.certificateChainPem() == null
                 || request.certificateChainPem().length() > 32768) {
             throw new IllegalArgumentException("Invalid certificate chain");
+        }
+        DevelopmentEnrollmentHttpMode.requireConsoleMode(environment,transport);
+        if (DevelopmentEnrollmentHttpMode.enabled(environment)) {
+            String issuer=DevelopmentEnrollmentHttpMode.require(environment,transport,DevelopmentEnrollmentHttpMode.Route.CONSOLE);
+            return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
+                    .header(DevelopmentEnrollmentHttpMode.HEADER,"development")
+                    .body(registration.registerApprovedDevelopment(deviceId,request.csrSha256(),request.certificateChainPem(),issuer));
         }
         return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
                 .body(registration.registerForReviewedCsr(deviceId, request.csrSha256(),

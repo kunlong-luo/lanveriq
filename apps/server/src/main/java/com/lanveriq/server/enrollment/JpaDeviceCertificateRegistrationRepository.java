@@ -280,18 +280,25 @@ class JpaDeviceCertificateRegistrationRepository
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean alreadyActivatedDevelopment(UUID device,String fingerprint) {
+        return alreadyActivatedDevelopment(device,fingerprint,null);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean alreadyActivatedDevelopment(UUID device,String fingerprint,String issuer) {
         return Boolean.TRUE.equals(manager.createNativeQuery("""
                 SELECT EXISTS (SELECT 1 FROM devices d
                   JOIN development_enrollment_lifecycle_receipts l ON l.device_id=d.id
                   JOIN device_credentials c ON c.id=l.credential_id AND c.device_id=d.id
                   WHERE d.id=:device AND d.development_pair_approval_id=l.pair_approval_id
                     AND l.action='activate' AND l.fingerprint=:fingerprint
+                    AND (CAST(:issuer AS text) IS NULL OR l.issuer_id=:issuer)
                     AND c.client_cert_sha256_fingerprint=l.fingerprint AND c.issuer_id=l.issuer_id
                     AND d.enrollment_state='active' AND d.revoked_at IS NULL
                     AND c.status='active' AND c.revoked_at IS NULL
                     AND c.issued_at<=clock_timestamp() AND c.expires_at>clock_timestamp()
                     FOR SHARE OF d,c)
-                """).setParameter("device",device).setParameter("fingerprint",fingerprint).getSingleResult());
+                """).setParameter("device",device).setParameter("fingerprint",fingerprint).setParameter("issuer",issuer).getSingleResult());
     }
 
     private static AccessDeniedException denied() {

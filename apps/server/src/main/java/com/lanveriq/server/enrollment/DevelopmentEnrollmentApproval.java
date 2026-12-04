@@ -37,7 +37,7 @@ final class DevelopmentEnrollmentApproval {
         @Override public String toString() { return "DevelopmentBaseline[REDACTED]"; }
     }
 
-    private static Optional<Long> serverUid() {
+    static Optional<Long> serverUid() {
         try {
             if (System.getenv().containsKey("CI") || System.getenv().containsKey("GITHUB_ACTIONS"))
                 return Optional.empty();
@@ -343,7 +343,7 @@ final class DevelopmentEnrollmentApproval {
         }
     }
 
-    private static boolean canonicalAscii(byte[] bytes) {
+    static boolean canonicalAscii(byte[] bytes) {
         if (bytes == null || bytes.length == 0 || bytes.length > MAX_BYTES) return false;
         for (byte b : bytes) {
             if (b != '\n' && (b < 0x20 || b > 0x7e)) return false;
@@ -351,13 +351,13 @@ final class DevelopmentEnrollmentApproval {
         return true;
     }
 
-    private static String value(String line, String key) {
+    static String value(String line, String key) {
         String prefix = key + "=";
         if (!line.startsWith(prefix)) throw new IllegalArgumentException();
         return line.substring(prefix.length());
     }
 
-    private static long decimal(String raw) {
+    static long decimal(String raw) {
         if (!raw.matches("0|[1-9][0-9]{0,18}")) throw new IllegalArgumentException();
         return Long.parseLong(raw);
     }

@@ -90,7 +90,7 @@ export function StagedEnrollmentPanel({principal}:{principal:string}) {
   function issue(){
     if(!selectedGroup||controller.current||receipt)return;
     clearReview();
-    void run(c=>c.issue(selectedGroup.id),(value,started)=>{
+    void run(c=>c.issue(selectedGroup.id,selection?.developmentApprovalRequired===true),(value,started)=>{
       const remaining=started+value.expires_in_seconds*1000-Date.now();
       if(remaining<=0){setMessage('凭据已过期，请重新发起。');return;}
       setReceipt(value);setMessage('已签发一次性凭据，设备尚未注册。');
@@ -101,13 +101,13 @@ export function StagedEnrollmentPanel({principal}:{principal:string}) {
     const selected=selection?.pending.find(p=>p.deviceId===device);
     if(!selected)return;
     clearReview();
-    void run(c=>c.review(selected),value=>{setReview(value);setMessage('已获取公有 CSR，须由独立审核方签名。');});
+    void run(c=>c.review(selected,selection?.developmentApprovalRequired===true),value=>{setReview(value);setMessage('已获取公有 CSR，须由独立审核方签名。');});
   }
   function register(){
     if(!review||!pem.current)return;
     const reviewed=review;const publicLeaf=pem.current.value.trim();clearReview();
     void run(async c=>{
-      const receipt=await c.register(reviewed,publicLeaf);
+      const receipt=await c.register(reviewed,publicLeaf,selection?.developmentApprovalRequired===true);
       const material=await publicLeafHandoff(publicLeaf,receipt.fingerprint);
       return {receipt,material};
     },({receipt:value,material})=>{
@@ -126,7 +126,7 @@ export function StagedEnrollmentPanel({principal}:{principal:string}) {
       <button type="button" className="secondary-action" disabled={busy} onClick={()=>load()}>加载授权设备组与待审核设备</button>
       <p role="status">{message}</p>
       {selection&&<div className="login-fields" aria-label="注册分页">
-        <p>每页最多 100 个授权组及当前组页内 100 台待审设备。实时授权与到期状态可能变化；翻页清除原选择、凭据与审核结果。</p>
+        <p>{selection.developmentApprovalRequired?'独立开发会话：签发、配对、审核、登记和激活均须各自独立限时批准；无批准不会回退到普通注册。':'每页最多 100 个授权组及当前组页内 100 台待审设备。实时授权与到期状态可能变化；翻页清除原选择、凭据与审核结果。'}</p>
         {selection.groupsTruncated&&<button type="button" className="secondary-action" disabled={busy}
           onClick={()=>load({groupsAfter:selection.groups[selection.groups.length-1].id})}>下一页设备组</button>}
         {selection.pendingTruncated&&<button type="button" className="secondary-action" disabled={busy}
@@ -148,7 +148,7 @@ export function StagedEnrollmentPanel({principal}:{principal:string}) {
         <ConsoleSelect label="待审核设备" value={device} disabled={busy}
           options={[{value:'',label:'请选择待审核设备'},...selection.pending.map(p=>({value:p.deviceId,label:p.groupName+' · '+p.deviceId}))]}
           onChange={value=>{clearReview();clearToken();setDevice(value);}}/>
-        <button type="button" className="secondary-action" disabled={busy||!device} onClick={read}>读取公有 CSR</button>
+        <button type="button" className="secondary-action" disabled={busy||!device} onClick={read}>{selection.developmentApprovalRequired?'确认独立审核并读取 CSR':'读取公有 CSR'}</button>
         {review&&<><p>CSR SHA-256：{review.csrSha256}</p>
           <label htmlFor="pf01-public-csr">公有 CSR</label>
           <textarea id="pf01-public-csr" readOnly value={review.publicPem} rows={5}/>

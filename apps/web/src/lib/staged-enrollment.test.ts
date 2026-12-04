@@ -41,6 +41,22 @@ describe('PF-01 staged console enrollment transport',()=>{
       .selection({groupsAfter:'../auth/logout'})).rejects.toThrow();
     expect(c.calls).toHaveLength(0);
   });
+  it('uses explicit CSRF POST for independent review and refuses a mode downgrade',async()=>{
+    const pending={deviceId:id,groupId:id,groupName:'dev'};
+    const payload={groups:[{id,name:'dev'}],pending:[pending],groupsTruncated:false,pendingTruncated:false};
+    const selected=json(payload);selected.headers.set('X-Lanveriq-Enrollment-Mode','development');
+    const a=stub([session(),selected,session()]);
+    await expect(createStagedEnrollment(origin,origin,'synthetic',a.fetcher).selection()).resolves.toEqual({...payload,developmentApprovalRequired:true});
+    const review={deviceId:id,groupId:id,publicPem:'-----BEGIN CERTIFICATE REQUEST-----\nAQID\n-----END CERTIFICATE REQUEST-----',csrSha256:'a'.repeat(64),spkiSha256:'b'.repeat(64)};
+    const confirmed=json(review);confirmed.headers.set('X-Lanveriq-Enrollment-Mode','development');
+    const b=stub([session(),json({csrfToken:'synthetic-csrf'}),confirmed,session()]);
+    await expect(createStagedEnrollment(origin,origin,'synthetic',b.fetcher).review(pending,true)).resolves.toEqual(review);
+    expect(b.calls[2]).toMatchObject({url:origin+'/api/v1/devices/'+id+'/enrollment-csr',
+      init:{method:'POST',body:'{}',headers:{'X-CSRF-TOKEN':'synthetic-csrf','X-Lanveriq-Enrollment-Mode':'development'}}});
+    const c=stub([session(),json({csrfToken:'synthetic-csrf'}),json(review)]);
+    await expect(createStagedEnrollment(origin,origin,'synthetic',c.fetcher).review(pending,true)).rejects.toThrow();
+    expect(c.calls).toHaveLength(3);
+  });
   it('issues with a fresh CSRF and same-origin no-store, never retries',async()=>{
     const receipt={token_id:id,token:'A'.repeat(43),policy_notice_version:9,expires_in_seconds:300};
     const a=stub([session(),json({csrfToken:'synthetic-csrf'}),json(receipt,201),session()]);

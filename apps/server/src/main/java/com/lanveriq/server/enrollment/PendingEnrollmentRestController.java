@@ -22,9 +22,11 @@ import org.springframework.web.bind.annotation.*;
 public class PendingEnrollmentRestController {
     private final PendingEnrollmentService enrollment;
     private final long noticeVersion;
+    private final Environment environment;
 
     PendingEnrollmentRestController(PendingEnrollmentService enrollment, Environment env) {
         this.enrollment = enrollment;
+        this.environment = env;
         this.noticeVersion = env.getRequiredProperty("lanveriq.enrollment.notice-version", Long.class);
         if (noticeVersion < 1) throw new IllegalArgumentException("Approved notice version required");
     }
@@ -45,7 +47,7 @@ public class PendingEnrollmentRestController {
 
     @PostMapping(path = EnrollmentIngressGuard.PATH, consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
-    ResponseEntity<Receipt> enroll(@RequestBody Request body) {
+    ResponseEntity<Receipt> enroll(jakarta.servlet.http.HttpServletRequest request,@RequestBody Request body) {
         if (body == null || body.schemaVersion() != 1 || body.noticeVersion() != noticeVersion
                 || body.token() == null || !body.token().matches("[A-Za-z0-9_-]{43}")
                 || body.csrPem() == null || body.csrPem().length() > CertificateSigningRequestValidator.MAX_PEM_BYTES
@@ -59,7 +61,10 @@ public class PendingEnrollmentRestController {
             throw new IllegalArgumentException("Invalid enrollment request");
         }
         // Platform/capability declarations are not trusted inventory and are not persisted.
-        var pending = enrollment.register(body.token(), noticeVersion, body.csrPem());
+        boolean development=DevelopmentEnrollmentHttpMode.enabled(environment);
+        if (development) DevelopmentEnrollmentHttpMode.require(environment,request,DevelopmentEnrollmentHttpMode.Route.PAIR);
+        var pending = development?enrollment.registerApprovedDevelopment(body.token(),noticeVersion,body.csrPem())
+                :enrollment.register(body.token(), noticeVersion, body.csrPem());
         return ResponseEntity.status(HttpStatus.ACCEPTED).cacheControl(CacheControl.noStore())
                 .body(new Receipt(1, pending.deviceId(), "pending_certificate", Instant.now(), UUID.randomUUID()));
     }

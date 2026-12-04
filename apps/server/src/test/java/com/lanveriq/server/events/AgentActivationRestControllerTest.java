@@ -37,7 +37,7 @@ class AgentActivationRestControllerTest {
     private final DeviceActivationService activation =
             mock(DeviceActivationService.class);
     private final AgentActivationRestController controller =
-            new AgentActivationRestController(ingress, activation);
+            new AgentActivationRestController(ingress, activation,new org.springframework.mock.env.MockEnvironment());
 
     private String url() {
         return "/api/v1/devices/" + deviceId + "/activate";
@@ -85,6 +85,18 @@ class AgentActivationRestControllerTest {
         var argument = ArgumentCaptor.forClass(DeviceActivationRequest.class);
         verify(activation).activate(eq(peer), eq(deviceId), argument.capture());
         assertEquals(requestId, argument.getValue().requestId());
+    }
+
+    @Test
+    void developmentModeWithoutIndependentTransportNeverFallsBackToLegacyActivation() throws Exception {
+        when(ingress.resolve(any(HttpServletRequest.class),eq(deviceId),eq("activate"))).thenReturn(peer);
+        var env=new org.springframework.mock.env.MockEnvironment()
+                .withProperty("lanveriq.enrollment.development-http-enabled","true");
+        var candidate=new AgentActivationRestController(ingress,activation,env);
+        MockMvcBuilders.standaloneSetup(candidate).build()
+                .perform(post(url()).contentType(MediaType.APPLICATION_JSON).content(json()))
+                .andExpect(status().isForbidden()).andExpect(header().string("Cache-Control","no-store"));
+        org.mockito.Mockito.verifyNoInteractions(activation);
     }
 
     @Test
