@@ -141,7 +141,10 @@ test('WEB-UI-01 shares visual tokens while retaining disabled login and authoriz
   assert.match(theme, /\.bc-console \.nav-item\[aria-disabled="true"\]/);
   assert.match(theme, /\.bc-console \.directory-table-wrap \[data-slot="table-container"\]\s*\{[^}]*overflow-x:\s*auto/);
   assert.match(login, /<Input id="login-username" type="text" disabled/);
-  assert.match(shell, /if \(localOwner && id !== 'devices'\)/);
+  assert.match(shell, /if \(localOwner && \(developmentEnrollment \? id !== 'enrollment' : id !== 'devices'\)\)/);
+  const localPage=read('src/local-dev-page.tsx');
+  assert.match(localPage,/view==='enrollment'&&!developmentEnrollment \|\| view==='devices'&&developmentEnrollment/);
+  assert.match(read('src/local-dev-proof.ts'),/acceptsDailyEdge\(supplied\) && process\.env\.LANVERIQ_LOCAL_DEV_ENROLLMENT === '1'/);
   assert.match(table, /const rows = isReady \? state.rows : \[\]/);
   assert.match(table, /isCanonicalUuid\(row.id\) && allowDetailNavigation/);
 });

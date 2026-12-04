@@ -46,6 +46,7 @@ def run(mode):
         env.update(LANVERIQ_LOCAL_DEV="1", LANVERIQ_LOCAL_DEV_PROOF=PROOF)
     if mode=="enrollment":
         env["LANVERIQ_LOCAL_DEV_ENROLLMENT"]="1"
+        env["LANVERIQ_LOCAL_DEV_ENROLLMENT_EXPIRES"]=str(int(time.time())+300)
     proc = subprocess.Popen(["pnpm", "exec", "next", "dev", "--hostname", "127.0.0.1",
                              "--port", str(PORT)], cwd=ROOT, env=env, start_new_session=True)
     source = ROOT / "src/components/login-preview.tsx"
@@ -59,7 +60,7 @@ def run(mode):
             print("PASS: ordinary preview remains disconnected")
             return
         wait_for(lambda: request("/login")[0] == 404, proc)
-        for path in ("/login", "/devices") + (("/enrollment",) if mode=="enrollment" else ()):
+        for path in ("/login", "/enrollment" if mode=="enrollment" else "/devices"):
             assert request(path)[0] == 404
             assert request(path, "b" * 64)[0] == 404
             status, body = request(path, PROOF)
@@ -68,6 +69,7 @@ def run(mode):
         if mode!="enrollment":
             assert request("/enrollment", PROOF)[0] == 404
         else:
+            assert request("/devices", PROOF)[0] == 404
             status, body=request("/enrollment", PROOF)
             assert status==200 and 'data-local-owner-view="enrollment"' in body
             assert "生成五分钟一次性注册凭据" not in body

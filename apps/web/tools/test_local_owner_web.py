@@ -142,6 +142,28 @@ class OwnerTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             owner.render(BASE, SNIPPET, daily=True)
 
+    def test_independent_enrollment_exact_tls_and_methods(self):
+        baseline=owner.development_baseline()
+        snippet="/data/lanveriq-owner-dev-"+"a"*32+".caddy"
+        out=owner.render_development_enrollment(baseline,snippet).decode()
+        self.assertEqual(out.count("bind 127.0.0.1"),3)
+        self.assertEqual(out.count("protocols tls1.3"),3)
+        self.assertEqual(out.count("import "+snippet),2)
+        self.assertEqual(out.count("mode require_and_verify"),1)
+        for role in ("console","enroll","agent"):
+            self.assertIn(owner.DEVELOPMENT_TLS+"/"+role+"-proxy.crt",out)
+        self.assertIn("path /api/v1/devices/enroll",out)
+        self.assertIn("method POST\n        path_regexp developmentActivation",out)
+        self.assertIn("method POST\n        path_regexp developmentDevice",out)
+        for forbidden in ("tls internal","tls_insecure_skip_verify","/api/v1/*",
+                          "/heartbeats","/inventory","/event-batches","handle /devices {"):
+            self.assertNotIn(forbidden,out)
+        self.assertEqual(out.count("header_up X-Lanveriq-Verified-Client-Fingerprint"),1)
+        for changed in (BASE,baseline.replace(b"127.0.0.1",b"0.0.0.0"),
+                        baseline.replace(b"agent-client-ca.crt",b"old-ca.crt")):
+            with self.assertRaises(RuntimeError):
+                owner.render_development_enrollment(changed,snippet)
+
     def test_exact_routes(self):
         out = owner.render(BASE, SNIPPET).decode()
         self.assertEqual(out.split("agent.lanveriq.internal")[1],

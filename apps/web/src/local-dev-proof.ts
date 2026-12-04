@@ -13,5 +13,7 @@ export function acceptsDailyEdge(supplied: string | null) {
  * The ordinary read-only local launcher cannot inherit this switch.
  */
 export function acceptsDevelopmentEnrollmentPage(supplied: string | null) {
-  return acceptsDailyEdge(supplied) && process.env.LANVERIQ_LOCAL_DEV_ENROLLMENT === '1';
+  const expires=Number(process.env.LANVERIQ_LOCAL_DEV_ENROLLMENT_EXPIRES);
+  return acceptsDailyEdge(supplied) && process.env.LANVERIQ_LOCAL_DEV_ENROLLMENT === '1' &&
+    Number.isSafeInteger(expires)&&Date.now()<expires*1000;
 }

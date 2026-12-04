@@ -280,6 +280,167 @@ def render(original, snippet, daily=False):
     return (source[:start] + routes + source[end:]).encode()
 
 
+
+# PF-01 independent enrollment edge candidate. Never substitute existing
+# owner certificates or tls internal. An independently prepared CLOSED
+# baseline must match every byte before the existing launcher can modify it.
+DEVELOPMENT_TLS = "/etc/caddy/tls/lanveriq/development-enrollment"
+DEVELOPMENT_HOSTS = ("console", "enroll", "agent")
+DEVELOPMENT_PUBLIC_MATERIALS = (
+    "console.crt", "enroll.crt", "agent.crt",
+    "console-proxy.crt", "enroll-proxy.crt", "agent-proxy.crt",
+    "backend-ca.crt", "agent-client-ca.crt",
+)
+DEVELOPMENT_UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
+
+
+def development_site(role, routes):
+    client_auth = ""
+    if role == "agent":
+        client_auth = f"""        client_auth {{
+            mode require_and_verify
+            trust_pool file {DEVELOPMENT_TLS}/agent-client-ca.crt
+        }}
+"""
+    return f"""{role}.lanveriq.internal {{
+    bind 127.0.0.1
+    tls {DEVELOPMENT_TLS}/{role}.crt {DEVELOPMENT_TLS}/{role}.key {{
+        protocols tls1.3
+{client_auth}    }}
+    header {{
+        Cache-Control "no-store"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "no-referrer"
+    }}
+{routes}}}
+"""
+
+
+def development_baseline():
+    return ("""{ 
+    admin off
+    auto_https disable_redirects
+    servers 127.0.0.1:443 {
+        protocols h1 h2
+        strict_sni_host on
+    }
+}
+""".replace("{ \n", "{\n") + "".join(
+        development_site(role, '    respond "Independent development closed" 503\n')
+        for role in DEVELOPMENT_HOSTS)).encode("ascii")
+
+
+def development_upstream(role, fingerprint=False):
+    # Exact separate upstream client key/leaf per purpose. No caller-supplied
+    # fingerprint survives the request_header step before the proxy.
+    assertion = ('            header_up X-Lanveriq-Verified-Client-Fingerprint '
+                 '{http.request.tls.client.fingerprint}\n') if fingerprint else ""
+    return f"""            transport http {{
+                tls
+                tls_client_auth {DEVELOPMENT_TLS}/{role}-proxy.crt {DEVELOPMENT_TLS}/{role}-proxy.key
+                tls_trust_pool file {DEVELOPMENT_TLS}/backend-ca.crt
+                tls_server_name spring-backend.lanveriq.internal
+                versions 1.1
+            }}
+            header_up Host {role}.lanveriq.internal{":443" if role=="console" else ""}
+            header_up -X-Forwarded-Client-Cert
+            header_up -SSL-Client-Cert
+            header_up -{HEADER}
+{assertion}"""
+
+
+def development_proxy(matcher, role, fingerprint=False):
+    return f"""    handle @{matcher} {{
+        route {{
+            request_header -X-Lanveriq-Verified-Client-*
+            reverse_proxy https://127.0.0.1:8443 {{
+{development_upstream(role, fingerprint)}            }}
+        }}
+    }}
+"""
+
+
+def render_development_enrollment(original, snippet):
+    require(original == development_baseline(),
+            "Independent closed Caddy baseline required; ordinary owner config unchanged")
+    require(re.fullmatch(r"/data/lanveriq-owner-dev-[a-f0-9]{32}\.caddy", snippet),
+            "Invalid development proof snippet")
+    console = f"""    @developmentGet {{
+        method GET
+        path /api/v1/auth/session /api/v1/auth/csrf /api/v1/enrollments/selection
+    }}
+    @developmentPost {{
+        method POST
+        path /api/v1/auth/login /api/v1/auth/logout /api/v1/enrollments
+    }}
+    @developmentDevicePost {{
+        method POST
+        path_regexp developmentDevice ^/api/v1/devices/{DEVELOPMENT_UUID}/(enrollment-csr|client-certificates)$
+    }}
+"""
+    for name in ("developmentGet", "developmentPost", "developmentDevicePost"):
+        console += development_proxy(name, "console")
+    console += f"""    handle /login {{
+        route {{
+            request_header -{HEADER}
+            reverse_proxy http://127.0.0.1:3100 {{
+                header_up Host 127.0.0.1:3100
+                import {snippet}
+            }}
+        }}
+    }}
+    handle /enrollment {{
+        route {{
+            request_header -{HEADER}
+            forward_auth https://127.0.0.1:8443 {{
+                uri /api/v1/auth/session
+{development_upstream("console")}            }}
+            reverse_proxy http://127.0.0.1:3100 {{
+                header_up Host 127.0.0.1:3100
+                import {snippet}
+            }}
+        }}
+    }}
+""" + DAILY_HMR + f"""    handle /_next/static/* {{
+        reverse_proxy http://127.0.0.1:3100 {{
+            header_up Host 127.0.0.1:3100
+            header_up -{HEADER}
+        }}
+    }}
+    handle {{
+        respond "Not found" 404
+    }}
+"""
+    enroll = """    @developmentPair {
+        method POST
+        path /api/v1/devices/enroll
+    }
+""" + development_proxy("developmentPair", "enroll")
+    agent = f"""    @developmentActivate {{
+        method POST
+        path_regexp developmentActivation ^/api/v1/devices/{DEVELOPMENT_UUID}/activate$
+    }}
+""" + development_proxy("developmentActivate", "agent", True)
+    closed = '    handle {\n        respond "Not found" 404\n    }\n'
+    header = development_baseline().decode("ascii").split("console.lanveriq.internal {", 1)[0]
+    return (header + development_site("console", console) +
+            development_site("enroll", enroll + closed) +
+            development_site("agent", agent + closed)).encode("ascii")
+
+
+def development_negative(context, *, next_ready=False):
+    expected = {"/login": 200 if next_ready else 502,
+                "/enrollment": 401, "/api/v1/auth/session": 401,
+                "/api/v1/enrollments/selection": 401, "/api/v1/auth/csrf": 200,
+                "/devices": 404, "/api/v1/devices": 404,
+                "/api/v1/monitoring/overview": 404,
+                DETAIL_PROBE + "/inventory": 404}
+    return (all(https_status(context, path) == code for path, code in expected.items())
+            and https_status(context, "/api/v1/enrollments", "GET") == 404
+            and https_status(context, DETAIL_PROBE + "/enrollment-csr") == 404
+            and https_status(context, "/enrollment", headers={HEADER: "0"*64}) == 401)
+
+
 def command(*args, data=None):
     # Never echo command output: Caddy validation may contain private proof.
     result = subprocess.run(args, input=data, capture_output=True, timeout=30)

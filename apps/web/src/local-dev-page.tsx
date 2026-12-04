@@ -7,6 +7,6 @@ export async function LocalDevPage({view}: {view: 'login' | 'devices' | 'enrollm
   const proof=(await headers()).get('x-lanveriq-local-probe-edge');
   if (!acceptsDailyEdge(proof)) notFound();
   const developmentEnrollment=acceptsDevelopmentEnrollmentPage(proof);
-  if(view==='enrollment'&&!developmentEnrollment) notFound();
+  if(view==='enrollment'&&!developmentEnrollment || view==='devices'&&developmentEnrollment) notFound();
   return <StagedConsoleRouteBoundary view={view} localOwner developmentEnrollment={developmentEnrollment}/>;
 }

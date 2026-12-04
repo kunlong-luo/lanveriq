@@ -33,7 +33,7 @@ function NavigationLinks({ current, onNavigate, localOwner = false, developmentE
   return <nav className="navigation" aria-label="主导航">
     {consoleRoutes.map(({ href, label, id, planned }) => {
       const Icon = routeIcons[id];
-      if (localOwner && id !== 'devices' && !(developmentEnrollment&&id==='enrollment')) return <span key={href} className="nav-item"
+      if (localOwner && (developmentEnrollment ? id !== 'enrollment' : id !== 'devices')) return <span key={href} className="nav-item"
         aria-disabled="true"><Icon size={18} aria-hidden="true"/><span>{label}</span>
         <span className="bc-nav-planned">未开放</span></span>;
       return <Link key={href} href={href} onClick={onNavigate}
@@ -48,8 +48,8 @@ function NavigationLinks({ current, onNavigate, localOwner = false, developmentE
   </nav>;
 }
 
-function ConsoleBrand({ onNavigate, localOwner = false }: Readonly<{ onNavigate?: () => void; localOwner?: boolean }>) {
-  return <Link href={localOwner ? '/devices' : '/overview'} className="brand" aria-label={localOwner ? 'Lanveriq 终端资产' : 'Lanveriq 概览'}
+function ConsoleBrand({ onNavigate, localOwner = false, developmentEnrollment=false }: Readonly<{ onNavigate?: () => void; localOwner?: boolean; developmentEnrollment?:boolean }>) {
+  return <Link href={localOwner ? (developmentEnrollment?'/enrollment':'/devices') : '/overview'} className="brand" aria-label={localOwner ? (developmentEnrollment?'Lanveriq 设备注册':'Lanveriq 终端资产') : 'Lanveriq 概览'}
     onClick={onNavigate}>
     <span className="brand-mark" aria-hidden="true"><Layers3 size={24} /></span>
     <span><strong>Lanveriq</strong><small>ENTERPRISE CONSOLE</small></span>
@@ -82,7 +82,7 @@ export function ConsoleShell({ children, localOwner = false,developmentEnrollmen
     <a href="#main" className="skip-to-content">跳转到主要内容</a>
     <div className="shell bc-console">
       <aside id="console-sidebar" className="sidebar">
-        <div className="bc-brand-row"><ConsoleBrand localOwner={localOwner} /></div>
+        <div className="bc-brand-row"><ConsoleBrand localOwner={localOwner} developmentEnrollment={developmentEnrollment} /></div>
         <p className="nav-label">WORKSPACE / 工作空间</p>
         <NavigationLinks current={current} localOwner={localOwner} developmentEnrollment={developmentEnrollment} />
         <PreviewSafetyNotice localOwner={localOwner} developmentEnrollment={developmentEnrollment} />
@@ -100,7 +100,7 @@ export function ConsoleShell({ children, localOwner = false,developmentEnrollmen
                 <Dialog.Backdrop className="bc-base-dialog-backdrop" />
                 <Dialog.Popup id="console-mobile-navigation" className="bc-mobile-sheet">
                   <div className="bc-brand-row">
-                    <ConsoleBrand localOwner={localOwner} onNavigate={() => setMobileOpen(false)} />
+                    <ConsoleBrand localOwner={localOwner} developmentEnrollment={developmentEnrollment} onNavigate={() => setMobileOpen(false)} />
                     <Dialog.Close type="button" className="bc-close-nav" aria-label="关闭导航">
                       <X size={20} aria-hidden="true" />
                     </Dialog.Close>
