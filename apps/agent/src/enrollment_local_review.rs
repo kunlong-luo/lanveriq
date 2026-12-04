@@ -4,9 +4,13 @@
 use crate::{
     enrollment_execution::EnrollmentExecution,
     enrollment_input::{ReviewInput, ReviewOperation},
-    enrollment_linux::{private_material, reopen_pending_receipt},
+    enrollment_linux::{
+        development_markers_absent, private_material, reopen_development_pair_lineage,
+        reopen_pending_receipt,
+    },
     enrollment_status::{
-        EnrollmentStatus, ReviewedTrust, inspect_enrollment_status, local_bundle_path,
+        EnrollmentStatus, ReviewedTrust, existing_runtime_namespaces_absent,
+        inspect_enrollment_status, local_bundle_path,
     },
 };
 use serde::Deserialize;
@@ -38,6 +42,65 @@ struct Approval {
     leaf_sha256: String,
     issuer_pem_sha256: String,
     expires_unix: u64,
+    #[serde(default)]
+    development: Option<DevelopmentWriteBinding>,
+}
+
+/// V2 local write records bind the prepared identity and actual pair attempt.
+/// Separate action purposes prevent importing with activation authority.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct DevelopmentWriteBinding {
+    purpose: String,
+    approval_id: uuid::Uuid,
+    prepare_approval_id: uuid::Uuid,
+    pair_approval_id: uuid::Uuid,
+    original_uid: u32,
+    bundle_path_sha256: String,
+    csr_sha256: String,
+    spki_sha256: String,
+    not_before_unix: u64,
+}
+
+impl DevelopmentWriteBinding {
+    pub(crate) fn valid(&self, purpose: &str, uid: u32, expires: u64, now: u64) -> bool {
+        let ids = [self.approval_id, self.prepare_approval_id, self.pair_approval_id];
+        self.purpose == purpose
+            && uid != 0 && uid != u32::MAX
+            && self.original_uid != 0 && self.original_uid != u32::MAX
+            && self.original_uid != uid
+            && ids.iter().all(|id| id.get_version_num() == 7 && id.get_variant() == uuid::Variant::RFC4122)
+            && ids[0] != ids[1] && ids[0] != ids[2] && ids[1] != ids[2]
+            && digest(&self.bundle_path_sha256) && digest(&self.csr_sha256) && digest(&self.spki_sha256)
+            && self.not_before_unix > 0 && self.not_before_unix <= now && now < expires
+            && expires - self.not_before_unix <= 120
+    }
+
+    fn matches(&self, bundle: &Path, uid: u32) -> bool {
+        bundle.is_absolute()
+            && self.bundle_path_sha256 == format!("{:x}", Sha256::digest(bundle.as_os_str().as_bytes()))
+            && reopen_development_pair_lineage(bundle).is_ok_and(|(prepared, pair)| {
+                prepared.uid == uid
+                    && prepared.original_uid == self.original_uid
+                    && prepared.approval_id == self.prepare_approval_id
+                    && pair == self.pair_approval_id
+                    && prepared.csr_sha256 == self.csr_sha256
+                    && prepared.spki_sha256 == self.spki_sha256
+            })
+    }
+}
+
+/// Only unmarked legacy synthetic candidates may retain v1 compatibility.
+/// A v2 approval cannot be downgraded or attached to an unprepared bundle.
+pub(crate) fn permits_local_write(
+    bundle: &Path, uid: u32, development: Option<&DevelopmentWriteBinding>,
+    purpose: &str, expires: u64, now: u64,
+) -> bool {
+    existing_runtime_namespaces_absent(bundle)
+        && match development {
+            Some(binding) => binding.valid(purpose, uid, expires, now) && binding.matches(bundle, uid),
+            None => development_markers_absent(bundle) && now < expires,
+        }
 }
 
 #[derive(Deserialize)]
@@ -99,10 +162,15 @@ fn parse_approval(bytes: &[u8], owner: u32, now: u64) -> Option<Approval> {
         return None;
     }
     let approval: Approval = serde_json::from_slice(bytes).ok()?;
-    if approval.schema_version != 1
+    if !matches!((approval.schema_version, &approval.development), (1, None) | (2, Some(_)))
         || owner == 0
+        || owner == u32::MAX
         || approval.uid != owner
         || approval.device_id.get_version_num() != 7
+        || approval.device_id.get_variant() != uuid::Variant::RFC4122
+        || approval.development.as_ref().is_some_and(|binding| {
+            !binding.valid("development-import", owner, approval.expires_unix, now)
+        })
         || !digest(&approval.leaf_sha256)
         || !digest(&approval.issuer_pem_sha256)
         || approval.expires_unix <= now
@@ -139,13 +207,26 @@ pub(crate) fn read_protected_material(path: &Path, limit: usize) -> Option<Vec<u
             return None;
         }
     }
+    let before = fs::symlink_metadata(path).ok()?;
+    let file = fs::File::open(path).ok()?;
+    let same = |a: &fs::Metadata, b: &fs::Metadata| {
+        a.is_file() && b.is_file() && a.uid() == 0 && b.uid() == 0
+            && a.dev() == b.dev() && a.ino() == b.ino() && a.mode() == b.mode()
+            && a.nlink() == 1 && b.nlink() == 1 && a.len() == b.len()
+            && a.mtime() == b.mtime() && a.mtime_nsec() == b.mtime_nsec()
+            && a.ctime() == b.ctime() && a.ctime_nsec() == b.ctime_nsec()
+            && matches!(a.mode() & 0o7777, 0o644 | 0o444)
+    };
+    if !same(&before, &file.metadata().ok()?) {
+        return None;
+    }
     let mut bytes = Vec::new();
-    fs::File::open(path)
-        .ok()?
-        .take(limit as u64 + 1)
-        .read_to_end(&mut bytes)
-        .ok()?;
-    (bytes.len() <= limit).then_some(bytes)
+    (&file).take(limit as u64 + 1).read_to_end(&mut bytes).ok()?;
+    let after = file.metadata().ok()?;
+    (bytes.len() <= limit && bytes.len() as u64 == before.len()
+        && same(&before, &after)
+        && same(&after, &fs::symlink_metadata(path).ok()?))
+        .then_some(bytes)
 }
 
 pub(crate) fn current_seconds() -> Option<u64> {
@@ -326,8 +407,15 @@ pub fn import_local_reviewed_leaf(
         let bundle = local_bundle_path(data_home, home)?;
         let bytes = read_protected_approval(Path::new(APPROVAL_PATH))?;
         let approval = parse_approval(&bytes, owner, current_seconds()?)?;
+        let permits = || current_seconds().is_some_and(|now| {
+            permits_local_write(&bundle, owner, approval.development.as_ref(),
+                "development-import", approval.expires_unix, now)
+        });
+        if !permits() {
+            return None;
+        }
         import_approved(&bundle, &approval, owner, reader, current_seconds, || {
-            read_protected_approval(Path::new(APPROVAL_PATH)).is_some_and(|value| value == bytes)
+            permits() && read_protected_approval(Path::new(APPROVAL_PATH)).is_some_and(|value| value == bytes)
         })
     })();
     result.is_some()
@@ -507,6 +595,7 @@ mod tests {
             leaf_sha256: format!("{:x}", Sha256::digest(&leaf_der.stdout)),
             issuer_pem_sha256: format!("{:x}", Sha256::digest(fs::read(&issuer).unwrap())),
             expires_unix: 200,
+            development: None,
         };
         let wire = serde_json::to_vec(&serde_json::json!({
             "fingerprint": approval.leaf_sha256, "pem": pem

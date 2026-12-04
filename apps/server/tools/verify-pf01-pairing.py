@@ -692,15 +692,31 @@ elif os.environ.get("LANVERIQ_SYNTHETIC_PF01_ACTUAL_AGENT", "0") == "1":
     issuer_copy.write_bytes((pki / "approved-client-ca.crt").read_bytes())
     issuer_copy.chmod(0o600)
     approval = root / "activation-loopback-approval.json"
+    prepared = json.loads((bundle / "development-prepared.json").read_bytes())
+    attempt = json.loads((bundle / "development-pair-attempt.json").read_bytes())
+    assert attempt["preparation"] == prepared
+    import uuid
+    now = int(time.time())
     config = {
-        "schema_version": 1,
+        "schema_version": 2,
         "uid": os.getuid(),
         "device_id": device,
         "bundle_path_sha256": hashlib.sha256(b"/mnt/data/lanveriq/enrollment/agent").hexdigest(),
+        "development": {
+            "purpose": "development-activate",
+            "approval_id": str(uuid.uuid7()),
+            "prepare_approval_id": prepared["approval_id"],
+            "pair_approval_id": attempt["approval_id"],
+            "original_uid": prepared["original_uid"],
+            "bundle_path_sha256": hashlib.sha256(b"/mnt/data/lanveriq/enrollment/agent").hexdigest(),
+            "csr_sha256": prepared["csr_sha256"],
+            "spki_sha256": prepared["spki_sha256"],
+            "not_before_unix": now,
+        },
         "leaf_sha256": fingerprint,
         "issuer_pem_sha256": hashlib.sha256(issuer_copy.read_bytes()).hexdigest(),
         "server_ca_sha256": hashlib.sha256(Path(ca).read_bytes()).hexdigest(),
-        "expires_unix": int(time.time()) + 120,
+        "expires_unix": now + 120,
     }
     assert not approval.exists()
     approval.write_text(json.dumps(config))
@@ -790,6 +806,15 @@ provision({k:approved[k] for k in ('schema_version','uid','device_id',
 deny()
 provision(approved)
 deny(confirm=False)
+legacy = {k:v for k,v in approved.items() if k != 'development'}
+provision(dict(legacy, schema_version=1))
+deny()
+for key, value in [('purpose','development-import'), ('original_uid',uid),
+                   ('prepare_approval_id','00000000-0000-7000-8000-000000000001'),
+                   ('pair_approval_id','00000000-0000-7000-8000-000000000002'),
+                   ('csr_sha256','0'*64), ('spki_sha256','0'*64)]:
+    provision(dict(approved,development=dict(approved['development'],**{key:value})))
+    deny()
 for key, value in [('uid',uid+1), ('device_id','00000000-0000-7000-8000-000000000001'),
                    ('bundle_path_sha256','0'*64), ('leaf_sha256','0'*64),
                    ('issuer_pem_sha256','0'*64), ('server_ca_sha256','0'*64),

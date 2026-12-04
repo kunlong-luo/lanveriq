@@ -513,6 +513,58 @@ pub(crate) fn reserve_development_pair_attempt(
     Ok(pem)
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DevelopmentPairAttempt {
+    schema_version: u32,
+    approval_id: uuid::Uuid,
+    preparation: PreparedBinding,
+}
+
+/// Read-only reobservation of the exact prepared identity and its durable
+/// submission marker, after a validated pending receipt has been published.
+pub(crate) fn reopen_development_pair_lineage(
+    bundle: &Path,
+) -> Result<(PreparedBinding, uuid::Uuid), PendingCustodyError> {
+    let owner = private_bundle_owner(bundle)?;
+    reopen_pending_receipt(bundle)?;
+    let prepared: PreparedBinding =
+        serde_json::from_slice(&private_material(&bundle.join(PREPARED_NAME), owner, 4096)?)
+            .map_err(|_| PendingCustodyError::Unconfirmed)?;
+    let attempt: DevelopmentPairAttempt =
+        serde_json::from_slice(&private_material(&bundle.join(PAIR_ATTEMPT), owner, 4096)?)
+            .map_err(|_| PendingCustodyError::Unconfirmed)?;
+    let (csr, spki) = approved_identity_hashes(bundle, owner)?;
+    if prepared.schema_version != 1
+        || attempt.schema_version != 1
+        || owner == 0
+        || owner == u32::MAX
+        || prepared.uid != owner
+        || prepared.original_uid == 0
+        || prepared.original_uid == u32::MAX
+        || prepared.original_uid == owner
+        || prepared.approval_id.get_version_num() != 7
+        || prepared.approval_id.get_variant() != uuid::Variant::RFC4122
+        || attempt.approval_id.get_version_num() != 7
+        || attempt.approval_id.get_variant() != uuid::Variant::RFC4122
+        || attempt.approval_id == prepared.approval_id
+        || attempt.preparation != prepared
+        || prepared.csr_sha256 != csr
+        || prepared.spki_sha256 != spki
+    {
+        return Err(PendingCustodyError::Unconfirmed);
+    }
+    Ok((prepared, attempt.approval_id))
+}
+
+/// A partial, corrupt or inaccessible marker is not legacy compatibility.
+pub(crate) fn development_markers_absent(bundle: &Path) -> bool {
+    [PREPARED_NAME, PAIR_ATTEMPT].iter().all(|name| {
+        matches!(fs::symlink_metadata(bundle.join(name)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound)
+    })
+}
+
 /// Publish a complete validated receipt without replacing an existing file.
 /// The fixed staging name is reserved exclusively; interruption fails closed.
 /// Same-UID hostile processes are outside the owner-private file boundary.

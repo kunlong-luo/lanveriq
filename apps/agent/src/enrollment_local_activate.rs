@@ -3,7 +3,10 @@
 use crate::{
     enrollment_execution::EnrollmentExecution,
     enrollment_linux::{private_material, reopen_pending_receipt},
-    enrollment_local_review::{current_seconds, digest, read_protected_material},
+    enrollment_local_review::{
+        DevelopmentWriteBinding, current_seconds, digest, permits_local_write,
+        read_protected_material,
+    },
     enrollment_status::{
         EnrollmentStatus, ReviewedTrust, inspect_enrollment_status, local_bundle_path,
     },
@@ -33,6 +36,8 @@ struct ActivationApproval {
     issuer_pem_sha256: String,
     server_ca_sha256: String,
     expires_unix: u64,
+    #[serde(default)]
+    development: Option<DevelopmentWriteBinding>,
 }
 
 fn sha(bytes: &[u8]) -> String {
@@ -46,9 +51,14 @@ fn parse_approval(bytes: &[u8], owner: u32, bundle: &Path, now: u64) -> Option<A
     }
     let approval: ActivationApproval = serde_json::from_slice(bytes).ok()?;
     if owner == 0
+        || owner == u32::MAX
         || approval.uid != owner
-        || approval.schema_version != 1
+        || !matches!((approval.schema_version, &approval.development), (1, None) | (2, Some(_)))
         || approval.device_id.get_version_num() != 7
+        || approval.device_id.get_variant() != uuid::Variant::RFC4122
+        || approval.development.as_ref().is_some_and(|binding| {
+            !binding.valid("development-activate", owner, approval.expires_unix, now)
+        })
         || !bundle.is_absolute()
         || approval.bundle_path_sha256 != sha(bundle.as_os_str().as_bytes())
         || !digest(&approval.leaf_sha256)
@@ -151,8 +161,16 @@ pub async fn activate_local_loopback(
     let Some(ca) = read_protected_material(Path::new(SERVER_CA), 16384) else {
         return false;
     };
+    let permits = || current_seconds().is_some_and(|now| {
+        permits_local_write(&bundle, meta.uid(), approval.development.as_ref(),
+            "development-activate", approval.expires_unix, now)
+    });
+    if !permits() {
+        return false;
+    }
     activate_approved(&bundle, &approval, &ca, reader, current_seconds, || {
-        read_protected_material(Path::new(APPROVAL), 4096).is_some_and(|value| value == bytes)
+        permits()
+            && read_protected_material(Path::new(APPROVAL), 4096).is_some_and(|value| value == bytes)
             && read_protected_material(Path::new(SERVER_CA), 16384).is_some_and(|value| value == ca)
     })
     .await
