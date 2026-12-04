@@ -218,6 +218,40 @@ class DevelopmentEnrollmentApprovalTest {
     }
 
     @Test
+    void independentClosureCanOutliveBaselineButCannotChangeExactPurposeOrStage() {
+        String close="""
+                schema_version=1
+                purpose=development-close
+                server_uid=1000
+                admin_id=%s
+                group_id=%s
+                session_version=3
+                baseline_not_before_unix=100
+                baseline_expires_unix=1000
+                approval_id=018f0000-0000-7000-8000-000000000006
+                issue_approval_id=018f0000-0000-7000-8000-000000000003
+                token_id=018f0000-0000-7000-8000-000000000007
+                pair_approval_id=-
+                device_id=-
+                credential_id=-
+                certificate_sha256=-
+                not_before_unix=1100
+                expires_unix=1220
+                """.formatted(ADMIN,GROUP);
+        var a=DevelopmentEnrollmentApproval.parseClose(bytes(close),1000,1100).orElseThrow();
+        assertEquals(null,a.deviceId());
+        assertEquals(1000,a.baseline().expires());
+        for(String bad:List.of(close.replace("purpose=development-close","purpose=development-pair"),
+                close.replace("device_id=-","device_id=018f0000-0000-7000-8000-000000000005"),
+                close.replace("certificate_sha256=-","certificate_sha256="+"a".repeat(64)),
+                close.replace("expires_unix=1220","expires_unix=1221"))) {
+            assertTrue(DevelopmentEnrollmentApproval.parseClose(bytes(bad),1000,1100).isEmpty());
+        }
+        assertTrue(DevelopmentEnrollmentApproval.parseClose(bytes(close),1001,1100).isEmpty());
+        assertTrue(DevelopmentEnrollmentApproval.parseClose(bytes(close),1000,1220).isEmpty());
+    }
+
+    @Test
     void missingRelativeUntrustedParentAndSymlinkAreRejected(@TempDir Path temp) throws Exception {
         assertTrue(DevelopmentEnrollmentApproval.readProtected(Path.of("approval.properties")).isEmpty());
         assertTrue(DevelopmentEnrollmentApproval.readProtected(temp.resolve("missing")).isEmpty());

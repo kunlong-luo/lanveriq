@@ -148,6 +148,7 @@ class JpaPendingEnrollmentRepository implements PendingEnrollmentRepository {
                     AND r.code='owner_security_admin'
                     AND t.consumed_at IS NULL AND t.expires_at>clock_timestamp()
                     AND clock_timestamp()>=to_timestamp(:start) AND clock_timestamp()<to_timestamp(:end)
+                    AND NOT EXISTS (SELECT 1 FROM development_enrollment_close_receipts c WHERE c.issue_approval_id=i.approval_id)
                     AND NOT EXISTS (SELECT 1 FROM development_enrollment_approval_claims c WHERE c.approval_id=:approval)
                     AND NOT EXISTS (SELECT 1 FROM devices d WHERE d.group_id=g.id)
                     AND NOT EXISTS (SELECT 1 FROM enrollment_tokens x

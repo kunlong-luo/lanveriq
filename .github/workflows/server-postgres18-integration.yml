@@ -28,6 +28,7 @@ on:
       - 'apps/server/src/main/resources/db/migration/V31__bind_development_issue_approval_to_token.sql'
       - 'apps/server/src/main/resources/db/migration/V32__bind_development_pairing_to_pending_device.sql'
       - 'apps/server/src/main/resources/db/migration/V33__bind_development_review_registration_activation.sql'
+      - 'apps/server/src/main/resources/db/migration/V34__close_development_enrollment_scope.sql'
       - 'apps/server/src/main/java/com/lanveriq/server/security/StagedFidoMdsAcquisitionReceiptLedger.java'
       - 'apps/server/src/main/java/com/lanveriq/server/security/StagedFidoMdsDetachedWitnessReader.java'
       - 'apps/server/src/main/java/com/lanveriq/server/security/StagedFidoMdsAnchoredWitnessHistoryReader.java'

@@ -10,6 +10,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -230,6 +231,65 @@ public class EnrollmentSelectionService {
     @Transactional(propagation = Propagation.MANDATORY)
     void applyDevelopmentLifecycleBudget(DevelopmentEnrollmentApproval.LifecycleApproval approval) {
         applyDevelopmentWriteBudget(approval.notBefore(),Math.min(approval.expires(),approval.baseline().expires()));
+    }
+
+    /**
+     * Root-authorized terminal closure, not an ordinary admin revocation.
+     * No HTTP mapping. Never requires renewing an expired baseline.
+     */
+    @Transactional(propagation=Propagation.REQUIRES_NEW,isolation=Isolation.READ_COMMITTED)
+    public void closeApprovedDevelopment(UUID issue) {
+        var a=DevelopmentEnrollmentApproval.currentClose(issue).orElseThrow(EnrollmentSelectionService::closeDenied);
+        requireFreshDevelopmentIssueTimer();
+        applyDevelopmentWriteBudget(a.notBefore(),a.expires());
+        lockDevelopmentClose(a);
+        if (DevelopmentEnrollmentApproval.currentClose(issue).filter(a::equals).isEmpty()) throw closeDenied();
+        requireDevelopmentWindow(a.notBefore(),a.expires());
+        commitDevelopmentClose(a);
+    }
+
+    @Transactional(propagation=Propagation.MANDATORY)
+    void applyDevelopmentCloseBudget(DevelopmentEnrollmentApproval.CloseApproval a) {
+        applyDevelopmentWriteBudget(a.notBefore(),a.expires());
+    }
+
+    @Transactional(propagation=Propagation.MANDATORY)
+    void lockDevelopmentClose(DevelopmentEnrollmentApproval.CloseApproval a) {
+        var b=a.baseline();
+        if (!Boolean.TRUE.equals(manager.createNativeQuery("""
+                SELECT EXISTS (SELECT 1 FROM development_enrollment_issue_receipts i
+                 WHERE i.approval_id=:issue AND i.token_id=:token AND i.server_uid=:uid
+                   AND i.admin_id=:actor AND i.group_id=:group AND i.session_version=:session
+                   AND i.baseline_not_before=to_timestamp(:baseStart) AND i.baseline_expires=to_timestamp(:baseEnd))
+                """).setParameter("issue",a.issueApprovalId()).setParameter("token",a.tokenId())
+                .setParameter("uid",b.uid()).setParameter("actor",b.admin()).setParameter("group",b.group())
+                .setParameter("session",b.sessionVersion()).setParameter("baseStart",b.notBefore())
+                .setParameter("baseEnd",b.expires()).getSingleResult())
+                || !Boolean.TRUE.equals(manager.createNativeQuery("""
+                    SELECT pf01_lock_close_scope(:issue,:token)
+                    """).setParameter("issue",a.issueApprovalId()).setParameter("token",a.tokenId()).getSingleResult()))
+            throw closeDenied();
+    }
+
+    @Transactional(propagation=Propagation.MANDATORY)
+    void commitDevelopmentClose(DevelopmentEnrollmentApproval.CloseApproval a) {
+        lockDevelopmentClose(a);
+        requireDevelopmentWindow(a.notBefore(),a.expires());
+        if (manager.createNativeQuery("""
+                INSERT INTO development_enrollment_close_receipts(approval_id,issue_approval_id,token_id,
+                  pair_approval_id,device_id,credential_id,fingerprint,action_not_before,action_expires)
+                VALUES(:approval,:issue,:token,CAST(NULLIF(:pair,'-') AS uuid),CAST(NULLIF(:device,'-') AS uuid),
+                  CAST(NULLIF(:credential,'-') AS uuid),NULLIF(:fingerprint,'-'),to_timestamp(:start),to_timestamp(:end))
+                """).setParameter("approval",a.approvalId()).setParameter("issue",a.issueApprovalId())
+                .setParameter("token",a.tokenId()).setParameter("pair",a.pairApprovalId()==null?"-":a.pairApprovalId().toString())
+                .setParameter("device",a.deviceId()==null?"-":a.deviceId().toString())
+                .setParameter("credential",a.credentialId()==null?"-":a.credentialId().toString())
+                .setParameter("fingerprint",a.fingerprint()).setParameter("start",a.notBefore())
+                .setParameter("end",a.expires()).executeUpdate()!=1) throw closeDenied();
+    }
+
+    private static AccessDeniedException closeDenied() {
+        return new AccessDeniedException("Development enrollment closure not authorized");
     }
 
     private void applyDevelopmentWriteBudget(long notBefore, long deadline) {

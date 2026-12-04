@@ -33,7 +33,7 @@ class JpaDeviceRevocationRepository implements DeviceRevocationRepository {
         var rows = manager.createNativeQuery("""
                 SELECT d.enrollment_state
                 FROM devices AS d
-                WHERE d.id=:device_id
+                WHERE d.id=:device_id AND d.development_pair_approval_id IS NULL
                   AND EXISTS (
                       SELECT 1 FROM users AS u
                       JOIN user_role_scopes AS s ON s.user_id=u.id

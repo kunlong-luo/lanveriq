@@ -37,19 +37,19 @@ final class DevelopmentEnrollmentApproval {
         @Override public String toString() { return "DevelopmentBaseline[REDACTED]"; }
     }
 
-    static Optional<Baseline> current() {
+    private static Optional<Long> serverUid() {
         try {
-            if (System.getenv().containsKey("CI") || System.getenv().containsKey("GITHUB_ACTIONS")) {
+            if (System.getenv().containsKey("CI") || System.getenv().containsKey("GITHUB_ACTIONS"))
                 return Optional.empty();
-            }
             long uid = Integer.toUnsignedLong(((Number) Files.getAttribute(
                     Path.of("/proc/self"), "unix:uid")).intValue());
-            if (uid == 0 || uid == 0xffffffffL) return Optional.empty();
-            return readProtected(APPROVAL).flatMap(bytes ->
-                    parse(bytes, uid, Instant.now().getEpochSecond()));
-        } catch (IOException | RuntimeException ignored) {
-            return Optional.empty();
-        }
+            return uid==0 || uid==0xffffffffL ? Optional.empty() : Optional.of(uid);
+        } catch (IOException | RuntimeException ignored) { return Optional.empty(); }
+    }
+
+    static Optional<Baseline> current() {
+        return serverUid().flatMap(uid -> readProtected(APPROVAL).flatMap(bytes ->
+                parse(bytes,uid,Instant.now().getEpochSecond())));
     }
 
     record IssueTokenApproval(Baseline baseline, UUID approvalId, long noticeVersion,
@@ -190,6 +190,53 @@ final class DevelopmentEnrollmentApproval {
                     fingerprint,issuer,start,end));
         } catch (RuntimeException ignored) { return Optional.empty(); }
     }
+
+    /**
+     * Terminal reduction of authority. Unlike enrollment actions, a close
+     * approval may outlive the original baseline and is independently
+     * root-managed. Bind the old immutable issue tuple and exact reached stage.
+     */
+    record CloseApproval(Baseline baseline,UUID approvalId,UUID issueApprovalId,UUID tokenId,
+            UUID pairApprovalId,UUID deviceId,UUID credentialId,String fingerprint,long notBefore,long expires) {
+        @Override public String toString() { return "DevelopmentCloseApproval[REDACTED]"; }
+    }
+
+    private static final Path CLOSE_APPROVAL =
+            Path.of("/etc/lanveriq-server/enrollment-development-close.properties");
+
+    static Optional<CloseApproval> currentClose(UUID issue) {
+        return serverUid().flatMap(uid -> readProtected(CLOSE_APPROVAL).flatMap(bytes ->
+                parseClose(bytes,uid,Instant.now().getEpochSecond())))
+                .filter(a -> a.issueApprovalId().equals(issue));
+    }
+
+    static Optional<CloseApproval> parseClose(byte[] bytes,long uid,long now) {
+        if (!canonicalAscii(bytes) || uid<=0 || uid>=0xffffffffL || now<0) return Optional.empty();
+        try {
+            String[] lines=new String(bytes,StandardCharsets.US_ASCII).split("\\n",-1);
+            if (lines.length!=18 || !lines[17].isEmpty() || !lines[0].equals("schema_version=1")
+                    || !lines[1].equals("purpose=development-close")) return Optional.empty();
+            var b=new Baseline(decimal(value(lines[2],"server_uid")),uuid(value(lines[3],"admin_id")),
+                    uuid(value(lines[4],"group_id")),decimal(value(lines[5],"session_version")),
+                    decimal(value(lines[6],"baseline_not_before_unix")),decimal(value(lines[7],"baseline_expires_unix")));
+            UUID approval=uuid(value(lines[8],"approval_id")),issue=uuid(value(lines[9],"issue_approval_id")),
+                    token=uuid(value(lines[10],"token_id"));
+            UUID pair=optionalUuid(value(lines[11],"pair_approval_id")),device=optionalUuid(value(lines[12],"device_id")),
+                    credential=optionalUuid(value(lines[13],"credential_id"));
+            String fingerprint=value(lines[14],"certificate_sha256");
+            long start=decimal(value(lines[15],"not_before_unix")),end=decimal(value(lines[16],"expires_unix"));
+            if (b.uid()!=uid || b.notBefore()>now || b.expires()<=b.notBefore()
+                    || b.expires()-b.notBefore()>MAX_WINDOW_SECONDS || approval.equals(issue)
+                    || (pair==null)!=(device==null) || (credential!=null && device==null)
+                    || (credential==null ? !"-".equals(fingerprint) : !fingerprint.matches("[0-9a-f]{64}"))
+                    || start<b.notBefore() || start>now || end<=now || end<=start
+                    || end-start>MAX_ACTION_WINDOW_SECONDS) return Optional.empty();
+            return Optional.of(new CloseApproval(b,approval,issue,token,pair,device,credential,
+                    fingerprint,start,end));
+        } catch (RuntimeException ignored) { return Optional.empty(); }
+    }
+
+    private static UUID optionalUuid(String raw) { return "-".equals(raw)?null:uuid(raw); }
 
     // Runtime readers use only the constants above. Package visibility
     // permits rejection tests without installing files into /etc.

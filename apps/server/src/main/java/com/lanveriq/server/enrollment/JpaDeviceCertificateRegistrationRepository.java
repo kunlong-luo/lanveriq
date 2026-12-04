@@ -226,6 +226,7 @@ class JpaDeviceCertificateRegistrationRepository
                   AND to_timestamp(:start)>=i.baseline_not_before AND to_timestamp(:end)<=i.baseline_expires
                   AND c.csr_sha256_digest=p.csr_sha256 AND c.csr_spki_digest=p.spki_sha256
                   AND p.csr_sha256=:csr AND p.spki_sha256=:spki
+                  AND NOT EXISTS (SELECT 1 FROM development_enrollment_close_receipts cl WHERE cl.issue_approval_id=i.approval_id)
                   AND NOT EXISTS (SELECT 1 FROM development_enrollment_approval_claims cl WHERE cl.approval_id=:approval)
                   AND NOT EXISTS (SELECT 1 FROM development_enrollment_lifecycle_receipts l
                      WHERE l.device_id=d.id AND l.action=:action)
