@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'apps/web/tools/local-owner-web.py'
+      - 'apps/web/tools/local-dev.py'
       - 'apps/web/tools/test_local_owner_web.py'
       - 'tools/local-owner-heartbeat.py'
       - 'tools/test_local_owner_heartbeat.py'
@@ -47,6 +48,8 @@ jobs:
           (work / "Caddyfile.internal").write_bytes(fixtures.owner.render(internal, fixtures.SNIPPET))
           daily = "/data/lanveriq-owner-dev-" + "a" * 32 + ".caddy"
           (work / "Caddyfile.daily").write_bytes(fixtures.owner.render(internal, daily, daily=True))
+          (work / "Caddyfile.independent").write_bytes(
+              fixtures.owner.render_development_enrollment(fixtures.owner.development_baseline(), daily))
           (work / Path(daily).name).write_text("header_up X-Lanveriq-Local-Probe-Edge " + "a" * 64 + "\n")
           (work / Path(fixtures.SNIPPET).name).write_text("header_up X-Lanveriq-Local-Probe-Edge " + "a" * 64 + "\n")
           PY
@@ -64,7 +67,10 @@ jobs:
             caddy:2.11.9-alpine caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile > "$work/daily.json"
           docker run --rm --network none -v "$work/Caddyfile.heartbeat:/etc/caddy/Caddyfile:ro" \
             caddy:2.11.9-alpine caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile > "$work/heartbeat.json"
-          python3 - "$work/adapted.json" "$work/hardened.json" "$work/internal.json" "$work/daily.json" "$work/heartbeat.json" <<'PY'
+          docker run --rm --network none -v "$work/Caddyfile.independent:/etc/caddy/Caddyfile:ro" \
+            -v "$work/lanveriq-owner-dev-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.caddy:/data/lanveriq-owner-dev-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.caddy:ro" \
+            caddy:2.11.9-alpine caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile > "$work/independent.json"
+          python3 - "$work/adapted.json" "$work/hardened.json" "$work/internal.json" "$work/daily.json" "$work/heartbeat.json" "$work/independent.json" <<'PY'
           import json
           from pathlib import Path
           import sys
@@ -76,7 +82,17 @@ jobs:
           assert all(s["listen"] == ["127.0.0.1:443"] for s in servers.values())
           assert all(s.get("strict_sni_host") is True for s in servers.values())
           assert '"no-referrer"' in json.dumps(data)
-          print("PASS: actual Caddy adapter parsed both helper outputs; no TLS service started")
+          independent = json.loads(Path(sys.argv[6]).read_text())
+          servers = independent["apps"]["http"]["servers"]
+          assert all(s["listen"] == ["127.0.0.1:443"] and s.get("strict_sni_host") is True for s in servers.values())
+          encoded = json.dumps(independent)
+          for role in ("console", "enroll", "agent"):
+              assert f"development-enrollment/{role}-proxy.crt" in encoded
+          assert "require_and_verify" in encoded and "development-enrollment/agent-client-ca.crt" in encoded
+          assert "/api/v1/devices/enroll" in encoded and "/api/v1/enrollments/selection" in encoded
+          for denied in ("/heartbeats", "/inventory", "/event-batches", "insecure_skip_verify"):
+              assert denied not in encoded
+          print("PASS: actual Caddy adapter parsed independent and ordinary helper outputs; no TLS service started")
           PY
 
       - name: Run real read-only identity selection against disposable PostgreSQL 18

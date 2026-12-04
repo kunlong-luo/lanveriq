@@ -142,6 +142,22 @@ class OwnerTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             owner.render(BASE, SNIPPET, daily=True)
 
+    def test_independent_edge_record_is_exact_and_time_bounded(self):
+        spec = importlib.util.spec_from_file_location("dev", Path(__file__).with_name("local-dev.py"))
+        dev = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(dev)
+        record = ("schema_version=1\npurpose=development-web-edge\nweb_uid=1000\n"
+                  +"container_id="+"a"*64+"\nbaseline_sha256="+"b"*64
+                  +"\nconsole_ca_sha256="+"c"*64+"\nmaterials_sha256="+"d"*64
+                  +"\nnot_before_unix=100\nexpires_unix=220\n").encode("ascii")
+        self.assertEqual(dev.parse_edge_approval(record,1000,100),("a"*64,"b"*64,"c"*64,"d"*64,220))
+        for bad, uid, now in ((record,1001,100),(record,0,100),(record,1000,220),
+                              (record,1000,99),(record.replace(b"220",b"1001"),1000,100),
+                              (record+b"web_uid=1000\n",1000,100),
+                              (record.replace(b"development-web-edge",b"development-transport"),1000,100)):
+            with self.assertRaises(RuntimeError):
+                dev.parse_edge_approval(bad,uid,now)
+
     def test_independent_enrollment_exact_tls_and_methods(self):
         baseline=owner.development_baseline()
         snippet="/data/lanveriq-owner-dev-"+"a"*32+".caddy"
