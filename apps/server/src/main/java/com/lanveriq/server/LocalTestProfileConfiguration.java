@@ -41,6 +41,32 @@ class LocalTestProfileConfiguration {
             throw new IllegalStateException("development profiles require the dedicated loopback development database and listener");
         }
         requireSharedRedis(env);
+        requireEnrollmentHttpClosed(env);
+    }
+
+    // Ordinary dev/test share the existing persistent development database.
+    // A property override is not a separately approved enrollment session.
+    // Keep the already reviewed non-web local tool and standalone mtls CI
+    // profile unchanged; neither is a grant for an ordinary Web write route.
+    private static void requireEnrollmentHttpClosed(Environment env) {
+        boolean closed;
+        try {
+            var binder = Binder.get(env);
+            closed = Arrays.stream(new String[]{"lanveriq.enrollment.console-http-enabled",
+                    "lanveriq.enrollment.pairing-http-enabled"}).allMatch(key ->
+                    isExplicitlyOff(env.getProperty(key, "false"))
+                    && isExplicitlyOff(binder.bind(key, String.class).orElse("false")));
+        } catch (RuntimeException ignored) {
+            // Do not propagate binding input or secrets in startup errors.
+            throw new IllegalStateException("Invalid local enrollment HTTP configuration");
+        }
+        if (!closed) {
+            throw new IllegalStateException("Ordinary development enrollment HTTP requires a separately approved write session");
+        }
+    }
+
+    private static boolean isExplicitlyOff(String value) {
+        return "false".equalsIgnoreCase(value.strip());
     }
 
     private static void requireSharedRedis(Environment env) {

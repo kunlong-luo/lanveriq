@@ -92,6 +92,33 @@ class LocalTestProfileConfigurationTest {
     }
 
     @Test
+    void ordinaryTestRejectsEnrollmentHttpOverridesBeforeDatabaseInitialization() {
+        for (String flag : List.of("lanveriq.enrollment.console-http-enabled",
+                "lanveriq.enrollment.pairing-http-enabled")) {
+            assertDoesNotThrow(() -> LocalTestProfileConfiguration.requireLocalTarget(
+                    valid().withProperty(flag, "false")));
+            for (String value : List.of("true", "yes", "1", "", "invalid-secret-canary")) {
+                var failure = assertThrows(IllegalStateException.class, () ->
+                        LocalTestProfileConfiguration.requireLocalTarget(valid().withProperty(flag, value)));
+                assertFalse(failure.toString().contains("secret-canary"));
+            }
+        }
+        var relaxed = valid();
+        relaxed.getPropertySources().addFirst(new org.springframework.core.env.SystemEnvironmentPropertySource(
+                "synthetic-enrollment", Map.of("LANVERIQ_ENROLLMENT_CONSOLE_HTTP_ENABLED", "true")));
+        assertThrows(IllegalStateException.class,
+                () -> LocalTestProfileConfiguration.requireLocalTarget(relaxed));
+        new ApplicationContextRunner()
+                .withUserConfiguration(LocalTestProfileConfiguration.class)
+                .withInitializer(context -> context.getEnvironment().setActiveProfiles("test"))
+                .withPropertyValues("server.address=127.0.0.1",
+                        "spring.datasource.url=jdbc:postgresql://127.0.0.1:5432/lanveriq",
+                        "spring.datasource.username=lanveriq",
+                        "lanveriq.enrollment.pairing-http-enabled=true")
+                .run(context -> org.assertj.core.api.Assertions.assertThat(context).hasFailed());
+    }
+
+    @Test
     void onlyDedicatedLocalTargetsAllowed() {
         assertDoesNotThrow(() -> LocalTestProfileConfiguration.requireLocalTarget(valid()));
         var layered = valid();

@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
 
-**PF-01 当前交接（2026-12-04）：** 本机优先、保护旧身份/数据/信任。75065a9a 9/9 CI SUCCESS（[实时撤权 TLS #47239707744](https://github.com/kunlong-luo/lanveriq/actions/runs/47239707744)）；70e2b284 Agent 108/108；4e11d2ab [真实 Chromium #47242064356](https://github.com/kunlong-luo/lanveriq/actions/runs/47242064356) 明确选组、签发目标、分页/撤权、激活和清理 PASS。f6bf5a1f 文档/Next 篇幅门禁 FAIL、RD-2 CANCELLED，本轮精简现有状态/评分页，复验 PENDING。日常 Web 仍只读；独立开发写会话、普通 GPUI 注册/激活 NOT RUN，旧连续导入四次 FAIL 保留。下一步通过治理复验后推进受限入口；无本机写入许可，不新增持久库/Redis 或强制 VM。详见[唯一 ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF-01 BLOCKED、71/100、Gate 0/10。
+**PF-01 当前交接（2026-12-04）：** 本机优先、保护旧身份/数据/信任。75065a9a 9/9 CI SUCCESS；70e2b284 Agent 108/108；4e11d2ab [真实 Chromium #47242064356](https://github.com/kunlong-luo/lanveriq/actions/runs/47242064356) 明确选组、签发、激活和清理 PASS。e52806fb 治理修复 4/4 SUCCESS（旧失败/取消保留）。本轮普通 dev/test（含 mtls 叠加）拒绝配置覆盖开启注册 HTTP，源码及负测 CI PENDING；独立开发写会话尚未实现，普通 GPUI 完整注册 NOT RUN。下一步复验新启动保护并推进精确组/身份隔离；不新增持久库/Redis 或强制 VM。详见[唯一 ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF-01 BLOCKED、71/100、Gate 0/10。
 
 **工程配置维护（2026-12-03）：** dev/test/prod（prod 拒绝启动）、显式 mTLS profile；40f2f4ee 8/8 CI SUCCESS，45853ec2 配置元数据检查经同源码 b00450ce 单元 #47030501060 SUCCESS。Gradle、Actuator、HikariCP、查询预算及历史失败见[工程标准](development/standards.md)；生产容量/依赖独立审信未验。
 

@@ -50,6 +50,26 @@ class OrdinaryEnvironmentConfigurationTest {
     }
 
     @Test
+    void ordinaryProfilesCannotOpenEnrollmentHttpByConfigurationAlone() {
+        for (String flag : new String[]{"lanveriq.enrollment.console-http-enabled",
+                "lanveriq.enrollment.pairing-http-enabled"}) {
+            assertThrows(IllegalStateException.class, () -> OrdinaryEnvironmentConfiguration
+                    .requireAllowedEnvironment(dev().withProperty(flag, "true")));
+            for (String[] profiles : new String[][]{{"dev", "mtls"}, {"test", "mtls"}}) {
+                assertThrows(IllegalStateException.class, () -> OrdinaryEnvironmentConfiguration
+                        .requireAllowedEnvironment(mtls(profiles).withProperty(flag, "true")));
+            }
+            // Preserve the standalone, isolated mTLS workflow configuration.
+            // This configuration test does not grant or prove runtime isolation.
+            assertDoesNotThrow(() -> OrdinaryEnvironmentConfiguration
+                    .requireAllowedEnvironment(mtls("mtls").withProperty(flag, "true")));
+        }
+        assertDoesNotThrow(() -> OrdinaryEnvironmentConfiguration.requireAllowedEnvironment(
+                dev().withProperty("lanveriq.console.auth.enabled", "true")
+                        .withProperty("lanveriq.device-directory.http-enabled", "true")));
+    }
+
+    @Test
     void devAndLayeredMtlsReuseTheRedisTargetGuard() {
         assertDoesNotThrow(() -> OrdinaryEnvironmentConfiguration.requireAllowedEnvironment(
                 dev().withProperty("lanveriq.redis.enabled", "true")
