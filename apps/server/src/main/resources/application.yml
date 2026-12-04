@@ -164,6 +164,8 @@ lanveriq:
     pairing-http-enabled: false
     # Separate independently observed development transport; never enables routes by itself.
     development-http-enabled: false
+    # Explicit offline terminal action; no listener or migration.
+    development-close-enabled: false
   device-revocation:
     enabled: ${LANVERIQ_DEVICE_REVOCATION_ENABLED:false}
   # RD-2 release lock, not an enableable feature flag. RustDesk OSS is a

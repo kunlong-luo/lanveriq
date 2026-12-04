@@ -240,13 +240,15 @@ public class EnrollmentSelectionService {
      * No HTTP mapping. Never requires renewing an expired baseline.
      */
     @Transactional(propagation=Propagation.REQUIRES_NEW,isolation=Isolation.READ_COMMITTED)
-    public void closeApprovedDevelopment(UUID issue) {
+    public void closeApprovedDevelopment(UUID issue,String expectedRuntimeRole) {
         var a=DevelopmentEnrollmentApproval.currentClose(issue).orElseThrow(EnrollmentSelectionService::closeDenied);
         requireFreshDevelopmentIssueTimer();
         applyDevelopmentWriteBudget(a.notBefore(),a.expires());
-        requireRestrictedDevelopmentRuntime(null);
+        if (expectedRuntimeRole==null || expectedRuntimeRole.isBlank()) throw closeDenied();
+        requireRestrictedDevelopmentRuntime(expectedRuntimeRole);
         lockDevelopmentClose(a);
         if (DevelopmentEnrollmentApproval.currentClose(issue).filter(a::equals).isEmpty()) throw closeDenied();
+        requireRestrictedDevelopmentRuntime(expectedRuntimeRole);
         requireDevelopmentWindow(a.notBefore(),a.expires());
         commitDevelopmentClose(a);
     }
