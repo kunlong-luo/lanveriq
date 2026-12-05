@@ -325,6 +325,129 @@ FOR EACH ROW EXECUTE FUNCTION pf01_authority.check_new_business();
 CREATE TRIGGER pf01_authority_device BEFORE INSERT ON public.devices
 FOR EACH ROW EXECUTE FUNCTION pf01_authority.check_new_business();
 
+
+-- Policy installation is an explicit migration-owner operation, not part of
+-- migration execution. The operator must review every existing role; no
+-- implicit PUBLIC compatibility policy and no runtime provisioning privilege.
+-- Existing roles keep their ACLs; named legacy compatibility applies only to
+-- approved existing roles and does not confer additional table privileges.
+CREATE FUNCTION pf01_authority.claim_admitted(p_id uuid,p_action text) RETURNS boolean
+LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $pf01_claim$
+    SELECT EXISTS(SELECT 1 FROM pf01_authority.approval a
+      WHERE a.approval_id=p_id AND a.action=p_action
+        AND a.runtime_role=to_regrole(quote_ident(session_user))::oid
+        AND a.action_not_before<=clock_timestamp() AND a.action_expires>clock_timestamp()
+        AND NOT EXISTS(SELECT 1 FROM pf01_authority.terminal t
+            WHERE t.approval_id=a.approval_id AND t.decision='revoke'))
+$pf01_claim$;
+
+CREATE FUNCTION pf01_authority.install_scope_policies(p_runtime name,p_arbiter name,p_legacy name[])
+RETURNS void LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog AS $pf01_policies$
+DECLARE
+    s pf01_authority.scope%ROWTYPE;
+    runtime_oid oid:=to_regrole(quote_ident(p_runtime))::oid;
+    arbiter_oid oid:=to_regrole(quote_ident(p_arbiter))::oid;
+    tables text[]:=ARRAY['users','roles','device_groups','user_role_scopes','user_data_grants',
+      'enrollment_tokens','devices','device_enrollment_csrs','device_credentials','admin_auth_log',
+      'development_enrollment_approval_claims','development_enrollment_issue_receipts',
+      'development_enrollment_pair_receipts','development_enrollment_lifecycle_receipts',
+      'development_enrollment_close_receipts','admin_access_log'];
+    lock_tables text[]:=ARRAY['users','roles','device_groups','user_role_scopes','user_data_grants'];
+    t text; predicate text; writable text; legacy name; legacy_oid oid;
+    issue constant text:='public.development_enrollment_issue_receipts';
+    pair constant text:='public.development_enrollment_pair_receipts';
+    lifecycle constant text:='public.development_enrollment_lifecycle_receipts';
+    closure constant text:='public.development_enrollment_close_receipts';
+    pfx text:='pf01_runtime_'||runtime_oid::text;
+    actor text; grp text;
+BEGIN
+    SELECT * INTO s FROM pf01_authority.scope WHERE runtime_role=runtime_oid;
+    IF s.runtime_role IS NULL OR NOT pf01_authority.safe_role(runtime_oid,true)
+       OR NOT pf01_authority.safe_role(s.approver_role,true)
+       OR NOT pf01_authority.safe_role(arbiter_oid,false)
+       OR p_legacy IS NULL
+       OR NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+             WHERE n.nspname='pf01_authority' AND p.proname='consume' AND p.proowner=arbiter_oid) THEN
+        RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='independent policy installation denied';
+    END IF;
+    -- Do not silently replace preexisting policies or convert an existing
+    -- RLS deployment. Review/merge such a deployment separately.
+    IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+               WHERE n.nspname='public' AND c.relname=ANY(tables)
+                 AND (c.relrowsecurity OR EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid=c.oid))) THEN
+        RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='existing row policies require explicit review';
+    END IF;
+    FOREACH legacy IN ARRAY p_legacy LOOP
+        legacy_oid:=to_regrole(quote_ident(legacy))::oid;
+        IF legacy_oid IS NULL OR legacy_oid=arbiter_oid OR EXISTS (
+            SELECT 1 FROM pf01_authority.scope x WHERE legacy_oid IN(x.runtime_role,x.approver_role)) THEN
+            RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='invalid legacy policy role';
+        END IF;
+    END LOOP;
+    actor:=quote_literal(s.admin_id)||'::uuid'; grp:=quote_literal(s.group_id)||'::uuid';
+    FOREACH t IN ARRAY tables LOOP
+        EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY',t);
+        FOREACH legacy IN ARRAY p_legacy LOOP
+            EXECUTE format('CREATE POLICY %I ON public.%I FOR ALL TO %I USING (true) WITH CHECK (true)',
+               'pf01_legacy_'||to_regrole(quote_ident(legacy))::oid::text,t,legacy);
+        END LOOP;
+        predicate:=CASE t
+            WHEN 'users' THEN 'id='||actor
+            WHEN 'roles' THEN 'code=''owner_security_admin'''
+            WHEN 'device_groups' THEN 'id='||grp
+            WHEN 'user_role_scopes' THEN 'user_id='||actor||' OR device_group_id='||grp
+            WHEN 'user_data_grants' THEN 'user_id='||actor||' OR device_group_id='||grp
+            WHEN 'enrollment_tokens' THEN 'created_by='||actor||' OR group_id='||grp
+            WHEN 'devices' THEN 'group_id='||grp
+            WHEN 'device_enrollment_csrs' THEN 'EXISTS (SELECT 1 FROM public.devices d WHERE d.id=device_id AND d.group_id='||grp||')'
+            WHEN 'device_credentials' THEN 'EXISTS (SELECT 1 FROM public.devices d WHERE d.id=device_id AND d.group_id='||grp||')'
+            WHEN 'development_enrollment_issue_receipts' THEN 'admin_id='||actor||' AND group_id='||grp
+            WHEN 'development_enrollment_pair_receipts' THEN 'EXISTS (SELECT 1 FROM '||issue||' i WHERE i.approval_id=issue_approval_id)'
+            WHEN 'development_enrollment_lifecycle_receipts' THEN 'EXISTS (SELECT 1 FROM '||pair||' p WHERE p.approval_id=pair_approval_id AND p.device_id=development_enrollment_lifecycle_receipts.device_id)'
+            WHEN 'development_enrollment_close_receipts' THEN 'EXISTS (SELECT 1 FROM '||issue||' i WHERE i.approval_id=issue_approval_id AND i.token_id=development_enrollment_close_receipts.token_id)'
+            WHEN 'development_enrollment_approval_claims' THEN
+                'EXISTS (SELECT 1 FROM '||issue||' i WHERE i.approval_id=development_enrollment_approval_claims.approval_id AND development_enrollment_approval_claims.action=''issue'')'
+                ||' OR EXISTS (SELECT 1 FROM '||pair||' p WHERE p.approval_id=development_enrollment_approval_claims.approval_id AND development_enrollment_approval_claims.action=''pair'')'
+                ||' OR EXISTS (SELECT 1 FROM '||lifecycle||' l WHERE l.approval_id=development_enrollment_approval_claims.approval_id AND l.action=development_enrollment_approval_claims.action)'
+                ||' OR EXISTS (SELECT 1 FROM '||closure||' c WHERE c.approval_id=development_enrollment_approval_claims.approval_id AND development_enrollment_approval_claims.action=''close'')'
+            WHEN 'admin_access_log' THEN 'principal_id='||actor||' AND device_group_id='||grp||' AND outcome=''allowed'' AND ('
+                ||'(action=''development_enrollment_token.issue'' AND EXISTS (SELECT 1 FROM '||issue||' i WHERE i.token_id=resource_id))'
+                ||' OR (action=''development_enrollment_token.pair'' AND EXISTS (SELECT 1 FROM '||pair||' p WHERE p.device_id=resource_id))'
+                ||' OR EXISTS (SELECT 1 FROM '||lifecycle||' l WHERE l.device_id=resource_id AND admin_access_log.action=''development_enrollment_device.''||l.action)'
+                ||' OR (action=''development_enrollment_scope.close'' AND EXISTS (SELECT 1 FROM '||closure||' c WHERE c.token_id=resource_id)))'
+            ELSE NULL END;
+        IF t=ANY(lock_tables) THEN
+            EXECUTE format('CREATE POLICY %I ON public.%I FOR ALL TO %I USING (%s)',pfx||'_scope',t,p_runtime,predicate);
+            EXECUTE format('CREATE POLICY %I ON public.%I AS RESTRICTIVE FOR UPDATE TO %I USING (true) WITH CHECK (false)',pfx||'_lock',t,p_runtime);
+        ELSE
+            IF predicate IS NOT NULL THEN
+                EXECUTE format('CREATE POLICY %I ON public.%I FOR SELECT TO %I USING (%s)',pfx||'_read',t,p_runtime,predicate);
+            END IF;
+            writable:=CASE t
+                WHEN 'enrollment_tokens' THEN 'created_by='||actor||' AND group_id='||grp||' AND development_approval_id IS NOT NULL'
+                WHEN 'devices' THEN 'group_id='||grp||' AND development_pair_approval_id IS NOT NULL AND replaces_device_id IS NULL'
+                WHEN 'device_enrollment_csrs' THEN 'EXISTS (SELECT 1 FROM public.devices d WHERE d.id=device_id AND d.group_id='||grp||' AND d.development_pair_approval_id IS NOT NULL AND d.replaces_device_id IS NULL)'
+                WHEN 'device_credentials' THEN 'EXISTS (SELECT 1 FROM public.devices d WHERE d.id=device_id AND d.group_id='||grp||' AND d.development_pair_approval_id IS NOT NULL AND d.replaces_device_id IS NULL)'
+                WHEN 'admin_auth_log' THEN '(principal_id='||actor||' AND outcome=''allowed'') OR (principal_id IS NULL AND outcome IN (''denied'',''rate_limited''))'
+                WHEN 'development_enrollment_approval_claims' THEN 'pf01_authority.claim_admitted(approval_id,action)'
+                ELSE predicate END;
+            EXECUTE format('CREATE POLICY %I ON public.%I FOR INSERT TO %I WITH CHECK (%s)',pfx||'_insert',t,p_runtime,writable);
+            IF t IN ('enrollment_tokens','devices','device_enrollment_csrs','device_credentials') THEN
+                EXECUTE format('CREATE POLICY %I ON public.%I FOR UPDATE TO %I USING (%s) WITH CHECK (%s)',
+                    pfx||'_update',t,p_runtime,writable,
+                    CASE WHEN t='device_enrollment_csrs' THEN writable||' AND reviewed_by='||actor||' AND reviewed_at IS NOT NULL' ELSE writable END);
+            END IF;
+        END IF;
+        -- The NOLOGIN arbiter must distinguish legacy lineage from hidden
+        -- lineage. Only these three existing SELECT grants are necessary;
+        -- the arbiter has no business DML and no exposed arbitrary query.
+        IF t IN ('enrollment_tokens','development_enrollment_issue_receipts','development_enrollment_pair_receipts') THEN
+            EXECUTE format('CREATE POLICY pf01_arbiter_read ON public.%I FOR SELECT TO %I USING (true)',t,p_arbiter);
+        END IF;
+    END LOOP;
+END;
+$pf01_policies$;
+
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA pf01_authority FROM PUBLIC;
 -- No role provisioning or grants are included. Actual independent mode must
 -- explicitly transfer the SECURITY DEFINER functions to a constrained,

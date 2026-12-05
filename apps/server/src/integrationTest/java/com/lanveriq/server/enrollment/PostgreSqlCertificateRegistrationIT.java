@@ -1297,15 +1297,20 @@ class PostgreSqlCertificateRegistrationIT {
     @Test
     void approvedDevelopmentLifecycleUsesIndependentRestrictedJpaLogin() throws Exception {
         // Disposable PG18 only. No grants or login provisioning in product code.
-        // PG row locks require UPDATE on at least one column; the explicit
-        // metadata concessions below are evidence, NOT a production manifest.
+        // Use the actual product RLS installer and exact application column
+        // ACLs on one role; grants and role provisioning are disposable only.
         String role="pf01_runtime_synthetic";
         String password="disposable-pf01-runtime-only";
         String approver="pf01_product_approver", arbiter="pf01_product_arbiter";
         String approverPassword="synthetic-approver-"+UUID.randomUUID();
         UUID[] scope=createEmptyDevelopmentScope();
         List<String> authorityFunctions=List.of("ready()","safe_role(oid,boolean)","publish()","revoke()",
-                "consume()","check_claim()","check_audit()","check_new_business()");
+                "consume()","check_claim()","check_audit()","check_new_business()","claim_admitted(uuid,text)");
+        List<String> policyTables=List.of("users","roles","device_groups","user_role_scopes","user_data_grants",
+                "enrollment_tokens","devices","device_enrollment_csrs","device_credentials","admin_auth_log",
+                "development_enrollment_approval_claims","development_enrollment_issue_receipts",
+                "development_enrollment_pair_receipts","development_enrollment_lifecycle_receipts",
+                "development_enrollment_close_receipts","admin_access_log");
         transaction().executeWithoutResult(ignored -> {
             for(String sql:List.of(
                     "CREATE ROLE pf01_runtime_synthetic LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD 'disposable-pf01-runtime-only'",
@@ -1318,7 +1323,7 @@ class PostgreSqlCertificateRegistrationIT {
                     "GRANT SELECT ON public.enrollment_tokens,public.development_enrollment_issue_receipts,public.development_enrollment_pair_receipts TO "+arbiter,
                     "GRANT USAGE ON SCHEMA pf01_authority TO "+approver+","+role,
                     "GRANT INSERT ON pf01_authority.approval,pf01_authority.revocation TO "+approver,
-                    "GRANT EXECUTE ON FUNCTION pf01_authority.ready() TO "+role,
+                    "GRANT EXECUTE ON FUNCTION pf01_authority.ready(),pf01_authority.claim_admitted(uuid,text) TO "+role,
                     "GRANT CONNECT ON DATABASE lanveriq_certificate_synthetic TO pf01_runtime_synthetic",
                     "GRANT USAGE ON SCHEMA public TO pf01_runtime_synthetic",
                     "GRANT SELECT(id,normalized_login,disabled_at,session_version) ON users TO pf01_runtime_synthetic",
@@ -1327,7 +1332,16 @@ class PostgreSqlCertificateRegistrationIT {
                     "GRANT UPDATE(created_at) ON device_groups TO pf01_runtime_synthetic",
                     "GRANT UPDATE(code) ON roles TO pf01_runtime_synthetic",
                     "GRANT UPDATE(granted_at) ON user_role_scopes,user_data_grants TO pf01_runtime_synthetic",
-                    "GRANT INSERT ON enrollment_tokens,devices,device_enrollment_csrs,device_credentials,development_enrollment_approval_claims,development_enrollment_issue_receipts,development_enrollment_pair_receipts,development_enrollment_lifecycle_receipts,development_enrollment_close_receipts TO pf01_runtime_synthetic",
+                    "GRANT INSERT(token_sha256,group_id,policy_notice_version,expires_at,created_by,created_at,development_approval_id) ON enrollment_tokens TO "+role,
+                    "GRANT INSERT(group_id,enrollment_state,created_at,development_pair_approval_id) ON devices TO "+role,
+                    "GRANT INSERT(device_id,csr_pem_public,csr_sha256_digest,csr_spki_digest,requested_at,pending_expires_at) ON device_enrollment_csrs TO "+role,
+                    "GRANT INSERT(id,device_id,client_cert_sha256_fingerprint,issuer_id,serial_number,csr_spki_digest,status,issued_at,expires_at) ON device_credentials TO "+role,
+                    "GRANT INSERT(approval_id,action) ON development_enrollment_approval_claims TO "+role,
+                    "GRANT INSERT(approval_id,token_id,server_uid,admin_id,group_id,session_version,notice_version,lifetime_seconds,baseline_not_before,baseline_expires,action_not_before,action_expires) ON development_enrollment_issue_receipts TO "+role,
+                    "GRANT INSERT(approval_id,issue_approval_id,token_id,device_id,csr_sha256,spki_sha256,action_not_before,action_expires) ON development_enrollment_pair_receipts TO "+role,
+                    "GRANT INSERT(approval_id,action,parent_approval_id,pair_approval_id,device_id,csr_sha256,spki_sha256,credential_id,fingerprint,issuer_id,serial_number,issued_at,expires_at,action_not_before,action_expires) ON development_enrollment_lifecycle_receipts TO "+role,
+                    "GRANT INSERT(approval_id,issue_approval_id,token_id,pair_approval_id,device_id,credential_id,fingerprint,action_not_before,action_expires) ON development_enrollment_close_receipts TO "+role,
+                    "GRANT INSERT(principal_id,action,outcome) ON admin_auth_log TO "+role,
                     "GRANT UPDATE(consumed_at) ON enrollment_tokens TO pf01_runtime_synthetic",
                     "GRANT UPDATE(enrollment_state,enrolled_at,revoked_at) ON devices TO pf01_runtime_synthetic",
                     "GRANT UPDATE(reviewed_by,reviewed_at) ON device_enrollment_csrs TO pf01_runtime_synthetic",
@@ -1368,6 +1382,10 @@ class PostgreSqlCertificateRegistrationIT {
                     selection.requireTrustedDevelopmentAuthority()));
             assertThrows(AccessDeniedException.class,()->rt.executeWithoutResult(ignored->
                     sel.requireActiveDevelopmentRowSecurity()));
+            transaction().executeWithoutResult(ignored->manager.createNativeQuery("""
+                    SELECT pf01_authority.install_scope_policies(CAST(:runtime AS name),CAST(:arbiter AS name),ARRAY[]::name[])
+                    """).setParameter("runtime",role).setParameter("arbiter",arbiter).getSingleResult());
+            rt.executeWithoutResult(ignored->sel.requireActiveDevelopmentRowSecurity());
             assertThrows(AccessDeniedException.class,()->rt.executeWithoutResult(ignored->
                     sel.requireRestrictedDevelopmentRuntime("other_runtime")));
             assertThrows(AccessDeniedException.class,()->transaction().executeWithoutResult(ignored->
@@ -1413,6 +1431,8 @@ class PostgreSqlCertificateRegistrationIT {
                     sel.requireFreshDevelopmentIssueTimer();
                     sel.applyDevelopmentIssueBudget(issue);
                     sel.requireRestrictedDevelopmentRuntime(role);
+                    sel.requireActiveDevelopmentRowSecurity();
+                    sel.requireTrustedDevelopmentAuthority();
                     sel.requireLockedEmptyDevelopmentScope(scope[0],scope[1]);
                     return tokens.insertApprovedDevelopment(issue,secret.verifier());
                 });
@@ -1431,7 +1451,7 @@ class PostgreSqlCertificateRegistrationIT {
                 assertEquals(0L,developmentGroupTokenCount(scope[1]));
                 assertEquals(0L,trustedTerminalCount(issue.approvalId()));
                 transaction().executeWithoutResult(ignored->manager.createNativeQuery(
-                        "GRANT INSERT ON admin_access_log TO pf01_runtime_synthetic").executeUpdate());
+                        "GRANT INSERT(principal_id,resource_id,device_group_id,action,outcome,recorded_at) ON admin_access_log TO pf01_runtime_synthetic").executeUpdate());
                 token=issueTx.get();
             } finally { SecurityContextHolder.clearContext(); }
             var keys=syntheticP256Keys();
@@ -1440,6 +1460,8 @@ class PostgreSqlCertificateRegistrationIT {
             java.util.function.Supplier<PendingEnrollmentRepository.PendingDevice> pairTx=()->rt.execute(ignored->{
                 sel.requireFreshDevelopmentIssueTimer();sel.applyDevelopmentPairBudget(pair);
                 sel.requireRestrictedDevelopmentRuntime(role);
+                sel.requireActiveDevelopmentRowSecurity();
+                sel.requireTrustedDevelopmentAuthority();
                 return pairs.registerApprovedPair(pair,secret.verifier(),csr);
             });
             assertThrows(RuntimeException.class,pairTx::get);
@@ -1460,6 +1482,8 @@ class PostgreSqlCertificateRegistrationIT {
                 Runnable lifecycleTx=()->rt.executeWithoutResult(ignored->{
                     sel.requireFreshDevelopmentIssueTimer();sel.applyDevelopmentLifecycleBudget(a);
                     sel.requireRestrictedDevelopmentRuntime(role);
+                    sel.requireActiveDevelopmentRowSecurity();
+                    sel.requireTrustedDevelopmentAuthority();
                     reg.commitDevelopmentLifecycle(a,action==DevelopmentEnrollmentApproval.Action.REGISTER?leaf:null);
                 });
                 assertThrows(RuntimeException.class,lifecycleTx::run);
@@ -1489,6 +1513,8 @@ class PostgreSqlCertificateRegistrationIT {
             Runnable closeTx=()->rt.executeWithoutResult(ignored->{
                 sel.requireFreshDevelopmentIssueTimer();sel.applyDevelopmentCloseBudget(close);
                 sel.requireRestrictedDevelopmentRuntime(null);
+                sel.requireActiveDevelopmentRowSecurity();
+                sel.requireTrustedDevelopmentAuthority();
                 sel.commitDevelopmentClose(close);
             });
             assertThrows(RuntimeException.class,closeTx::run);
@@ -1504,8 +1530,26 @@ class PostgreSqlCertificateRegistrationIT {
             assertEquals(3L,lifecycleCount(f.device()));
             try(var conn=java.sql.DriverManager.getConnection(postgres.getJdbcUrl(),role,password);
                 var st=conn.createStatement()) {
+                for(String query:List.of(
+                        "SELECT id FROM users WHERE id='"+adminId+"'",
+                        "SELECT id FROM device_groups WHERE id='"+groupId+"'",
+                        "SELECT id FROM devices WHERE id='"+deviceId+"'",
+                        "SELECT id FROM enrollment_tokens WHERE group_id='"+groupId+"'",
+                        "SELECT id FROM admin_access_log")) {
+                    try(var rows=st.executeQuery(query)) {
+                        if(query.equals("SELECT id FROM admin_access_log")) {
+                            int n=0;while(rows.next())n++;assertEquals(6,n);
+                        } else assertTrue(!rows.next(),query);
+                    }
+                }
                 for(String denied:List.of(
                         "SELECT password_hash FROM users","SELECT * FROM admin_access_log",
+                        "SELECT pf01_authority.install_scope_policies('"+role+"','"+arbiter+"',ARRAY[]::name[])",
+                        "UPDATE users SET created_at=clock_timestamp()",
+                        "UPDATE roles SET code=code",
+                        "UPDATE device_groups SET created_at=clock_timestamp()",
+                        "UPDATE devices SET hostname='not-allowed'",
+                        "INSERT INTO development_enrollment_issue_receipts(consumed_at) VALUES(clock_timestamp())",
                         "INSERT INTO pf01_authority.terminal(approval_id,decision) VALUES ('"+issue.approvalId()+"','revoke')",
                         "DELETE FROM pf01_authority.approval WHERE false",
                         "SET ROLE "+approver,"SET ROLE "+arbiter,
@@ -1533,6 +1577,14 @@ class PostgreSqlCertificateRegistrationIT {
             }
         } finally {
             transaction().executeWithoutResult(ignored->{
+                for(String table:policyTables) {
+                    var policies=manager.createNativeQuery("""
+                            SELECT policyname FROM pg_policies WHERE schemaname='public' AND tablename=:table
+                              AND (policyname LIKE 'pf01_runtime_%' OR policyname='pf01_arbiter_read')
+                            """).setParameter("table",table).getResultList();
+                    for(Object policy:policies) manager.createNativeQuery("DROP POLICY "+policy+" ON public."+table).executeUpdate();
+                    manager.createNativeQuery("ALTER TABLE public."+table+" DISABLE ROW LEVEL SECURITY").executeUpdate();
+                }
                 for(String f:authorityFunctions) manager.createNativeQuery(
                         "ALTER FUNCTION pf01_authority."+f+" OWNER TO "+postgres.getUsername()).executeUpdate();
             });
