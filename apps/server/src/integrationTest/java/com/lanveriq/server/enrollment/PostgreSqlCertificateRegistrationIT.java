@@ -1946,26 +1946,54 @@ class PostgreSqlCertificateRegistrationIT {
 
     @Test
     void independentIssuerAuthorizationMustComeFromSeparateDatabasePrincipal() throws Exception {
-        // Prototype only, in disposable PG18. Prove a database-visible trust
-        // source distinct from the application login before changing V34.
-        // This uses a temporary test schema, not a deployment migration.
+        // Disposable PG18 prototype, not deployment DDL or a complete RLS role.
         String runtime="pf01_authority_runtime", approver="pf01_authority_approver";
-        String password="disposable-authority-fixture";
+        String runtimePassword="synthetic-runtime-"+UUID.randomUUID();
+        String approverPassword="synthetic-approver-"+UUID.randomUUID();
         String schema="pf01_authority_test";
         UUID[] scope=createEmptyDevelopmentScope();
         UUID actor=scope[0], group=scope[1], approval=developmentApprovalId();
+        var a=persistableIssue(scope,approval);
+        var revoked=persistableIssue(scope,developmentApprovalId());
+        var expired=new DevelopmentEnrollmentApproval.IssueTokenApproval(a.baseline(),developmentApprovalId(),
+                a.noticeVersion(),a.lifetimeSeconds(),a.baseline().notBefore(),Instant.now().getEpochSecond()-1);
+        String verifier="f1".repeat(32);
+        // Use an escaped SQL string literal rather than dollar delimiters.
+        String body="""
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1 FROM pf01_authority_test.approved_issue a
+                        JOIN public.enrollment_tokens t ON t.id=NEW.token_id
+                        WHERE a.approval_id=NEW.approval_id
+                          AND a.actor=NEW.admin_id AND a.device_group=NEW.group_id
+                          AND a.notice=NEW.notice_version AND a.server_uid=NEW.server_uid
+                          AND a.session_version=NEW.session_version AND a.lifetime_seconds=NEW.lifetime_seconds
+                          AND a.baseline_not_before=NEW.baseline_not_before AND a.baseline_expires=NEW.baseline_expires
+                          AND a.action_not_before=NEW.action_not_before AND a.action_expires=NEW.action_expires
+                          AND a.verifier=t.token_sha256
+                          AND a.action_not_before<=clock_timestamp() AND a.action_expires>clock_timestamp()
+                          AND a.baseline_expires>clock_timestamp()
+                          AND NOT EXISTS (SELECT 1 FROM pf01_authority_test.revoked_issue v
+                                          WHERE v.approval_id=a.approval_id)
+                    ) THEN
+                        RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='independent approval absent or mismatched';
+                    END IF;
+                    RETURN NEW;
+                END;
+                """;
         transaction().executeWithoutResult(ignored->{
             for(String sql:List.of(
-                    "CREATE ROLE "+runtime+" LOGIN NOINHERIT PASSWORD '"+password+"'",
-                    "CREATE ROLE "+approver+" LOGIN NOINHERIT PASSWORD '"+password+"'",
+                    "CREATE ROLE "+runtime+" LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '"+runtimePassword+"'",
+                    "CREATE ROLE "+approver+" LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '"+approverPassword+"'",
                     "CREATE SCHEMA "+schema,
                     "REVOKE ALL ON SCHEMA "+schema+" FROM PUBLIC",
-                    "CREATE TABLE "+schema+".approved_issue (approval_id uuid PRIMARY KEY, actor uuid NOT NULL, device_group uuid NOT NULL, notice bigint NOT NULL, expires_at timestamptz NOT NULL)",
-                    "REVOKE ALL ON "+schema+".approved_issue FROM PUBLIC",
+                    "CREATE TABLE "+schema+".approved_issue (approval_id uuid PRIMARY KEY, actor uuid NOT NULL, device_group uuid NOT NULL, notice bigint NOT NULL, server_uid bigint NOT NULL, session_version bigint NOT NULL, lifetime_seconds bigint NOT NULL, baseline_not_before timestamptz NOT NULL, baseline_expires timestamptz NOT NULL, action_not_before timestamptz NOT NULL, action_expires timestamptz NOT NULL, verifier bytea NOT NULL)",
+                    "CREATE TABLE "+schema+".revoked_issue (approval_id uuid PRIMARY KEY REFERENCES "+schema+".approved_issue(approval_id))",
+                    "REVOKE ALL ON "+schema+".approved_issue,"+schema+".revoked_issue FROM PUBLIC",
                     "GRANT USAGE ON SCHEMA "+schema+" TO "+runtime+","+approver,
-                    "GRANT INSERT ON "+schema+".approved_issue TO "+approver,
-                    "GRANT SELECT ON "+schema+".approved_issue TO "+runtime,
-                    "CREATE FUNCTION "+schema+".check_issue() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $ BEGIN IF NOT EXISTS (SELECT 1 FROM "+schema+".approved_issue a WHERE a.approval_id=NEW.approval_id AND a.actor=NEW.admin_id AND a.device_group=NEW.group_id AND a.notice=NEW.notice_version AND a.expires_at>clock_timestamp()) THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='independent approval absent or mismatched'; END IF; RETURN NEW; END $",
+                    "GRANT INSERT ON "+schema+".approved_issue,"+schema+".revoked_issue TO "+approver,
+                    "GRANT SELECT ON "+schema+".approved_issue,"+schema+".revoked_issue TO "+runtime,
+                    "CREATE FUNCTION "+schema+".check_issue() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS '"+body.replace("'","''")+"'",
                     "REVOKE ALL ON FUNCTION "+schema+".check_issue() FROM PUBLIC",
                     "CREATE TRIGGER pf01_authority_test_guard BEFORE INSERT ON public.development_enrollment_issue_receipts FOR EACH ROW EXECUTE FUNCTION "+schema+".check_issue()",
                     "GRANT USAGE ON SCHEMA public TO "+runtime,
@@ -1979,54 +2007,61 @@ class PostgreSqlCertificateRegistrationIT {
                 manager.createNativeQuery(sql).executeUpdate();
             }
         });
-        try(var db=java.sql.DriverManager.getConnection(postgres.getJdbcUrl(),runtime,password);
-            var issuer=java.sql.DriverManager.getConnection(postgres.getJdbcUrl(),approver,password)) {
-            // The runtime must never be able to publish or alter its own authority.
+        try(var db=java.sql.DriverManager.getConnection(postgres.getJdbcUrl(),runtime,runtimePassword);
+            var issuer=java.sql.DriverManager.getConnection(postgres.getJdbcUrl(),approver,approverPassword)) {
+            assertEquals("28P01",assertThrows(java.sql.SQLException.class,()->{
+                try(var unexpected=java.sql.DriverManager.getConnection(postgres.getJdbcUrl(),approver,runtimePassword)) {}
+            }).getSQLState());
+            assertEquals("28P01",assertThrows(java.sql.SQLException.class,()->{
+                try(var unexpected=java.sql.DriverManager.getConnection(postgres.getJdbcUrl(),runtime,approverPassword)) {}
+            }).getSQLState());
             try(var st=db.createStatement()) {
                 for(String denied:List.of(
-                        "INSERT INTO "+schema+".approved_issue VALUES ('"+approval+"','"+actor+"','"+group+"',1,clock_timestamp()+interval '1 minute')",
+                        "INSERT INTO "+schema+".approved_issue(approval_id) VALUES ('"+approval+"')",
                         "UPDATE "+schema+".approved_issue SET notice=2",
                         "DELETE FROM "+schema+".approved_issue",
+                        "INSERT INTO "+schema+".revoked_issue VALUES ('"+approval+"')",
+                        "DELETE FROM "+schema+".revoked_issue",
                         "SET ROLE "+approver,
                         "ALTER TABLE public.development_enrollment_issue_receipts DISABLE TRIGGER pf01_authority_test_guard")) {
                     assertEquals("42501",assertThrows(java.sql.SQLException.class,()->st.execute(denied)).getSQLState(),denied);
                 }
             }
-            // Existing FK and trigger chain must still be involved; the
-            // authority fixture is a necessary extra precondition only.
-            var a=persistableIssue(scope,approval);
-            String tokenInsert="INSERT INTO public.enrollment_tokens(token_sha256,group_id,policy_notice_version,expires_at,created_by,created_at,development_approval_id) SELECT decode(repeat('f1',32),'hex'),'"+group+"',1,t+interval '300 seconds','"+actor+"',t,'"+approval+"' FROM (SELECT clock_timestamp() t) x RETURNING id";
             db.setAutoCommit(false);
-            try {
-                UUID token;
-                try(var st=db.createStatement();var rows=st.executeQuery(tokenInsert)){assertTrue(rows.next());token=rows.getObject(1,UUID.class);}
-                String receipt="INSERT INTO public.development_enrollment_issue_receipts(approval_id,token_id,server_uid,admin_id,group_id,session_version,notice_version,lifetime_seconds,baseline_not_before,baseline_expires,action_not_before,action_expires) VALUES ('"+approval+"','"+token+"',"+a.baseline().uid()+",'"+actor+"','"+group+"',0,1,300,to_timestamp("+a.baseline().notBefore()+"),to_timestamp("+a.baseline().expires()+"),to_timestamp("+a.notBefore()+"),to_timestamp("+a.expires()+"))";
-                try(var st=db.createStatement()){
-                    assertEquals("42501",assertThrows(java.sql.SQLException.class,()->st.execute(receipt)).getSQLState());
-                }
-            } finally {db.rollback();}
+            assertEquals("42501",assertThrows(java.sql.SQLException.class,
+                    ()->submitAuthorityIssue(db,a,a.baseline().uid(),verifier)).getSQLState());
             assertEquals(0L,developmentIssueCount(approval));
             assertEquals(0L,developmentGroupTokenCount(group));
+
+            for(var candidate:List.of(a,revoked,expired)) publishAuthorityIssue(issuer,candidate,verifier);
             try(var st=issuer.createStatement()){
-                st.executeUpdate("INSERT INTO "+schema+".approved_issue VALUES ('"+approval+"','"+actor+"','"+group+"',1,clock_timestamp()+interval '1 minute')");
+                st.executeUpdate("INSERT INTO "+schema+".revoked_issue VALUES ('"+revoked.approvalId()+"')");
+                assertEquals("42501",assertThrows(java.sql.SQLException.class,
+                        ()->st.executeUpdate("DELETE FROM "+schema+".revoked_issue")).getSQLState());
             }
-            // The approved action can now be committed through V31-V34
-            // receipt and audit constraints, with no owner login at runtime.
-            try {
-                UUID token;
-                try(var st=db.createStatement();var rows=st.executeQuery(tokenInsert)){assertTrue(rows.next());token=rows.getObject(1,UUID.class);}
-                try(var st=db.createStatement()){
-                    st.executeUpdate("INSERT INTO public.development_enrollment_issue_receipts(approval_id,token_id,server_uid,admin_id,group_id,session_version,notice_version,lifetime_seconds,baseline_not_before,baseline_expires,action_not_before,action_expires) VALUES ('"+approval+"','"+token+"',"+a.baseline().uid()+",'"+actor+"','"+group+"',0,1,300,to_timestamp("+a.baseline().notBefore()+"),to_timestamp("+a.baseline().expires()+"),to_timestamp("+a.notBefore()+"),to_timestamp("+a.expires()+"))");
-                }
-                db.commit();
-            } finally {db.rollback();}
+            // Committed revocation only; a concurrent revoke/consume race is
+            // not resolved by this prototype's snapshot-based guard.
+            assertEquals("42501",assertThrows(java.sql.SQLException.class,
+                    ()->submitAuthorityIssue(db,a,a.baseline().uid()+1,verifier)).getSQLState());
+            assertEquals("42501",assertThrows(java.sql.SQLException.class,
+                    ()->submitAuthorityIssue(db,a,a.baseline().uid(),"f2".repeat(32))).getSQLState());
+            for(var candidate:List.of(revoked,expired)) {
+                assertEquals("42501",assertThrows(java.sql.SQLException.class,
+                        ()->submitAuthorityIssue(db,candidate,candidate.baseline().uid(),verifier)).getSQLState());
+                assertEquals(0L,developmentIssueCount(candidate.approvalId()));
+            }
+            assertEquals(0L,developmentIssueCount(approval));
+            assertEquals(0L,developmentGroupTokenCount(group));
+
+            UUID token=submitAuthorityIssue(db,a,a.baseline().uid(),verifier);
             assertEquals(1L,developmentIssueCount(approval));
             assertEquals(1L,developmentGroupTokenCount(group));
-            // V32 immutable unique claim prevents replay, including after
-            // rollback of a second attempt. The approval row is not a bearer secret.
-            try(var st=db.createStatement()){
-                assertThrows(java.sql.SQLException.class,()->st.executeQuery(tokenInsert));
-            } finally {db.rollback();}
+            assertEquals(1L,((Number)manager.createNativeQuery("""
+                    SELECT count(*) FROM admin_access_log WHERE resource_id=:id
+                      AND action='development_enrollment_token.issue' AND principal_id=:actor
+                    """).setParameter("id",token).setParameter("actor",actor).getSingleResult()).longValue());
+            assertEquals("23505",assertThrows(java.sql.SQLException.class,
+                    ()->submitAuthorityIssue(db,a,a.baseline().uid(),verifier)).getSQLState());
             assertEquals(1L,developmentIssueCount(approval));
         } finally {
             transaction().executeWithoutResult(ignored->{
@@ -2038,6 +2073,53 @@ class PostgreSqlCertificateRegistrationIT {
                 }
             });
         }
+    }
+
+    private void publishAuthorityIssue(java.sql.Connection issuer,
+            DevelopmentEnrollmentApproval.IssueTokenApproval a,String verifier) throws java.sql.SQLException {
+        try(var st=issuer.prepareStatement("""
+                INSERT INTO pf01_authority_test.approved_issue
+                    (approval_id,actor,device_group,notice,server_uid,session_version,lifetime_seconds,
+                     baseline_not_before,baseline_expires,action_not_before,action_expires,verifier)
+                VALUES(?,?,?,?,?,?,?,to_timestamp(?),to_timestamp(?),to_timestamp(?),to_timestamp(?),decode(?,'hex'))
+                """)) {
+            st.setObject(1,a.approvalId());st.setObject(2,a.baseline().admin());st.setObject(3,a.baseline().group());
+            st.setLong(4,a.noticeVersion());st.setLong(5,a.baseline().uid());st.setLong(6,a.baseline().sessionVersion());
+            st.setLong(7,a.lifetimeSeconds());st.setLong(8,a.baseline().notBefore());st.setLong(9,a.baseline().expires());
+            st.setLong(10,a.notBefore());st.setLong(11,a.expires());st.setString(12,verifier);
+            assertEquals(1,st.executeUpdate());
+        }
+    }
+
+    private UUID submitAuthorityIssue(java.sql.Connection db,DevelopmentEnrollmentApproval.IssueTokenApproval a,
+            long uid,String verifier) throws java.sql.SQLException {
+        try {
+            UUID token;
+            try(var st=db.prepareStatement("""
+                    INSERT INTO public.enrollment_tokens
+                        (token_sha256,group_id,policy_notice_version,expires_at,created_by,created_at,development_approval_id)
+                    SELECT decode(?,'hex'),?,?,t+interval '300 seconds',?,t,?
+                    FROM (SELECT clock_timestamp() t) x RETURNING id
+                    """)) {
+                st.setString(1,verifier);st.setObject(2,a.baseline().group());st.setLong(3,a.noticeVersion());
+                st.setObject(4,a.baseline().admin());st.setObject(5,a.approvalId());
+                try(var rows=st.executeQuery()){assertTrue(rows.next());token=rows.getObject(1,UUID.class);}
+            }
+            try(var st=db.prepareStatement("""
+                    INSERT INTO public.development_enrollment_issue_receipts
+                        (approval_id,token_id,server_uid,admin_id,group_id,session_version,notice_version,lifetime_seconds,
+                         baseline_not_before,baseline_expires,action_not_before,action_expires)
+                    VALUES(?,?,?,?,?,?,?,?,to_timestamp(?),to_timestamp(?),to_timestamp(?),to_timestamp(?))
+                    """)) {
+                st.setObject(1,a.approvalId());st.setObject(2,token);st.setLong(3,uid);
+                st.setObject(4,a.baseline().admin());st.setObject(5,a.baseline().group());st.setLong(6,a.baseline().sessionVersion());
+                st.setLong(7,a.noticeVersion());st.setLong(8,a.lifetimeSeconds());st.setLong(9,a.baseline().notBefore());
+                st.setLong(10,a.baseline().expires());st.setLong(11,a.notBefore());st.setLong(12,a.expires());
+                assertEquals(1,st.executeUpdate());
+            }
+            db.commit();
+            return token;
+        } finally {db.rollback();}
     }
 
     private void rejectDevelopmentScopeMutation(UUID actor, UUID group, Runnable mutation) {
