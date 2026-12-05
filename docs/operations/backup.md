@@ -361,16 +361,16 @@ PF01
 
 ## PF-01 V35 独立部署前置（待单独批准）
 
-现行默认 Flyway target=34；维护者报告 V34 已迁移，V35 宿主 NOT RUN。本节仅为审查边界，不是可直接执行的迁移命令，也不延伸此前 V30→V34 授权。复用唯一 lanveriq PostgreSQL 18、原私有备份与恢复流程；不新增持久库、Redis 或工具。
+现行默认 Flyway target=34；维护者报告 V34 已迁移，V35 宿主 NOT RUN。标题保留既有链接；2026-12-05 维护者已单独批准下方一次本机迁移操作，不授权实际角色/信任/注册。复用唯一 lanveriq PostgreSQL 18、原私有备份与恢复流程；不新增持久库、Redis 或工具。
 
 - **迁移单独批准前：** 固定已通过相应 CI 的源码和 V35 文件 SHA；确认 V34 历史、无失败、schema public、pf01_authority 尚不存在，核对实际 DB/schema owner、现行登录角色及有效 ACL/成员关系、16 表的所有权/RLS/策略、触发器和原业务行基线。V35 创建 schema、四个新表、函数及 public 触发器，不建立登录角色、不写旧业务行；创建 schema 需要受审迁移身份具备 DB CREATE，不能授给 runtime/approver/arbiter。现有策略或角色/权限不明即 STOP，不静默合并。迁移锁/耗时、老数据兼容仍需在隔离恢复库验证。
 - **恢复验证：** 停止实际写者，制作新鲜私有完整逻辑归档并校验 SHA/TOC；在单次无网络的同版本临时环境实际恢复并核对业务行、schema、序列、所有权、ACL、角色成员关系与 RLS 元数据。原先 V34 行摘要恢复证据不等于本次 ACL 恢复证据。全局角色及密码摘要如需保留仅限授权者本机受保护归档，不进 Git 或聊天；逻辑恢复到不同集群的 role OID 可能变化，尤其 V35 scope 记录绑定 OID，不允许按旧 OID 盲目恢复权限或重绑。V35 前恢复与后续已配置 authority 的灾备是不同边界。
-- **迁移获批后（尚未获批）：** 先在临时恢复库以受审 schema/DB owner 验证 V34→V35、真实 Flyway validate、锁及旧角色兼容；仅确认后才允许单次实际 migration-only non-web 显式 target35（普通启动仍保持 target34，所有业务/issuer/Redis/远控开关 OFF）。核对 V35 唯一成功、零失败、新 authority 四表为空、原 public 业务数据不变、既有 ACL/身份/PKI 未扩大或覆盖。不得把迁移成功当作独立运行就绪；禁止 repair/clean、手工篡改 Flyway 历史或原地覆盖恢复。失败保留私有归档及诊断，停止并重新审查。
+- **迁移获批后（2026-12-05 已获限定批准、尚未执行）：** 先在临时恢复库以受审 schema/DB owner 验证 V34→V35、真实 Flyway validate、锁及旧角色兼容；仅确认后才允许单次实际 migration-only non-web 显式 target35（普通启动仍保持 target34，所有业务/issuer/Redis/远控开关 OFF）。核对 V35 唯一成功、零失败、新 authority 四表为空、原 public 业务数据不变、既有 ACL/身份/PKI 未扩大或覆盖。不得把迁移成功当作独立运行就绪；禁止 repair/clean、手工篡改 Flyway 历史或原地覆盖恢复。失败保留私有归档及诊断，停止并重新审查。
 - **独立配置另行批准：** 根据现有 V35 install_scope_policies 与同角色 PG18 测试审核具体最小列 ACL、具名旧角色兼容和无继承/成员关系的独立 LOGIN runtime、LOGIN approver、NOLOGIN arbiter；只给 arbiter 受审固定 SECURITY DEFINER 函数所有权与所需读/插入权限，临时 schema CREATE 必须撤回；审批者仅固定 publish/revoke EXECUTE，不给任意 DML；独立用户/组及运行者只见本范围，真实认证必要的 password_hash 仅在已核验精确 users RLS 后授予独立 runtime。禁止复制 CI 凭据或将测试 SQL 直接部署。真实连接、跨范围拒绝、lock-only、审计、任意宽权限/成员关系拒绝、原角色兼容及 ready() 必须分别验证；ready() 不是任意策略正确性的完整证明。后续独立 PKI、OS/checkout、TLS、实际签署/注册/关闭仍按 ACTIVE PLAN 单独授权。
 
 **集中审批/交付顺序（2026-12-05）：** 58586b0f 必需 PG18/compile/Batch A 因测试编译失败；a168ccbe 最终 6/6 SUCCESS（PG18 #47481572362、Batch A #47481572380）。已固定功能 SHA `a168ccbea9171797566d354c38f7ff2e747185a2`；V35 源码 Git blob `d8b42c7dd8d49cde33f2bc9d6a3b489f64d7ae9e`（非归档 SHA256）。下一步单独批准本次 V34 备份、临时恢复及 V35 migration-only；角色配置、独立 OS/PKI/TLS 和业务写入分别授权，不把迁移批准扩展到 grants、签发、注册。临时恢复需保留原对象所有者与具名旧角色的 ACL/RLS 语义，不能用 --no-owner/--no-acl 的恢复结果证明权限等价；若所需角色定义不能安全隔离复现则 STOP。迁移后还须在临时恢复库验证计划使用的正常启动配置与 V35 兼容（保持业务 OFF），未通过前不得恢复写者或自行更改默认 Flyway target。故障时停止写入、保存失败状态与归档，恢复方案须另获批准；禁止自动原地覆盖、任意 OID 重绑或复用过期批准。既有 V30→V34 操作块已完成，不得直接重跑或简单替换版本号。
 
-### 本机操作交付卡（待批准；只限 V35，不是权限或签发授权）
+### 本机操作交付卡（已获限定批准；只限 V35，不是权限或签发授权）
 
 **批准范围：** 在现有单一持久数据库 lanveriq 上停止其写入端，建立私有 V34 新鲜归档并在一次性隔离 PG18.7 环境完成恢复及 V35 迁移预演；全部前置 PASS 后，才可使用同一受审 jar/迁移身份执行一次实际 V34→V35。保留原 Agent SQLite、身份、证书、Caddy 与其他项目数据库；不安装软件、不改变信任、不建立持久第二库、不授予角色权限。任一 STOP 不自动续跑，实际恢复覆盖/角色配置另行批准。
 
@@ -396,6 +396,302 @@ work=$(mktemp -d "${XDG_STATE_HOME:-$HOME/.local/state}/lanveriq-pf01-v35.XXXXXX
 (cd "$work" && sha256sum lanveriq-v34.dump >lanveriq-v34.dump.sha256 && sha256sum -c lanveriq-v34.dump.sha256)
 ```
 
-使用上述片段前确认 XDG state 父目录为可信的绝对私有路径且存在、spark-postgres/root 与现有实际环境匹配；每条命令失败立即停止，归档不可覆盖。归档生成不代表可恢复。第4/5步沿用既有原应用入口的 flags：spring.profiles.active=dev、spring.config.location=classpath:/application.yml、spring.main.web-application-type=none、spring.main.keep-alive=false、spring.flyway.enabled=true、spring.flyway.target=35、spring.flyway.group=true、clean-disabled=true、baseline-on-migrate=false、out-of-order=false、validate-on-migrate=true、spring.sql.init.mode=never、spring.jpa.hibernate.ddl-auto=validate；显式关闭全部业务、issuer、Redis/远控并设置有界 lock_timeout/statement_timeout。实际 JDBC 地址、登录角色及隔离 Java 启动方式以第1/3步确认的环境为准，不凭猜测提供可直接写入的宿主命令。此处不声称执行了迁移或恢复。
+使用上述片段前确认 XDG state 父目录为可信的绝对私有路径且存在、spark-postgres/root 与现有实际环境匹配；每条命令失败立即停止，归档不可覆盖。归档生成不代表可恢复。第4/5步沿用既有原应用入口的 flags：spring.profiles.active=dev、spring.config.location=classpath:/application.yml、spring.main.web-application-type=none、spring.main.keep-alive=false、spring.flyway.enabled=true、spring.flyway.target=35、spring.flyway.group=true、clean-disabled=true、baseline-on-migrate=false、out-of-order=false、validate-on-migrate=true、spring.sql.init.mode=never、spring.jpa.hibernate.ddl-auto=validate；显式关闭全部业务、issuer、Redis/远控并设置有界 lock_timeout/statement_timeout。实际 JDBC 地址、登录角色及隔离 Java 启动方式按下方批准操作的固定本机拓扑核对；不符合即 STOP。此处不声称执行了迁移或恢复。
 
 当前仍 PF-01 BLOCKED，G-05 FROZEN，PF-02 未开始；生产及正式发行 OFF。未执行宿主写入。
+
+### 已批准的一次本机 V35 操作（2026-12-05）
+
+维护者已明确批准本机唯一 PostgreSQL 的新鲜 V34 备份、一次性隔离恢复、所有权与 ACL/RLS 验证，全部前置 PASS 后执行一次 V34→V35。**尚未执行**。实际运行角色、审批角色、PKI、注册、信任变更不在授权内；临时容器内仅为恢复而复现已有角色，不是宿主角色授权。G-05 FROZEN、PF-02 NOT STARTED、生产及正式发行 OFF。
+
+**执行前：** 在已同步、干净的 main 仓库根目录，以现有普通开发用户停止 Lanveriq 自己的 Server/Agent/Web 写入端并保持停止；不停止共享 PostgreSQL/Redis 或其他项目，不修改 Caddy、设备身份、SQLite、PKI。下面仅支持原已验本机 `spark-postgres`、PG18.7、127.0.0.1:5432、`root` 只读管理员与 `lanveriq` 迁移 owner、无额外角色依赖/成员关系/已有 RLS/自定义 schema/外部表/大型对象，数据库 ≤256MiB。若实际不同必须 STOP 后审查，不能删掉检查或扩大角色权限。临时恢复保留对象所有者与 ACL；数据库创建/数据库级权限从原归档 TOC 单独恢复，然后其余对象单事务恢复，完整 schema（含数据库 owner/ACL）、角色属性及行/序列/旧历史逐一比较。既有角色密码不导出，临时角色无真实密码，隔离 PostgreSQL 仅 loopback trust。为了复用现有 Java25 而不下载镜像/开放端口，短暂使用现有 sudo 的 nsenter 加入临时容器仅 loopback 的网络命名空间，runuser 降权为原非 root UID 执行同一 jar；不执行 root checkout、不安装软件、不修改 sudo/OS 配置。缺少现成命令/授权则 STOP。普通 target34 启动兼容性在隔离 V35 实库先验证，不允许放宽 Flyway validate；不擅自改默认 target。原 DB 密码只在最后一次隐藏输入，不进 argv、日志或 Git。归档/日志保留在私有 XDG state 目录，仅回传 PASS/STOP 脱敏行。脚本为受审操作方案，尚未在维护者主机实际运行；任何 STOP 保留所有写者停止状态，不自行重试/恢复。不要重复旧 V30→V34 块。
+
+以下为单个 Bash 操作块，先阅读，再完整复制执行（不要以 root 执行）。没有新建项目工具或持久数据库：
+
+```bash
+# PF01_V35_BEGIN
+set -Eeuo pipefail
+umask 077
+stage=preflight
+restore_id=''
+work=''
+docker_local() { /usr/bin/docker --host unix:///var/run/docker.sock "$@"; }
+cleanup() {
+  local rc=$?
+  trap - EXIT
+  if [[ -n $restore_id ]]; then
+    docker_local rm -f -v "$restore_id" >/dev/null || { echo 'STOP: isolated container cleanup'; rc=1; }
+  fi
+  if (( rc != 0 )); then
+    printf 'STOP: stage=%s; keep private backup/logs; no retry or restore over live DB\n' "$stage"
+  else
+    echo 'PASS: isolated container removed; backup retained'
+    echo 'PF01_V35_LOCAL_MIGRATION=PASS'
+  fi
+  exit "$rc"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+[[ $(id -u) != 0 && ! -v CI && ! -v GITHUB_ACTIONS ]]
+[[ $(git branch --show-current) == main ]]
+[[ -z $(git --no-optional-locks status --porcelain=v1 --untracked-files=normal) ]]
+base=a168ccbea9171797566d354c38f7ff2e747185a2
+git diff --quiet "$base" -- apps/server
+[[ $(git hash-object apps/server/src/main/resources/db/migration/V35__bind_independent_development_authority.sql) == d8b42c7dd8d49cde33f2bc9d6a3b489f64d7ae9e ]]
+repo=$(pwd -P)
+java_bin=$(readlink -f "$(command -v java)")
+[[ $("$java_bin" -version 2>&1) == *'version "25'* ]]
+owner=$(id -un)
+[[ -x /usr/bin/nsenter && -x /usr/sbin/runuser && -x /usr/sbin/ip && -x /usr/bin/timeout ]]
+cid=$(docker_local inspect -f '{{.Id}}' spark-postgres)
+[[ $cid =~ ^[a-f0-9]{64}$ ]]
+[[ $(docker_local inspect -f '{{.Name}}|{{.State.Running}}' "$cid") == '/spark-postgres|true' ]]
+[[ $(docker_local port "$cid" 5432/tcp) == '127.0.0.1:5432' ]]
+image=$(docker_local inspect -f '{{.Image}}' "$cid")
+[[ $image =~ ^sha256:[a-f0-9]{64}$ ]]
+# All catalog queries use an explicitly read-only connection.
+sql() {
+  docker_local exec -e 'PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=10000 -c lock_timeout=1000' \
+    "$1" psql -X -w -qAt -v ON_ERROR_STOP=1 -U root -d lanveriq -c "$2"
+}
+idle() {
+  [[ $(sql "$cid" "SELECT count(*)=0 FROM pg_stat_activity WHERE datname=current_database() AND backend_type='client backend' AND pid<>pg_backend_pid()") == t ]]
+}
+history() {
+  sql "$1" "SELECT max(version::int),count(*) FILTER(WHERE NOT success),count(*) FILTER(WHERE version='35' AND success) FROM public.flyway_schema_history"
+}
+# Only the known two-role local topology is supported by this execution block.
+# Do not export cluster-wide roles/passwords or silently omit unknown ACL roles.
+role_boundary() {
+  sql "$1" "SELECT
+    EXISTS(SELECT 1 FROM pg_roles WHERE rolname='root' AND rolsuper AND rolcanlogin)
+    AND EXISTS(SELECT 1 FROM pg_roles WHERE rolname='lanveriq' AND rolcanlogin AND NOT rolsuper AND NOT rolcreaterole AND NOT rolcreatedb AND NOT rolreplication AND NOT rolbypassrls AND rolconnlimit=-1 AND rolvaliduntil IS NULL AND rolconfig IS NULL)
+    AND NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='root' AND rolconfig IS NOT NULL)
+    AND NOT EXISTS(SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid=m.member OR r.oid=m.roleid OR r.oid=m.grantor WHERE r.rolname IN ('root','lanveriq'))
+    AND NOT EXISTS(SELECT 1 FROM pg_db_role_setting s WHERE s.setdatabase=(SELECT oid FROM pg_database WHERE datname=current_database()) OR (s.setdatabase=0 AND s.setrole IN (0,'root'::regrole,'lanveriq'::regrole)))
+    AND NOT EXISTS(SELECT 1 FROM pg_shdepend d JOIN pg_roles r ON r.oid=d.refobjid WHERE d.refclassid='pg_authid'::regclass AND (d.dbid=(SELECT oid FROM pg_database WHERE datname=current_database()) OR (d.dbid=0 AND d.classid='pg_database'::regclass AND d.objid=(SELECT oid FROM pg_database WHERE datname=current_database()))) AND r.rolname NOT IN ('root','lanveriq','pg_database_owner'))"
+}
+role_state() {
+  sql "$1" "SELECT jsonb_build_array(rolname,rolsuper,rolinherit,rolcreaterole,rolcreatedb,rolcanlogin,rolreplication,rolbypassrls,rolconnlimit,rolvaliduntil,rolconfig) FROM pg_roles WHERE rolname IN ('root','lanveriq') ORDER BY rolname"
+}
+# Hash a fresh logical schema dump; fixed restrict key is for comparison only,
+# never execute the comparison SQL. --create includes database owner/ACL.
+schema_hash() {
+  docker_local exec -e 'PGOPTIONS=-c default_transaction_read_only=on -c lock_timeout=1000' "$1" \
+    pg_dump -w -U root -d lanveriq --schema-only --create --restrict-key=PF01CompareOnly | sha256sum
+}
+# Stable original-table row digests and sequence values. No row values printed.
+rows() {
+  docker_local exec -i -e 'PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=60000 -c lock_timeout=1000' \
+    "$1" psql -X -w -qAt -v ON_ERROR_STOP=1 -U root -d lanveriq <<'SQL'
+BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+SET LOCAL timezone='UTC';
+SET LOCAL datestyle='ISO, YMD';
+SET LOCAL bytea_output='hex';
+SET LOCAL extra_float_digits=3;
+SELECT format('SELECT %L; SELECT encode(sha256(convert_to(to_jsonb(t)::text,''UTF8'')),''hex'') FROM %I.%I t ORDER BY 1;',
+ 'table:'||tablename,schemaname,tablename)
+FROM pg_tables WHERE schemaname='public' AND tablename<>'flyway_schema_history'
+ORDER BY tablename COLLATE "C"
+\gexec
+SELECT format('SELECT %L,last_value,is_called FROM %I.%I;',
+ 'sequence:'||sequencename,schemaname,sequencename)
+FROM pg_sequences WHERE schemaname='public' ORDER BY sequencename COLLATE "C"
+\gexec
+COMMIT;
+SQL
+}
+old_history() {
+  sql "$1" "SELECT to_jsonb(t) FROM public.flyway_schema_history t WHERE version IS DISTINCT FROM '35' ORDER BY installed_rank"
+}
+# Pre/post snapshot of original owners, ACLs, RLS flags and existing triggers.
+# Full schema hashes additionally compare all objects before/after rehearsal.
+acl_state() {
+  docker_local exec -i -e 'PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=10000' \
+    "$1" psql -X -w -qAt -v ON_ERROR_STOP=1 -U root -d lanveriq <<'SQL'
+WITH snap(v) AS (
+ SELECT jsonb_build_array('db',datname,pg_get_userbyid(datdba),datacl::text) FROM pg_database WHERE datname=current_database()
+ UNION ALL SELECT jsonb_build_array('schema',nspname,pg_get_userbyid(nspowner),nspacl::text) FROM pg_namespace WHERE nspname='public'
+ UNION ALL SELECT jsonb_build_array('relation',c.relname,c.relkind,pg_get_userbyid(c.relowner),c.relacl::text,c.relrowsecurity,c.relforcerowsecurity) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'
+ UNION ALL SELECT jsonb_build_array('column',c.relname,a.attname,a.attacl::text) FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND a.attnum>0 AND NOT a.attisdropped
+ UNION ALL SELECT jsonb_build_array('function',p.oid::regprocedure::text,pg_get_userbyid(p.proowner),p.proacl::text) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public'
+ UNION ALL SELECT jsonb_build_array('type',t.typname,pg_get_userbyid(t.typowner),t.typacl::text) FROM pg_type t JOIN pg_namespace n ON n.oid=t.typnamespace WHERE n.nspname='public'
+ UNION ALL SELECT jsonb_build_array('default_acl',pg_get_userbyid(a.defaclrole),n.nspname,a.defaclobjtype,a.defaclacl::text) FROM pg_default_acl a LEFT JOIN pg_namespace n ON n.oid=a.defaclnamespace WHERE a.defaclnamespace=0 OR n.nspname='public'
+ UNION ALL SELECT jsonb_build_array('trigger',c.relname,t.tgname,t.tgenabled,pg_get_triggerdef(t.oid)) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_proc p ON p.oid=t.tgfoid JOIN pg_namespace f ON f.oid=p.pronamespace WHERE n.nspname='public' AND NOT t.tgisinternal AND f.nspname<>'pf01_authority'
+)
+SELECT v::text FROM snap ORDER BY v::text COLLATE "C";
+SQL
+}
+no_existing_policies() {
+  [[ $(sql "$1" "SELECT NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND (c.relrowsecurity OR c.relforcerowsecurity OR EXISTS(SELECT 1 FROM pg_policy p WHERE p.polrelid=c.oid)))") == t ]]
+}
+[[ $(sql "$cid" "SELECT current_database()='lanveriq' AND current_setting('server_version_num')::int=180007 AND pg_get_userbyid(datdba)='lanveriq' AND dattablespace=(SELECT oid FROM pg_tablespace WHERE spcname='pg_default') FROM pg_database WHERE datname=current_database()") == t ]]
+[[ $(sql "$cid" "SELECT current_setting('server_encoding')='UTF8' AND to_regnamespace('pf01_authority') IS NULL AND pg_database_size(current_database())<=268435456 AND (SELECT count(*)=1 AND count(*) FILTER(WHERE extname='plpgsql' AND extversion='1.0')=1 FROM pg_extension) AND NOT EXISTS(SELECT 1 FROM pg_namespace WHERE nspname !~ '^pg_' AND nspname NOT IN ('public','information_schema')) AND NOT EXISTS(SELECT 1 FROM pg_largeobject_metadata) AND NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND (c.relkind IN ('f','m','p') OR c.reltablespace<>0))") == t ]]
+[[ $(history "$cid") == '34|0|0' ]]
+[[ $(sql "$cid" "SELECT count(*)=1 FROM public.flyway_schema_history WHERE version='34' AND success") == t ]]
+[[ $(role_boundary "$cid") == t ]]
+no_existing_policies "$cid"
+idle
+# The only elevated action is joining the disposable network namespace;
+# the existing host Java binary and application run as the original nonroot UID.
+sudo -v </dev/tty
+state_root=${XDG_STATE_HOME:-$HOME/.local/state}
+[[ $state_root == /* && -d $state_root && ! -L $state_root && -O $state_root ]]
+[[ $(realpath -e "$state_root") == "$state_root" ]]
+work=$(mktemp -d "$state_root/lanveriq-pf01-v35.XXXXXXXX")
+echo 'PASS: scoped V34 baseline; no other client observed'
+stage=build
+(cd apps/server && ./gradlew --no-daemon bootJar) >"$work/build.log" 2>&1
+jar="$repo/apps/server/build/libs/lanveriq-server-0.1.0-SNAPSHOT.jar"
+[[ -f $jar && ! -L $jar ]]
+jar_hash=$(sha256sum "$jar")
+stage=backup
+idle
+role_state "$cid" >"$work/roles.before"
+acl_state "$cid" >"$work/acl.before"
+rows "$cid" >"$work/rows.before"
+old_history "$cid" >"$work/history.before"
+schema_hash "$cid" >"$work/schema.before"
+archive="$work/lanveriq-v34.dump"
+docker_local exec -e 'PGOPTIONS=-c default_transaction_read_only=on -c lock_timeout=1000' \
+  "$cid" pg_dump -w -U root -d lanveriq --format=custom >"$archive" 2>"$work/dump.log"
+[[ -s $archive ]]
+(cd "$work" && sha256sum lanveriq-v34.dump >lanveriq-v34.dump.sha256 && sha256sum -c lanveriq-v34.dump.sha256)
+docker_local exec -i "$cid" pg_restore --list <"$archive" >"$work/archive.toc"
+# Database creation and database-level metadata are restored separately;
+# CREATE DATABASE cannot run inside the subsequent atomic object restore.
+awk '/^[0-9]+; [0-9]+ [0-9]+ (DATABASE |ACL - DATABASE |COMMENT - DATABASE |SECURITY LABEL - DATABASE )/{print}' "$work/archive.toc" >"$work/database.toc"
+[[ $(grep -Ec '^[0-9]+; [0-9]+ [0-9]+ DATABASE - lanveriq ' "$work/database.toc") == 1 ]]
+echo 'PASS: fresh V34 archive and TOC'
+stage=isolated_restore
+restore_id=$(docker_local create --pull=never --network none \
+  --name "lanveriq-pf01-v35-$(basename "$work" | sed 's/.*\.//')" \
+  --security-opt no-new-privileges \
+  --tmpfs /var/lib/postgresql:rw,nosuid,nodev,noexec,size=1g \
+  -e POSTGRES_DB=pf01_bootstrap -e POSTGRES_USER=root \
+  -e POSTGRES_HOST_AUTH_METHOD=trust "$image")
+[[ $restore_id =~ ^[a-f0-9]{64}$ && $restore_id != "$cid" ]]
+[[ $(docker_local inspect -f '{{.HostConfig.NetworkMode}}|{{.HostConfig.Privileged}}' "$restore_id") == 'none|false' ]]
+[[ -z $(docker_local inspect -f '{{range .Mounts}}{{if ne .Type "tmpfs"}}unexpected{{end}}{{end}}' "$restore_id") ]]
+docker_local start "$restore_id" >/dev/null
+ready=false
+for _ in $(seq 1 60); do
+  if docker_local exec "$restore_id" pg_isready -h 127.0.0.1 -U root -d pf01_bootstrap >/dev/null 2>&1; then ready=true; break; fi
+  sleep 1
+done
+[[ $ready == true ]]
+# Recreate only the known local owner in the disposable cluster, no password.
+inherit=$(sql "$cid" "SELECT CASE WHEN rolinherit THEN 'INHERIT' ELSE 'NOINHERIT' END FROM pg_roles WHERE rolname='lanveriq'")
+[[ $inherit == INHERIT || $inherit == NOINHERIT ]]
+docker_local exec "$restore_id" psql -X -w -v ON_ERROR_STOP=1 -U root -d pf01_bootstrap \
+  -c "CREATE ROLE lanveriq LOGIN $inherit NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS" >"$work/role-restore.log" 2>&1
+docker_local exec -i "$restore_id" sh -c 'umask 077; cat >/var/lib/postgresql/pf01-archive.dump' <"$archive"
+docker_local exec -i "$restore_id" sh -c 'umask 077; cat >/var/lib/postgresql/pf01-database.toc' <"$work/database.toc"
+docker_local exec "$restore_id" pg_restore -w -U root -d pf01_bootstrap --create --exit-on-error \
+  --use-list=/var/lib/postgresql/pf01-database.toc /var/lib/postgresql/pf01-archive.dump >"$work/create.log" 2>&1
+[[ $(sql "$restore_id" "SELECT count(*)=0 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'") == t ]]
+[[ $(sql "$restore_id" "SELECT count(*)=1 AND count(*) FILTER(WHERE extname='plpgsql' AND extversion='1.0')=1 FROM pg_extension") == t ]]
+docker_local exec "$restore_id" pg_restore -w -U root -d lanveriq --exit-on-error --single-transaction \
+  /var/lib/postgresql/pf01-archive.dump >"$work/restore.log" 2>&1
+[[ $(history "$restore_id") == '34|0|0' && $(role_boundary "$restore_id") == t ]]
+no_existing_policies "$restore_id"
+role_state "$restore_id" >"$work/roles.restored"
+acl_state "$restore_id" >"$work/acl.restored"
+rows "$restore_id" >"$work/rows.restored"
+old_history "$restore_id" >"$work/history.restored"
+schema_hash "$restore_id" >"$work/schema.restored"
+for f in roles acl rows history schema; do cmp -s "$work/$f.before" "$work/$f.restored"; done
+echo 'PASS: isolated V34 restore; rows, sequences, schema, owners, ACL/RLS, role attributes and history match'
+stage=isolated_migration
+pid=$(docker_local inspect -f '{{.State.Pid}}' "$restore_id")
+[[ $pid =~ ^[1-9][0-9]*$ ]]
+[[ $(sudo -n /usr/bin/nsenter -t "$pid" -n -- /usr/sbin/ip -o link show | wc -l) == 1 ]]
+sudo -n /usr/bin/nsenter -t "$pid" -n -- /usr/sbin/ip -o link show lo >/dev/null
+# Same real jar, existing dev profile, no listener, no bootstrap or business capabilities.
+flags=(--spring.profiles.active=dev --spring.config.location=classpath:/application.yml
+  --spring.datasource.url=jdbc:postgresql://127.0.0.1:5432/lanveriq --spring.datasource.username=lanveriq
+  --spring.main.web-application-type=none --spring.main.keep-alive=false
+  --spring.flyway.enabled=true --spring.flyway.group=true --spring.flyway.clean-disabled=true
+  --spring.flyway.baseline-on-migrate=false --spring.flyway.out-of-order=false --spring.flyway.validate-on-migrate=true
+  --spring.sql.init.mode=never --spring.jpa.hibernate.ddl-auto=validate
+  '--spring.datasource.hikari.data-source-properties.options=-c lock_timeout=5000 -c statement_timeout=120000'
+  --lanveriq.bootstrap.enabled=false --lanveriq.local-enrollment.enabled=false
+  --lanveriq.enrollment.development-http-enabled=false --lanveriq.enrollment.development-close-enabled=false
+  --lanveriq.enrollment.console-http-enabled=false --lanveriq.enrollment.pairing-http-enabled=false
+  --lanveriq.console.auth.enabled=false --lanveriq.client-cert-registration.enabled=false
+  --lanveriq.agent.ingress.assertions-enabled=false --lanveriq.agent.activation.http-enabled=false
+  --lanveriq.agent.heartbeat.http-enabled=false --lanveriq.agent.inventory.http-enabled=false
+  --lanveriq.agent.credential-epoch.http-enabled=false --lanveriq.device-directory.enabled=false
+  --lanveriq.device-directory.http-enabled=false --lanveriq.monitoring.overview-http-enabled=false
+  --lanveriq.device-revocation.enabled=false --lanveriq.redis.enabled=false --lanveriq.remote.enabled=false)
+isolated_java() {
+  (cd "$work"
+   sudo -n /usr/bin/nsenter -t "$pid" -n -- /usr/sbin/runuser -u "$owner" -- \
+     /usr/bin/env -i HOME="$work" PATH=/usr/bin:/bin LANVERIQ_DB_PASSWORD=pf01-isolated-only \
+     /usr/bin/timeout --signal=TERM --kill-after=15s 240s "$java_bin" -jar "$jar" "${flags[@]}" "$@")
+}
+verify_v35() {
+  [[ $(history "$1") == '35|0|1' && $(role_boundary "$1") == t ]]
+  [[ $(sql "$1" "SELECT count(*)=4 FROM pg_tables WHERE schemaname='pf01_authority'") == t ]]
+  [[ $(sql "$1" "SELECT (SELECT count(*) FROM pf01_authority.scope)+(SELECT count(*) FROM pf01_authority.approval)+(SELECT count(*) FROM pf01_authority.revocation)+(SELECT count(*) FROM pf01_authority.terminal)=0") == t ]]
+  [[ $(sql "$1" "SELECT count(*)=8 AND bool_and(t.tgenabled IN ('O','A')) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_proc p ON p.oid=t.tgfoid JOIN pg_namespace f ON f.oid=p.pronamespace WHERE n.nspname='public' AND f.nspname='pf01_authority'") == t ]]
+  no_existing_policies "$1"
+  role_state "$1" >"$work/roles.$2"
+  acl_state "$1" >"$work/acl.$2"
+  rows "$1" >"$work/rows.$2"
+  old_history "$1" >"$work/history.$2"
+  schema_hash "$1" >"$work/schema.$2"
+  for f in roles acl rows history; do cmp -s "$work/$f.before" "$work/$f.$2"; done
+}
+isolated_java --spring.flyway.target=35 >"$work/rehearsal.log" 2>&1
+verify_v35 "$restore_id" rehearsed
+# Verify the unchanged default target=34 on V35 with all features OFF.
+# If the normal config fails validation, do NOT touch the persistent DB.
+isolated_java >"$work/ordinary-start.log" 2>&1
+verify_v35 "$restore_id" ordinary
+cmp -s "$work/schema.rehearsed" "$work/schema.ordinary"
+echo 'PASS: isolated V35 migration and unchanged default non-Web startup'
+stage=live_recheck
+idle
+[[ $(history "$cid") == '34|0|0' && $(role_boundary "$cid") == t ]]
+no_existing_policies "$cid"
+[[ $(sha256sum "$jar") == "$jar_hash" ]]
+(cd "$work" && sha256sum -c lanveriq-v34.dump.sha256)
+role_state "$cid" >"$work/roles.recheck"
+acl_state "$cid" >"$work/acl.recheck"
+rows "$cid" >"$work/rows.recheck"
+old_history "$cid" >"$work/history.recheck"
+schema_hash "$cid" >"$work/schema.recheck"
+for f in roles acl rows history schema; do cmp -s "$work/$f.before" "$work/$f.recheck"; done
+# Strict full logical archive equality before live write (fixed key, never executed).
+old_hash=$(docker_local exec -i "$cid" pg_restore --restrict-key=PF01CompareOnly -f - <"$archive" | sha256sum)
+live_hash=$(docker_local exec -e 'PGOPTIONS=-c default_transaction_read_only=on -c lock_timeout=1000' "$cid" pg_dump -w -U root -d lanveriq -Fc | docker_local exec -i "$cid" pg_restore --restrict-key=PF01CompareOnly -f - | sha256sum)
+[[ $old_hash == "$live_hash" ]]
+idle
+echo 'PASS: live V34 still matches verified archive; applying V35 once'
+stage=live_migration
+(
+  cd "$work"
+  /usr/bin/env -i HOME="$work" PATH=/usr/bin:/bin /bin/bash -c '
+    printf "Existing lanveriq DB password (hidden): " >/dev/tty
+    IFS= read -rs LANVERIQ_DB_PASSWORD </dev/tty || exit 21
+    printf "\n" >/dev/tty
+    [[ -n $LANVERIQ_DB_PASSWORD ]] || exit 22
+    export LANVERIQ_DB_PASSWORD
+    exec "$@"
+  ' _ /usr/bin/timeout --signal=TERM --kill-after=15s 240s "$java_bin" -jar "$jar" "${flags[@]}" --spring.flyway.target=35
+) >"$work/migrate.log" 2>&1
+stage=live_verify
+idle
+verify_v35 "$cid" migrated
+cmp -s "$work/schema.rehearsed" "$work/schema.migrated"
+echo 'PASS: V35 exactly once; zero failed migrations; original rows/ACL/roles/history match; authority empty'
+echo 'PASS: no Agent/SQLite/PKI paths operated on; business and release OFF'
+echo 'Do not restart writers yet; independent role/trust/registration NOT_AUTHORIZED'
+stage=cleanup
+# EXIT cleanup emits the sole final PASS marker only if container removal succeeds.
+# PF01_V35_END
+```
+
+**结果边界：** 只有最终 `PF01_V35_LOCAL_MIGRATION=PASS` 且本机所有者确认原身份/SQLite/PKI/服务边界未变，才记录本机 V35 迁移 PASS；若最后阶段 STOP，可能 V35 已提交，先只读核对 Flyway 状态，不降级、不 repair/clean、不覆盖原库。角色与独立 PKI/TLS、业务写入、共同撤回仍待分别批准。该本机逻辑备份不证明独立物理灾备，G-08 OPEN。
