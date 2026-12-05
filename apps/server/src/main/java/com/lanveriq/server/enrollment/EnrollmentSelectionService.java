@@ -425,6 +425,52 @@ public class EnrollmentSelectionService {
             throw new AccessDeniedException("Development enrollment row security not ready");
         }
         requireDevelopmentLockOnlyScope();
+        requireDevelopmentBusinessMutationPrivileges();
+    }
+
+    /**
+     * Bound the effective INSERT/UPDATE column surface of the four mutable
+     * enrollment business relations. This is independent of the row policies:
+     * even a correct row predicate must not allow unrelated metadata writes.
+     * The allowlist covers the V31-V34 repository/trigger write columns only.
+     * It is a ceiling, not a grant or proof that required permissions exist.
+     */
+    void requireDevelopmentBusinessMutationPrivileges() {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || !Boolean.TRUE.equals(manager.createNativeQuery("""
+                    SELECT count(*)=4 AND bool_and(
+                        NOT pg_catalog.has_table_privilege(c.oid,'DELETE,TRUNCATE,TRIGGER')
+                        AND NOT EXISTS (
+                            SELECT 1 FROM pg_catalog.pg_attribute a
+                            WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
+                              AND (
+                                  (pg_catalog.has_column_privilege(c.oid,a.attnum,'INSERT')
+                                    AND NOT (a.attname=ANY(allowed.insert_columns)))
+                                  OR
+                                  (pg_catalog.has_column_privilege(c.oid,a.attnum,'UPDATE')
+                                    AND NOT (a.attname=ANY(allowed.update_columns)))
+                              )
+                        ))
+                    FROM (VALUES
+                        ('enrollment_tokens',
+                         ARRAY['token_sha256','group_id','policy_notice_version','expires_at','created_by','created_at','development_approval_id'],
+                         ARRAY['consumed_at']),
+                        ('devices',
+                         ARRAY['group_id','enrollment_state','created_at','development_pair_approval_id'],
+                         ARRAY['enrollment_state','enrolled_at','revoked_at']),
+                        ('device_enrollment_csrs',
+                         ARRAY['device_id','csr_pem_public','csr_sha256_digest','csr_spki_digest','requested_at','pending_expires_at'],
+                         ARRAY['reviewed_by','reviewed_at']),
+                        ('device_credentials',
+                         ARRAY['id','device_id','client_cert_sha256_fingerprint','issuer_id','serial_number','csr_spki_digest','status','issued_at','expires_at'],
+                         ARRAY['status','revoked_at'])
+                    ) AS allowed(table_name,insert_columns,update_columns)
+                    JOIN pg_catalog.pg_namespace n ON n.nspname='public'
+                    JOIN pg_catalog.pg_class c ON c.relnamespace=n.oid
+                      AND c.relname=allowed.table_name AND c.relkind IN ('r','p')
+                    """).getSingleResult())) {
+            throw new AccessDeniedException("Development enrollment business mutation privileges not ready");
+        }
     }
 
     /**

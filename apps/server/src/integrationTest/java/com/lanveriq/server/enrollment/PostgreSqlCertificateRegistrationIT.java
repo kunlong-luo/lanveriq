@@ -1475,7 +1475,19 @@ class PostgreSqlCertificateRegistrationIT {
         });
         List<String> lockTables=List.of("users","roles","device_groups","user_role_scopes","user_data_grants");
         List<String> policyTables=List.of("users","device_groups","devices","device_credentials",
-                "admin_auth_log","roles","user_role_scopes","user_data_grants");
+                "admin_auth_log","roles","user_role_scopes","user_data_grants",
+                "enrollment_tokens","device_enrollment_csrs");
+        // For reads, conflict visibility and writable lineage are distinct.
+        // In particular old rows in the independent group must not disappear
+        // from emptiness checks simply because they lack a development marker.
+        String tokenScope="(created_by='"+actor+"'::uuid OR group_id='"+group+"'::uuid)";
+        String writableToken="(created_by='"+actor+"'::uuid AND group_id='"+group+
+                "'::uuid AND development_approval_id IS NOT NULL)";
+        String deviceScope="(group_id='"+group+"'::uuid)";
+        String writableDevice="("+deviceScope+" AND development_pair_approval_id IS NOT NULL AND replaces_device_id IS NULL)";
+        String childScope="(EXISTS (SELECT 1 FROM public.devices d WHERE d.id=device_id AND d.group_id='"+group+"'::uuid))";
+        String writableChild="(EXISTS (SELECT 1 FROM public.devices d WHERE d.id=device_id AND d.group_id='"+group+
+                "'::uuid AND d.development_pair_approval_id IS NOT NULL AND d.replaces_device_id IS NULL))";
         transaction().executeWithoutResult(ignored->{
             // Cross-scope contamination must be observable by the guard;
             // an AND-only visibility policy would hide these conflicting rows.
@@ -1491,6 +1503,24 @@ class PostgreSqlCertificateRegistrationIT {
                                CASE WHEN :revoked THEN clock_timestamp() ELSE NULL END)
                         """).setParameter("u",u).setParameter("g",g).setParameter("revoked",foreignActor).executeUpdate();
             }
+            // Four legacy tokens: unrelated, same actor, same group, and both.
+            // All are synthetic owner fixtures; none has a development receipt.
+            for(UUID u:List.of(adminId,actor)) {
+                for(UUID g:List.of(groupId,group)) {
+                    String digest=UUID.randomUUID().toString().replace("-","")+
+                            UUID.randomUUID().toString().replace("-","");
+                    manager.createNativeQuery("""
+                            INSERT INTO enrollment_tokens(token_sha256,group_id,policy_notice_version,expires_at,created_by)
+                            VALUES(decode(:digest,'hex'),:g,1,clock_timestamp()+interval '1 hour',:u)
+                            """).setParameter("digest",digest).setParameter("g",g).setParameter("u",u).executeUpdate();
+                }
+            }
+            manager.createNativeQuery("""
+                    INSERT INTO device_enrollment_csrs(device_id,csr_pem_public,csr_sha256_digest,csr_spki_digest,pending_expires_at)
+                    VALUES(:id,'synthetic-scoped-csr',:sha,:spki,clock_timestamp()+interval '1 hour')
+                    """).setParameter("id",newDevice).setParameter("sha","b".repeat(64))
+                    .setParameter("spki",UUID.randomUUID().toString().replace("-","")+
+                            UUID.randomUUID().toString().replace("-","")).executeUpdate();
             for(UUID d:List.of(deviceId,newDevice)) {
                 String fp=UUID.randomUUID().toString().replace("-","")+UUID.randomUUID().toString().replace("-","");
                 manager.createNativeQuery("""
@@ -1506,12 +1536,14 @@ class PostgreSqlCertificateRegistrationIT {
                     "GRANT CONNECT ON DATABASE lanveriq_certificate_synthetic TO "+role,
                     "GRANT USAGE ON SCHEMA public TO "+role,
                     "GRANT SELECT(id,normalized_login,password_hash,disabled_at,session_version) ON users TO "+role,
-                    "GRANT SELECT ON device_groups,devices,device_credentials,roles,user_role_scopes,user_data_grants TO "+role,
+                    "GRANT SELECT ON device_groups,devices,device_credentials,roles,user_role_scopes,user_data_grants,enrollment_tokens,device_enrollment_csrs TO "+role,
                     "GRANT UPDATE(created_at) ON users,device_groups TO "+role,
                     "GRANT UPDATE(code) ON roles TO "+role,
                     "GRANT UPDATE(granted_at) ON user_role_scopes,user_data_grants TO "+role,
-                    "GRANT INSERT(group_id,enrollment_state),UPDATE(enrollment_state) ON devices TO "+role,
-                    "GRANT UPDATE(status,revoked_at) ON device_credentials TO "+role,
+                    "GRANT INSERT(group_id,enrollment_state,created_at,development_pair_approval_id),UPDATE(enrollment_state,enrolled_at,revoked_at) ON devices TO "+role,
+                    "GRANT INSERT(token_sha256,group_id,policy_notice_version,expires_at,created_by,created_at,development_approval_id),UPDATE(consumed_at) ON enrollment_tokens TO "+role,
+                    "GRANT INSERT(device_id,csr_pem_public,csr_sha256_digest,csr_spki_digest,requested_at,pending_expires_at),UPDATE(reviewed_by,reviewed_at) ON device_enrollment_csrs TO "+role,
+                    "GRANT INSERT(id,device_id,client_cert_sha256_fingerprint,issuer_id,serial_number,csr_spki_digest,status,issued_at,expires_at),UPDATE(status,revoked_at) ON device_credentials TO "+role,
                     "GRANT INSERT(principal_id,action,outcome) ON admin_auth_log TO "+role,
                     "ALTER TABLE users ENABLE ROW LEVEL SECURITY",
                     "ALTER TABLE device_groups ENABLE ROW LEVEL SECURITY",
@@ -1521,13 +1553,25 @@ class PostgreSqlCertificateRegistrationIT {
                     "ALTER TABLE roles ENABLE ROW LEVEL SECURITY",
                     "ALTER TABLE user_role_scopes ENABLE ROW LEVEL SECURITY",
                     "ALTER TABLE user_data_grants ENABLE ROW LEVEL SECURITY",
+                    "ALTER TABLE enrollment_tokens ENABLE ROW LEVEL SECURITY",
+                    "ALTER TABLE device_enrollment_csrs ENABLE ROW LEVEL SECURITY",
                     "CREATE POLICY pf01_scope_candidate ON users FOR ALL TO "+role+" USING (id='"+actor+"'::uuid)",
                     "CREATE POLICY pf01_scope_candidate ON device_groups FOR ALL TO "+role+" USING (id='"+group+"'::uuid)",
                     "CREATE POLICY pf01_scope_candidate ON roles FOR ALL TO "+role+" USING (code='owner_security_admin')",
                     "CREATE POLICY pf01_scope_candidate ON user_role_scopes FOR ALL TO "+role+" USING (user_id='"+actor+"'::uuid OR device_group_id='"+group+"'::uuid)",
                     "CREATE POLICY pf01_scope_candidate ON user_data_grants FOR ALL TO "+role+" USING (user_id='"+actor+"'::uuid OR device_group_id='"+group+"'::uuid)",
-                    "CREATE POLICY pf01_scope_candidate ON devices FOR ALL TO "+role+" USING (group_id='"+group+"'::uuid) WITH CHECK (group_id='"+group+"'::uuid)",
-                    "CREATE POLICY pf01_scope_candidate ON device_credentials FOR ALL TO "+role+" USING (EXISTS (SELECT 1 FROM public.devices d WHERE d.id=device_id AND d.group_id='"+group+"'::uuid))",
+                    "CREATE POLICY pf01_scope_candidate ON devices FOR SELECT TO "+role+" USING "+deviceScope,
+                    "CREATE POLICY pf01_insert_candidate ON devices FOR INSERT TO "+role+" WITH CHECK "+writableDevice,
+                    "CREATE POLICY pf01_update_candidate ON devices FOR UPDATE TO "+role+" USING "+writableDevice+" WITH CHECK "+writableDevice,
+                    "CREATE POLICY pf01_scope_candidate ON enrollment_tokens FOR SELECT TO "+role+" USING "+tokenScope,
+                    "CREATE POLICY pf01_insert_candidate ON enrollment_tokens FOR INSERT TO "+role+" WITH CHECK "+writableToken,
+                    "CREATE POLICY pf01_update_candidate ON enrollment_tokens FOR UPDATE TO "+role+" USING "+writableToken+" WITH CHECK "+writableToken,
+                    "CREATE POLICY pf01_scope_candidate ON device_enrollment_csrs FOR SELECT TO "+role+" USING "+childScope,
+                    "CREATE POLICY pf01_insert_candidate ON device_enrollment_csrs FOR INSERT TO "+role+" WITH CHECK "+writableChild,
+                    "CREATE POLICY pf01_update_candidate ON device_enrollment_csrs FOR UPDATE TO "+role+" USING "+writableChild+" WITH CHECK ("+writableChild+" AND reviewed_by='"+actor+"'::uuid AND reviewed_at IS NOT NULL)",
+                    "CREATE POLICY pf01_scope_candidate ON device_credentials FOR SELECT TO "+role+" USING "+childScope,
+                    "CREATE POLICY pf01_insert_candidate ON device_credentials FOR INSERT TO "+role+" WITH CHECK "+writableChild,
+                    "CREATE POLICY pf01_update_candidate ON device_credentials FOR UPDATE TO "+role+" USING "+writableChild+" WITH CHECK "+writableChild,
                     "CREATE POLICY pf01_scope_candidate ON admin_auth_log FOR INSERT TO "+role+" WITH CHECK ((principal_id='"+actor+"'::uuid AND outcome='allowed') OR (principal_id IS NULL AND outcome IN ('denied','rate_limited')))")) {
                 manager.createNativeQuery(sql).executeUpdate();
             }
@@ -1545,13 +1589,17 @@ class PostgreSqlCertificateRegistrationIT {
                 for(String query:List.of("SELECT id FROM users WHERE id='"+actor+"'",
                         "SELECT id FROM device_groups WHERE id='"+group+"'",
                         "SELECT id FROM devices WHERE id='"+newDevice+"'",
-                        "SELECT id FROM device_credentials WHERE device_id='"+newDevice+"'")) {
+                        "SELECT id FROM device_credentials WHERE device_id='"+newDevice+"'",
+                        "SELECT device_id FROM device_enrollment_csrs WHERE device_id='"+newDevice+"'",
+                        "SELECT id FROM enrollment_tokens WHERE created_by='"+actor+"' AND group_id='"+group+"'")) {
                     try(var rows=st.executeQuery(query)) {assertTrue(rows.next(),query);}
                 }
                 for(String query:List.of("SELECT password_hash FROM users WHERE id='"+adminId+"'",
                         "SELECT id FROM device_groups WHERE id='"+groupId+"'",
                         "SELECT id FROM devices WHERE id='"+deviceId+"'",
-                        "SELECT id FROM device_credentials WHERE device_id='"+deviceId+"'")) {
+                        "SELECT id FROM device_credentials WHERE device_id='"+deviceId+"'",
+                        "SELECT device_id FROM device_enrollment_csrs WHERE device_id='"+deviceId+"'",
+                        "SELECT id FROM enrollment_tokens WHERE created_by='"+adminId+"' AND group_id='"+groupId+"'")) {
                     try(var rows=st.executeQuery(query)) {assertTrue(!rows.next(),query);}
                 }
                 // Exact row-lock forms used by the real transaction. The
@@ -1579,10 +1627,26 @@ class PostgreSqlCertificateRegistrationIT {
                 try(var rows=st.executeQuery("SELECT code FROM roles WHERE code<>'owner_security_admin'")) {
                     assertTrue(!rows.next());
                 }
+                try(var rows=st.executeQuery("SELECT count(*) FROM enrollment_tokens")) {
+                    assertTrue(rows.next());assertEquals(3,rows.getInt(1),"both contamination directions and same-scope legacy token visible");
+                }
+                assertEquals(0,st.executeUpdate("UPDATE enrollment_tokens SET consumed_at=clock_timestamp()"));
+                assertEquals(0,st.executeUpdate("UPDATE device_enrollment_csrs SET reviewed_by='"+actor+"',reviewed_at=clock_timestamp()"));
+                assertEquals(0,st.executeUpdate("UPDATE devices SET enrollment_state='revoked' WHERE id='"+newDevice+"'"));
+                assertEquals(0,st.executeUpdate("UPDATE device_credentials SET status='revoked',revoked_at=clock_timestamp() WHERE device_id='"+newDevice+"'"));
                 assertEquals(0,st.executeUpdate("UPDATE devices SET enrollment_state='revoked' WHERE id='"+deviceId+"'"));
                 assertEquals(0,st.executeUpdate("UPDATE device_credentials SET status='revoked',revoked_at=clock_timestamp() WHERE device_id='"+deviceId+"'"));
                 for(String denied:List.of(
                         "INSERT INTO devices(group_id,enrollment_state) VALUES('"+groupId+"','pending_certificate')",
+                        "INSERT INTO devices(group_id,enrollment_state) VALUES('"+group+"','pending_certificate')",
+                        "INSERT INTO enrollment_tokens(token_sha256,group_id,policy_notice_version,expires_at,created_by) VALUES(decode(repeat('a1',32),'hex'),'"+group+"',1,clock_timestamp()+interval '1 hour','"+actor+"')",
+                        "INSERT INTO enrollment_tokens(token_sha256,group_id,policy_notice_version,expires_at,created_by,development_approval_id) VALUES(decode(repeat('a2',32),'hex'),'"+groupId+"',1,clock_timestamp()+interval '1 hour','"+actor+"',uuidv7())",
+                        "INSERT INTO enrollment_tokens(token_sha256,group_id,policy_notice_version,expires_at,created_by,development_approval_id) VALUES(decode(repeat('a3',32),'hex'),'"+group+"',1,clock_timestamp()+interval '1 hour','"+adminId+"',uuidv7())",
+                        "INSERT INTO device_enrollment_csrs(device_id,csr_pem_public,csr_sha256_digest,csr_spki_digest,pending_expires_at) VALUES('"+newDevice+"','synthetic-csr',repeat('a',64),repeat('b',64),clock_timestamp()+interval '1 hour')",
+                        "UPDATE devices SET hostname='not-allowed'",
+                        "UPDATE enrollment_tokens SET token_sha256=decode(repeat('a4',32),'hex')",
+                        "UPDATE device_enrollment_csrs SET csr_pem_public='not-allowed'",
+                        "UPDATE device_credentials SET expires_at=clock_timestamp()+interval '2 hours'",
                         "UPDATE users SET password_hash='not-allowed' WHERE id='"+actor+"'",
                         "UPDATE roles SET code=code WHERE code='owner_security_admin'",
                         "UPDATE users SET created_at=clock_timestamp() WHERE id='"+actor+"'",
@@ -1593,6 +1657,26 @@ class PostgreSqlCertificateRegistrationIT {
                         "UPDATE admin_auth_log SET outcome='denied'")) {
                     var failure=assertThrows(java.sql.SQLException.class,()->st.execute(denied));
                     assertEquals("42501",failure.getSQLState(),denied);
+                }
+                // Verify permitted column/row INSERT forms without committing
+                // any receipt-less identity. Deferred V31/V32 FKs must still
+                // reject commit if the corresponding receipt is absent.
+                conn.setAutoCommit(false);
+                try {
+                    st.executeUpdate("INSERT INTO enrollment_tokens(token_sha256,group_id,policy_notice_version,expires_at,created_by,development_approval_id) VALUES(decode(repeat('a5',32),'hex'),'"+group+"',1,clock_timestamp()+interval '5 minutes','"+actor+"',uuidv7())");
+                    UUID pending;
+                    try(var rows=st.executeQuery("INSERT INTO devices(group_id,enrollment_state,development_pair_approval_id) VALUES('"+group+"','pending_certificate',uuidv7()) RETURNING id")) {
+                        assertTrue(rows.next());pending=rows.getObject(1,UUID.class);
+                    }
+                    st.executeUpdate("INSERT INTO device_enrollment_csrs(device_id,csr_pem_public,csr_sha256_digest,csr_spki_digest,pending_expires_at) VALUES('"+pending+"','synthetic-csr',repeat('c',64),repeat('d',64),clock_timestamp()+interval '1 hour')");
+                    for(String query:List.of("SELECT id FROM enrollment_tokens WHERE development_approval_id IS NOT NULL FOR UPDATE",
+                            "SELECT id FROM devices WHERE id='"+pending+"' FOR UPDATE",
+                            "SELECT device_id FROM device_enrollment_csrs WHERE device_id='"+pending+"' FOR UPDATE")) {
+                        try(var rows=st.executeQuery(query)) {assertTrue(rows.next(),query);}
+                    }
+                    assertEquals("23503",assertThrows(java.sql.SQLException.class,conn::commit).getSQLState());
+                } finally {
+                    conn.rollback();conn.setAutoCommit(true);
                 }
                 st.execute("SET row_security=off");
                 assertEquals("42501",assertThrows(java.sql.SQLException.class,
@@ -1632,7 +1716,25 @@ class PostgreSqlCertificateRegistrationIT {
                                     " USING (true) WITH CHECK (false)").executeUpdate());
                 }
                 rt.executeWithoutResult(ignored->sel.requireDevelopmentLockOnlyScope());
-                // Eight policies are deliberately insufficient for PF-01.
+                rt.executeWithoutResult(ignored->sel.requireDevelopmentBusinessMutationPrivileges());
+                // Catalog gate rejects a new effective privilege even when a
+                // row policy or a trigger would otherwise stop a mutation.
+                for(String[] grant:new String[][]{
+                        {"UPDATE(hostname)","devices"},{"INSERT(reviewed_by)","device_enrollment_csrs"},
+                        {"UPDATE(expires_at)","device_credentials"},{"DELETE","enrollment_tokens"},
+                        {"TRUNCATE","devices"},{"INSERT","enrollment_tokens"}}) {
+                    transaction().executeWithoutResult(ignored->manager.createNativeQuery(
+                            "GRANT "+grant[0]+" ON "+grant[1]+" TO "+role).executeUpdate());
+                    try {
+                        assertThrows(AccessDeniedException.class,()->rt.executeWithoutResult(
+                                ignored->sel.requireDevelopmentBusinessMutationPrivileges()));
+                    } finally {
+                        transaction().executeWithoutResult(ignored->manager.createNativeQuery(
+                                "REVOKE "+grant[0]+" ON "+grant[1]+" FROM "+role).executeUpdate());
+                    }
+                }
+                rt.executeWithoutResult(ignored->sel.requireDevelopmentBusinessMutationPrivileges());
+                // Ten policies are deliberately insufficient for PF-01.
                 assertThrows(AccessDeniedException.class,()->rt.executeWithoutResult(
                         ignored->sel.requireActiveDevelopmentRowSecurity()));
             }
@@ -1641,6 +1743,19 @@ class PostgreSqlCertificateRegistrationIT {
                         .setParameter("id",deviceId).getSingleResult());
                 assertEquals("pending",manager.createNativeQuery("SELECT status FROM device_credentials WHERE device_id=:id")
                         .setParameter("id",deviceId).getSingleResult());
+                assertEquals(4L,((Number)manager.createNativeQuery(
+                        "SELECT count(*) FROM enrollment_tokens WHERE (created_by=:actor OR created_by=:oldActor) AND (group_id=:group OR group_id=:oldGroup) AND development_approval_id IS NULL AND consumed_at IS NULL")
+                        .setParameter("actor",actor).setParameter("oldActor",adminId)
+                        .setParameter("group",group).setParameter("oldGroup",groupId).getSingleResult()).longValue());
+                assertEquals(0L,((Number)manager.createNativeQuery(
+                        "SELECT count(*) FROM enrollment_tokens WHERE created_by=:actor AND development_approval_id IS NOT NULL")
+                        .setParameter("actor",actor).getSingleResult()).longValue());
+                assertEquals(0L,((Number)manager.createNativeQuery(
+                        "SELECT count(*) FROM devices WHERE group_id=:group AND development_pair_approval_id IS NOT NULL")
+                        .setParameter("group",group).getSingleResult()).longValue());
+                assertEquals(2L,((Number)manager.createNativeQuery(
+                        "SELECT count(*) FROM device_enrollment_csrs WHERE device_id IN (:oldDevice,:newDevice) AND reviewed_at IS NULL AND reviewed_by IS NULL")
+                        .setParameter("oldDevice",deviceId).setParameter("newDevice",newDevice).getSingleResult()).longValue());
                 assertEquals(hash,manager.createNativeQuery("SELECT password_hash FROM users WHERE id=:id")
                         .setParameter("id",adminId).getSingleResult());
                 assertEquals(2L,((Number)manager.createNativeQuery("SELECT count(*) FROM admin_auth_log WHERE principal_id=:id AND outcome='allowed'")
@@ -1653,6 +1768,10 @@ class PostgreSqlCertificateRegistrationIT {
                 for(String table:lockTables) {
                     manager.createNativeQuery("DROP POLICY IF EXISTS pf01_lock_only ON "+table).executeUpdate();
                 }
+                for(String table:List.of("enrollment_tokens","devices","device_enrollment_csrs","device_credentials")) {
+                    manager.createNativeQuery("DROP POLICY pf01_insert_candidate ON "+table).executeUpdate();
+                    manager.createNativeQuery("DROP POLICY pf01_update_candidate ON "+table).executeUpdate();
+                }
                 for(String table:policyTables) {
                     manager.createNativeQuery("DROP POLICY pf01_scope_candidate ON "+table).executeUpdate();
                     manager.createNativeQuery("ALTER TABLE "+table+" DISABLE ROW LEVEL SECURITY").executeUpdate();
@@ -1663,6 +1782,9 @@ class PostgreSqlCertificateRegistrationIT {
                             .setParameter("oldActor",adminId).setParameter("newGroup",group)
                             .setParameter("newActor",actor).setParameter("oldGroup",groupId).executeUpdate();
                 }
+                manager.createNativeQuery("DELETE FROM enrollment_tokens WHERE development_approval_id IS NULL AND (created_by=:oldActor OR created_by=:newActor) AND (group_id=:oldGroup OR group_id=:newGroup)")
+                        .setParameter("oldActor",adminId).setParameter("newActor",actor)
+                        .setParameter("oldGroup",groupId).setParameter("newGroup",group).executeUpdate();
                 manager.createNativeQuery("DROP OWNED BY "+role).executeUpdate();
                 manager.createNativeQuery("DROP ROLE "+role).executeUpdate();
             });
