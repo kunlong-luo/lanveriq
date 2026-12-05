@@ -223,7 +223,11 @@ def serve_independent():
     require_live_launch(edge, launch, ca, uid, gid, expires)
     require_unprivileged_runtime(uid, gid)
     env.update(LANVERIQ_LOCAL_DEV="1", LANVERIQ_LOCAL_DEV_PROOF=proof,
-               LANVERIQ_LOCAL_DEV_ENROLLMENT="1", LANVERIQ_LOCAL_DEV_ENROLLMENT_EXPIRES=str(expires))
+               LANVERIQ_LOCAL_DEV_ENROLLMENT="1", LANVERIQ_LOCAL_DEV_ENROLLMENT_EXPIRES=str(expires),
+               LANVERIQ_LOCAL_DEV_WEB_UID=str(uid), LANVERIQ_LOCAL_DEV_WEB_GID=str(gid),
+               LANVERIQ_LOCAL_DEV_EDGE_SHA256=owner.digest(edge),
+               LANVERIQ_LOCAL_DEV_LAUNCH_SHA256=owner.digest(launch),
+               LANVERIQ_LOCAL_DEV_CA_SHA256=owner.digest(ca))
     print("PASS: Independent Web runtime preconditions; no Docker management in runtime", flush=True)
     os.chdir(web)
     run_independent_web(pnpm, env, lambda: require_live_launch(edge, launch, ca, uid, gid, expires))
@@ -369,6 +373,8 @@ def serve(config, container, state, context, *, independent=False, ca=None):
     # The ordinary daily launcher must never inherit the separate enrollment UI mount.
     env.pop("LANVERIQ_LOCAL_DEV_ENROLLMENT", None)
     env.pop("LANVERIQ_LOCAL_DEV_ENROLLMENT_EXPIRES", None)
+    for key in ("WEB_UID", "WEB_GID", "EDGE_SHA256", "LAUNCH_SHA256", "CA_SHA256"):
+        env.pop("LANVERIQ_LOCAL_DEV_" + key, None)
     env.update(LANVERIQ_LOCAL_DEV="1", LANVERIQ_LOCAL_DEV_PROOF=match.group(1).decode(),
                NEXT_TELEMETRY_DISABLED="1")
     print("Local Web: https://console.lanveriq.internal/login", flush=True)
