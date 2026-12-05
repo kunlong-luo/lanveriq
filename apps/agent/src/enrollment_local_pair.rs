@@ -418,13 +418,20 @@ mod tests {
             handoff,
             format!(
                 "schema_version=1\npurpose=prepared-enrollment-observation\nuid={}\noriginal_uid={}\nprepare_approval_id={}\nbundle_path_sha256={}\ncsr_sha256={}\nspki_sha256={}\n",
-                owner, binding.original_uid, prep, sha(bundle.as_os_str().as_bytes()),
-                binding.csr_sha256, binding.spki_sha256
+                owner,
+                binding.original_uid,
+                prep,
+                sha(bundle.as_os_str().as_bytes()),
+                binding.csr_sha256,
+                binding.spki_sha256
             )
         );
         assert!(!handoff.contains("PRIVATE KEY") && !handoff.contains("CERTIFICATE REQUEST"));
         assert!(!handoff.contains(bundle.to_str().unwrap()));
-        assert_eq!(fs::read(bundle.join("device-p256-private.pem")).unwrap(), key);
+        assert_eq!(
+            fs::read(bundle.join("device-p256-private.pem")).unwrap(),
+            key
+        );
         assert!(
             prepare_development_identity(
                 &bundle,

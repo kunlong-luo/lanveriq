@@ -56,7 +56,7 @@ def validate(root=DESKTOP):
             assert "file.take(16_385)" in data and "ordinary_user" in data
         elif path == pathlib.Path("src/runtime_metadata.rs"):
             # The sole process/pipe-write exception is pinned as reviewed source.
-            assert hashlib.sha256((root / path).read_bytes()).hexdigest() == "03bca2d14c8614c4cfb05249075b8a5821482728d69ea2949ba0ef21f4af27b2", path
+            assert hashlib.sha256((root / path).read_bytes()).hexdigest() == "82fe347b3b52d0880b2f74e17d79eec6526d18f2c649bf88a9c0f4af5e01d693", path
             assert data.count("std::process") == 1 and data.count("Command::new") == 1
             assert data.count("std::io::Write") == 1 and data.count("pipe.write_all(body)") == 1
             assert data.count("Stdio::piped()") == 2 and data.count("child.stdin.take()") == 1
@@ -91,6 +91,11 @@ def validate(root=DESKTOP):
             assert 'Path::new("/etc/lanveriq-agent/enrollment-status.sha256")' in data
             assert '["/usr/bin/sha256sum", "--", "/usr/bin/lanveriq-agent"]' in data
             assert '["/usr/bin/lanveriq-agent", "enrollment-status"]' in data
+            handoff = data.split("pub fn observe_prepared_handoff()", 1)[1].split("fn decode_prepare_result", 1)[0]
+            assert data.count('["/usr/bin/lanveriq-agent","enrollment-prepared-handoff"]') == 1
+            assert handoff.index("trusted_agent_data_home(LocalEnrollmentAction::Status)") < handoff.index('bounded_query_inner(&["/usr/bin/lanveriq-agent","enrollment-prepared-handoff"]')
+            assert "valid_prepared_handoff(&result).then_some(result)" in handoff
+            assert "bounded_process" not in handoff and "Some(payload" not in handoff
             assert "meta.uid() != 0" in data and "meta.mode() & 0o022 != 0" in data
             assert "meta.mode() & 0o7000 != 0" in data and "path.ancestors()" in data
             assert "file.take(66)" in data and "valid_status_pin(&raw)" in data
@@ -178,6 +183,13 @@ def validate(root=DESKTOP):
     assert prepare_panel.count('prepare_local_enrollment(true)') == 1
     assert 'if ordinary && this.recovery != RecoveryView::Observed(RecoveryStatus::PreparedCsr) { return; }' in main
     assert main.count('this.start_pairing_input(window, cx);') == 2
+    handoff_panel = main.split('Button::new("prepared-handoff-observe")', 1)[1].split('if page == Page::Enrollment && self.pairing', 1)[0]
+    for anchor in ("this.recovery != RecoveryView::Observed(RecoveryStatus::PreparedCsr)",
+                   "this.pairing != PairingState::Ready", "this.handoff_generation != generation",
+                   "observe_prepared_handoff()", "this.clear_prepared_handoff()"):
+        assert anchor in handoff_panel
+    assert "pair_local_enrollment(" not in handoff_panel and "prepare_local_enrollment(" not in handoff_panel
+    assert 'if this.ordinary_recovery { this.clear_prepared_handoff(); }' in main
     import_panel = main.split('Checkbox::new("ordinary-import-consent")', 1)[1].split('Button::new("ordinary-import-submit")', 1)[0]
     assert 'if this.recovery != RecoveryView::Observed(RecoveryStatus::AwaitingReview) { return; }' in import_panel
     consent_anchor = 'if *checked && this.ordinary_import == PairingState::Consented && this.import_input.is_none()'
