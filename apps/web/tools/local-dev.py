@@ -13,6 +13,8 @@ import secrets
 import ssl
 import sys
 import stat
+import signal
+import subprocess
 import time
 
 spec = importlib.util.spec_from_file_location("owner", Path(__file__).with_name("local-owner-web.py"))
@@ -133,6 +135,57 @@ def require_unprivileged_runtime(uid, gid):
                       "Independent Web inherited a control descriptor")
 
 
+def require_live_launch(edge, launch, ca, uid, gid, expires):
+    # Re-open the protected records, including their metadata, on every check.
+    # Removal, replacement, permission change, or expiry stops this launch.
+    now = int(time.time())
+    current_edge = protected_public(EDGE_APPROVAL, 1024)
+    current_launch = protected_file(LAUNCH_APPROVAL, 1024, private_gid=gid)
+    owner.require(current_edge == edge and current_launch == launch
+                  and protected_public(EDGE_CA, 16384) == ca and now < expires,
+                  "Independent launch approval withdrawn, changed or expired")
+    _, _, _, _, edge_expires, _, _ = parse_edge_approval(current_edge, uid, now)
+    parse_launch_approval(current_launch, current_edge, edge_expires, now)
+
+
+def run_independent_web(pnpm, env, validate):
+    # Keep the unprivileged supervisor alive rather than exec-replacing it.
+    # This is cooperative local shutdown, not an OS-enforced security boundary.
+    def stop(_signum, _frame):
+        raise KeyboardInterrupt
+
+    previous = {}
+    child = None
+    try:
+        for sig in (signal.SIGTERM, signal.SIGHUP):
+            previous[sig] = signal.signal(sig, stop)
+        validate()
+        child = subprocess.Popen(
+            [pnpm, "exec", "next", "dev", "--hostname", "127.0.0.1", "--port", "3100"],
+            env=env, close_fds=True, start_new_session=True)
+        while True:
+            validate()
+            try:
+                code = child.wait(timeout=0.5)
+            except subprocess.TimeoutExpired:
+                continue
+            owner.require(code == 0, "Independent Web process failed")
+            return
+    finally:
+        try:
+            if child is not None and child.returncode is None:
+                # Fail closed on revocation: stop the launched process group.
+                # No Docker, Caddy, or other unrelated process is touched.
+                try:
+                    os.killpg(child.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                child.wait()
+        finally:
+            for sig, handler in previous.items():
+                signal.signal(sig, handler)
+
+
 def serve_independent():
     # This branch never reads the operator profile/state, calls Docker,
     # reloads Caddy or recovers it. Root-protected records are inputs only.
@@ -167,16 +220,13 @@ def serve_independent():
                   "Independent checkout requires existing locked dependencies")
     pnpm = shutil.which("pnpm", path=RUNTIME_PATH)
     owner.require(pnpm is not None, "Independent Web needs pnpm on the fixed runtime PATH")
-    owner.require(protected_public(EDGE_APPROVAL, 1024) == edge
-                  and protected_file(LAUNCH_APPROVAL, 1024, private_gid=gid) == launch
-                  and protected_public(EDGE_CA, 16384) == ca
-                  and int(time.time()) < expires, "Independent launch approval changed or expired")
+    require_live_launch(edge, launch, ca, uid, gid, expires)
     require_unprivileged_runtime(uid, gid)
     env.update(LANVERIQ_LOCAL_DEV="1", LANVERIQ_LOCAL_DEV_PROOF=proof,
                LANVERIQ_LOCAL_DEV_ENROLLMENT="1", LANVERIQ_LOCAL_DEV_ENROLLMENT_EXPIRES=str(expires))
     print("PASS: Independent Web runtime preconditions; no Docker management in runtime", flush=True)
     os.chdir(web)
-    os.execve(pnpm, [pnpm, "exec", "next", "dev", "--hostname", "127.0.0.1", "--port", "3100"], env)
+    run_independent_web(pnpm, env, lambda: require_live_launch(edge, launch, ca, uid, gid, expires))
 
 
 def independent_context():

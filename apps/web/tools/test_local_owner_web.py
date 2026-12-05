@@ -2,7 +2,7 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 spec = importlib.util.spec_from_file_location("owner", Path(__file__).with_name("local-owner-web.py"))
 owner = importlib.util.module_from_spec(spec)
@@ -205,6 +205,45 @@ class OwnerTests(unittest.TestCase):
             mounted.assert_not_called()
             docker.assert_not_called()
             execute.assert_not_called()
+
+    def test_independent_supervisor_refuses_revoked_launch_before_spawn(self):
+        spec = importlib.util.spec_from_file_location("dev", Path(__file__).with_name("local-dev.py"))
+        dev = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(dev)
+        with patch.object(dev.subprocess, "Popen") as spawn:
+            with self.assertRaises(FileNotFoundError):
+                dev.run_independent_web("/usr/bin/pnpm", {}, Mock(side_effect=FileNotFoundError))
+            spawn.assert_not_called()
+
+    def test_independent_supervisor_stops_process_group_after_withdrawal(self):
+        spec = importlib.util.spec_from_file_location("dev", Path(__file__).with_name("local-dev.py"))
+        dev = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(dev)
+        for withdrawn in (FileNotFoundError(), RuntimeError("expired"), PermissionError()):
+            with self.subTest(withdrawn=type(withdrawn).__name__):
+                child = Mock(pid=12345, returncode=None)
+                child.wait.side_effect = [dev.subprocess.TimeoutExpired("next", 0.5), -9]
+                validate = Mock(side_effect=[None, None, withdrawn])
+                with patch.object(dev.subprocess, "Popen", return_value=child) as spawn, \
+                     patch.object(dev.os, "killpg") as kill:
+                    with self.assertRaises(type(withdrawn)):
+                        dev.run_independent_web("/usr/bin/pnpm", {}, validate)
+                    self.assertEqual(validate.call_count, 3)
+                    self.assertTrue(spawn.call_args.kwargs["start_new_session"])
+                    self.assertTrue(spawn.call_args.kwargs["close_fds"])
+                    kill.assert_called_once_with(child.pid, dev.signal.SIGKILL)
+                    self.assertEqual(child.wait.call_count, 2)
+
+    def test_independent_supervisor_normal_exit(self):
+        spec = importlib.util.spec_from_file_location("dev", Path(__file__).with_name("local-dev.py"))
+        dev = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(dev)
+        child = Mock(returncode=0)
+        child.wait.return_value = 0
+        with patch.object(dev.subprocess, "Popen", return_value=child), \
+             patch.object(dev.os, "killpg") as kill:
+            dev.run_independent_web("/usr/bin/pnpm", {}, Mock())
+            kill.assert_not_called()
 
     def test_independent_enrollment_exact_tls_and_methods(self):
         baseline=owner.development_baseline()
