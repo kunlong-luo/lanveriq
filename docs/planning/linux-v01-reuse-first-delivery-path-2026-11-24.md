@@ -520,6 +520,8 @@ G-05 恢复须重新获得独立图形 VM 范围与信任交接、真实产品�
 
 **2026-12-05 数字身份修订限定授权：** 2d98b10d 4/4 SUCCESS（docs #47513280995、RD-2 #47513281014、Next #47513280971、preview #47513280931）。维护者批准仅安全前置全通过后修改刚创建未使用Server UID（不含GID），余三原授权与HBA条件不变，不授权停止容器、删除账户、改原owner/绕过工具。当前最后实际证据1个container cgroup进程同UID，标准usermod安全条件未满足；[架构L](../architecture/enrollment-bootstrap.md#l-数字身份修订授权与当前执行阻塞2026-12-05)冻结I节自动分配入口（历史63d3b0ca留Git），只读可选精确匹配冲突进程cgroup+Docker top确认容器名/当前空闲状态，不重跑J/V35/ACL。四身份静态分配清单保留实际UID/GID待本机NSS/proc/subID/容器映射/持久权属/ACL与未来重启审定；当前不生成不安全写入命令。原UID活动时STOP，自然退出后继续已获批准范围，若需具体容器维护必须另批，当前不停止或重启任何服务。LOCAL_OS_UID_REASSIGNMENT_AUTHORIZED_BLOCKED_BY_ACTIVE_CONTAINER；实际UID修订/余三账户/目录/peer/HBA NOT RUN，71/100、PF-01 BLOCKED、G-05 FROZEN、PF-02未开始、生产/发行OFF。
 
+**2026-12-05 具体容器冲突确认：** acc3f30d 最终4/4 SUCCESS（docs #47513737560、RD-2 #47513737629、Next #47513737583、preview #47513737692）。维护者L节实报 SERVER_OLD_UID=ACTIVE、MATCHED_CONTAINERS=1、CONFLICT_CONTAINER=spark-iot-web、STOP，实际UID/HBA未改，容器未停。冲突归属确认，不再重复J/L/I/V35。既有[架构M](../architecture/enrollment-bootstrap.md#m-已确认-spark-iot-web-数字-uid-冲突及限定维护候选2026-12-05)建议仅对该精确原容器追加一次正常受控停止/恢复授权（非已授权），先审静态四身份分配、原容器依赖/健康/数据/恢复与Server无绑定；前置不全不停止，禁止强制终止/重建/改原权限或其他服务。旧UID实际空闲后才标准usermod，旧UID保留原容器、GID不变，优先恢复原容器并复核原数字身份/权属/可用性，之后继续已批余三及G1；异常保留证据不自动回迁或删除。当前 LOCAL_OS_UID_REASSIGNMENT_WAITING_FOR_SPARK_IOT_WEB_MAINTENANCE_APPROVAL；实际维护/UID/完整OS/peer/HBA NOT RUN。71/100、PF-01 BLOCKED、G-05 FROZEN、PF-02未开始、生产/发行OFF。
+
 **阶段 3 集中验收执行顺序（V35 迁移限定 PASS；后续仍待独立授权）：**
 
 1. **集中验收前置（V35 本机迁移 PASS，独立部署待审）：** 固定功能 a168ccbe 与维护者报告 d04dcb50；保留私有归档/日志、同一已验 V35 数据库及原业务基线，不重复迁移/恢复或前置报告。实际独立 DB role/ACL/RLS、具名旧角色兼容、独立管理员/组、OS/PKI/TLS 与关闭恢复方案须单独批准，当前写者保持停止，不输出密码、令牌、私钥或原身份。
