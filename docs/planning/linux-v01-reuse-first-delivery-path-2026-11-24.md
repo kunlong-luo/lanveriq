@@ -514,6 +514,8 @@ G-05 恢复须重新获得独立图形 VM 范围与信任交接、真实产品�
 
 **2026-12-05 独立OS集中准备授权与执行入口：** dce317db 最终4/4 SUCCESS（docs #47511700249、RD-2 #47511700267、Next #47511700312、preview #47511700244）。维护者明确批准至多四专用非root账号/私有主组/空HOME/XDG、实际有效权限及peer/原身份核对，全部前置才继续已批HBA；不授权DB角色/业务账号/GRANT/RLS/PKI/注册/安装覆盖/业务启动。[既有架构规范 I](../architecture/enrollment-bootstrap.md#i-已批准独立-os-集中准备的本机执行入口2026-12-05)集中执行：固定V35/本机Docker、窄只读基线、全候选冲突先审、现有安全锁定账号优先复用，否则useradd无 skeleton/subid/额外组/登录密码，私有通用目录0700，有限sudo/组/socket/旧路径与能力检查、原账号组与所选路径元数据/HBA不变、真实UID非认证TCP peer观察；保留私有UID/GID/peer，异常停并不自动删除。尚缺独立人员保管、完整Polkit/ACL/旧trust隔离及HBA管理路径，不能以有限筛选/peer证明全部安全，本块固定HBA_NOT_RUN，不提前改配置；后续继续已批准G1，不重复授权/全量报告。实际本机执行NOT RUN；当前 LOCAL_INDEPENDENT_OS_PREPARATION_OWNER_EXECUTION。无新工具/正式源码/持久库，评分71/100、PF-01 BLOCKED、G-05 FROZEN、PF-02未开始、生产/发行OFF。
 
+**2026-12-05 首次实际OS创建 STOP：** 63d3b0ca 最终4/4 SUCCESS（docs #47512327353、RD-2 #47512327356、Next #47512327305、preview #47512327265）；维护者报告 V35/候选名前置PASS、SERVER_ACCOUNT=CREATED_LOCKED、stage=account_creation ACTIVE_OR_LINGER STOP，HOME/XDG与其余三账户创建分支未运行，DB/HBA/PKI/业务NOT RUN。原guard合并UID占用/linger，具体根因尚未核实；自动UID分配前未核实际数字占用。既有[架构规范J](../architecture/enrollment-bootstrap.md#j-首次-os-准备-stop-与数字身份冲突定位2026-12-05)只读脱敏诊断候选存在性/锁/linger/NSS、真实proc UID/GID含groups、cgroup/namespace分类及sub-ID，禁止杀进程/忽略容器/删账户或盲重跑；若需修订刚创建的Server UID/GID另批且先审未绑定及持久文件/容器映射，后续分配前核数字占用。当前 LOCAL_OS_ID_COLLISION_REVIEW；仅Server部分创建，完整OS/peer/HBA未验，71/100、PF-01 BLOCKED、G-05 FROZEN、PF-02未开始、生产/发行OFF。
+
 **阶段 3 集中验收执行顺序（V35 迁移限定 PASS；后续仍待独立授权）：**
 
 1. **集中验收前置（V35 本机迁移 PASS，独立部署待审）：** 固定功能 a168ccbe 与维护者报告 d04dcb50；保留私有归档/日志、同一已验 V35 数据库及原业务基线，不重复迁移/恢复或前置报告。实际独立 DB role/ACL/RLS、具名旧角色兼容、独立管理员/组、OS/PKI/TLS 与关闭恢复方案须单独批准，当前写者保持停止，不输出密码、令牌、私钥或原身份。

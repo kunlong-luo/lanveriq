@@ -1132,3 +1132,5 @@ PY
 **2026-12-05 独立 OS 准备恢复边界（仅方案）：** [集中身份准备方案](../architecture/enrollment-bootstrap.md#h-pf-01-独立-os-身份集中准备方案2026-12-05仅审查)限定至多四个新专用非root UID/私有主组/HOME与通用XDG目录，复用符合要求既有专用身份；原账号/目录/SQLite/PKI/Caddy不得修改。实际准备须单独批准，私有记录原基线及精确新UID/GID/路径；失败停写保留证据，不自动删除账号/目录、userdel -r、复用UID或移除DB scope/历史。HBA已获限定授权但真实独立身份/peer/旧trust尚未验；仅按G1恢复本次实际修改，不能以账号回收或数据库旧备份代替。实际OS/HBA变更NOT RUN，不重复V35。
 
 **2026-12-05 OS集中准备已授权：** [本机执行入口](../architecture/enrollment-bootstrap.md#i-已批准独立-os-集中准备的本机执行入口2026-12-05)限定四具名锁定账户、私有组及空通用目录，现有合格账号优先复用；保留私有UID/GID/peer与操作证据，失败保留精确已创建资源，不自动删除。仅原账号组、所选旧身份路径元数据、V35/HBA不变核对，非新备份。HBA本块固定NOT RUN（独立人员/完整旧trust与管理路径未验），后续沿用已授权G1；不重复迁移或覆盖原库。实际本机执行NOT RUN。
+
+**首次OS创建 STOP（2026-12-05）：** 维护者报告 63d3b0ca Server 账户已创建锁定，ACTIVE_OR_LINGER 停止于 HOME 前；不删除、不杀进程、不改现有 UID/GID、linger 或 HBA。按[数字身份冲突定位](../architecture/enrollment-bootstrap.md#j-首次-os-准备-stop-与数字身份冲突定位2026-12-05)仅窄只读查 UID/GID/linger/sub-ID，后续修订已创建身份须单独批准。V35 保持已验，不重复迁移；实际本机完整准备尚未完成。

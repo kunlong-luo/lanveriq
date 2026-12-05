@@ -1112,3 +1112,79 @@ PY
 ```
 
 **结果边界：** PF01_OS_ACCOUNT_DIRECTORY_PREPARATION=PASS_OWNER_RUN 只证明该次实际账户与通用目录、锁定、有限权限筛选、所选旧路径元数据、原账号组及V35/HBA基线通过；不能证明外部全部身份内容或实际审批独立。PF01_OS_TCP_PEER_OBSERVATION=PASS_LIMITED 只证明两个真实UID的TCP来源观测，不是 LOGIN/授权或TLS。最后 HBA_NOT_RUN 为设计性停止（exit2），不再重复运行账户准备块；若中途 STOP（exit1），先核实实际已创建身份及当前状态，不删除、不自动重试。实际独立人员/完整有效权限与旧trust、HBA管理路径和私有备份/加载/恢复仍按G1；后续真实DB LOGIN及权限另批。当前 LOCAL_INDEPENDENT_OS_PREPARATION_OWNER_EXECUTION；实际执行 NOT RUN，评分71/100、PF-01 BLOCKED、G-05 FROZEN、PF-02未开始、生产及发行 OFF。
+
+### J. 首次 OS 准备 STOP 与数字身份冲突定位（2026-12-05）
+
+63d3b0ca 最终 4/4 SUCCESS（docs #47512327353、RD-2 #47512327356、Next #47512327305、preview #47512327265）。维护者实际报告前置 V35/候选名 PASS，SERVER_ACCOUNT=CREATED_LOCKED，随后 stage=account_creation reason=ACTIVE_OR_LINGER STOP。按实际执行次序，Server 本次 useradd 已成功，尚未进入 HOME/XDG 创建或有效权限检查；其他三个账户的创建分支未运行，HBA/DB/PKI/业务 NOT RUN。禁止重复原创建块、删除新账号或停止现有容器/进程。原 ACTIVE_OR_LINGER 合并了真实 /proc UID 占用与 linger 路径存在，不能由输出断言具体原因。优先核实 Docker 等容器映射到宿主数字 UID/GID 的占用，另核 linger、NSS 同号和 subordinate ID 区间；不同 namespace 不是可忽略的同号凭据（参见 [Linux procfs](https://docs.kernel.org/filesystems/proc.html) 与 [Ubuntu 用户管理](https://ubuntu.com/server/docs/security-users/)）。此前 useradd 自动选择 UID 未在创建前核查运行进程的数字占用，这是执行准备缺口；不得弱化 guard、自动修改现有 UID/GID 或跳过容器进程。
+
+**仅一次窄只读定位（不重跑数据库/账户创建）。** 需要 sudo 读取系统全局 /proc 和账户状态；只输出候选存在性、HOME/锁定/linger/NSS 计数与进程类别计数、subid 区间碰撞数量，不输出 PID、原用户名、数字 UID/GID、容器标识、命令行、密码或原文件。进程类别按 cgroup/namespace 粗分，不据此单独断言归属；消失进程/无法解析分别计数。该命令不创建账户、不改 UID/GID/linger、不启动或终止任何服务、不连接数据库或修改 HBA。
+
+```bash
+# PF01_OS_COLLISION_DIAG_BEGIN
+set -Eeuo pipefail
+[[ $(id -u) != 0 && ! -v CI && ! -v GITHUB_ACTIONS ]]
+sudo /usr/bin/python3 -I - <<'PY'
+import collections, grp, os, pathlib, pwd, re, subprocess
+P=pathlib.Path
+names=("lanveriq-pf01-server","lanveriq-pf01-web","lanveriq-pf01-agent","lanveriq-pf01-approver")
+for name in names[1:]:
+    try:
+        pwd.getpwnam(name)
+    except KeyError:
+        print(name+"=ABSENT")
+    else:
+        print(name+"=PRESENT_NOT_REVIEWED")
+try:
+    u=pwd.getpwnam(names[0])
+except KeyError:
+    raise SystemExit("STOP: SERVER_ACCOUNT_ABSENT")
+print("SERVER_ACCOUNT=PRESENT")
+print("SERVER_HOME_EXISTS="+str(os.path.lexists(u.pw_dir)).lower())
+status=subprocess.run(["/usr/bin/passwd","-S",u.pw_name],env={"PATH":"/usr/bin:/bin","LANG":"C","LC_ALL":"C"},capture_output=True,text=True,check=True).stdout.split()
+print("SERVER_PASSWORD_LOCKED="+str(len(status)>1 and status[0]==u.pw_name and status[1]=="L").lower())
+print("SERVER_LINGER_EXISTS="+str(os.path.lexists(P("/var/lib/systemd/linger")/u.pw_name)).lower())
+print("SERVER_NSS_UID_MATCHES="+str(sum(x.pw_uid==u.pw_uid for x in pwd.getpwall())))
+print("SERVER_NSS_PRIMARY_GID_MATCHES="+str(sum(x.pw_gid==u.pw_gid for x in pwd.getpwall())))
+counts=collections.Counter()
+host_pid=os.readlink("/proc/self/ns/pid")
+host_user=os.readlink("/proc/self/ns/user")
+for p in P("/proc").iterdir():
+    if not p.name.isdecimal(): continue
+    try:
+        s=dict(x.split(":",1) for x in (p/"status").read_text().splitlines() if ":" in x)
+        uid_match=u.pw_uid in map(int,s["Uid"].split())
+        gid_match=u.pw_gid in map(int,(s["Gid"]+" "+s.get("Groups","")).split())
+        if not (uid_match or gid_match): continue
+        counts["uid"]+=int(uid_match)
+        counts["gid"]+=int(gid_match)
+        pid_ns=os.readlink(p/"ns/pid")
+        user_ns=os.readlink(p/"ns/user")
+        cg=(p/"cgroup").read_text()
+        kind=("CONTAINER_CGROUP" if re.search(r"(?:docker[-/]|libpod[-/]|kubepods|containerd[-/]|lxc[-/])",cg)
+              else "OTHER_NAMESPACE" if (pid_ns,user_ns)!=(host_pid,host_user)
+              else "HOST_NAMESPACE")
+        counts[kind+"_UID"]+=int(uid_match)
+        counts[kind+"_GID"]+=int(gid_match)
+    except (FileNotFoundError,ProcessLookupError):
+        counts["vanished"]+=1
+    except (OSError,KeyError,ValueError):
+        counts["unresolved"]+=1
+for key in ("uid","gid","CONTAINER_CGROUP_UID","CONTAINER_CGROUP_GID","OTHER_NAMESPACE_UID","OTHER_NAMESPACE_GID","HOST_NAMESPACE_UID","HOST_NAMESPACE_GID","vanished","unresolved"):
+    print("PROC_"+key.upper()+"="+str(counts[key]))
+for filename,label,target in (("/etc/subuid","SUBUID",u.pw_uid),("/etc/subgid","SUBGID",u.pw_gid)):
+    p=P(filename)
+    n=0
+    if p.exists():
+        for row in p.read_text().splitlines():
+            if not row or row.startswith("#"): continue
+            fields=row.split(":")
+            if len(fields)!=3: raise SystemExit("STOP: invalid subordinate ID metadata")
+            start,size=map(int,fields[1:])
+            n+=int(start<=target<start+size)
+    print("SERVER_"+label+"_RANGE_COLLISIONS="+str(n))
+print("PF01_OS_COLLISION_DIAG=COLLECTED_READ_ONLY")
+PY
+# PF01_OS_COLLISION_DIAG_END
+```
+
+结果判定：UID/GID 占用或 subordinate ID 区间冲突非零，必须保留停止状态并审查现有数字身份分配；即使只有容器进程也不得忽略。若需要重新分配已创建 Server 账户的数字 UID/GID，属于修订已创建身份，必须另行明确批准、核实其未使用/未绑定/无目录或凭据及旧数字身份文件归属；不改其他账户或容器，不采用 userdel -r/kill/chown 广泛扫描。后续未创建身份必须在分配前审查 NSS 用户组、实际进程 UID/GID（含 supplementary groups）、sub-ID、既有容器/挂载/持久文件所有者及未来重启碰撞风险，固定审定的新数字 ID，仍在创建后复核。若仅 linger 命中，不自动 disable-linger；先核其真实来源与使用。若无占用/linger或扫描不完整，原因仍未证实，先审查瞬态或扫描差异，不盲目重跑。实际 OS 仅部分创建，完整身份准备/peer/HBA NOT RUN；当前 LOCAL_OS_ID_COLLISION_REVIEW，71/100、PF-01 BLOCKED、G-05 FROZEN、PF-02未开始、生产/发行OFF。
