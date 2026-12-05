@@ -216,6 +216,62 @@ class OwnerTests(unittest.TestCase):
                 dev.observe_system_launch()
             run.assert_not_called()
 
+    def test_independent_handoff_is_private_exact_and_never_publishes(self):
+        import json
+        import os
+        spec = importlib.util.spec_from_file_location("dev", Path(__file__).with_name("local-dev.py"))
+        dev = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(dev)
+        uid = os.getuid()
+        web_uid = 1001 if uid != 1001 else 1002
+        gid = web_uid
+        cid = "a"*64
+        original = owner.development_baseline()
+        ca = b"synthetic public CA"
+        snippet = "/data/lanveriq-owner-dev-" + "e"*32 + ".caddy"
+        active = owner.render_development_enrollment(original, snippet)
+        proof = ("header_up X-Lanveriq-Local-Probe-Edge " + "f"*64 + "\n").encode()
+        invocation = ("1"*32, "2"*32, 1234)
+        edge = ("schema_version=2\npurpose=development-web-edge\noperator_uid="+str(uid)
+                +"\nweb_uid="+str(web_uid)+"\nweb_gid="+str(gid)+"\ncontainer_id="+cid
+                +"\nbaseline_sha256="+owner.digest(original)+"\nconsole_ca_sha256="+owner.digest(ca)
+                +"\nmaterials_sha256="+"d"*64+"\nnot_before_unix=100\nexpires_unix=220\n").encode()
+        # Test filesystem state and exact bytes, not actual operator or Docker trust.
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory)
+            config = state / "Caddyfile"
+            config.write_bytes(active)
+            (state / "Caddyfile.original").write_bytes(original)
+            proof_file = state / "proof.caddy"
+            proof_file.write_bytes(proof)
+            proof_file.chmod(0o600)
+            (state / "record.json").write_text(json.dumps({"config":str(config),"container":cid,
+                "original":owner.digest(original),"active":owner.digest(active),"snippet":snippet,
+                "independent_enrollment":True}))
+            with patch.object(dev.time,"time",return_value=110), \
+                 patch.object(dev,"protected_public",side_effect=lambda p,n:edge if p==dev.EDGE_APPROVAL else ca), \
+                 patch.object(dev,"observe_handoff_runtime",return_value=invocation), \
+                 patch.object(dev,"require_independent_edge"), \
+                 patch.object(dev.owner,"mounted",return_value=cid), \
+                 patch.object(dev.owner,"docker",side_effect=lambda c,*a: active if a==("cat","/etc/caddy/Caddyfile") else proof) as docker, \
+                 patch.object(dev.owner,"ports",return_value=True), \
+                 patch.object(dev.owner,"development_negative",return_value=True), \
+                 patch("builtins.print") as output:
+                dev.prepare_launch_handoff(config,"synthetic",state,None,ca)
+                candidate=state / ("launch-"+invocation[1]+".candidate")
+                self.assertEqual(candidate.stat().st_mode & 0o777,0o600)
+                self.assertEqual(dev.parse_launch_approval(candidate.read_bytes(),edge,220,110,invocation),
+                                 ("f"*64,220))
+                self.assertNotIn("f"*64,str(output.call_args_list))
+                self.assertTrue(all(c.args[1]=="cat" for c in docker.call_args_list))
+                first=candidate.read_bytes()
+                with self.assertRaises(FileExistsError):
+                    dev.prepare_launch_handoff(config,"synthetic",state,None,ca)
+                self.assertEqual(candidate.read_bytes(),first)
+                proof_file.chmod(0o644)
+                with self.assertRaises(RuntimeError):
+                    dev.prepare_launch_handoff(config,"synthetic",state,None,ca)
+
     def test_independent_operator_cannot_exec_next_or_touch_docker_from_serve(self):
         spec = importlib.util.spec_from_file_location("dev", Path(__file__).with_name("local-dev.py"))
         dev = importlib.util.module_from_spec(spec)

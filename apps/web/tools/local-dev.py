@@ -94,11 +94,8 @@ def parse_edge_approval(data, uid, now, *, operator=False):
     return cid.decode(), baseline.decode(), ca.decode(), materials.decode(), int(end), web, gid
 
 
-def observe_system_launch():
-    # Read the system manager, not an inherited INVOCATION_ID, user manager,
-    # PID supplied by a caller, or a runtime-writable replay marker.
-    owner.require(Path("/proc/self/cgroup").read_text() == "0::" + WEB_CGROUP + "\n",
-                  "Independent Web must be the fixed system service")
+def observe_system_unit():
+    # Fixed system manager observation, never caller-selected unit or PID.
     props = (*SYSTEM_LAUNCH_PROPERTIES, "InvocationID", "MainPID")
     result = subprocess.run(
         ["/usr/bin/systemctl", "--system", "--no-pager", "show",
@@ -113,14 +110,40 @@ def observe_system_launch():
     values = dict(rows)
     owner.require(set(values) == set(props)
                   and all(values.get(k) == v for k, v in SYSTEM_LAUNCH_PROPERTIES.items())
-                  and values.get("MainPID") == str(os.getpid())
+                  and re.fullmatch(r"[1-9][0-9]{0,9}", values.get("MainPID", ""))
                   and re.fullmatch(r"[a-f0-9]{32}", values.get("InvocationID", ""))
                   and values["InvocationID"] != "0" * 32,
                   "Independent Web system invocation or containment mismatch")
     boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip().replace("-", "")
     owner.require(re.fullmatch(r"[a-f0-9]{32}", boot) and boot != "0" * 32,
                   "Independent Web boot identity malformed")
-    return boot, values["InvocationID"], os.getpid()
+    return boot, values["InvocationID"], int(values["MainPID"])
+
+
+def observe_system_launch():
+    # A runtime must itself be the main process of the fixed system unit.
+    owner.require(Path("/proc/self/cgroup").read_text() == "0::" + WEB_CGROUP + "\n",
+                  "Independent Web must be the fixed system service")
+    invocation = observe_system_unit()
+    owner.require(invocation[2] == os.getpid(), "Independent Web is not the system main process")
+    return invocation
+
+
+def observe_handoff_runtime(uid, gid):
+    invocation = observe_system_unit()
+    process = Path("/proc") / str(invocation[2])
+    owner.require((process / "cgroup").read_text() == "0::" + WEB_CGROUP + "\n",
+                  "Independent handoff cgroup mismatch")
+    status = dict(line.split(":", 1) for line in (process / "status").read_text().splitlines()
+                  if ":" in line)
+    owner.require(status.get("Uid", "").split() == [str(uid)] * 4
+                  and status.get("Gid", "").split() == [str(gid)] * 4
+                  and status.get("NoNewPrivs", "").strip() == "1"
+                  and all(re.fullmatch(r"0+", status.get(k, "").strip())
+                          for k in ("CapInh", "CapPrm", "CapEff", "CapAmb"))
+                  and observe_system_unit() == invocation,
+                  "Independent handoff runtime identity changed or unsafe")
+    return invocation
 
 
 def await_launch_record(edge, edge_expires, gid, invocation):
@@ -387,6 +410,68 @@ def enable(config, container, state, context, *, independent=False, ca=None):
     print("Run pnpm dev:off before formal acceptance or to close the developer edge.")
 
 
+def prepare_launch_handoff(config, container, state, context, ca):
+    # Edge operator prepares a private candidate, never publishes root authority.
+    # No Docker/Caddy mutation, process launch, role grant or approval issuance.
+    owner.private_dir(state)
+    edge = protected_public(EDGE_APPROVAL, 1024)
+    cid, baseline, ca_sha, _, edge_expires, uid, gid = parse_edge_approval(
+        edge, os.getuid(), int(time.time()), operator=True)
+    record = json.loads((state / "record.json").read_text())
+    owner.require(record.get("independent_enrollment") is True
+                  and record.get("config") == str(config)
+                  and record.get("container") == cid == owner.mounted(config, container),
+                  "Independent handoff does not match operator state")
+    original = (state / "Caddyfile.original").read_bytes()
+    snippet = record.get("snippet", "")
+    owner.require(re.fullmatch(r"/data/lanveriq-owner-dev-[a-f0-9]{32}\.caddy", snippet)
+                  and owner.digest(original) == record.get("original") == baseline
+                  and owner.digest(ca) == ca_sha, "Independent handoff baseline mismatch")
+    active = owner.render_development_enrollment(original, snippet)
+    owner.require(owner.digest(active) == record.get("active")
+                  and config.read_bytes() == active
+                  and owner.docker(container, "cat", "/etc/caddy/Caddyfile") == active,
+                  "Independent handoff active configuration mismatch")
+    proof_file = state / "proof.caddy"
+    proof_stat = proof_file.lstat()
+    owner.require(stat.S_ISREG(proof_stat.st_mode) and proof_stat.st_uid == os.getuid()
+                  and stat.S_IMODE(proof_stat.st_mode) == 0o600 and proof_stat.st_nlink == 1
+                  and proof_stat.st_size == 103, "Independent handoff proof metadata mismatch")
+    proof_bytes = proof_file.read_bytes()
+    proof = re.fullmatch(rb"header_up X-Lanveriq-Local-Probe-Edge ([a-f0-9]{64})\n", proof_bytes)
+    owner.require(proof and owner.docker(container, "cat", snippet) == proof_bytes,
+                  "Independent handoff proof mismatch")
+    require_independent_edge(container, cid, original, ca)
+    owner.require(owner.ports(443, True) and owner.ports(8443, True) and owner.ports(3100, False)
+                  and owner.development_negative(context, next_ready=False),
+                  "Independent handoff requires waiting runtime and closed business probe")
+    invocation = observe_handoff_runtime(uid, gid)
+    now = int(time.time())
+    expiry = min(now + 120, edge_expires)
+    data = ("schema_version=2\npurpose=development-web-launch\n"
+            + "edge_sha256=" + owner.digest(edge) + "\n"
+            + "boot_id=" + invocation[0] + "\ninvocation_id=" + invocation[1]
+            + "\nmain_pid=" + str(invocation[2]) + "\nsnippet=" + snippet
+            + "\nactive_sha256=" + owner.digest(active) + "\nproof=" + proof.group(1).decode("ascii")
+            + "\nnot_before_unix=" + str(now) + "\nexpires_unix=" + str(expiry) + "\n").encode("ascii")
+    parse_launch_approval(data, edge, edge_expires, now, invocation)
+    owner.require(protected_public(EDGE_APPROVAL, 1024) == edge
+                  and protected_public(EDGE_CA, 16384) == ca
+                  and observe_handoff_runtime(uid, gid) == invocation
+                  and time.time() < expiry, "Independent handoff observation changed")
+    # One immutable candidate per invocation in the already private state.
+    # Retain prior candidates for review; never overwrite or expose proof.
+    target = state / ("launch-" + invocation[1] + ".candidate")
+    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "wb") as stream:
+        stream.write(data)
+        stream.flush()
+        os.fsync(stream.fileno())
+    print("PASS: Private launch candidate prepared; independent root review/publication required")
+    print("Candidate path: " + str(target))
+    print("No launch approval was published.")
+
+
 def serve(config, container, state, context, *, independent=False, ca=None):
     owner.require(not independent, "Independent Web must use its separately approved runtime")
     owner.private_dir(state)
@@ -444,10 +529,12 @@ def serve(config, container, state, context, *, independent=False, ca=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("enable", "serve", "disable"))
+    parser.add_argument("action", choices=("enable", "serve", "disable", "prepare-launch"))
     parser.add_argument("--independent-enrollment", action="store_true",
                         help="Separately approved independent closed baseline only")
     args = parser.parse_args()
+    owner.require(args.action != "prepare-launch" or args.independent_enrollment,
+                  "Launch handoff requires explicit independent mode")
     owner.require(os.getuid() != 0 and not os.environ.get("CI") and
                   os.environ.get("GITHUB_ACTIONS") != "true", "Non-root local developer only")
     os.umask(0o077)
@@ -473,6 +560,9 @@ def main():
     context, ca = independent_context() if independent else (ssl.create_default_context(cafile=settings["ca"]),None)
     if args.action == "enable":
         enable(config, container, state, context, independent=independent, ca=ca)
+    elif args.action == "prepare-launch":
+        owner.require(state.exists(), "Independent edge is not configured")
+        prepare_launch_handoff(config, container, state, context, ca)
     elif args.action == "disable":
         owner.require(owner.ports(3100, False), "Stop Next.js first")
         owner.recover(config, container, state, context, daily=True)

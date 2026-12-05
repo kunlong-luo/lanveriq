@@ -85,6 +85,94 @@ jobs:
           [[ "$second" =~ ^[0-9a-f]{32}:[0-9a-f]{32}:[1-9][0-9]*$ ]]
           test "$first" != "$second"
           echo "PASS: actual system manager invocation and previous launch rejection"
+      - name: Publish a synthetic protected launch and revoke the real system cgroup
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_OS" = Linux
+          test "$(id -u)" != 0
+          unit=lanveriq-web-enrollment.service
+          authority=/etc/lanveriq-web
+          launch="$authority/enrollment-development-launch.properties"
+          test "$(systemctl show --property=LoadState --value "$unit" || true)" = not-found
+          test ! -e "$authority" && test ! -L "$authority"
+          work="$(mktemp -d)"
+          created=0
+          cleanup() {
+            sudo -n systemctl stop "$unit" >/dev/null 2>&1 || true
+            if [[ "$created" == 1 ]]; then
+              sudo -n rm -f -- "$launch" "$authority/.fixture-pending"
+              sudo -n rmdir -- "$authority"
+            fi
+            rm -rf -- "$work"
+          }
+          trap cleanup EXIT
+          sudo -n mkdir -m 0755 -- "$authority"
+          created=1
+          # The actual service stays non-root. Root only installs/removes the
+          # fixed synthetic record and controls its transient unit.
+          cat > "$work/probe.py" <<'PY'
+          import importlib.util, os, signal, subprocess, sys, time
+          from pathlib import Path
+          work = Path(sys.argv[1])
+          spec = importlib.util.spec_from_file_location("dev", Path("apps/web/tools/local-dev.py"))
+          dev = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(dev)
+          invocation = dev.observe_system_launch()
+          edge = b"synthetic edge for protected publication"
+          snippet = "/data/lanveriq-owner-dev-" + "e"*32 + ".caddy"
+          active = dev.owner.digest(dev.owner.render_development_enrollment(dev.owner.development_baseline(), snippet))
+          now = int(time.time())
+          candidate = ("schema_version=2\npurpose=development-web-launch\nedge_sha256="+dev.owner.digest(edge)
+                      +"\nboot_id="+invocation[0]+"\ninvocation_id="+invocation[1]
+                      +"\nmain_pid="+str(invocation[2])+"\nsnippet="+snippet
+                      +"\nactive_sha256="+active+"\nproof="+"f"*64
+                      +"\nnot_before_unix="+str(now)+"\nexpires_unix="+str(now+60)+"\n").encode("ascii")
+          (work/"candidate").write_bytes(candidate)
+          (work/"waiting").touch()
+          raw, proof, expiry = dev.await_launch_record(edge, now+60, os.getgid(), invocation)
+          assert raw == candidate and proof == "f"*64 and expiry == now+60
+          # Deliberately ignore graceful termination in both main and child;
+          # a different session/process group must still die with the cgroup.
+          signal.signal(signal.SIGTERM, signal.SIG_IGN)
+          child = subprocess.Popen(["/usr/bin/sleep","90"], start_new_session=True, close_fds=True)
+          (work/"pids").write_text(str(os.getpid())+"\n"+str(child.pid)+"\n")
+          (work/"accepted").touch()
+          while True:
+              time.sleep(1)
+          PY
+          sudo -n systemd-run --quiet --unit="$unit" --collect \
+            --service-type=exec --uid="$(id -u)" --gid="$(id -g)" \
+            --working-directory="$PWD" --property=Slice=system.slice \
+            --property=Restart=no --property=KillMode=control-group \
+            --property=SendSIGKILL=yes --property=Delegate=no \
+            --property=NoNewPrivileges=yes --property=RuntimeMaxSec=15min \
+            --property=TimeoutStopSec=5s /usr/bin/python3 "$work/probe.py" "$work"
+          for i in $(seq 1 40); do test -f "$work/waiting" && break; sleep 0.25; done
+          test -f "$work/waiting"
+          test ! -e "$work/accepted" && test ! -e "$launch"
+          # Actual protected file, atomic rename from root-owned staging file.
+          sudo -n install -o root -g "$(id -g)" -m 0640 -- "$work/candidate" "$authority/.fixture-pending"
+          sudo -n mv -T --no-clobber -- "$authority/.fixture-pending" "$launch"
+          test ! -e "$authority/.fixture-pending"
+          for i in $(seq 1 40); do test -f "$work/accepted" && break; sleep 0.25; done
+          test -f "$work/accepted"
+          mapfile -t pids < "$work/pids"
+          test "${#pids[@]}" = 2
+          for pid in "${pids[@]}"; do
+            [[ "$pid" =~ ^[1-9][0-9]*$ ]]
+            test "$(cat "/proc/$pid/cgroup")" = "0::/system.slice/$unit"
+          done
+          sudo -n rm -- "$launch"
+          sudo -n systemctl stop "$unit"
+          for i in $(seq 1 40); do
+            if ! test -e "/proc/${pids[0]}" && ! test -e "/proc/${pids[1]}"; then break; fi
+            sleep 0.25
+          done
+          for pid in "${pids[@]}"; do test ! -e "/proc/$pid"; done
+          test ! -e "$launch"
+          test ! -d "/sys/fs/cgroup/system.slice/$unit"
+          echo "PASS: actual protected publication and root cgroup stop including detached child"
       - name: Adapt actual Caddy 2.11.9 syntax in disposable container (no host network)
         run: |
           set -euo pipefail
