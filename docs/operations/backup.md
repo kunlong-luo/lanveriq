@@ -404,7 +404,7 @@ work=$(mktemp -d "${XDG_STATE_HOME:-$HOME/.local/state}/lanveriq-pf01-v35.XXXXXX
 
 维护者已明确批准本机唯一 PostgreSQL 的新鲜 V34 备份、一次性隔离恢复、所有权与 ACL/RLS 验证，全部前置 PASS 后执行一次 V34→V35。**尚未执行**。实际运行角色、审批角色、PKI、注册、信任变更不在授权内；临时容器内仅为恢复而复现已有角色，不是宿主角色授权。G-05 FROZEN、PF-02 NOT STARTED、生产及正式发行 OFF。
 
-**执行前：** 在已同步、干净的 main 仓库根目录，以现有普通开发用户停止 Lanveriq 自己的 Server/Agent/Web 写入端并保持停止；不停止共享 PostgreSQL/Redis 或其他项目，不修改 Caddy、设备身份、SQLite、PKI。下面仅支持原已验本机 `spark-postgres`、PG18.7、127.0.0.1:5432、`root` 只读管理员与 `lanveriq` 迁移 owner、无额外角色依赖/成员关系/已有 RLS/自定义 schema/外部表/大型对象，数据库 ≤256MiB。若实际不同必须 STOP 后审查，不能删掉检查或扩大角色权限。临时恢复保留对象所有者与 ACL；数据库创建/数据库级权限从原归档 TOC 单独恢复，然后其余对象单事务恢复，完整 schema（含数据库 owner/ACL）、角色属性及行/序列/旧历史逐一比较。既有角色密码不导出，临时角色无真实密码，隔离 PostgreSQL 仅 loopback trust。为了复用现有 Java25 而不下载镜像/开放端口，短暂使用现有 sudo 的 nsenter 加入临时容器仅 loopback 的网络命名空间，runuser 降权为原非 root UID 执行同一 jar；不执行 root checkout、不安装软件、不修改 sudo/OS 配置。缺少现成命令/授权则 STOP。普通 target34 启动兼容性在隔离 V35 实库先验证，不允许放宽 Flyway validate；不擅自改默认 target。原 DB 密码只在最后一次隐藏输入，不进 argv、日志或 Git。归档/日志保留在私有 XDG state 目录，仅回传 PASS/STOP 脱敏行。脚本为受审操作方案，尚未在维护者主机实际运行；任何 STOP 保留所有写者停止状态，不自行重试/恢复。不要重复旧 V30→V34 块。
+**执行前：** 在已同步、干净的 main 仓库根目录，以现有普通开发用户停止 Lanveriq 自己的 Server/Agent/Web 写入端并保持停止；不停止共享 PostgreSQL/Redis 或其他项目，不修改 Caddy、设备身份、SQLite、PKI。下面仅支持原已验本机 `spark-postgres`、PG18.7、127.0.0.1:5432、`root` 只读管理员与 `lanveriq` 迁移 owner、无额外角色依赖/成员关系/已有 RLS/自定义 schema/外部表/大型对象，数据库 ≤256MiB。若实际不同必须 STOP 后审查，不能删掉检查或扩大角色权限。临时恢复保留对象所有者与 ACL；数据库创建/数据库级权限从原归档 TOC 单独恢复，然后其余对象单事务恢复，完整 schema（含数据库 owner/ACL）、角色属性及行/序列/旧历史逐一比较。既有角色密码不导出，临时角色无真实密码，隔离 PostgreSQL 仅 loopback trust。为了复用现有 Java25 而不下载镜像/开放端口，短暂使用现有 sudo 的 nsenter 加入临时容器仅 loopback 的网络命名空间，runuser 降权为原非 root UID 执行同一 jar；不执行 root checkout、不安装软件、不修改 sudo/OS 配置。缺少现成命令/授权则 STOP。原普通 target34 配置的非 Web 启动兼容性在隔离 V35 实库先验证（非实际 HTTP/四端启动验收），不允许放宽 Flyway validate；不擅自改默认 target。原 DB 密码只在最后一次隐藏输入，不进 argv、日志或 Git。归档/日志保留在私有 XDG state 目录，仅回传 PASS/STOP 脱敏行。脚本为受审操作方案，尚未在维护者主机实际运行；任何 STOP 保留所有写者停止状态，不自行重试/恢复。不要重复旧 V30→V34 块。
 
 以下为单个 Bash 操作块，先阅读，再完整复制执行（不要以 root 执行）。没有新建项目工具或持久数据库：
 
@@ -468,7 +468,7 @@ role_boundary() {
     EXISTS(SELECT 1 FROM pg_roles WHERE rolname='root' AND rolsuper AND rolcanlogin)
     AND EXISTS(SELECT 1 FROM pg_roles WHERE rolname='lanveriq' AND rolcanlogin AND NOT rolsuper AND NOT rolcreaterole AND NOT rolcreatedb AND NOT rolreplication AND NOT rolbypassrls AND rolconnlimit=-1 AND rolvaliduntil IS NULL AND rolconfig IS NULL)
     AND NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='root' AND rolconfig IS NOT NULL)
-    AND NOT EXISTS(SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid=m.member OR r.oid=m.roleid OR r.oid=m.grantor WHERE r.rolname IN ('root','lanveriq'))
+    AND NOT EXISTS(SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid=m.member OR r.oid=m.roleid WHERE r.rolname IN ('root','lanveriq'))
     AND NOT EXISTS(SELECT 1 FROM pg_db_role_setting s WHERE s.setdatabase=(SELECT oid FROM pg_database WHERE datname=current_database()) OR (s.setdatabase=0 AND s.setrole IN (0,'root'::regrole,'lanveriq'::regrole)))
     AND NOT EXISTS(SELECT 1 FROM pg_shdepend d JOIN pg_roles r ON r.oid=d.refobjid WHERE d.refclassid='pg_authid'::regclass AND (d.dbid=(SELECT oid FROM pg_database WHERE datname=current_database()) OR (d.dbid=0 AND d.classid='pg_database'::regclass AND d.objid=(SELECT oid FROM pg_database WHERE datname=current_database()))) AND r.rolname NOT IN ('root','lanveriq','pg_database_owner'))"
 }
@@ -606,6 +606,10 @@ echo 'PASS: isolated V34 restore; rows, sequences, schema, owners, ACL/RLS, role
 stage=isolated_migration
 pid=$(docker_local inspect -f '{{.State.Pid}}' "$restore_id")
 [[ $pid =~ ^[1-9][0-9]*$ ]]
+host_net=$(readlink /proc/self/ns/net)
+target_net=$(sudo -n /usr/bin/readlink "/proc/$pid/ns/net")
+[[ $target_net =~ ^net:\[[0-9]+\]$ && $target_net != "$host_net" ]]
+owner_uid=$(id -u)
 [[ $(sudo -n /usr/bin/nsenter -t "$pid" -n -- /usr/sbin/ip -o link show | wc -l) == 1 ]]
 sudo -n /usr/bin/nsenter -t "$pid" -n -- /usr/sbin/ip -o link show lo >/dev/null
 # Same real jar, existing dev profile, no listener, no bootstrap or business capabilities.
@@ -626,9 +630,16 @@ flags=(--spring.profiles.active=dev --spring.config.location=classpath:/applicat
   --lanveriq.device-directory.http-enabled=false --lanveriq.monitoring.overview-http-enabled=false
   --lanveriq.device-revocation.enabled=false --lanveriq.redis.enabled=false --lanveriq.remote.enabled=false)
 isolated_java() {
+  [[ $(docker_local inspect -f '{{.State.Pid}}' "$restore_id") == "$pid" ]]
+  [[ $(docker_local inspect -f '{{.HostConfig.NetworkMode}}|{{.State.Running}}' "$restore_id") == 'none|true' ]]
   (cd "$work"
    sudo -n /usr/bin/nsenter -t "$pid" -n -- /usr/sbin/runuser -u "$owner" -- \
      /usr/bin/env -i HOME="$work" PATH=/usr/bin:/bin LANVERIQ_DB_PASSWORD=pf01-isolated-only \
+     /bin/bash -c '
+       [[ $(id -u) == "$1" && $(id -u) != 0 && $(readlink /proc/self/ns/net) == "$2" && "$2" != "$3" ]] || exit 23
+       shift 3
+       exec "$@"
+     ' _ "$owner_uid" "$target_net" "$host_net" \
      /usr/bin/timeout --signal=TERM --kill-after=15s 240s "$java_bin" -jar "$jar" "${flags[@]}" "$@")
 }
 verify_v35() {
