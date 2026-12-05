@@ -31,6 +31,15 @@ EDGE_APPROVAL = Path("/etc/lanveriq-web/enrollment-development-edge.properties")
 EDGE_CA = Path("/etc/lanveriq-web/enrollment-development-console-ca.crt")
 LAUNCH_APPROVAL = Path("/etc/lanveriq-web/enrollment-development-launch.properties")
 RUNTIME_PATH = "/usr/local/bin:/usr/bin:/bin"
+WEB_UNIT = "lanveriq-web-enrollment.service"
+WEB_CGROUP = "/system.slice/" + WEB_UNIT
+SYSTEM_LAUNCH_PROPERTIES = {
+    "Id": WEB_UNIT, "ControlGroup": WEB_CGROUP, "Slice": "system.slice",
+    "Transient": "yes", "Type": "exec", "ActiveState": "active", "SubState": "running",
+    "Restart": "no", "KillMode": "control-group", "SendSIGKILL": "yes",
+    "Delegate": "no", "NoNewPrivileges": "yes",
+    "RuntimeMaxUSec": "15min", "TimeoutStopUSec": "5s",
+}
 
 
 def protected_file(path, limit, *, private_gid=None):
@@ -85,20 +94,67 @@ def parse_edge_approval(data, uid, now, *, operator=False):
     return cid.decode(), baseline.decode(), ca.decode(), materials.decode(), int(end), web, gid
 
 
-def parse_launch_approval(data, edge, edge_expires, now):
+def observe_system_launch():
+    # Read the system manager, not an inherited INVOCATION_ID, user manager,
+    # PID supplied by a caller, or a runtime-writable replay marker.
+    owner.require(Path("/proc/self/cgroup").read_text() == "0::" + WEB_CGROUP + "\n",
+                  "Independent Web must be the fixed system service")
+    props = (*SYSTEM_LAUNCH_PROPERTIES, "InvocationID", "MainPID")
+    result = subprocess.run(
+        ["/usr/bin/systemctl", "--system", "--no-pager", "show",
+         "--property=" + ",".join(props), WEB_UNIT],
+        env={"PATH": "/usr/bin:/bin", "LANG": "C", "LC_ALL": "C"},
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        timeout=3, check=True, close_fds=True)
+    owner.require(len(result.stdout) <= 8192, "Independent Web system observation oversized")
+    rows = [line.split("=", 1) for line in result.stdout.decode("ascii").splitlines()]
+    owner.require(all(len(row) == 2 for row in rows) and len(rows) == len(props),
+                  "Independent Web system observation malformed")
+    values = dict(rows)
+    owner.require(set(values) == set(props)
+                  and all(values.get(k) == v for k, v in SYSTEM_LAUNCH_PROPERTIES.items())
+                  and values.get("MainPID") == str(os.getpid())
+                  and re.fullmatch(r"[a-f0-9]{32}", values.get("InvocationID", ""))
+                  and values["InvocationID"] != "0" * 32,
+                  "Independent Web system invocation or containment mismatch")
+    boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip().replace("-", "")
+    owner.require(re.fullmatch(r"[a-f0-9]{32}", boot) and boot != "0" * 32,
+                  "Independent Web boot identity malformed")
+    return boot, values["InvocationID"], os.getpid()
+
+
+def await_launch_record(edge, edge_expires, gid, invocation):
+    # A root operator may publish only after systemd has assigned the actual
+    # invocation. Wait only for absence, not for malformed/stale approvals.
+    deadline = time.monotonic() + min(120, max(0, edge_expires - time.time()))
+    while time.monotonic() < deadline and time.time() < edge_expires:
+        try:
+            launch = protected_file(LAUNCH_APPROVAL, 1024, private_gid=gid)
+        except FileNotFoundError:
+            time.sleep(0.25)
+            continue
+        proof, expires = parse_launch_approval(launch, edge, edge_expires, int(time.time()), invocation)
+        return launch, proof, expires
+    raise RuntimeError("Independent Web launch publication absent or expired")
+
+
+def parse_launch_approval(data, edge, edge_expires, now, invocation):
     # Root attests the active configuration and private Caddy proof after
     # operator validation. The runtime receives neither Docker nor owner state.
-    pattern = (rb"schema_version=1\npurpose=development-web-launch\n"
+    pattern = (rb"schema_version=2\npurpose=development-web-launch\n"
                rb"edge_sha256=([a-f0-9]{64})\n"
+               rb"boot_id=([a-f0-9]{32})\ninvocation_id=([a-f0-9]{32})\n"
+               rb"main_pid=([1-9][0-9]{0,9})\n"
                rb"snippet=(/data/lanveriq-owner-dev-[a-f0-9]{32}\.caddy)\n"
                rb"active_sha256=([a-f0-9]{64})\nproof=([a-f0-9]{64})\n"
                rb"not_before_unix=([0-9]{1,12})\nexpires_unix=([0-9]{1,12})\n")
     match = re.fullmatch(pattern, data)
     owner.require(match is not None, "Independent launch approval malformed")
-    edge_hash, snippet, active, proof, start, end = match.groups()
+    edge_hash, boot, invocation_id, pid, snippet, active, proof, start, end = match.groups()
     expected = owner.render_development_enrollment(owner.development_baseline(),
                                                    snippet.decode("ascii"))
-    owner.require(edge_hash.decode() == owner.digest(edge)
+    owner.require((boot.decode(), invocation_id.decode(), int(pid)) == invocation
+                  and edge_hash.decode() == owner.digest(edge)
                   and active.decode() == owner.digest(expected)
                   and int(start) <= now < int(end) <= edge_expires
                   and 0 < int(end)-int(start) <= 900,
@@ -135,7 +191,7 @@ def require_unprivileged_runtime(uid, gid):
                       "Independent Web inherited a control descriptor")
 
 
-def require_live_launch(edge, launch, ca, uid, gid, expires):
+def require_live_launch(edge, launch, ca, uid, gid, expires, invocation):
     # Re-open the protected records, including their metadata, on every check.
     # Removal, replacement, permission change, or expiry stops this launch.
     now = int(time.time())
@@ -145,12 +201,13 @@ def require_live_launch(edge, launch, ca, uid, gid, expires):
                   and protected_public(EDGE_CA, 16384) == ca and now < expires,
                   "Independent launch approval withdrawn, changed or expired")
     _, _, _, _, edge_expires, _, _ = parse_edge_approval(current_edge, uid, now)
-    parse_launch_approval(current_launch, current_edge, edge_expires, now)
+    parse_launch_approval(current_launch, current_edge, edge_expires, now, invocation)
 
 
 def run_independent_web(pnpm, env, validate):
     # Keep the unprivileged supervisor alive rather than exec-replacing it.
-    # This is cooperative local shutdown, not an OS-enforced security boundary.
+    # The fixed system unit additionally owns the cgroup lifecycle. The
+    # polling callback itself is not an atomic business revocation boundary.
     def stop(_signum, _frame):
         raise KeyboardInterrupt
 
@@ -193,8 +250,8 @@ def serve_independent():
     _, baseline, ca_sha, _, edge_expires, uid, gid = parse_edge_approval(
         edge, os.getuid(), int(time.time()))
     require_unprivileged_runtime(uid, gid)
-    launch = protected_file(LAUNCH_APPROVAL, 1024, private_gid=gid)
-    proof, expires = parse_launch_approval(launch, edge, edge_expires, int(time.time()))
+    invocation = observe_system_launch()
+    launch, proof, expires = await_launch_record(edge, edge_expires, gid, invocation)
     context, ca = independent_context()
     owner.require(owner.digest(owner.development_baseline()) == baseline
                   and owner.digest(ca) == ca_sha, "Independent launch CA/baseline mismatch")
@@ -220,7 +277,8 @@ def serve_independent():
                   "Independent checkout requires existing locked dependencies")
     pnpm = shutil.which("pnpm", path=RUNTIME_PATH)
     owner.require(pnpm is not None, "Independent Web needs pnpm on the fixed runtime PATH")
-    require_live_launch(edge, launch, ca, uid, gid, expires)
+    require_live_launch(edge, launch, ca, uid, gid, expires, invocation)
+    owner.require(observe_system_launch() == invocation, "Independent system invocation changed")
     require_unprivileged_runtime(uid, gid)
     env.update(LANVERIQ_LOCAL_DEV="1", LANVERIQ_LOCAL_DEV_PROOF=proof,
                LANVERIQ_LOCAL_DEV_ENROLLMENT="1", LANVERIQ_LOCAL_DEV_ENROLLMENT_EXPIRES=str(expires),
@@ -230,7 +288,7 @@ def serve_independent():
                LANVERIQ_LOCAL_DEV_CA_SHA256=owner.digest(ca))
     print("PASS: Independent Web runtime preconditions; no Docker management in runtime", flush=True)
     os.chdir(web)
-    run_independent_web(pnpm, env, lambda: require_live_launch(edge, launch, ca, uid, gid, expires))
+    run_independent_web(pnpm, env, lambda: require_live_launch(edge, launch, ca, uid, gid, expires, invocation))
 
 
 def independent_context():

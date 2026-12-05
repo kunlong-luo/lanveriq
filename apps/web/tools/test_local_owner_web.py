@@ -165,17 +165,56 @@ class OwnerTests(unittest.TestCase):
             dev.parse_edge_approval(record,1001,100,operator=True)
         snippet="/data/lanveriq-owner-dev-"+"e"*32+".caddy"
         active=owner.digest(owner.render_development_enrollment(owner.development_baseline(),snippet))
-        launch=("schema_version=1\npurpose=development-web-launch\nedge_sha256="+owner.digest(record)
+        invocation=("1"*32,"2"*32,1234)
+        launch=("schema_version=2\npurpose=development-web-launch\nedge_sha256="+owner.digest(record)
+                +"\nboot_id="+invocation[0]+"\ninvocation_id="+invocation[1]+"\nmain_pid=1234"
                 +"\nsnippet="+snippet+"\nactive_sha256="+active+"\nproof="+"f"*64+
                 "\nnot_before_unix=110\nexpires_unix=200\n").encode("ascii")
-        self.assertEqual(dev.parse_launch_approval(launch,record,220,110),("f"*64,200))
+        self.assertEqual(dev.parse_launch_approval(launch,record,220,110,invocation),("f"*64,200))
         for bad,edge,now in ((launch,record,200),(launch,record,109),
                              (launch,record+b"\n",110),
                              (launch.replace(active.encode(),b"0"*64),record,110),
                              (launch.replace(b"expires_unix=200",b"expires_unix=221"),record,110),
+                             (launch.replace(b"schema_version=2",b"schema_version=1"),record,110),
                              (launch+b"proof="+b"0"*64+b"\n",record,110)):
             with self.assertRaises(RuntimeError):
-                dev.parse_launch_approval(bad,edge,220,now)
+                dev.parse_launch_approval(bad,edge,220,now,invocation)
+        for foreign in (("3"*32,invocation[1],1234),(invocation[0],"4"*32,1234),
+                        (invocation[0],invocation[1],1235)):
+            with self.assertRaises(RuntimeError):
+                dev.parse_launch_approval(launch,record,220,110,foreign)
+
+    def test_system_launch_rejects_foreign_cgroup_and_unsafe_manager_properties(self):
+        spec = importlib.util.spec_from_file_location("dev", Path(__file__).with_name("local-dev.py"))
+        dev = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(dev)
+        props = dict(dev.SYSTEM_LAUNCH_PROPERTIES, InvocationID="2"*32, MainPID="1234")
+        def read(path):
+            if str(path)=="/proc/self/cgroup":
+                return "0::"+dev.WEB_CGROUP+"\n"
+            if str(path)=="/proc/sys/kernel/random/boot_id":
+                return "11111111-1111-1111-1111-111111111111\n"
+            raise AssertionError(str(path))
+        def response(values):
+            return Mock(stdout=("".join(k+"="+v+"\n" for k,v in values.items())).encode("ascii"))
+        with patch.object(dev.Path,"read_text",autospec=True,side_effect=read), \
+             patch.object(dev.os,"getpid",return_value=1234), \
+             patch.object(dev.subprocess,"run",return_value=response(props)) as run:
+            self.assertEqual(dev.observe_system_launch(),("1"*32,"2"*32,1234))
+            self.assertEqual(run.call_args.args[0][:4],["/usr/bin/systemctl","--system","--no-pager","show"])
+            self.assertEqual(run.call_args.kwargs["timeout"],3)
+            for key,value in (("MainPID","1235"),("InvocationID","0"*32),
+                              ("Restart","always"),("KillMode","process"),
+                              ("Delegate","yes"),("Transient","no"),("NoNewPrivileges","no"),
+                              ("RuntimeMaxUSec","infinity"),("TimeoutStopUSec","infinity")):
+                run.return_value=response(dict(props,**{key:value}))
+                with self.subTest(key=key), self.assertRaises(RuntimeError):
+                    dev.observe_system_launch()
+        with patch.object(dev.Path,"read_text",return_value="0::/user.slice/foreign\n"), \
+             patch.object(dev.subprocess,"run") as run:
+            with self.assertRaises(RuntimeError):
+                dev.observe_system_launch()
+            run.assert_not_called()
 
     def test_independent_operator_cannot_exec_next_or_touch_docker_from_serve(self):
         spec = importlib.util.spec_from_file_location("dev", Path(__file__).with_name("local-dev.py"))
