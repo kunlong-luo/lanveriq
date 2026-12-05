@@ -3,12 +3,12 @@
 import {useEffect,useRef,useState} from 'react';
 import {Card,CardHeader,CardTitle,CardDescription,CardContent} from './components/ui/card';
 import {ConsoleSelect} from './components/ui/console-select';
-import {createStagedEnrollment,type EnrollmentSelection,type EnrollmentCursor,type EnrollmentReview,type EnrollmentReceipt,type PreparedEnrollment,publicLeafHandoff,type PublicLeafHandoff} from './lib/staged-enrollment';
+import {createStagedEnrollment,type EnrollmentSelection,type EnrollmentCursor,type EnrollmentReview,type EnrollmentReceipt,type PreparedEnrollment,isPublicLeafHandoffInput,publicLeafHandoff,type PublicLeafHandoff} from './lib/staged-enrollment';
 
 const ORIGIN='https://console.lanveriq.internal';
 
-/** Only mounted by an explicitly authorized isolated console candidate.
- * The normal App Router and owner read-only console remain inert.
+/** Mounted only by the explicitly authorized isolated or independent development
+ * console. The ordinary disconnected preview and read-only console remain inert.
  */
 export function StagedEnrollmentPanel({principal,requireDevelopment=false}:{
   principal:string;requireDevelopment?:boolean;
@@ -131,16 +131,22 @@ export function StagedEnrollmentPanel({principal,requireDevelopment=false}:{
     void run(c=>c.review(selected,selection?.developmentApprovalRequired===true),value=>{setReview(value);setMessage('已获取公有 CSR，须由独立审核方签名。');});
   }
   function register(){
-    if(!review||!pem.current||(requireDevelopment&&!selection?.developmentApprovalRequired))return;
-    const reviewed=review;const publicLeaf=pem.current.value.trim();clearReview();
+    if(controller.current||!review||!pem.current||(requireDevelopment&&!selection?.developmentApprovalRequired))return;
+    const reviewed=review;const publicLeaf=pem.current.value.trim();
+    if(selection?.developmentApprovalRequired&&!isPublicLeafHandoffInput(publicLeaf)){
+      setMessage('需要单张规范编码的公有叶证书；不能包含证书链或私钥。未发送登记请求，请修正材料。');
+      return;
+    }
+    clearReview();
     void run(async c=>{
       const receipt=await c.register(reviewed,publicLeaf,selection?.developmentApprovalRequired===true);
       const material=await publicLeafHandoff(publicLeaf,receipt.fingerprint);
       return {receipt,material};
     },({receipt:value,material})=>{
       setSelection(null);setDevice('');setGroup('');
-      setMessage('证书已登记，等待设备 mTLS 激活。指纹：'+value.fingerprint);
       const remaining=Math.min(300000,Date.parse(value.expiresAt)-Date.now());
+      setMessage(material&&remaining>0?'证书已登记，等待设备 mTLS 激活。指纹：'+value.fingerprint:
+        '服务器已确认登记，但当前无法生成有效交付材料。请核对登记与独立批准状态，不要重复登记。指纹：'+value.fingerprint);
       if(material&&remaining>0){
         setHandoff(material);
         handoffExpiry.current=setTimeout(clearHandoff,remaining);
@@ -153,7 +159,7 @@ export function StagedEnrollmentPanel({principal,requireDevelopment=false}:{
       <button type="button" className="secondary-action" disabled={busy} onClick={()=>load()}>加载授权设备组与待审核设备</button>
       <p role="status">{message}</p>
       {selection&&<div className="login-fields" aria-label="注册分页">
-        <p>{selection.developmentApprovalRequired?'独立开发会话：签发、配对、审核、登记和激活均须各自独立限时批准；无批准不会回退到普通注册。':'每页最多 100 个授权组及当前组页内 100 台待审设备。实时授权与到期状态可能变化；翻页清除原选择、凭据与审核结果。'}</p>
+        <p>{selection.developmentApprovalRequired?'独立开发会话：签发、配对、审核、登记、激活和关闭均须各自独立限时批准；关闭由独立离线入口执行。无批准不会回退到普通注册。':'每页最多 100 个授权组及当前组页内 100 台待审设备。实时授权与到期状态可能变化；翻页清除原选择、凭据与审核结果。'}</p>
         {selection.groupsTruncated&&<button type="button" className="secondary-action" disabled={busy}
           onClick={()=>load({groupsAfter:selection.groups[selection.groups.length-1].id})}>下一页设备组</button>}
         {selection.pendingTruncated&&<button type="button" className="secondary-action" disabled={busy}
@@ -190,7 +196,7 @@ export function StagedEnrollmentPanel({principal,requireDevelopment=false}:{
           {requireDevelopment&&<p>SPKI SHA-256：{review.spkiSha256}</p>}
           <label htmlFor="pf01-public-csr">公有 CSR</label>
           <textarea id="pf01-public-csr" readOnly value={review.publicPem} rows={5}/>
-          <label htmlFor="pf01-public-leaf">独立审核后签名的公有证书链（不含私钥）</label>
+          <label htmlFor="pf01-public-leaf">{selection.developmentApprovalRequired?'独立审核后签名的单张公有叶证书（不含私钥）':'独立审核后签名的公有证书链（不含私钥）'}</label>
           <textarea id="pf01-public-leaf" ref={pem} rows={5} maxLength={32768} autoComplete="off"/>
           <button type="button" className="primary-action" disabled={busy} onClick={register}>登记已审核证书</button></>}
       </section>}

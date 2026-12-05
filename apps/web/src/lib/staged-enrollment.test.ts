@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {createStagedEnrollment,publicLeafHandoff} from './staged-enrollment';
+import {createStagedEnrollment,isPublicLeafHandoffInput,publicLeafHandoff} from './staged-enrollment';
 import type {BrowserFetch} from './staged-console-read';
 const origin='https://console.lanveriq.internal';
 const id='00000000-0000-7000-8000-000000000001';
@@ -150,6 +150,35 @@ describe('PF-01 staged console enrollment transport',()=>{
     for(const invalid of [pem+pem,pem.replace('AQID','AQIE'),pem.replace('AQID','AQID='),pem+'PRIVATE KEY','x'.repeat(16385)])
       await expect(publicLeafHandoff(invalid,fingerprint)).resolves.toBeNull();
     await expect(publicLeafHandoff(pem,'0'.repeat(64))).resolves.toBeNull();
+  });
+  it('rejects unusable independent leaf material before any session or registration request',async()=>{
+    const review={deviceId:id,groupId:id,publicPem:'public CSR',csrSha256:'a'.repeat(64),spkiSha256:'b'.repeat(64)};
+    const pem='-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n';
+    const fingerprint='039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81';
+    const a=stub([]);
+    const client=createStagedEnrollment(origin,origin,'synthetic',a.fetcher);
+    for(const invalid of [pem+pem,pem.replace('AQID','AQID='),pem.replace('AQID','!'),pem+'PRIVATE KEY',
+      pem.replace('AQID','A'.repeat(16384))]){
+      expect(isPublicLeafHandoffInput(invalid)).toBe(false);
+      await expect(client.register(review,invalid,true)).rejects.toThrow();
+    }
+    expect(a.calls).toHaveLength(0);
+    expect(isPublicLeafHandoffInput(pem)).toBe(true);
+    expect(isPublicLeafHandoffInput(pem.replace(/\n/g,'\r\n'))).toBe(true);
+    const receipt={deviceId:id,fingerprint,expiresAt:'2030-01-01T00:00:00Z'};
+    const confirmed=json(receipt,201);confirmed.headers.set('X-Lanveriq-Enrollment-Mode','development');
+    const b=stub([session(),json({csrfToken:'synthetic-csrf'}),confirmed,session()]);
+    await expect(createStagedEnrollment(origin,origin,'synthetic',b.fetcher)
+      .register(review,pem,true)).resolves.toEqual(receipt);
+    expect(b.calls[2]).toMatchObject({init:{method:'POST',body:JSON.stringify({
+      csr_sha256:review.csrSha256,certificate_chain_pem:pem
+    }),headers:{'X-Lanveriq-Enrollment-Mode':'development','X-CSRF-TOKEN':'synthetic-csrf'}}});
+    expect(b.calls).toHaveLength(4);
+    // Ordinary scoped transport still delegates chain validation to Server.
+    const c=stub([session(),json({csrfToken:'synthetic-csrf'}),json(receipt,201),session()]);
+    await expect(createStagedEnrollment(origin,origin,'synthetic',c.fetcher)
+      .register(review,pem+pem,false)).resolves.toEqual(receipt);
+    expect(c.calls).toHaveLength(4);
   });
   it('rejects a changed principal after issuance without returning a token',async()=>{
     const a=stub([session(),json({csrfToken:'synthetic-csrf'}),json({token:'secret'},201),json({login:'other'})]);

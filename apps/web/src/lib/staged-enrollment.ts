@@ -18,26 +18,36 @@ export type PreparedEnrollment = {
 type CertificateReceipt = { deviceId: string; fingerprint: string; expiresAt: string };
 export type PublicLeafHandoff = { fingerprint: string; pem: string };
 
-// A digest check only binds public bytes to the already-confirmed server
-// receipt. It does NOT authenticate the independently approved issuer or
-// authorize the Agent to import anything. No private key or trust root.
-export async function publicLeafHandoff(pem: string, fingerprint: string): Promise<PublicLeafHandoff|null> {
-  if (!digest(fingerprint) || pem.length > 32768 || pem.includes('PRIVATE KEY')) return null;
-  // Agent's current importer supports one leaf, not a chain. Never silently
-  // discard intermediates and pretend that the remaining leaf is usable.
-  const normalized = pem.replace(/\r\n/g,'\n').trimEnd()+'\n';
-  if (normalized.length > 16384) return null;
-  const match = /^-----BEGIN CERTIFICATE-----\n([A-Za-z0-9+/=\n]+)\n-----END CERTIFICATE-----\n$/.exec(normalized);
+// The ordinary Agent importer accepts one canonical public leaf, not a chain.
+// Shape and digest checks are not PKIX, approval, or authorization.
+function parsePublicLeaf(pem:string): {pem:string;bytes:Uint8Array<ArrayBuffer>}|null {
+  if (pem.length>32768 || pem.includes('PRIVATE KEY')) return null;
+  const normalized=pem.replace(/\r\n/g,'\n').trimEnd()+'\n';
+  if (normalized.length>16384) return null;
+  const match=/^-----BEGIN CERTIFICATE-----\n([A-Za-z0-9+/=\n]+)\n-----END CERTIFICATE-----\n$/.exec(normalized);
   if (!match) return null;
   try {
-    const encoded = match[1].replace(/\n/g,'');
-    const decoded = atob(encoded);
-    if (!decoded.length || btoa(decoded) !== encoded) return null;
-    const bytes = Uint8Array.from(decoded, c=>c.charCodeAt(0));
-    const actual = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
+    const encoded=match[1].replace(/\n/g,'');
+    const decoded=atob(encoded);
+    if (!decoded.length || btoa(decoded)!==encoded) return null;
+    return {pem:normalized,bytes:Uint8Array.from(decoded,c=>c.charCodeAt(0))};
+  } catch { return null; }
+}
+
+export function isPublicLeafHandoffInput(pem:string):boolean {
+  return parsePublicLeaf(pem)!==null;
+}
+
+// Bind the exact public bytes to a confirmed server receipt; never infer issuer
+// trust or silently discard intermediates to create a usable-looking handoff.
+export async function publicLeafHandoff(pem:string,fingerprint:string):Promise<PublicLeafHandoff|null> {
+  if (!digest(fingerprint)) return null;
+  const leaf=parsePublicLeaf(pem);
+  if (!leaf) return null;
+  try {
+    const actual=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',leaf.bytes)),
       b=>b.toString(16).padStart(2,'0')).join('');
-    if (actual !== fingerprint) return null;
-    return {fingerprint,pem:normalized};
+    return actual===fingerprint?{fingerprint,pem:leaf.pem}:null;
   } catch { return null; }
 }
 
@@ -196,6 +206,8 @@ export function createStagedEnrollment(expectedOrigin: string, browserOrigin: st
           !pem.startsWith('-----BEGIN CERTIFICATE-----') ||
           !pem.trimEnd().endsWith('-----END CERTIFICATE-----') || pem.includes('PRIVATE KEY'))
         throw new Error('Invalid public certificate');
+      if (development&&!isPublicLeafHandoffInput(pem))
+        throw new Error('Independent Agent requires one canonical public leaf');
       const r = object(await request('/api/v1/devices/'+review.deviceId+'/client-certificates',201,
         {csr_sha256:review.csrSha256,certificate_chain_pem:pem},undefined,development));
       if (r.deviceId!==review.deviceId || !digest(r.fingerprint) ||
