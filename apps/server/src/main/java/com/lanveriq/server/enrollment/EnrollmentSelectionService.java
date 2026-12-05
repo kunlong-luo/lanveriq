@@ -122,6 +122,30 @@ public class EnrollmentSelectionService {
     }
 
     /**
+     * Read-only preparation, not issuance or approval publication. The same
+     * independently pinned DB runtime, baseline, authenticated actor and empty
+     * group must be observed again before consuming the prepared verifier.
+     */
+    DevelopmentEnrollmentApproval.Baseline requireDevelopmentIssuePreparation(UUID group) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+            throw closeDenied();
+        }
+        var baseline=DevelopmentEnrollmentApproval.current().orElseThrow(EnrollmentSelectionService::closeDenied);
+        if (!baseline.group().equals(group)) throw closeDenied();
+        requireApprovedDevelopmentRuntime();
+        requireApprovedDevelopmentBaseline();
+        if (DevelopmentEnrollmentApproval.current().filter(baseline::equals).isEmpty()
+                || !Boolean.TRUE.equals(manager.createNativeQuery("""
+                    SELECT clock_timestamp()>=to_timestamp(:start)
+                       AND clock_timestamp()+interval '300 seconds'<to_timestamp(:end)
+                    """).setParameter("start",baseline.notBefore())
+                    .setParameter("end",baseline.expires()).getSingleResult())) throw closeDenied();
+        requireApprovedDevelopmentRuntime();
+        return baseline;
+    }
+
+    /**
      * Internal first-issue precondition. Join the caller's existing writable
      * READ COMMITTED transaction; never create a short-lived reservation.
      * Parent row locks conflict with foreign-key key-share locks for new

@@ -5,13 +5,13 @@
 -- restricted roles, RLS/ACL and independent NOLOGIN function owner.
 -- This migration is intentionally restricted to the canonical application
 -- schema; never modify public tables from a custom-schema Flyway rehearsal.
-DO $
+DO $pf01_schema$
 BEGIN
     IF current_schema() IS DISTINCT FROM 'public' THEN
         RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='trusted authority requires canonical public schema';
     END IF;
 END;
-$;
+$pf01_schema$;
 CREATE SCHEMA pf01_authority;
 REVOKE ALL ON SCHEMA pf01_authority FROM PUBLIC;
 
