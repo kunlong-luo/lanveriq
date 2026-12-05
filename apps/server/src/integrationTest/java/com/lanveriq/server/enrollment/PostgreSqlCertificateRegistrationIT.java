@@ -1303,6 +1303,7 @@ class PostgreSqlCertificateRegistrationIT {
         String password="disposable-pf01-runtime-only";
         String approver="pf01_product_approver", arbiter="pf01_product_arbiter";
         String approverPassword="synthetic-approver-"+UUID.randomUUID();
+        String legacy="pf01_product_legacy", legacyPassword="synthetic-legacy-"+UUID.randomUUID();
         UUID[] scope=createEmptyDevelopmentScope();
         List<String> authorityFunctions=List.of("ready()","safe_role(oid,boolean)","publish()","revoke()",
                 "consume()","check_claim()","check_audit()","check_new_business()","claim_admitted(uuid,text)");
@@ -1316,6 +1317,10 @@ class PostgreSqlCertificateRegistrationIT {
                     "CREATE ROLE pf01_runtime_synthetic LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD 'disposable-pf01-runtime-only'",
                     "CREATE ROLE "+approver+" LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '"+approverPassword+"'",
                     "CREATE ROLE "+arbiter+" NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS",
+                    "CREATE ROLE "+legacy+" LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '"+legacyPassword+"'",
+                    "GRANT USAGE ON SCHEMA public TO "+legacy,
+                    "GRANT SELECT(id,group_id,created_by),INSERT(token_sha256,group_id,policy_notice_version,expires_at,created_by) ON enrollment_tokens TO "+legacy,
+                    "GRANT SELECT(id) ON users,device_groups TO "+legacy,
                     "GRANT USAGE,CREATE ON SCHEMA pf01_authority TO "+arbiter,
                     "GRANT SELECT ON ALL TABLES IN SCHEMA pf01_authority TO "+arbiter,
                     "GRANT INSERT ON pf01_authority.terminal TO "+arbiter,
@@ -1383,9 +1388,29 @@ class PostgreSqlCertificateRegistrationIT {
             assertThrows(AccessDeniedException.class,()->rt.executeWithoutResult(ignored->
                     sel.requireActiveDevelopmentRowSecurity()));
             transaction().executeWithoutResult(ignored->manager.createNativeQuery("""
-                    SELECT pf01_authority.install_scope_policies(CAST(:runtime AS name),CAST(:arbiter AS name),ARRAY[]::name[])
-                    """).setParameter("runtime",role).setParameter("arbiter",arbiter).getSingleResult());
+                    SELECT pf01_authority.install_scope_policies(CAST(:runtime AS name),CAST(:arbiter AS name),ARRAY[CAST(:legacy AS name)])
+                    """).setParameter("runtime",role).setParameter("arbiter",arbiter).setParameter("legacy",legacy).getSingleResult());
             rt.executeWithoutResult(ignored->sel.requireActiveDevelopmentRowSecurity());
+            // A named legacy principal keeps its original ACL and can write
+            // its ordinary scope, never the independently reserved group.
+            try(var old=java.sql.DriverManager.getConnection(postgres.getJdbcUrl(),legacy,legacyPassword);
+                var st=old.createStatement()) {
+                try(var rows=st.executeQuery("SELECT id FROM users WHERE id='"+adminId+"'")) {
+                    assertTrue(rows.next());
+                }
+                old.setAutoCommit(false);
+                String oldInsert="INSERT INTO enrollment_tokens(token_sha256,group_id,policy_notice_version,expires_at,created_by) VALUES(decode(repeat('d7',32),'hex'),";
+                assertEquals(1,st.executeUpdate(oldInsert+"'"+groupId+"',1,clock_timestamp()+interval '5 minutes','"+adminId+"')"));
+                old.rollback();
+                assertEquals("42501",assertThrows(java.sql.SQLException.class,()->st.executeUpdate(
+                        oldInsert+"'"+scope[1]+"',1,clock_timestamp()+interval '5 minutes','"+adminId+"')")).getSQLState());
+                old.rollback();
+                assertEquals("42501",assertThrows(java.sql.SQLException.class,()->st.executeUpdate(
+                        oldInsert+"'"+groupId+"',1,clock_timestamp()+interval '5 minutes','"+scope[0]+"')")).getSQLState());
+                old.rollback();
+                assertEquals("42501",assertThrows(java.sql.SQLException.class,()->st.executeQuery("SELECT password_hash FROM users")).getSQLState());
+                old.rollback();
+            }
             assertThrows(AccessDeniedException.class,()->rt.executeWithoutResult(ignored->
                     sel.requireRestrictedDevelopmentRuntime("other_runtime")));
             assertThrows(AccessDeniedException.class,()->transaction().executeWithoutResult(ignored->
@@ -1452,7 +1477,89 @@ class PostgreSqlCertificateRegistrationIT {
                 assertEquals(0L,trustedTerminalCount(issue.approvalId()));
                 transaction().executeWithoutResult(ignored->manager.createNativeQuery(
                         "GRANT INSERT(principal_id,resource_id,device_group_id,action,outcome,recorded_at) ON admin_access_log TO pf01_runtime_synthetic").executeUpdate());
-                token=issueTx.get();
+                long expiredEnd=Instant.now().getEpochSecond()-1;
+                assertEquals("42501",assertThrows(java.sql.SQLException.class,()->
+                        publishTrustedApproval(authority,role,issue,developmentApprovalId(),"issue",
+                                expiredEnd-30,expiredEnd,"jsonb_build_object('token_verifier',CAST(? AS text))",
+                                java.util.HexFormat.of().formatHex(secret.verifier()))).getSQLState());
+                // Test the migrated product arbitration itself using the
+                // existing real JDBC issue staging helper, not prototype DDL.
+                try(var db=java.sql.DriverManager.getConnection(postgres.getJdbcUrl(),role,password)) {
+                    String verifier=java.util.HexFormat.of().formatHex(secret.verifier());
+                    db.setAutoCommit(false);
+                    authority.setAutoCommit(false);
+                    try(var st=db.createStatement()){st.execute("SET lock_timeout='500ms'");}
+                    db.commit();
+                    try(var st=authority.createStatement()){st.execute("SET lock_timeout='500ms'");}
+                    authority.commit();
+                    try {
+                        var revokeFirst=persistableIssue(scope,developmentApprovalId());
+                        String v1="e1".repeat(32);
+                        publishTrustedApproval(authority,role,revokeFirst,revokeFirst.approvalId(),"issue",
+                                revokeFirst.notBefore(),revokeFirst.expires(),"jsonb_build_object('token_verifier',CAST(? AS text))",v1);
+                        authority.commit();
+                        stageTrustedRevocation(authority,revokeFirst.approvalId());
+                        assertEquals("55P03",assertThrows(java.sql.SQLException.class,()->
+                                submitAuthorityIssue(db,revokeFirst,revokeFirst.baseline().uid(),v1)).getSQLState());
+                        authority.commit();
+                        assertEquals("42501",assertThrows(java.sql.SQLException.class,()->
+                                submitAuthorityIssue(db,revokeFirst,revokeFirst.baseline().uid(),v1)).getSQLState());
+                        assertEquals(0L,developmentIssueCount(revokeFirst.approvalId()));
+                        assertEquals(1L,trustedTerminalCount(revokeFirst.approvalId(),"revoke"));
+
+                        var rollbackFirst=persistableIssue(scope,developmentApprovalId());
+                        String v2="e2".repeat(32);
+                        publishTrustedApproval(authority,role,rollbackFirst,rollbackFirst.approvalId(),"issue",
+                                rollbackFirst.notBefore(),rollbackFirst.expires(),"jsonb_build_object('token_verifier',CAST(? AS text))",v2);
+                        authority.commit();
+                        stageAuthorityIssue(db,rollbackFirst,rollbackFirst.baseline().uid(),v2);
+                        try {
+                            assertEquals("55P03",assertThrows(java.sql.SQLException.class,()->
+                                    stageTrustedRevocation(authority,rollbackFirst.approvalId())).getSQLState());
+                        } finally {authority.rollback();db.rollback();}
+                        assertEquals(0L,trustedTerminalCount(rollbackFirst.approvalId()));
+                        assertEquals(0L,developmentIssueCount(rollbackFirst.approvalId()));
+                        stageTrustedRevocation(authority,rollbackFirst.approvalId());
+                        authority.commit();
+                        assertEquals("42501",assertThrows(java.sql.SQLException.class,()->
+                                submitAuthorityIssue(db,rollbackFirst,rollbackFirst.baseline().uid(),v2)).getSQLState());
+
+                        // A committed independent tuple is necessary, even
+                        // with the exact scope and otherwise valid receipt.
+                        assertEquals("42501",assertThrows(java.sql.SQLException.class,()->
+                                submitAuthorityIssue(db,issue,issue.baseline().uid(),"e3".repeat(32))).getSQLState());
+                        assertEquals(0L,developmentGroupTokenCount(scope[1]));
+                        stageAuthorityIssue(db,issue,issue.baseline().uid(),verifier);
+                        try {
+                            assertEquals("55P03",assertThrows(java.sql.SQLException.class,()->
+                                    stageTrustedRevocation(authority,issue.approvalId())).getSQLState());
+                        } finally {authority.rollback();db.rollback();}
+                        assertEquals(0L,trustedTerminalCount(issue.approvalId()));
+                        assertEquals(0L,developmentGroupTokenCount(scope[1]));
+                    } finally {
+                        authority.rollback();db.rollback();
+                        authority.setAutoCommit(true);
+                    }
+                }
+                // The positive commit remains on the actual JPA path.
+                // Keep its terminal row uncommitted while the independent
+                // approver attempts revocation, then commit that exact issue.
+                authority.setAutoCommit(false);
+                try {
+                    token=rt.execute(ignored->{
+                        UUID issued=issueTx.get();
+                        try {
+                            assertEquals("55P03",assertThrows(java.sql.SQLException.class,()->
+                                    stageTrustedRevocation(authority,issue.approvalId())).getSQLState());
+                        } finally {
+                            try {authority.rollback();}
+                            catch(java.sql.SQLException failure) {throw new IllegalStateException(failure);}
+                        }
+                        return issued;
+                    });
+                } finally {authority.rollback();authority.setAutoCommit(true);}
+                assertEquals(1L,trustedTerminalCount(issue.approvalId(),"consume"));
+                assertEquals(0L,trustedTerminalCount(issue.approvalId(),"revoke"));
             } finally { SecurityContextHolder.clearContext(); }
             var keys=syntheticP256Keys();
             var csr=new CertificateSigningRequestValidator().validate(syntheticP256Csr(keys));
@@ -1580,7 +1687,7 @@ class PostgreSqlCertificateRegistrationIT {
                 for(String table:policyTables) {
                     var policies=manager.createNativeQuery("""
                             SELECT policyname FROM pg_policies WHERE schemaname='public' AND tablename=:table
-                              AND (policyname LIKE 'pf01_runtime_%' OR policyname='pf01_arbiter_read')
+                              AND (policyname LIKE 'pf01_runtime_%' OR policyname LIKE 'pf01_legacy_%' OR policyname='pf01_arbiter_read')
                             """).setParameter("table",table).getResultList();
                     for(Object policy:policies) manager.createNativeQuery("DROP POLICY "+policy+" ON public."+table).executeUpdate();
                     manager.createNativeQuery("ALTER TABLE public."+table+" DISABLE ROW LEVEL SECURITY").executeUpdate();
@@ -1589,6 +1696,19 @@ class PostgreSqlCertificateRegistrationIT {
                         "ALTER FUNCTION pf01_authority."+f+" OWNER TO "+postgres.getUsername()).executeUpdate();
             });
         }
+    }
+
+    private void stageTrustedRevocation(java.sql.Connection issuer,UUID approval) throws java.sql.SQLException {
+        try(var st=issuer.prepareStatement("INSERT INTO pf01_authority.revocation(approval_id) VALUES(?)")) {
+            st.setObject(1,approval);
+            assertEquals(1,st.executeUpdate());
+        }
+    }
+
+    private long trustedTerminalCount(UUID approval,String decision) {
+        return ((Number)manager.createNativeQuery("""
+                SELECT count(*) FROM pf01_authority.terminal WHERE approval_id=:id AND decision=:decision
+                """).setParameter("id",approval).setParameter("decision",decision).getSingleResult()).longValue();
     }
 
     private long trustedTerminalCount(UUID approval) {

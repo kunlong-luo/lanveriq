@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.*;
         "lanveriq.enrollment.console-http-enabled",
         "lanveriq.client-cert-registration.enabled"}, havingValue = "true")
 public final class ConsoleEnrollmentRestController {
+    public static final String PREPARE_HEADER="X-Lanveriq-Enrollment-Prepare";
     private final AuthenticatedEnrollmentTokenIssuer tokens;
     private final ReviewedDeviceCertificateRegistrationService registration;
     private final long noticeVersion;
@@ -127,7 +128,7 @@ public final class ConsoleEnrollmentRestController {
     @ApiResponse(responseCode = "429", description = "Enrollment rate limit", content = @Content)
     @ApiResponse(responseCode = "413", description = "Missing or oversized fixed-length body", content = @Content)
     @PostMapping(path = "/api/v1/enrollments", consumes = MediaType.APPLICATION_JSON_VALUE,
-            produces = MediaType.APPLICATION_JSON_VALUE)
+            produces = MediaType.APPLICATION_JSON_VALUE, headers="!"+PREPARE_HEADER)
     ResponseEntity<IssueReceipt> issue(HttpServletRequest transport,@RequestBody IssueRequest request) {
         if (request == null || request.groupId() == null) throw new IllegalArgumentException("Group required");
         DevelopmentEnrollmentHttpMode.requireConsoleMode(environment,transport);
@@ -138,6 +139,26 @@ public final class ConsoleEnrollmentRestController {
         var response=ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore());
         if (development) response.header(DevelopmentEnrollmentHttpMode.HEADER,"development");
         return response.body(new IssueReceipt(issued.id(),issued.plaintext(),noticeVersion,issued.lifetime().toSeconds()));
+    }
+
+    // Same protected POST perimeter, never an alternate ordinary issue path.
+    // The discriminator can only request preparation; it cannot enable mode
+    // or convey approval. The response contains no token or approval ID.
+    @io.swagger.v3.oas.annotations.Hidden
+    @PostMapping(path="/api/v1/enrollments",consumes=MediaType.APPLICATION_JSON_VALUE,
+            produces=MediaType.APPLICATION_JSON_VALUE,headers=PREPARE_HEADER)
+    ResponseEntity<EnrollmentTokenIssuer.PreparedIssue> prepareIssue(
+            HttpServletRequest transport,@RequestBody IssueRequest request) {
+        var values=Collections.list(transport.getHeaders(PREPARE_HEADER));
+        if (values.size()!=1 || !"1".equals(values.getFirst())
+                || !DevelopmentEnrollmentHttpMode.enabled(environment))
+            throw new AccessDeniedException("Development preparation not authorized");
+        if (request==null || request.groupId()==null) throw new IllegalArgumentException("Group required");
+        DevelopmentEnrollmentHttpMode.requireConsoleMode(environment,transport);
+        DevelopmentEnrollmentHttpMode.require(environment,transport,DevelopmentEnrollmentHttpMode.Route.CONSOLE);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .header(DevelopmentEnrollmentHttpMode.HEADER,"development")
+                .body(tokens.prepareApprovedDevelopment(request.groupId(),noticeVersion,Duration.ofMinutes(5)));
     }
 
     @Operation(operationId = "reviewEnrollmentCsr", summary = "Read a scoped public CSR",

@@ -25,6 +25,10 @@ public final class AuthenticatedEnrollmentTokenIssuer {
         this.issuer = Objects.requireNonNull(issuer, "issuer");
     }
 
+    public EnrollmentTokenIssuer.PreparedIssue prepareApprovedDevelopment(UUID groupId,long noticeVersion,Duration ttl) {
+        return issuer.prepareDevelopmentIssue(groupId,noticeVersion,ttl);
+    }
+
     public EnrollmentTokenIssuer.IssuedToken issueApprovedDevelopment(UUID groupId,long noticeVersion,Duration ttl) {
         return issuer.issueApprovedDevelopment(groupId,noticeVersion,ttl);
     }

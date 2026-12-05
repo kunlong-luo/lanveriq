@@ -123,6 +123,26 @@ class ConsoleEnrollmentSecurityWebMvcTest {
         verifyNoInteractions(tokens, registration);
     }
 
+    @Test void preparationCannotEnableDevelopmentOrFallThroughToOrdinaryIssue() throws Exception {
+        UUID group=UUID.randomUUID();
+        var auth=admin();
+        String prepare=ConsoleEnrollmentRestController.PREPARE_HEADER;
+        mvc.perform(issue(group).header(prepare,"1").with(csrf()))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(issue(group).header(prepare,"1").with(authentication(auth)))
+                .andExpect(status().isForbidden());
+        for(String value:List.of("1","0","true","")) {
+            mvc.perform(issue(group).header(prepare,value).with(authentication(auth)).with(csrf()))
+                    .andExpect(status().isNotFound()).andExpect(content().string(""));
+        }
+        mvc.perform(issue(group).header(prepare,"1","1").with(authentication(auth)).with(csrf()))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/enrollments/selection").secure(true)
+                .header("Host","console.lanveriq.internal").header(prepare,"1").with(authentication(auth)))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(tokens,registration,selection);
+    }
+
     @Test void authorizedIssueUsesServerNoticeAndFixedTtlAndNoStore() throws Exception {
         UUID group = UUID.randomUUID();
         var issued = mock(EnrollmentTokenIssuer.IssuedToken.class);

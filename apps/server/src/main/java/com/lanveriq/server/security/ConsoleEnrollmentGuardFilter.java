@@ -32,6 +32,13 @@ final class ConsoleEnrollmentGuardFilter extends OncePerRequestFilter {
             response.setStatus(403);
             return;
         }
+        // Preparation is an explicit discriminator only on the existing
+        // protected issue POST. Never interpret it as a different operation.
+        if (request.getHeader(com.lanveriq.server.enrollment.ConsoleEnrollmentRestController.PREPARE_HEADER)!=null
+                && !("POST".equals(request.getMethod()) && "/api/v1/enrollments".equals(request.getRequestURI()))) {
+            response.setStatus(403);
+            return;
+        }
         // Cursor headers are positions for the single scoped selection GET.
         // They must not become alternate inputs to any enrollment mutation.
         if ((request.getHeader("X-Enrollment-Groups-After") != null
