@@ -1188,3 +1188,17 @@ PY
 ```
 
 结果判定：UID/GID 占用或 subordinate ID 区间冲突非零，必须保留停止状态并审查现有数字身份分配；即使只有容器进程也不得忽略。若需要重新分配已创建 Server 账户的数字 UID/GID，属于修订已创建身份，必须另行明确批准、核实其未使用/未绑定/无目录或凭据及旧数字身份文件归属；不改其他账户或容器，不采用 userdel -r/kill/chown 广泛扫描。后续未创建身份必须在分配前审查 NSS 用户组、实际进程 UID/GID（含 supplementary groups）、sub-ID、既有容器/挂载/持久文件所有者及未来重启碰撞风险，固定审定的新数字 ID，仍在创建后复核。若仅 linger 命中，不自动 disable-linger；先核其真实来源与使用。若无占用/linger或扫描不完整，原因仍未证实，先审查瞬态或扫描差异，不盲目重跑。实际 OS 仅部分创建，完整身份准备/peer/HBA NOT RUN；当前 LOCAL_OS_ID_COLLISION_REVIEW，71/100、PF-01 BLOCKED、G-05 FROZEN、PF-02未开始、生产/发行OFF。
+
+
+### K. 已证实容器数字 UID 冲突与统一身份分配修订（2026-12-05）
+
+9b6a180d 最终4/4 SUCCESS（docs #47512729415、RD-2 #47512729411、Next #47512729410、preview #47512729463）。维护者按J节报告 PF01_OS_COLLISION_DIAG=COLLECTED_READ_ONLY：Server 账户存在、密码锁定、HOME不存在、linger=false、NSS UID及主GID匹配各1；PROC_UID=1、PROC_GID=0、PROC_CONTAINER_CGROUP_UID=1、其他/宿主namespace匹配0、vanished/unresolved0；subUID/subGID区间冲突0；Web/Agent/Approver均ABSENT。根因已定位到创建后检测到一个 container cgroup 分类进程与新 Server 使用相同宿主可见数字 UID；不是 NSS 同名/重复、linger 或 GID 冲突。cgroup 类别不能证明具体容器归属或其持久资源，当前没有相关私有身份/挂载清单。原始自动 UID 分配缺少创建前有效数字身份审查，且 CI 的文档/源码门禁不证明宿主脚本实际可用。已收集证据足以收敛问题，不重复J节、I节原创建块、V35或ACL报告。
+
+**修订策略（仅方案，本次未授权修改已创建身份）：**
+
+- 保持 Server 锁定/nologin，不使用该 UID 启动进程、创建 HOME、交付凭据或发布 root批准。保留原账户名称、已创建记录；优先只修订 Server UID，当前 GID 未观察到运行进程碰撞，不自动更改 GID（仍须审查静态所有权和未来碰撞）。禁止删除后重建、增加第五个账户、复用被占用 UID、全局改 UID_MIN/GID_MIN、Docker userns remap 或修改既有容器配置。
+- 将四个身份作为同一组固定静态分配清单审查：新 UID/GID 必须在本机实际适用的正常静态分配区间内，避开系统保留、NSS 用户/组（含其他角色的 primary/supplementary group）、/proc 所有可见 real/effective/saved/fs UID/GID 与 Groups、sub-ID 区间、运行/停止的既有容器配置与 UID/GID 映射、镜像或服务既定身份以及可访问持久目录/挂载/文件所有权和数字ACL。仅核元数据，不读原业务/密钥内容，不扫描无关远程文件系统，不将数值/路径发到聊天；实际管理范围不能覆盖或映射不明即 STOP。不得把高位数字、连续号或 NSS 未使用直接视为安全。保留唯一受控分配清单与未来容器/服务重启风险审查；所有候选在任何新增/修改前一起校验、实际操作前重查并创建后复核。Web/Agent/Approver使用已审明确 UID/GID，不再让 useradd 默认挑号；四角色各自唯一私有组、原角色不变。
+- **现有冲突不能用普通 usermod 强制跨过。** [Ubuntu noble usermod](https://manpages.ubuntu.com/manpages/noble/man8/usermod.8.html)要求改变数字 UID 时原身份无运行进程，并可能自动调整 HOME/邮件所有权；[Docker UID/GID 映射](https://docs.docker.com/engine/security/rootless/uid-gid-mapping/)说明 namespace 映射和宿主文件权属需要分别审查。实际操作前由可信管理员核实精确冲突进程/容器、运行与持久文件/挂载、Server 新账户无自身会话/目录/邮件/任务/凭据或任何业务绑定；原容器/既有文件所有权必须保留。若冲突进程仍活动，正常 usermod 安全检查不能满足，先 STOP；不杀进程、不停容器、不直接编辑 passwd/shadow/group、不绕过 usermod 检查。仅在自然退出或维护者另行批准明确的容器维护窗口、原资源保护与恢复后，重查无旧 UID 进程才考虑标准账户工具修订。若无法安全获得窗口，保持 BLOCKED，另审局部替代路径，不扩大账户数或变更旧服务。
+- 一次集中修订批准应明确：只允许对刚创建且仍未使用的 Server 账户按上述已审分配修订 UID（必要 GID 必须明确另核），余三账户继续原已授权有限准备；先验证新/旧数字身份、完整私有基线与受控回收；修改后旧容器数字身份/旧文件 owner 保持不变。失败保持候选锁定并保留私有证据，不自动删除、强制重试或回迁 UID。只有所有前置通过，才完成原 I 节受限 HOME/XDG、有效权限筛选、实际 TCP peer 观察；原已批准 G1 HBA 仍要求真实独立保管、旧 trust 不可达、管理/备份/恢复边界全部通过。HBA 未实际改写。不能通过切 UID 或相同 TCP IP 推断独立操作员。
+
+**当前结论：** LOCAL_OS_NUMERIC_ID_REASSIGNMENT_APPROVAL；已确认真实冲突，尚未修订 Server UID/GID，余三身份不存在，完整 OS/peer/HBA NOT RUN。建议维护者仅追加批准修订刚创建 Server 身份及四角色显式分配；不包含停止其他容器/服务（若需要另批）、数据库角色/业务账号、GRANT/RLS、签发注册、安装覆盖、业务启动。下一批只在受控执行窗口内收集必要元数据并完成可行部分，若原进程不退即报告明确阻塞，不重复已完成诊断。工程评分71/100，PF-01 BLOCKED，G-05 FROZEN，PF-02未开始，生产/发行OFF。

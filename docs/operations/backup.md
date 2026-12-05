@@ -1134,3 +1134,5 @@ PY
 **2026-12-05 OS集中准备已授权：** [本机执行入口](../architecture/enrollment-bootstrap.md#i-已批准独立-os-集中准备的本机执行入口2026-12-05)限定四具名锁定账户、私有组及空通用目录，现有合格账号优先复用；保留私有UID/GID/peer与操作证据，失败保留精确已创建资源，不自动删除。仅原账号组、所选旧身份路径元数据、V35/HBA不变核对，非新备份。HBA本块固定NOT RUN（独立人员/完整旧trust与管理路径未验），后续沿用已授权G1；不重复迁移或覆盖原库。实际本机执行NOT RUN。
 
 **首次OS创建 STOP（2026-12-05）：** 维护者报告 63d3b0ca Server 账户已创建锁定，ACTIVE_OR_LINGER 停止于 HOME 前；不删除、不杀进程、不改现有 UID/GID、linger 或 HBA。按[数字身份冲突定位](../architecture/enrollment-bootstrap.md#j-首次-os-准备-stop-与数字身份冲突定位2026-12-05)仅窄只读查 UID/GID/linger/sub-ID，后续修订已创建身份须单独批准。V35 保持已验，不重复迁移；实际本机完整准备尚未完成。
+
+**数字 UID 冲突已证实（2026-12-05）：** 9b6a180d 4/4 SUCCESS；维护者报告 Server 锁定/HOME无/linger无/NSS唯一，1个container cgroup分类进程同UID，GID与sub-ID无碰撞，余三账户不存在。见[统一分配修订](../architecture/enrollment-bootstrap.md#k-已证实容器数字-uid-冲突与统一身份分配修订2026-12-05)。保持候选锁定，追加明确UID修订授权前不写账户；原UID仍有进程不强制usermod、不停容器、不直接改系统账号文件或广泛chown，若需维护窗口另批。后续四身份显式分配预审NSS/进程/subid/现有容器及持久文件权属，失败保留证据。HBA/DB权限均NOT RUN；V35不重跑。

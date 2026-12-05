@@ -516,6 +516,8 @@ G-05 恢复须重新获得独立图形 VM 范围与信任交接、真实产品�
 
 **2026-12-05 首次实际OS创建 STOP：** 63d3b0ca 最终4/4 SUCCESS（docs #47512327353、RD-2 #47512327356、Next #47512327305、preview #47512327265）；维护者报告 V35/候选名前置PASS、SERVER_ACCOUNT=CREATED_LOCKED、stage=account_creation ACTIVE_OR_LINGER STOP，HOME/XDG与其余三账户创建分支未运行，DB/HBA/PKI/业务NOT RUN。原guard合并UID占用/linger，具体根因尚未核实；自动UID分配前未核实际数字占用。既有[架构规范J](../architecture/enrollment-bootstrap.md#j-首次-os-准备-stop-与数字身份冲突定位2026-12-05)只读脱敏诊断候选存在性/锁/linger/NSS、真实proc UID/GID含groups、cgroup/namespace分类及sub-ID，禁止杀进程/忽略容器/删账户或盲重跑；若需修订刚创建的Server UID/GID另批且先审未绑定及持久文件/容器映射，后续分配前核数字占用。当前 LOCAL_OS_ID_COLLISION_REVIEW；仅Server部分创建，完整OS/peer/HBA未验，71/100、PF-01 BLOCKED、G-05 FROZEN、PF-02未开始、生产/发行OFF。
 
+**2026-12-05 实际数字UID冲突确认：** 9b6a180d 最终4/4 SUCCESS（docs #47512729415、RD-2 #47512729411、Next #47512729410、preview #47512729463）。维护者J节报告：Server已锁定、HOME/linger无、NSS UID/GID各1，PROC_UID1且CONTAINER_CGROUP_UID1，GID/宿主及其他分类0、sub-ID碰撞0、vanished/unresolved0，余三账户ABSENT。根因为自动UID与实际容器进程同号，具体容器归属/持久权属仍需受控窗口核实；不重复诊断/旧创建块。既有[架构K](../architecture/enrollment-bootstrap.md#k-已证实容器数字-uid-冲突与统一身份分配修订2026-12-05)明确四角色静态显式ID清单、NSS/proc所有身份/sub-ID/运行停止容器映射/持久owner与ACL及未来重启预审，Server优先仅修订UID，保持已锁定账户名。实际旧UID仍有进程不能强制usermod、直接编辑账号文件、停止现有容器、删除账号或改文件权属；若需原容器维护窗口另批。当前 LOCAL_OS_NUMERIC_ID_REASSIGNMENT_APPROVAL，追加仅Server未使用身份修订批准后再执行可行部分，余三沿用原授权；HBA仍待完整前置，DB/PKI/业务NOT RUN。71/100，PF-01 BLOCKED、G-05 FROZEN、PF-02未开始、生产/发行OFF。
+
 **阶段 3 集中验收执行顺序（V35 迁移限定 PASS；后续仍待独立授权）：**
 
 1. **集中验收前置（V35 本机迁移 PASS，独立部署待审）：** 固定功能 a168ccbe 与维护者报告 d04dcb50；保留私有归档/日志、同一已验 V35 数据库及原业务基线，不重复迁移/恢复或前置报告。实际独立 DB role/ACL/RLS、具名旧角色兼容、独立管理员/组、OS/PKI/TLS 与关闭恢复方案须单独批准，当前写者保持停止，不输出密码、令牌、私钥或原身份。
