@@ -22,7 +22,7 @@
 
 **2026-12-03 基础治理复评：** 单库/Redis/日志/目录、Gradle、Next/Orval 与私有 health（15c0289b、bd44396）CI SUCCESS，详见[目录审计](../governance/repository-layout-audit-2026-11-24.md)。不重复加分；真实共享实例、可信依赖、生产拓扑和独立签收仍缺。
 
-**PF-01 复评（2026-12-05）：** V31–V34、分层 DB-SCOPE、Agent/GPUI/离线关闭及限定本机 V34 PASS，历史 FAIL/STOP 保留。4a4dbe1a 同角色 16 表 RLS/列 ACL 6/6 SUCCESS；c64c96f2 正式 issue 竞争、准备入口负测、旧角色兼容 8/8 SUCCESS（PG18 #47470325745）；a096ac81 文档 4/4。df51384d 固定独立审批发布/撤回数据库入口及六动作测试提交，PG18 #47471625670 待验。实际操作员通道、普通入口联合、剩余负测和四端/本机收尾未闭合。默认 target=34，不执行宿主迁移/授权。详见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 与[固定前版](https://github.com/kunlong-luo/lanveriq/blob/a096ac8110cbcdb78e9537b6fa51817a114563eb/docs/planning/project-scorecard.md)；71/100、Gate 0/10 不加分。
+**PF-01 复评（2026-12-05）：** V31–V34、分层 DB-SCOPE、Agent/GPUI/离线关闭及限定本机 V34 PASS，历史 FAIL/STOP 保留。4a4dbe1a 同角色 16 表 RLS/列 ACL 6/6 SUCCESS；c64c96f2 正式 issue 竞争、准备入口负测、旧角色兼容 8/8 SUCCESS（PG18 #47470325745）；a096ac81 文档 4/4。df51384d 固定独立审批发布/撤回数据库入口及六动作测试提交，PG18 #47471625670 与 compile #47471625750 FAIL（测试缺 assertFalse 导入，数据库未运行）；修复 [32e55b99](https://github.com/kunlong-luo/lanveriq/commit/32e55b999838043a2e46cfd31ee7f32441d33270) 待复验。实际操作员通道、普通入口联合、剩余负测和四端/本机收尾未闭合。默认 target=34，不执行宿主迁移/授权。详见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 与[固定前版](https://github.com/kunlong-luo/lanveriq/blob/a096ac8110cbcdb78e9537b6fa51817a114563eb/docs/planning/project-scorecard.md)；71/100、Gate 0/10 不加分。
 
 **2026-12-02 优化规划：** 长期目标 90/100（18+14+20+14+10+14），非性能实测、非发行阈值；按 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[性能规范](../testing/strategy.md#performance)逐项取得证据。安装/安全需独立批准，当前仍 71/100。
 
