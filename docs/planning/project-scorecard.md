@@ -22,7 +22,7 @@
 
 **2026-12-03 基础治理复评：** 单库/Redis/日志/目录、Gradle、Next/Orval 与私有 health（15c0289b、bd44396）CI SUCCESS，详见[目录审计](../governance/repository-layout-audit-2026-11-24.md)。不重复加分；真实共享实例、可信依赖、生产拓扑和独立签收仍缺。
 
-**PF-01 复评（2026-12-05）：** V31–V34、分层 DB-SCOPE、Agent V2/GPUI/离线关闭及限定本机 V34 PASS；历史 FAIL/STOP 保留。V35 c4768bfc 7/7 SUCCESS（Batch A #47469193031），原宽权限 fixture；0b0963ae 文档 4/4 SUCCESS。4a4dbe1a 正式 16 表策略安装源码及同角色列 ACL 全链测试已提交，CI 待验；实际独立发布、普通入口、并发/撤回、旧角色兼容及四端/本机收尾仍未闭合。默认 target=34，不执行宿主迁移/授权。详见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 与[固定前版](https://github.com/kunlong-luo/lanveriq/blob/0b0963ae5582f55c1b9df95665c37ca7b727a7c3/docs/planning/project-scorecard.md)；不提前加分，71/100、Gate 0/10。
+**PF-01 复评（2026-12-05）：** V31–V34、分层 DB-SCOPE、Agent V2/GPUI/离线关闭及限定本机 V34 PASS；历史 FAIL/STOP 保留。V35 c4768bfc 7/7 SUCCESS，4a4dbe1a 同角色 16 表 RLS/精确列 ACL 六动作 6/6 SUCCESS（PG18 #47469791186），4ce41f10 文档 4/4。c64c96f2 正式准备分支及 V35 并发撤回/错绑/过期发布/旧角色测试提交，PG18 #47470325745 待验。独立批准发布通道、完整普通入口与四端/实际授权关闭仍未闭合。默认 target=34，不执行宿主迁移/授权。详见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 与[固定前版](https://github.com/kunlong-luo/lanveriq/blob/4ce41f10a71c5e3cae692fef7282648ceaae9da3/docs/planning/project-scorecard.md)；71/100、Gate 0/10 不加分。
 
 **2026-12-02 优化规划：** 长期目标 90/100（18+14+20+14+10+14），非性能实测、非发行阈值；按 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[性能规范](../testing/strategy.md#performance)逐项取得证据。安装/安全需独立批准，当前仍 71/100。
 
