@@ -15,7 +15,7 @@ use lanveriq_desktop_gpui_candidate::{IdleInterval, Page, PackageReview, ThemePr
 
 use lanveriq_desktop_gpui_candidate::review::{runtime_review_gates, Notice, runtime_diagnostic};
 use lanveriq_desktop_gpui_candidate::host_identity::HostIdentity;
-use lanveriq_desktop_gpui_candidate::runtime_metadata::{inspect_local_enrollment_recovery_detailed, inspect_runtime, import_local_reviewed_leaf, valid_public_handoff_input, prepare_local_enrollment, pair_local_enrollment, activate_local_enrollment};
+use lanveriq_desktop_gpui_candidate::runtime_metadata::{inspect_local_enrollment_recovery_detailed, inspect_runtime, import_local_reviewed_leaf, valid_public_handoff_input, prepare_local_enrollment, pair_local_enrollment, activate_local_enrollment, observe_prepared_handoff};
 use lanveriq_desktop_gpui_candidate::probe_channel::{ProbeState, SessionMode, session_mode, request_once, request_rehearsal_once, request_pairing_once, request_credential_once, request_lifecycle_once, request_recovery_once, request_input_pairing_once, valid_pairing_input};
 use lanveriq_desktop_gpui_candidate::enrollment_recovery::{RecoveryStatus, RecoveryView};
 use lanveriq_desktop_gpui_candidate::enrollment_rehearsal::Rehearsal;
@@ -50,6 +50,10 @@ struct Desktop {
     recovery: RecoveryView,
     ordinary_recovery: bool,
     ordinary_prepare: PairingState,
+    prepared_handoff: Option<String>,
+    handoff_checking: bool,
+    handoff_unconfirmed: bool,
+    handoff_generation: u64,
     ordinary_import: PairingState,
     ordinary_activation: PairingState,
     import_input: Option<Entity<InputState>>,
@@ -99,6 +103,10 @@ impl Desktop {
             recovery: RecoveryView::new(matches!(session, SessionMode::Recovery | SessionMode::Offline)),
             ordinary_recovery: session == SessionMode::Offline,
             ordinary_prepare: PairingState::new(session == SessionMode::Offline),
+            prepared_handoff: None,
+            handoff_checking: false,
+            handoff_unconfirmed: false,
+            handoff_generation: 0,
             ordinary_import: PairingState::new(session == SessionMode::Offline),
             ordinary_activation: PairingState::new(session == SessionMode::Offline),
             import_input: None,
@@ -113,6 +121,13 @@ impl Desktop {
             appearance,
             _appearance_subscription: subscription,
         }
+    }
+
+    fn clear_prepared_handoff(&mut self) {
+        self.handoff_generation = self.handoff_generation.wrapping_add(1);
+        self.handoff_checking = false;
+        self.handoff_unconfirmed = false;
+        self.prepared_handoff = None;
     }
 
     // Start the bounded masked editor only when its session is eligible.
@@ -312,6 +327,7 @@ impl Render for Desktop {
                     this.local_probe.invalidate();
                     this.enrollment_rehearsal.cancel();
                     if this.workspace.page() == Page::Enrollment {
+                        this.clear_prepared_handoff();
                         this.recovery.invalidate();
                         if this.ordinary_prepare != PairingState::Unavailable {
                             this.ordinary_prepare = PairingState::Consumed;
@@ -439,6 +455,7 @@ impl Render for Desktop {
                     .child(Button::new("recovery-clear").label("取消或清除结果")
                         .disabled(!recovery.can_cancel())
                         .on_click(cx.listener(|this, _, _, cx| {
+                            this.clear_prepared_handoff();
                             this.recovery.cancel();
                             cx.notify();
                         }))))
@@ -512,12 +529,56 @@ impl Render for Desktop {
                         .disabled(!prepare.can_cancel())
                         .on_click(cx.listener(|this, _, _, cx| {
                             let previous = this.ordinary_prepare;
+                            this.clear_prepared_handoff();
                             this.ordinary_prepare.cancel();
                             if matches!(previous, PairingState::Running | PairingState::Confirmed) {
                                 this.recovery.invalidate();
                             }
                             cx.notify();
                         })))));
+        }
+        if page == Page::Enrollment && self.ordinary_recovery
+            && self.recovery == RecoveryView::Observed(RecoveryStatus::PreparedCsr)
+            && self.pairing == PairingState::Ready {
+            content = content.child(panel(cx)
+                .child(section_title("独立配对审批交接"))
+                .child(hint("只读核对已准备的原身份，并向独立批准者交付公开摘要。摘要不是批准，不包含私钥、CSR 原文、令牌或本地路径。", cx))
+                .child(div().flex().flex_wrap().gap_2()
+                    .child(Button::new("prepared-handoff-observe").label("核验并显示准备摘要")
+                        .disabled(self.handoff_checking || self.prepared_handoff.is_some())
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if !this.ordinary_recovery || this.workspace.page() != Page::Enrollment
+                                || this.recovery != RecoveryView::Observed(RecoveryStatus::PreparedCsr)
+                                || this.pairing != PairingState::Ready || this.handoff_checking
+                                || this.prepared_handoff.is_some() { return; }
+                            this.clear_prepared_handoff();
+                            this.handoff_checking = true;
+                            let generation = this.handoff_generation;
+                            cx.notify();
+                            cx.spawn(async move |this, cx| {
+                                let result = cx.background_spawn(async { observe_prepared_handoff() }).await;
+                                this.update(cx, |this, cx| {
+                                    if this.handoff_generation != generation || !this.handoff_checking
+                                        || this.workspace.page() != Page::Enrollment
+                                        || this.recovery != RecoveryView::Observed(RecoveryStatus::PreparedCsr)
+                                        || this.pairing != PairingState::Ready { return; }
+                                    this.handoff_checking = false;
+                                    this.handoff_unconfirmed = result.is_none();
+                                    this.prepared_handoff = result;
+                                    cx.notify();
+                                }).ok();
+                            }).detach();
+                        })))
+                    .child(Button::new("prepared-handoff-clear").label("清除摘要")
+                        .disabled(!self.handoff_checking && !self.handoff_unconfirmed && self.prepared_handoff.is_none())
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.clear_prepared_handoff();
+                            cx.notify();
+                        }))))
+                .when(self.handoff_checking, |panel| panel.child(hint("正在进行一次本地只读核验…", cx)))
+                .when(self.handoff_unconfirmed, |panel| panel.child(hint("未取得有效摘要；请核对已批准 Agent 程序及原身份，不重新生成密钥。", cx)))
+                .when_some(self.prepared_handoff.clone(), |panel, value| panel.child(
+                    SelectableText::new("prepared-handoff-public-digests", value))));
         }
         if page == Page::Enrollment && self.pairing != PairingState::Unavailable {
             let pairing = self.pairing;
@@ -538,6 +599,7 @@ impl Render for Desktop {
                     .disabled(!allowed || !matches!(pairing, PairingState::Ready | PairingState::Consented))
                     .on_change(cx.listener(|this, checked: &bool, window, cx| {
                         if this.ordinary_recovery && this.recovery != RecoveryView::Observed(RecoveryStatus::PreparedCsr) { return; }
+                        if this.ordinary_recovery { this.clear_prepared_handoff(); }
                         this.pairing.consent(*checked);
                         if this.ordinary_recovery && *checked && this.pairing == PairingState::Consented
                             && this.pairing_input.is_none() {

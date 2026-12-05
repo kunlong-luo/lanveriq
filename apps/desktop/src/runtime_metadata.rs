@@ -339,6 +339,44 @@ pub fn import_local_reviewed_leaf(confirmed: bool, payload: String) -> crate::pa
     { Unconfirmed }
 }
 
+// Exact bounded public observation, not an approval or remote state.
+fn valid_prepared_handoff(raw: &str) -> bool {
+    if raw.len()>1024 { return false; }
+    let mut lines=raw.split('\n');
+    if lines.next()!=Some("schema_version=1")
+        || lines.next()!=Some("purpose=prepared-enrollment-observation") { return false; }
+    let uid=|line:Option<&str>, key:&str| line.and_then(|s|s.strip_prefix(key))
+        .and_then(|s|s.parse::<u32>().ok().filter(|n|*n>0&&*n<u32::MAX&&n.to_string()==s));
+    let Some(owner)=uid(lines.next(),"uid=") else { return false; };
+    let Some(original)=uid(lines.next(),"original_uid=") else { return false; };
+    if owner==original { return false; }
+    let Some(id)=lines.next().and_then(|s|s.strip_prefix("prepare_approval_id=")) else { return false; };
+    if id.len()!=36 || !id.bytes().enumerate().all(|(i,b)| {
+        if [8,13,18,23].contains(&i) { b==b'-' }
+        else { b.is_ascii_digit() || (b'a'..=b'f').contains(&b) }
+    }) || id.as_bytes()[14]!=b'7' || !b"89ab".contains(&id.as_bytes()[19]) { return false; }
+    for key in ["bundle_path_sha256=","csr_sha256=","spki_sha256="] {
+        if !lines.next().and_then(|s|s.strip_prefix(key)).is_some_and(|v|
+            v.len()==64 && v.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))) {
+            return false;
+        }
+    }
+    lines.next()==Some("") && lines.next().is_none()
+}
+
+/// Explicit read-only public digest handoff using the existing independently
+/// pinned status executable. No write approval, arbitrary command or path.
+pub fn observe_prepared_handoff() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        let data=trusted_agent_data_home(LocalEnrollmentAction::Status)?;
+        let result=bounded_query_inner(&["/usr/bin/lanveriq-agent","enrollment-prepared-handoff"],Some(data.as_os_str()))?;
+        valid_prepared_handoff(&result).then_some(result)
+    }
+    #[cfg(not(target_os = "linux"))]
+    { None }
+}
+
 fn decode_prepare_result(raw: &str) -> crate::pairing_session::PairingState {
     if raw == "CSR_PREPARED\n" { crate::pairing_session::PairingState::Confirmed }
     else { crate::pairing_session::PairingState::Unconfirmed }
@@ -447,6 +485,18 @@ pub fn inspect_runtime() -> (HostIdentity, RuntimeMetadata) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn prepared_handoff_accepts_only_exact_public_fields() {
+        let raw=format!("schema_version=1\npurpose=prepared-enrollment-observation\nuid=1000\noriginal_uid=1001\nprepare_approval_id=018f0000-0000-7000-8000-000000000001\nbundle_path_sha256={}\ncsr_sha256={}\nspki_sha256={}\n","a".repeat(64),"b".repeat(64),"c".repeat(64));
+        assert!(super::valid_prepared_handoff(&raw));
+        for invalid in [raw.replace("uid=1000","uid=0"),raw.replace("original_uid=1001","original_uid=1000"),
+            raw.replace("-7000-","-4000-"),raw.replace("csr_sha256=","token="),
+            raw.replace("a".repeat(64).as_str(),"A"),format!("{raw}secret=extra\n"),
+            raw.trim_end().to_string()] {
+            assert!(!super::valid_prepared_handoff(&invalid));
+        }
+    }
+
     use super::*;
     #[test]
     fn display_observation_preserves_strict_status_and_rejects_invalid_replies() {

@@ -109,6 +109,31 @@ pub fn prepare_local_identity(
     result.is_some()
 }
 
+/// Explicit read-only handoff for the independent approver. The fixed XDG
+/// bundle and its exact prepared lineage are reopened; no secret, CSR PEM,
+/// token, path, new approval or network operation is returned.
+pub fn prepared_local_handoff(data_home: Option<&OsStr>, home: Option<&OsStr>) -> Option<String> {
+    let owner = fs::metadata("/proc/self").ok()?.uid();
+    let bundle = local_bundle_path(data_home, home)?;
+    if owner == 0 || owner == u32::MAX || !existing_runtime_namespaces_absent(&bundle) {
+        return None;
+    }
+    prepared_handoff(&bundle)
+}
+
+fn prepared_handoff(bundle: &Path) -> Option<String> {
+    let (binding, _) = reopen_prepared_development(bundle).ok()?;
+    Some(format!(
+        "schema_version=1\npurpose=prepared-enrollment-observation\nuid={}\noriginal_uid={}\nprepare_approval_id={}\nbundle_path_sha256={}\ncsr_sha256={}\nspki_sha256={}\n",
+        binding.uid,
+        binding.original_uid,
+        binding.approval_id,
+        sha(bundle.as_os_str().as_bytes()),
+        binding.csr_sha256,
+        binding.spki_sha256
+    ))
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PairApproval {
@@ -388,6 +413,18 @@ mod tests {
         let (observed, pem) = reopen_prepared_development(&bundle).unwrap();
         assert_eq!(observed, binding);
         assert!(digest(&binding.csr_sha256) && digest(&binding.spki_sha256));
+        let handoff = prepared_handoff(&bundle).unwrap();
+        assert_eq!(
+            handoff,
+            format!(
+                "schema_version=1\npurpose=prepared-enrollment-observation\nuid={}\noriginal_uid={}\nprepare_approval_id={}\nbundle_path_sha256={}\ncsr_sha256={}\nspki_sha256={}\n",
+                owner, binding.original_uid, prep, sha(bundle.as_os_str().as_bytes()),
+                binding.csr_sha256, binding.spki_sha256
+            )
+        );
+        assert!(!handoff.contains("PRIVATE KEY") && !handoff.contains("CERTIFICATE REQUEST"));
+        assert!(!handoff.contains(bundle.to_str().unwrap()));
+        assert_eq!(fs::read(bundle.join("device-p256-private.pem")).unwrap(), key);
         assert!(
             prepare_development_identity(
                 &bundle,
@@ -406,6 +443,7 @@ mod tests {
             pem
         );
         assert!(reopen_prepared_development(&bundle).is_err());
+        assert!(prepared_handoff(&bundle).is_none());
         assert!(reserve_development_pair_attempt(&bundle, &binding, uuid::Uuid::now_v7()).is_err());
         assert_eq!(
             fs::read(bundle.join("device-p256-private.pem")).unwrap(),

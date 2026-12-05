@@ -39,6 +39,8 @@ struct Args {
 enum AgentCommand {
     /// Inspect the standard user-owned enrollment store, offline and read-only.
     EnrollmentStatus,
+    /// Observe only the public digests of the exact prepared enrollment identity.
+    EnrollmentPreparedHandoff,
     /// Inspect reviewed enrollment with current independent approval; offline only.
     EnrollmentReviewedStatus,
     /// Inspect independently approved historical acceptance only; offline and read-only.
@@ -117,6 +119,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     home.as_deref(),
                 );
                 println!("{}", status.code());
+                Ok(())
+            }
+            AgentCommand::EnrollmentPreparedHandoff => {
+                let data_home = std::env::var_os("XDG_DATA_HOME");
+                let home = std::env::var_os("HOME");
+                let descriptor = lanveriq_agent::enrollment_local_pair::prepared_local_handoff(
+                    data_home.as_deref(),
+                    home.as_deref(),
+                )
+                .ok_or("prepared identity observation not confirmed")?;
+                print!("{descriptor}");
                 Ok(())
             }
             AgentCommand::EnrollmentReviewedStatus => {
