@@ -22,7 +22,7 @@
 
 **2026-12-03 基础治理复评：** 单库/Redis/日志/目录、Gradle、Next/Orval 与私有 health（15c0289b、bd44396）CI SUCCESS，详见[目录审计](../governance/repository-layout-audit-2026-11-24.md)。不重复加分；真实共享实例、可信依赖、生产拓扑和独立签收仍缺。
 
-**PF-01 复评（2026-12-05）：** V31–V34/Agent V2/GPUI/离线关闭及分层 DB-SCOPE PASS；限定本机 V34 迁移 PASS、只读 5/5 PASS、4 NOT RUN；历史 FAIL/STOP 保留。ebb3312a issue 原型 6/6、18a96683 Web 撤回候选 8/8。fdebf6a8 已提交 V35 正式事务守卫及全链测试；L1/Server/TLS/browser SUCCESS，PG18 #47467266043 FAIL（199/2）；baf1ae32 修复复验 #47467714382 PENDING。默认 target=34，未迁移宿主。可信签发准备、同角色 RLS/ACL、独立四端及实际授权/关闭仍未完，范围冻结不加分。详见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[固定前版评分](https://github.com/kunlong-luo/lanveriq/blob/85d654d04b9d268db8eadda829c65dcdad0c555a/docs/planning/project-scorecard.md)。71/100、Gate 0/10。
+**PF-01 复评（2026-12-05）：** V31–V34、分层 DB-SCOPE、Agent V2/GPUI/离线关闭及限定本机 V34 PASS；历史 FAIL/STOP 保留。fdebf6a8 V35 及 baf1ae32 真实 PG18 FAIL（后者 #47467714382 204/38，SQLSTATE 42601）；b5581872 文档 4/4 SUCCESS。c4768bfc 修复定界符、签发 verifier 预准备源码/单测，CI 尚未取得最终结果。默认 target=34，未迁移宿主。仍缺同角色 RLS/ACL、正式独立发布及 V35 并发负测/完整入口验收、四端及实际授权/关闭。详见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[固定前版](https://github.com/kunlong-luo/lanveriq/blob/b558187212537b255decb130e44ee8a9a0662b97/docs/planning/project-scorecard.md)；范围冻结不加分，71/100、Gate 0/10。
 
 **2026-12-02 优化规划：** 长期目标 90/100（18+14+20+14+10+14），非性能实测、非发行阈值；按 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[性能规范](../testing/strategy.md#performance)逐项取得证据。安装/安全需独立批准，当前仍 71/100。
 
