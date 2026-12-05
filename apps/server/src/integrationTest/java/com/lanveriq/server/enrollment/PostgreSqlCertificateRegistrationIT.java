@@ -1384,17 +1384,8 @@ class PostgreSqlCertificateRegistrationIT {
             var reg=ctx.getBean(JpaDeviceCertificateRegistrationRepository.class);
             assertEquals(role,rt.execute(ignored->em.createNativeQuery("SELECT current_user").getSingleResult()));
             rt.executeWithoutResult(ignored->sel.requireRestrictedDevelopmentRuntime(role));
-            rt.executeWithoutResult(ignored->sel.requireTrustedDevelopmentAuthority());
-            // An accidental direct grant must invalidate the trust gate.
-            transaction().executeWithoutResult(ignored->manager.createNativeQuery(
-                    "GRANT INSERT ON pf01_authority.approval TO "+approver).executeUpdate());
-            try {
-                assertThrows(AccessDeniedException.class,()->rt.executeWithoutResult(ignored->
-                        sel.requireTrustedDevelopmentAuthority()));
-            } finally {
-                transaction().executeWithoutResult(ignored->manager.createNativeQuery(
-                        "REVOKE INSERT ON pf01_authority.approval FROM "+approver).executeUpdate());
-            }
+            assertThrows(AccessDeniedException.class,()->rt.executeWithoutResult(ignored->
+                    sel.requireTrustedDevelopmentAuthority()));
             try(var st=authority.createStatement()) {
                 for(String denied:List.of(
                         "INSERT INTO pf01_authority.approval(approval_id) VALUES(uuidv7())",
@@ -1414,6 +1405,30 @@ class PostgreSqlCertificateRegistrationIT {
                     SELECT pf01_authority.install_scope_policies(CAST(:runtime AS name),CAST(:arbiter AS name),ARRAY[CAST(:legacy AS name)])
                     """).setParameter("runtime",role).setParameter("arbiter",arbiter).setParameter("legacy",legacy).getSingleResult());
             rt.executeWithoutResult(ignored->sel.requireActiveDevelopmentRowSecurity());
+            rt.executeWithoutResult(ignored->sel.requireTrustedDevelopmentAuthority());
+            // An accidental direct grant must invalidate the trust gate.
+            transaction().executeWithoutResult(ignored->manager.createNativeQuery(
+                    "GRANT INSERT ON pf01_authority.approval TO "+approver).executeUpdate());
+            try {
+                assertThrows(AccessDeniedException.class,()->rt.executeWithoutResult(ignored->
+                        sel.requireTrustedDevelopmentAuthority()));
+            } finally {
+                transaction().executeWithoutResult(ignored->manager.createNativeQuery(
+                        "REVOKE INSERT ON pf01_authority.approval FROM "+approver).executeUpdate());
+            }
+            transaction().executeWithoutResult(ignored->manager.createNativeQuery(
+                    "ALTER TABLE public.device_credentials DISABLE ROW LEVEL SECURITY").executeUpdate());
+            try {
+                assertThrows(AccessDeniedException.class,()->rt.executeWithoutResult(ignored->
+                        sel.requireTrustedDevelopmentAuthority()));
+                // The direct database gate, not only the Java row-security check, fails closed.
+                assertEquals(Boolean.FALSE,rt.execute(ignored->em.createNativeQuery(
+                        "SELECT pf01_authority.ready()").getSingleResult()));
+            } finally {
+                transaction().executeWithoutResult(ignored->manager.createNativeQuery(
+                        "ALTER TABLE public.device_credentials ENABLE ROW LEVEL SECURITY").executeUpdate());
+            }
+            rt.executeWithoutResult(ignored->sel.requireTrustedDevelopmentAuthority());
             // A named legacy principal keeps its original ACL and can write
             // its ordinary scope, never the independently reserved group.
             try(var old=java.sql.DriverManager.getConnection(postgres.getJdbcUrl(),legacy,legacyPassword);
@@ -1592,19 +1607,33 @@ class PostgreSqlCertificateRegistrationIT {
             var keys=syntheticP256Keys();
             var csr=new CertificateSigningRequestValidator().validate(syntheticP256Csr(keys));
             var pair=pairApproval(issue,token,csr,developmentApprovalId());
-            java.util.function.Supplier<PendingEnrollmentRepository.PendingDevice> pairTx=()->rt.execute(ignored->{
-                sel.requireFreshDevelopmentIssueTimer();sel.applyDevelopmentPairBudget(pair);
+            java.util.function.Function<DevelopmentEnrollmentApproval.PairApproval,PendingEnrollmentRepository.PendingDevice> runPair=p->rt.execute(ignored->{
+                sel.requireFreshDevelopmentIssueTimer();sel.applyDevelopmentPairBudget(p);
                 sel.requireRestrictedDevelopmentRuntime(role);
                 sel.requireActiveDevelopmentRowSecurity();
                 sel.requireTrustedDevelopmentAuthority();
-                return pairs.registerApprovedPair(pair,secret.verifier(),csr);
+                return pairs.registerApprovedPair(p,secret.verifier(),csr);
             });
+            java.util.function.Supplier<PendingEnrollmentRepository.PendingDevice> pairTx=()->runPair.apply(pair);
             assertThrows(RuntimeException.class,pairTx::get);
             assertEquals(0L,trustedTerminalCount(pair.approvalId()));
+            String pairBinding="jsonb_build_object('issue_approval_id',CAST(? AS uuid),'token_id',CAST(? AS uuid),"
+                            +"'csr_sha256',CAST(? AS text),'spki_sha256',CAST(? AS text))";
+            var wrongPair=pairApproval(issue,token,csr,developmentApprovalId());
+            publishTrustedApproval(authority,issue,wrongPair.approvalId(),"pair",wrongPair.notBefore(),wrongPair.expires(),
+                    pairBinding,issue.approvalId(),token,wrongPair.csrSha256(),"f1".repeat(32));
+            assertTrustedBindingDenied(()->runPair.apply(wrongPair));
+            assertEquals(0L,trustedTerminalCount(wrongPair.approvalId()));
+            var revokedPair=pairApproval(issue,token,csr,developmentApprovalId());
+            publishTrustedApproval(authority,issue,revokedPair.approvalId(),"pair",revokedPair.notBefore(),revokedPair.expires(),
+                    pairBinding,issue.approvalId(),token,revokedPair.csrSha256(),revokedPair.spkiSha256());
+            assertTrustedRevocationWins(authority,revokedPair.approvalId(),()->runPair.apply(revokedPair));
+            assertEquals(0L,pairDeviceCount(scope[1]));
             publishTrustedApproval(authority,issue,pair.approvalId(),"pair",pair.notBefore(),pair.expires(),
-                    "jsonb_build_object('issue_approval_id',CAST(? AS uuid),'token_id',CAST(? AS uuid),"
-                            +"'csr_sha256',CAST(? AS text),'spki_sha256',CAST(? AS text))",
-                    issue.approvalId(),token,pair.csrSha256(),pair.spkiSha256());
+                    pairBinding,issue.approvalId(),token,pair.csrSha256(),pair.spkiSha256());
+            rt.executeWithoutResult(status->{pairTx.get();status.setRollbackOnly();});
+            assertEquals(0L,pairDeviceCount(scope[1]));
+            assertEquals(0L,trustedTerminalCount(pair.approvalId()));
             var pending=pairTx.get();
             var f=new LifecycleFixture(scope,pair,pending.deviceId(),keys,csr);
             var issuer=syntheticIssuer();
@@ -1614,29 +1643,49 @@ class PostgreSqlCertificateRegistrationIT {
             for(var action:DevelopmentEnrollmentApproval.Action.values()) {
                 var a=lifecycleApproval(f,action,prior,action==DevelopmentEnrollmentApproval.Action.REVIEW?null:leaf,
                         developmentApprovalId());
-                Runnable lifecycleTx=()->rt.executeWithoutResult(ignored->{
-                    sel.requireFreshDevelopmentIssueTimer();sel.applyDevelopmentLifecycleBudget(a);
+                java.util.function.Consumer<DevelopmentEnrollmentApproval.LifecycleApproval> runLifecycle=candidate->rt.executeWithoutResult(ignored->{
+                    sel.requireFreshDevelopmentIssueTimer();sel.applyDevelopmentLifecycleBudget(candidate);
                     sel.requireRestrictedDevelopmentRuntime(role);
                     sel.requireActiveDevelopmentRowSecurity();
                     sel.requireTrustedDevelopmentAuthority();
-                    reg.commitDevelopmentLifecycle(a,action==DevelopmentEnrollmentApproval.Action.REGISTER?leaf:null);
+                    reg.commitDevelopmentLifecycle(candidate,action==DevelopmentEnrollmentApproval.Action.REGISTER?leaf:null);
                 });
+                Runnable lifecycleTx=()->runLifecycle.accept(a);
                 assertThrows(RuntimeException.class,lifecycleTx::run);
                 assertEquals(0L,trustedTerminalCount(a.approvalId()));
                 boolean review=action==DevelopmentEnrollmentApproval.Action.REVIEW;
                 UUID activateCredential=action==DevelopmentEnrollmentApproval.Action.ACTIVATE
                         ?(UUID)manager.createNativeQuery("SELECT id FROM device_credentials WHERE device_id=:id")
                         .setParameter("id",f.device()).getSingleResult():null;
-                publishTrustedApproval(authority,issue,a.approvalId(),action.code(),a.notBefore(),a.expires(),
-                        "jsonb_build_object('issue_approval_id',CAST(? AS uuid),'parent_approval_id',CAST(? AS uuid),"
+                String lifecycleBinding="jsonb_build_object('issue_approval_id',CAST(? AS uuid),'parent_approval_id',CAST(? AS uuid),"
                         +"'pair_approval_id',CAST(? AS uuid),'device_id',CAST(? AS uuid),'csr_sha256',CAST(? AS text),"
                         +"'spki_sha256',CAST(? AS text),'fingerprint',CAST(? AS text),'issuer_id',CAST(? AS text),"
                         +"'serial_number',CAST(? AS text),'issued_at',extract(epoch FROM CAST(? AS timestamptz)),"
-                        +"'expires_at',extract(epoch FROM CAST(? AS timestamptz)),'credential_id',CAST(? AS uuid))",
-                        issue.approvalId(),a.parentApprovalId(),a.pairApprovalId(),a.deviceId(),a.csrSha256(),
+                        +"'expires_at',extract(epoch FROM CAST(? AS timestamptz)),'credential_id',CAST(? AS uuid))";
+                var wrong=lifecycleApproval(f,action,prior,review?null:leaf,developmentApprovalId());
+                publishTrustedApproval(authority,issue,wrong.approvalId(),action.code(),wrong.notBefore(),wrong.expires(),
+                        lifecycleBinding,issue.approvalId(),wrong.parentApprovalId(),wrong.pairApprovalId(),wrong.deviceId(),wrong.csrSha256(),
+                        "f2".repeat(32),review?null:leaf.fingerprint(),review?null:leaf.issuerId(),
+                        review?null:leaf.serial(),review?null:leaf.issuedAt().toString(),
+                        review?null:leaf.expiresAt().toString(),activateCredential);
+                assertTrustedBindingDenied(()->runLifecycle.accept(wrong));
+                assertEquals(0L,trustedTerminalCount(wrong.approvalId()));
+                var revoked=lifecycleApproval(f,action,prior,review?null:leaf,developmentApprovalId());
+                publishTrustedApproval(authority,issue,revoked.approvalId(),action.code(),revoked.notBefore(),revoked.expires(),
+                        lifecycleBinding,issue.approvalId(),revoked.parentApprovalId(),revoked.pairApprovalId(),revoked.deviceId(),revoked.csrSha256(),
+                        revoked.spkiSha256(),review?null:leaf.fingerprint(),review?null:leaf.issuerId(),
+                        review?null:leaf.serial(),review?null:leaf.issuedAt().toString(),
+                        review?null:leaf.expiresAt().toString(),activateCredential);
+                assertTrustedRevocationWins(authority,revoked.approvalId(),()->runLifecycle.accept(revoked));
+                long before=lifecycleCount(f.device());
+                publishTrustedApproval(authority,issue,a.approvalId(),action.code(),a.notBefore(),a.expires(),
+                        lifecycleBinding,issue.approvalId(),a.parentApprovalId(),a.pairApprovalId(),a.deviceId(),a.csrSha256(),
                         a.spkiSha256(),review?null:leaf.fingerprint(),review?null:leaf.issuerId(),
                         review?null:leaf.serial(),review?null:leaf.issuedAt().toString(),
                         review?null:leaf.expiresAt().toString(),activateCredential);
+                rt.executeWithoutResult(status->{lifecycleTx.run();status.setRollbackOnly();});
+                assertEquals(before,lifecycleCount(f.device()));
+                assertEquals(0L,trustedTerminalCount(a.approvalId()));
                 lifecycleTx.run();
                 assertEquals(1L,trustedTerminalCount(a.approvalId()));
                 prior=a.approvalId();
@@ -1645,20 +1694,36 @@ class PostgreSqlCertificateRegistrationIT {
             UUID credential=(UUID)manager.createNativeQuery("SELECT id FROM device_credentials WHERE device_id=:id")
                     .setParameter("id",f.device()).getSingleResult();
             var close=closeApproval(f,credential,leaf.fingerprint());
-            Runnable closeTx=()->rt.executeWithoutResult(ignored->{
-                sel.requireFreshDevelopmentIssueTimer();sel.applyDevelopmentCloseBudget(close);
+            java.util.function.Consumer<DevelopmentEnrollmentApproval.CloseApproval> runClose=candidate->rt.executeWithoutResult(ignored->{
+                sel.requireFreshDevelopmentIssueTimer();sel.applyDevelopmentCloseBudget(candidate);
                 sel.requireRestrictedDevelopmentRuntime(null);
                 sel.requireActiveDevelopmentRowSecurity();
                 sel.requireTrustedDevelopmentAuthority();
-                sel.commitDevelopmentClose(close);
+                sel.commitDevelopmentClose(candidate);
             });
+            Runnable closeTx=()->runClose.accept(close);
             assertThrows(RuntimeException.class,closeTx::run);
             assertEquals(0L,trustedTerminalCount(close.approvalId()));
-            publishTrustedApproval(authority,issue,close.approvalId(),"close",close.notBefore(),close.expires(),
-                    "jsonb_build_object('issue_approval_id',CAST(? AS uuid),'token_id',CAST(? AS uuid),"
+            String closeBinding="jsonb_build_object('issue_approval_id',CAST(? AS uuid),'token_id',CAST(? AS uuid),"
                     +"'pair_approval_id',CAST(? AS uuid),'device_id',CAST(? AS uuid),'credential_id',CAST(? AS uuid),"
-                    +"'fingerprint',CAST(? AS text))",issue.approvalId(),token,close.pairApprovalId(),close.deviceId(),
+                    +"'fingerprint',CAST(? AS text))";
+            var wrongClose=closeApproval(f,credential,leaf.fingerprint());
+            publishTrustedApproval(authority,issue,wrongClose.approvalId(),"close",wrongClose.notBefore(),wrongClose.expires(),
+                    closeBinding,issue.approvalId(),token,wrongClose.pairApprovalId(),wrongClose.deviceId(),
+                    wrongClose.credentialId(),"f3".repeat(32));
+            assertTrustedBindingDenied(()->runClose.accept(wrongClose));
+            assertEquals(0L,trustedTerminalCount(wrongClose.approvalId()));
+            var revokedClose=closeApproval(f,credential,leaf.fingerprint());
+            publishTrustedApproval(authority,issue,revokedClose.approvalId(),"close",revokedClose.notBefore(),revokedClose.expires(),
+                    closeBinding,issue.approvalId(),token,revokedClose.pairApprovalId(),revokedClose.deviceId(),
+                    revokedClose.credentialId(),revokedClose.fingerprint());
+            assertTrustedRevocationWins(authority,revokedClose.approvalId(),()->runClose.accept(revokedClose));
+            publishTrustedApproval(authority,issue,close.approvalId(),"close",close.notBefore(),close.expires(),
+                    closeBinding,issue.approvalId(),token,close.pairApprovalId(),close.deviceId(),
                     close.credentialId(),close.fingerprint());
+            rt.executeWithoutResult(status->{closeTx.run();status.setRollbackOnly();});
+            assertEquals(0L,trustedTerminalCount(close.approvalId()));
+            assertEquals(Boolean.TRUE,rt.execute(ignored->reg.alreadyActivatedDevelopment(f.device(),leaf.fingerprint())));
             closeTx.run();
             assertEquals(1L,trustedTerminalCount(close.approvalId()));
             assertEquals(Boolean.FALSE,rt.execute(ignored->reg.alreadyActivatedDevelopment(f.device(),leaf.fingerprint())));
@@ -1728,6 +1793,26 @@ class PostgreSqlCertificateRegistrationIT {
                         "ALTER FUNCTION pf01_authority."+f+" OWNER TO "+postgres.getUsername()).executeUpdate();
             });
         }
+    }
+
+    private void assertTrustedBindingDenied(Runnable write) {
+        var denied=assertThrows(RuntimeException.class,write::run);
+        boolean exact=false;
+        for(Throwable cause=denied;cause!=null;cause=cause.getCause()) {
+            if(cause instanceof java.sql.SQLException sql && "42501".equals(sql.getSQLState())
+                    && sql.getMessage().contains("independent approval absent or mismatched")) {
+                exact=true;break;
+            }
+        }
+        assertTrue(exact,"must reach V35 exact binding guard: "+denied.getClass().getSimpleName());
+    }
+
+    private void assertTrustedRevocationWins(java.sql.Connection authority,UUID approval,Runnable write)
+            throws java.sql.SQLException {
+        stageTrustedRevocation(authority,approval);
+        assertThrows(RuntimeException.class,write::run);
+        assertEquals(1L,trustedTerminalCount(approval,"revoke"));
+        assertEquals(0L,trustedTerminalCount(approval,"consume"));
     }
 
     private void stageTrustedRevocation(java.sql.Connection issuer,UUID approval) throws java.sql.SQLException {

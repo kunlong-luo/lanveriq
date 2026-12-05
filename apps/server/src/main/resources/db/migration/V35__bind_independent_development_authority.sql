@@ -80,6 +80,23 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
         AND pf01_authority.safe_role(s.runtime_role,true)
         AND pf01_authority.safe_role(s.approver_role,true)
         AND pf01_authority.safe_role(to_regrole(quote_ident(current_user))::oid,false)
+        AND current_setting('row_security')='on'
+        AND NOT has_database_privilege(s.runtime_role,current_database(),'CREATE')
+        AND NOT has_schema_privilege(s.runtime_role,'public','CREATE')
+        AND (SELECT count(*)=16 AND bool_and(c.relrowsecurity AND c.relowner<>s.runtime_role
+                 AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid=c.oid
+                   AND p.polname='pf01_runtime_'||s.runtime_role::text||
+                       CASE WHEN c.relname='admin_auth_log' THEN '_insert'
+                            WHEN c.relname IN ('users','roles','device_groups','user_role_scopes','user_data_grants')
+                            THEN '_scope' ELSE '_read' END
+                   AND p.polroles=ARRAY[s.runtime_role]))
+             FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+             WHERE n.nspname='public' AND c.relkind IN ('r','p') AND c.relname IN (
+               'users','roles','device_groups','user_role_scopes','user_data_grants',
+               'enrollment_tokens','devices','device_enrollment_csrs','device_credentials','admin_auth_log',
+               'development_enrollment_approval_claims','development_enrollment_issue_receipts',
+               'development_enrollment_pair_receipts','development_enrollment_lifecycle_receipts',
+               'development_enrollment_close_receipts','admin_access_log'))
         AND NOT has_schema_privilege(session_user,'pf01_authority','CREATE')
         AND NOT has_database_privilege(s.approver_role,current_database(),'CREATE')
         AND NOT has_database_privilege(current_user,current_database(),'CREATE')
