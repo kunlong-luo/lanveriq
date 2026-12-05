@@ -761,4 +761,75 @@ stage=cleanup
 
 **2026-12-05 本机首次 STOP 与限定续跑：** 维护者报告 ea811f4e 执行中 V34 基线/无其他客户端/新鲜归档 SHA256 PASS，stage=backup STOP；未到隔离恢复/迁移，保留原归档及日志。已定位操作块缺陷：PostgreSQL 18.7 的 PrintTOCSummary 按 _tocEntryRequired 筛选，普通 --list 不列 DATABASE 及数据库级 ACL/属性；原检查却要求 DATABASE。参见 [PG18.7 源码](https://sources.debian.org/src/postgresql-18/18.7-1/src/bin/pg_dump/pg_backup_archiver.c/)，修正为 --create --list（仅列目录，不连接/创建数据库），增加独立 archive_toc 阶段和明确拒绝。真实首次停止的准确命令尚待原私有 TOC 证实，不宣称实际恢复成功。限定续跑用 Bash 参数 --resume-backup；只在唯一私有旧备份目录符合空 database.toc、原 TOC 无 DATABASE、原摘要/ACL/角色/历史齐全、无恢复/迁移日志且写者持续停止时自动选择；保留原文件，新工作目录私有复制并复核完整基线及含数据库级定义的流式逻辑 dump 一致性，任何差异 STOP。无需重建新鲜备份；不复用其他失败或已尝试迁移的目录。没有任何实际角色授权或宿主迁移成功证据，PF-01 BLOCKED、G-05 FROZEN、PF-02 未开始、生产/发行 OFF。
 
+**2026-12-05 第二次 STOP（1db22639）：** 文档/Next/preview/RD-2 4/4 SUCCESS；维护者报告原 V34 归档 checksum、完整基线及流式逻辑比较、修正 TOC 均 PASS；stage=isolated_restore STOP，隔离恢复未取得 PASS，V35 预演/宿主迁移 NOT RUN。保留两次私有目录，禁止直接重跑；仅检查已有日志是否创建、错误类别及原/恢复基线是否一致（不输出原文、摘要、角色或路径），只读核对宿主 Flyway 与临时容器数量。失败子步骤尚未证实，不提前更改恢复策略或放宽 ACL/RLS/所有权验证。下一步依据脱敏结果集中修复，仍复用原归档。
+
+```bash
+python3 - <<'PY'
+import os, re, stat, filecmp
+from pathlib import Path
+root = Path(os.environ.get("XDG_STATE_HOME") or str(Path.home()/".local/state"))
+matches = []
+for p in root.glob("lanveriq-pf01-v35.*"):
+    try:
+        st=p.lstat()
+        toc=p/"database.toc"
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid!=os.getuid() or stat.S_IMODE(st.st_mode)!=0o700:
+            continue
+        if toc.is_symlink() or not toc.is_file():
+            continue
+        if not re.search(r"^\d+; \d+ \d+ DATABASE - lanveriq ",toc.read_text(errors="replace"),re.M):
+            continue
+        if any((p/f).exists() for f in ("rehearsal.log","ordinary-start.log","migrate.log")):
+            continue
+        matches.append(p)
+    except OSError:
+        continue
+print("RESTORE_CANDIDATES="+str(len(matches)))
+if len(matches)!=1:
+    print("STOP: unique isolated-restore candidate not found")
+    raise SystemExit(2)
+p=matches[0]
+rules=[
+ ("DATABASE_EXISTS",r'database .* already exists'),
+ ("ROLE_EXISTS",r'role .* already exists'),
+ ("ROLE_MISSING",r'role .* does not exist'),
+ ("RELATION_EXISTS",r'relation .* already exists'),
+ ("RELATION_MISSING",r'relation .* does not exist'),
+ ("PERMISSION_DENIED",r'permission denied|must be (?:owner|superuser)|not permitted'),
+ ("DB_CREATE_ERROR",r'create database.*cannot|could not create database'),
+ ("LOCALE_ERROR",r'locale|collation|encoding'),
+ ("CONNECTION_ERROR",r'connection .* failed|could not connect|connection refused|no such file or directory'),
+ ("SYNTAX_ERROR",r'syntax error|unrecognized configuration parameter'),
+ ("ARCHIVE_ERROR",r'could not read|unsupported version|invalid archive|unexpected end'),
+ ("SPACE_ERROR",r'no space left|out of memory'),
+]
+for f in ("role-restore.log","create.log","restore.log"):
+    q=p/f
+    if not q.exists():
+        print(f+"=NOT_CREATED")
+    elif q.is_symlink() or not q.is_file():
+        print(f+"=UNSAFE")
+    else:
+        v=q.read_text(errors="replace")
+        codes=[key for key,pattern in rules if re.search(pattern,v,re.I)]
+        errors=bool(re.search(r'\b(?:ERROR|FATAL|PANIC):|pg_restore: error:|psql: error:',v,re.I))
+        print(f+"="+("EMPTY" if not v else "ERROR_"+("+".join(codes) or "UNCLASSIFIED") if errors else "NONEMPTY_NO_ERROR"))
+for f in ("roles","acl","rows","history","schema"):
+    a,b=p/(f+".before"),p/(f+".restored")
+    if not b.exists():
+        print(f.upper()+"=NOT_CAPTURED")
+    elif any(q.is_symlink() or not q.is_file() for q in (a,b)):
+        print(f.upper()+"=UNSAFE")
+    else:
+        print(f.upper()+"="+("MATCH" if filecmp.cmp(a,b,shallow=False) else "DIFF"))
+PY
+/usr/bin/docker --host unix:///var/run/docker.sock exec \
+  -e 'PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=3000' \
+  spark-postgres psql -X -w -qAt -v ON_ERROR_STOP=1 -U root -d lanveriq \
+  -c "SELECT 'LIVE_VERSION='||max(version::int)||'; FAILED='||count(*) FILTER(WHERE NOT success)||'; AUTHORITY='||(to_regnamespace('pf01_authority') IS NOT NULL)::text FROM public.flyway_schema_history;"
+/usr/bin/docker --host unix:///var/run/docker.sock ps -a \
+  --filter 'name=^/lanveriq-pf01-v35-' --format '{{.Status}}' |
+  awk 'END{print "TEMP_CONTAINERS=" NR+0}'
+```
+
 **结果边界：** 只有最终 `PF01_V35_LOCAL_MIGRATION=PASS` 且本机所有者确认原身份/SQLite/PKI/服务边界未变，才记录本机 V35 迁移 PASS；若最后阶段 STOP，可能 V35 已提交，先只读核对 Flyway 状态，不降级、不 repair/clean、不覆盖原库。角色与独立 PKI/TLS、业务写入、共同撤回仍待分别批准。该本机逻辑备份不证明独立物理灾备，G-08 OPEN。

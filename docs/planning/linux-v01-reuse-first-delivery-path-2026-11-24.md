@@ -490,6 +490,8 @@ G-05 恢复须重新获得独立图形 VM 范围与信任交接、真实产品�
 
 **2026-12-05 V35 本机首次 STOP：** 维护者按 ea811f4e 报告 V34 baseline/无其他客户端与新鲜归档 SHA256 PASS，stage=backup STOP；隔离恢复、V35 预演、宿主迁移 NOT RUN。复核 PG18.7 源码发现普通 pg_restore --list 会筛掉 DATABASE，而旧检查要求该条目；修正 --create --list（不执行恢复），明确 archive_toc 阶段，提供唯一旧归档、完整原基线与当前逻辑 dump 一致性限定续跑，原目录不覆盖；精确宿主停止原因尚待 TOC 实证。现有安全约束、授权和门禁不变，评分 71/100 不变，不增设工具。
 
+**2026-12-05 V35 第二次 STOP：** 1db22639 最终 4/4 SUCCESS（docs #47483587442、Next #47483587643、preview #47483587536、RD-2 #47483587435）；维护者报告现有归档 checksum、原基线与当前完整逻辑内容、TOC PASS，isolated_restore STOP，未获得隔离恢复 PASS，V35 预演及宿主迁移 NOT RUN。精确失败子步骤未证实，保留原私有归档和第二次日志，按 backup.md 一次只读脱敏诊断定位，不新增工具、不直接重跑、不降低 ACL/RLS/owner 核验；V2.1 71/100、PF-01 BLOCKED、G-05 FROZEN、PF-02 未开始、生产/发行 OFF。
+
 **阶段 3 集中验收执行顺序（除上述 V35 限定批准外，仍待独立授权）：**
 
 1. **集中验收前置（V35 迁移限定获批 / NOT RUN）：** 固定已全绿功能 SHA a168ccbe（后续仅文档），使用同一已批准备份窗口只读核对真实本机 PostgreSQL/Flyway V34、实际 DB owner/runtime ACL、普通 Spring/Caddy/Next listener 与配置摘要、原设备/Agent SQLite/PKI 及证书指纹。不得输出密码、令牌或私钥，不复制原身份；如 V34 未应用，必须另行审核和批准迁移与恢复方案。独立部署角色与独立管理员/组的建立必须经单独授权（现有测试 grants 非部署清单，需核对真实登录所需权限）。
