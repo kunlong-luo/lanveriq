@@ -368,4 +368,6 @@ PF01
 - **迁移获批后（尚未获批）：** 先在临时恢复库以受审 schema/DB owner 验证 V34→V35、真实 Flyway validate、锁及旧角色兼容；仅确认后才允许单次实际 migration-only non-web 显式 target35（普通启动仍保持 target34，所有业务/issuer/Redis/远控开关 OFF）。核对 V35 唯一成功、零失败、新 authority 四表为空、原 public 业务数据不变、既有 ACL/身份/PKI 未扩大或覆盖。不得把迁移成功当作独立运行就绪；禁止 repair/clean、手工篡改 Flyway 历史或原地覆盖恢复。失败保留私有归档及诊断，停止并重新审查。
 - **独立配置另行批准：** 根据现有 V35 install_scope_policies 与同角色 PG18 测试审核具体最小列 ACL、具名旧角色兼容和无继承/成员关系的独立 LOGIN runtime、LOGIN approver、NOLOGIN arbiter；只给 arbiter 受审固定 SECURITY DEFINER 函数所有权与所需读/插入权限，临时 schema CREATE 必须撤回；审批者仅固定 publish/revoke EXECUTE，不给任意 DML；独立用户/组及运行者只见本范围，真实认证必要的 password_hash 仅在已核验精确 users RLS 后授予独立 runtime。禁止复制 CI 凭据或将测试 SQL 直接部署。真实连接、跨范围拒绝、lock-only、审计、任意宽权限/成员关系拒绝、原角色兼容及 ready() 必须分别验证；ready() 不是任意策略正确性的完整证明。后续独立 PKI、OS/checkout、TLS、实际签署/注册/关闭仍按 ACTIVE PLAN 单独授权。
 
+**集中审批/交付顺序（2026-12-05）：** 58586b0f 必需 PG18/compile/Batch A 因测试编译失败，a168ccbe 修复 CI 待验。先固定全绿功能 SHA，再单独批准本次 V34 备份、临时恢复及 V35 migration-only；角色配置、独立 OS/PKI/TLS 和业务写入分别授权，不把迁移批准扩展到 grants、签发、注册。临时恢复需保留原对象所有者与具名旧角色的 ACL/RLS 语义，不能用 --no-owner/--no-acl 的恢复结果证明权限等价；若所需角色定义不能安全隔离复现则 STOP。迁移后还须在临时恢复库验证计划使用的正常启动配置与 V35 兼容（保持业务 OFF），未通过前不得恢复写者或自行更改默认 Flyway target。故障时停止写入、保存失败状态与归档，恢复方案须另获批准；禁止自动原地覆盖、任意 OID 重绑或复用过期批准。既有 V30→V34 操作块已完成，不得直接重跑或简单替换版本号。
+
 当前仍 PF-01 BLOCKED，G-05 FROZEN，PF-02 未开始；生产及正式发行 OFF。未执行宿主写入。
