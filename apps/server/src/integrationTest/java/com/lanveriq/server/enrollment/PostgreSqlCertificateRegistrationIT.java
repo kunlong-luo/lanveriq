@@ -1455,8 +1455,9 @@ class PostgreSqlCertificateRegistrationIT {
 
     @Test
     void independentRolePoliciesIsolateAccountDeviceCredentialAndAuthAudit() throws Exception {
-        // First role-bound policy candidate in the existing disposable PG18
-        // fixture only. Not a migration, complete policy set or deployment SQL.
+        // Role-bound candidate in the existing disposable PG18 fixture only.
+        // Lock-only metadata permissions must not permit actual writes.
+        // Not a migration, complete policy set or deployment SQL.
         String role="pf01_scope_synthetic", dbPassword="disposable-pf01-scope-only";
         String login="pf01-scope."+UUID.randomUUID(), oldLogin="pf01-old."+UUID.randomUUID();
         String password="synthetic-"+UUID.randomUUID();
@@ -1472,7 +1473,24 @@ class PostgreSqlCertificateRegistrationIT {
             return (UUID)manager.createNativeQuery("INSERT INTO devices(group_id,enrollment_state) VALUES(:g,'pending_certificate') RETURNING id")
                     .setParameter("g",group).getSingleResult();
         });
+        List<String> lockTables=List.of("users","roles","device_groups","user_role_scopes","user_data_grants");
+        List<String> policyTables=List.of("users","device_groups","devices","device_credentials",
+                "admin_auth_log","roles","user_role_scopes","user_data_grants");
         transaction().executeWithoutResult(ignored->{
+            // Cross-scope contamination must be observable by the guard;
+            // an AND-only visibility policy would hide these conflicting rows.
+            for(boolean foreignActor:List.of(true,false)) {
+                UUID u=foreignActor?adminId:actor, g=foreignActor?group:groupId;
+                manager.createNativeQuery("""
+                        INSERT INTO user_role_scopes(user_id,role_id,device_group_id)
+                        SELECT :u,id,:g FROM roles WHERE code='owner_security_admin'
+                        """).setParameter("u",u).setParameter("g",g).executeUpdate();
+                manager.createNativeQuery("""
+                        INSERT INTO user_data_grants(user_id,device_group_id,classification,granted_by,revoked_at)
+                        VALUES(:u,:g,'internal_operational',:u,
+                               CASE WHEN :revoked THEN clock_timestamp() ELSE NULL END)
+                        """).setParameter("u",u).setParameter("g",g).setParameter("revoked",foreignActor).executeUpdate();
+            }
             for(UUID d:List.of(deviceId,newDevice)) {
                 String fp=UUID.randomUUID().toString().replace("-","")+UUID.randomUUID().toString().replace("-","");
                 manager.createNativeQuery("""
@@ -1488,7 +1506,10 @@ class PostgreSqlCertificateRegistrationIT {
                     "GRANT CONNECT ON DATABASE lanveriq_certificate_synthetic TO "+role,
                     "GRANT USAGE ON SCHEMA public TO "+role,
                     "GRANT SELECT(id,normalized_login,password_hash,disabled_at,session_version) ON users TO "+role,
-                    "GRANT SELECT ON device_groups,devices,device_credentials TO "+role,
+                    "GRANT SELECT ON device_groups,devices,device_credentials,roles,user_role_scopes,user_data_grants TO "+role,
+                    "GRANT UPDATE(created_at) ON users,device_groups TO "+role,
+                    "GRANT UPDATE(code) ON roles TO "+role,
+                    "GRANT UPDATE(granted_at) ON user_role_scopes,user_data_grants TO "+role,
                     "GRANT INSERT(group_id,enrollment_state),UPDATE(enrollment_state) ON devices TO "+role,
                     "GRANT UPDATE(status,revoked_at) ON device_credentials TO "+role,
                     "GRANT INSERT(principal_id,action,outcome) ON admin_auth_log TO "+role,
@@ -1497,12 +1518,22 @@ class PostgreSqlCertificateRegistrationIT {
                     "ALTER TABLE devices ENABLE ROW LEVEL SECURITY",
                     "ALTER TABLE device_credentials ENABLE ROW LEVEL SECURITY",
                     "ALTER TABLE admin_auth_log ENABLE ROW LEVEL SECURITY",
-                    "CREATE POLICY pf01_scope_candidate ON users FOR SELECT TO "+role+" USING (id='"+actor+"'::uuid)",
-                    "CREATE POLICY pf01_scope_candidate ON device_groups FOR SELECT TO "+role+" USING (id='"+group+"'::uuid)",
+                    "ALTER TABLE roles ENABLE ROW LEVEL SECURITY",
+                    "ALTER TABLE user_role_scopes ENABLE ROW LEVEL SECURITY",
+                    "ALTER TABLE user_data_grants ENABLE ROW LEVEL SECURITY",
+                    "CREATE POLICY pf01_scope_candidate ON users FOR ALL TO "+role+" USING (id='"+actor+"'::uuid)",
+                    "CREATE POLICY pf01_scope_candidate ON device_groups FOR ALL TO "+role+" USING (id='"+group+"'::uuid)",
+                    "CREATE POLICY pf01_scope_candidate ON roles FOR ALL TO "+role+" USING (code='owner_security_admin')",
+                    "CREATE POLICY pf01_scope_candidate ON user_role_scopes FOR ALL TO "+role+" USING (user_id='"+actor+"'::uuid OR device_group_id='"+group+"'::uuid)",
+                    "CREATE POLICY pf01_scope_candidate ON user_data_grants FOR ALL TO "+role+" USING (user_id='"+actor+"'::uuid OR device_group_id='"+group+"'::uuid)",
                     "CREATE POLICY pf01_scope_candidate ON devices FOR ALL TO "+role+" USING (group_id='"+group+"'::uuid) WITH CHECK (group_id='"+group+"'::uuid)",
                     "CREATE POLICY pf01_scope_candidate ON device_credentials FOR ALL TO "+role+" USING (EXISTS (SELECT 1 FROM public.devices d WHERE d.id=device_id AND d.group_id='"+group+"'::uuid))",
                     "CREATE POLICY pf01_scope_candidate ON admin_auth_log FOR INSERT TO "+role+" WITH CHECK ((principal_id='"+actor+"'::uuid AND outcome='allowed') OR (principal_id IS NULL AND outcome IN ('denied','rate_limited')))")) {
                 manager.createNativeQuery(sql).executeUpdate();
+            }
+            for(String table:lockTables) {
+                manager.createNativeQuery("CREATE POLICY pf01_lock_only ON "+table+
+                        " AS RESTRICTIVE FOR UPDATE TO "+role+" USING (true) WITH CHECK (false)").executeUpdate();
             }
         });
         try {
@@ -1523,12 +1554,41 @@ class PostgreSqlCertificateRegistrationIT {
                         "SELECT id FROM device_credentials WHERE device_id='"+deviceId+"'")) {
                     try(var rows=st.executeQuery(query)) {assertTrue(!rows.next(),query);}
                 }
+                // Exact row-lock forms used by the real transaction. The
+                // restrictive policy denies storing rows, not acquiring locks.
+                for(String query:List.of(
+                        "SELECT id FROM users WHERE id='"+actor+"' FOR UPDATE",
+                        "SELECT id FROM device_groups WHERE id='"+group+"' FOR UPDATE",
+                        "SELECT s.user_id FROM user_role_scopes s JOIN roles r ON r.id=s.role_id WHERE s.user_id='"+actor+"' AND s.device_group_id='"+group+"' AND r.code='owner_security_admin' FOR SHARE OF s,r",
+                        "SELECT user_id FROM user_data_grants ORDER BY user_id,device_group_id,classification FOR UPDATE")) {
+                    try(var rows=st.executeQuery(query)) {assertTrue(rows.next(),query);}
+                }
+                for(String table:List.of("user_role_scopes","user_data_grants")) {
+                    // Both directions of contamination visible, unrelated
+                    // original scope invisible, including revoked data grants.
+                    try(var rows=st.executeQuery("SELECT count(*) FROM "+table+
+                            " WHERE (user_id='"+adminId+"' AND device_group_id='"+group+
+                            "') OR (user_id='"+actor+"' AND device_group_id='"+groupId+"')")) {
+                        assertTrue(rows.next());assertEquals(2,rows.getInt(1),table);
+                    }
+                    try(var rows=st.executeQuery("SELECT user_id FROM "+table+
+                            " WHERE user_id='"+adminId+"' AND device_group_id='"+groupId+"'")) {
+                        assertTrue(!rows.next(),table);
+                    }
+                }
+                try(var rows=st.executeQuery("SELECT code FROM roles WHERE code<>'owner_security_admin'")) {
+                    assertTrue(!rows.next());
+                }
                 assertEquals(0,st.executeUpdate("UPDATE devices SET enrollment_state='revoked' WHERE id='"+deviceId+"'"));
                 assertEquals(0,st.executeUpdate("UPDATE device_credentials SET status='revoked',revoked_at=clock_timestamp() WHERE device_id='"+deviceId+"'"));
                 for(String denied:List.of(
                         "INSERT INTO devices(group_id,enrollment_state) VALUES('"+groupId+"','pending_certificate')",
                         "UPDATE users SET password_hash='not-allowed' WHERE id='"+actor+"'",
-                        "UPDATE roles SET code='not-allowed'",
+                        "UPDATE roles SET code=code WHERE code='owner_security_admin'",
+                        "UPDATE users SET created_at=clock_timestamp() WHERE id='"+actor+"'",
+                        "UPDATE device_groups SET created_at=clock_timestamp() WHERE id='"+group+"'",
+                        "UPDATE user_role_scopes SET granted_at=clock_timestamp() WHERE user_id='"+actor+"'",
+                        "UPDATE user_data_grants SET granted_at=clock_timestamp() WHERE device_group_id='"+group+"'",
                         "INSERT INTO admin_auth_log(principal_id,action,outcome) VALUES('"+adminId+"','login','allowed')",
                         "UPDATE admin_auth_log SET outcome='denied'")) {
                     var failure=assertThrows(java.sql.SQLException.class,()->st.execute(denied));
@@ -1558,7 +1618,21 @@ class PostgreSqlCertificateRegistrationIT {
                 var rt=new TransactionTemplate(ctx.getBean(PlatformTransactionManager.class));
                 var sel=ctx.getBean(EnrollmentSelectionService.class);
                 rt.executeWithoutResult(ignored->sel.requireRestrictedDevelopmentRuntime(role));
-                // Five policies are deliberately insufficient for PF-01.
+                rt.executeWithoutResult(ignored->sel.requireDevelopmentLockOnlyScope());
+                // Even with the permissive candidate still installed, losing
+                // one restrictive lock-only policy is not an acceptable role.
+                transaction().executeWithoutResult(ignored->manager.createNativeQuery(
+                        "DROP POLICY pf01_lock_only ON roles").executeUpdate());
+                try {
+                    assertThrows(AccessDeniedException.class,()->rt.executeWithoutResult(
+                            ignored->sel.requireDevelopmentLockOnlyScope()));
+                } finally {
+                    transaction().executeWithoutResult(ignored->manager.createNativeQuery(
+                            "CREATE POLICY pf01_lock_only ON roles AS RESTRICTIVE FOR UPDATE TO "+role+
+                                    " USING (true) WITH CHECK (false)").executeUpdate());
+                }
+                rt.executeWithoutResult(ignored->sel.requireDevelopmentLockOnlyScope());
+                // Eight policies are deliberately insufficient for PF-01.
                 assertThrows(AccessDeniedException.class,()->rt.executeWithoutResult(
                         ignored->sel.requireActiveDevelopmentRowSecurity()));
             }
@@ -1576,9 +1650,18 @@ class PostgreSqlCertificateRegistrationIT {
             });
         } finally {
             transaction().executeWithoutResult(ignored->{
-                for(String table:List.of("users","device_groups","devices","device_credentials","admin_auth_log")) {
+                for(String table:lockTables) {
+                    manager.createNativeQuery("DROP POLICY IF EXISTS pf01_lock_only ON "+table).executeUpdate();
+                }
+                for(String table:policyTables) {
                     manager.createNativeQuery("DROP POLICY pf01_scope_candidate ON "+table).executeUpdate();
                     manager.createNativeQuery("ALTER TABLE "+table+" DISABLE ROW LEVEL SECURITY").executeUpdate();
+                }
+                for(String table:List.of("user_role_scopes","user_data_grants")) {
+                    manager.createNativeQuery("DELETE FROM "+table+
+                            " WHERE (user_id=:oldActor AND device_group_id=:newGroup) OR (user_id=:newActor AND device_group_id=:oldGroup)")
+                            .setParameter("oldActor",adminId).setParameter("newGroup",group)
+                            .setParameter("newActor",actor).setParameter("oldGroup",groupId).executeUpdate();
                 }
                 manager.createNativeQuery("DROP OWNED BY "+role).executeUpdate();
                 manager.createNativeQuery("DROP ROLE "+role).executeUpdate();

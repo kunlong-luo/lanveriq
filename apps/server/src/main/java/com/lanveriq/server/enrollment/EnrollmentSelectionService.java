@@ -424,6 +424,38 @@ public class EnrollmentSelectionService {
                     """).getSingleResult())) {
             throw new AccessDeniedException("Development enrollment row security not ready");
         }
+        requireDevelopmentLockOnlyScope();
+    }
+
+    /**
+     * PostgreSQL row locks require UPDATE privilege, but that must not permit
+     * an actual mutation of shared roles or the approved parent/grant rows.
+     * Require a directly role-bound restrictive UPDATE policy with a constant
+     * false WITH CHECK on each lock-only table, in addition to active RLS.
+     * This is a necessary catalog condition, not a complete policy audit:
+     * it does not establish the correctness of the readable/lockable scope.
+     */
+    void requireDevelopmentLockOnlyScope() {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || !Boolean.TRUE.equals(manager.createNativeQuery("""
+                    SELECT count(*)=5 AND bool_and(
+                        pg_catalog.row_security_active(c.oid::regclass)
+                        AND NOT pg_catalog.has_table_privilege(c.oid,'INSERT,DELETE,TRUNCATE,TRIGGER')
+                        AND NOT pg_catalog.has_any_column_privilege(c.oid,'INSERT')
+                        AND EXISTS (
+                            SELECT 1 FROM pg_catalog.pg_policy p
+                            WHERE p.polrelid=c.oid AND p.polcmd='w' AND NOT p.polpermissive
+                              AND p.polroles=ARRAY[(SELECT oid FROM pg_catalog.pg_roles WHERE rolname=current_user)]
+                              AND pg_catalog.pg_get_expr(p.polwithcheck,p.polrelid)='false'
+                        ))
+                       AND current_setting('row_security')='on'
+                    FROM pg_catalog.pg_class c
+                    JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+                    WHERE n.nspname='public' AND c.relkind IN ('r','p')
+                      AND c.relname IN ('users','roles','device_groups','user_role_scopes','user_data_grants')
+                    """).getSingleResult())) {
+            throw new AccessDeniedException("Development enrollment lock-only scope not ready");
+        }
     }
 
     void requireApprovedDevelopmentRuntime() {
