@@ -1140,3 +1140,5 @@ PY
 **数字身份修订已获限定批准（2026-12-05）：** 2d98b10d 4/4 SUCCESS；仅未使用Server UID修订，GID保持，余三沿用原准备授权。旧自动分配入口冻结（历史63d3b0ca）；[L节](../architecture/enrollment-bootstrap.md#l-数字身份修订授权与当前执行阻塞2026-12-05)只读明确具体冲突容器（若需安排维护），旧UID活动时不执行usermod、不停容器、不删账户、不改原owner；实际四身份静态分配未审定。未产生新备份或写本机配置，HBA/权限/PKI NOT RUN。若自然退出再按既定安全条件审定并继续，若需容器维护另批明确窗口；V35不重跑。
 
 **已确认具体冲突容器（2026-12-05）：** acc3f30d 4/4 SUCCESS；维护者报告唯一冲突 spark-iot-web、旧UID活动，停止保护生效。见[限定维护候选](../architecture/enrollment-bootstrap.md#m-已确认-spark-iot-web-数字-uid-冲突及限定维护候选2026-12-05)。若另批短暂停机，仅在提前审定全部数字ID、原容器依赖/持久数据/正常停止与恢复条件后对精确原容器受控操作；不重建或强制停止，不碰共享库或其他容器。UID修订后优先恢复原容器并验证原身份/权属/可用性，失败不自动删除/回迁账号，保留证据；无法安全恢复则停止其余操作交原管理者。实际维护尚未授权、UID/HBA未改；V35不重跑。
+
+**spark-iot-web 限定维护已批准（2026-12-05）：** 1d562abf 4/4 SUCCESS；[集中续跑N](../architecture/enrollment-bootstrap.md#n-已批准-spark-iot-web-限定维护及集中身份续跑2026-12-05)在本机停机前审实际依赖/持久owner及ACL/静态分配/恢复条件；普通 stop 超时会SIGKILL，仅允许 TERM 的 docker stop --timeout -1，不强杀、不重建、不中断其他服务。实际停止后才修订未使用Server UID，不改GID，成功或失败优先恢复精确原容器并核实原可用性及权属。若CLI中断，daemon停止可能仍进行，不竞态start/重复stop；由现场管理者观察恢复。失败保留私有记录及账户、不回迁冲突UID。原V35不重复迁移/恢复；HBA仍须完整独立前置。实际维护/UID/OS/HBA NOT RUN。

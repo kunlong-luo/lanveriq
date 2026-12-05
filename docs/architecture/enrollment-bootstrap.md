@@ -1075,3 +1075,473 @@ acc3f30d 最终4/4 SUCCESS（docs #47513737560、RD-2 #47513737629、Next #47513
 4. **恢复通过后继续此前授权的 OS 准备。** 余三按已审显式 ID 创建缺失账户、私有主组和空HOME/XDG；核实四身份有效权限、原身份/SQLite/PKI/旧配置不变及 Server/Approver 真实 TCP peer。仅 G1 独立保管、旧trust不可达、实际管理路径、备份/解析/加载/恢复全部满足才继续已批限定 HBA；不把容器恢复或账户准备当作数据库认证 PASS。不执行 DB role/账号组/GRANT/RLS、签发注册、安装覆盖或产品启动。
 
 当前 LOCAL_OS_UID_REASSIGNMENT_WAITING_FOR_SPARK_IOT_WEB_MAINTENANCE_APPROVAL；不再诊断冲突归属。维护窗口的可行性、具体静态ID与恢复前置仍须本机确认，实际停止/恢复、UID修改、完整OS/HBA均未执行。71/100，PF-01 BLOCKED，G-05 FROZEN，PF-02未开始，生产及正式发行OFF。
+
+### N. 已批准 spark-iot-web 限定维护及集中身份续跑（2026-12-05）
+
+维护者已批准 M 节仅针对现有 spark-iot-web 原容器的短暂正常维护、仅未使用 Server UID 修订及原已批余三账户/空私有目录/权限/peer/HBA 范围。禁止强制终止、重建、改原文件owner、改变旧容器配置及影响 PostgreSQL/Redis/Caddy/其他服务，DB角色/业务账号/GRANT/RLS/PKI/注册/安装/启动不在授权内。1d562abf 最终4/4 SUCCESS（docs #47514715660、RD-2 #47514715683、Next #47514715689、preview #47514715721）。无需再运行 J/L/I 或 V35/ACL报告。维护许可不等于真实停机/恢复或静态分配条件 PASS。连接端只可访问 GitHub，不可直接操作维护者主机。
+
+#### N1. 停机前本机必须完成的实际审查
+
+以下集中入口在任何变更前核实原 Server 锁定/nologin/无HOME、邮件、cron、linger、私有组及sudo限制，余三确实不存在、原容器精确ID/运行状态/AutoRemove=false/TERM 停止信号及健康基线，现有容器配置指纹（只在本机内存，不打印 inspect 环境）、所有其他容器状态、V35/HBA摘要、原路径元数据。候选ID从本机 login.defs 正常静态 UID/GID 交集筛选，排除 NSS（含直接查询）、所有可见task四UID/GID及Groups、sub-ID、已声明数字容器User及旧UID/GID，四个固定候选使用显式数字；Server保留原GID，另三同一角色内UID=GID、角色间唯一。**这是初筛，不是完整静态分配证明。** 实际值仅在私有本机报告/TTY显示，不回传。若初筛不能选出四个候选、保留GID冲突或配置不符合，直接停止，禁止猜测数字或调整系统默认配置。
+
+在 TTY 的本机审核门禁出现时，可信管理者必须根据实际本机资料完成 M/L 的以下事实核对（可用另一终端只读核对，无需在聊天重复报告或再次授权）：
+
+- 用既有服务/Compose/容器管理资料核对运行与停止容器、镜像 entrypoint/具名账号、userns/UID/GID映射、systemd静态身份、其他身份分配及未来重启；数字 Config.User 筛选不能证明全部来源。确认候选四ID及保留Server GID无静态或未来冲突；旧冲突UID保留给原容器。审查实际 NSS/外部目录和组映射覆盖边界，不能证明即STOP。
+- 审定本机有关持久挂载（含原容器 volumes/binds、现有本地服务状态、旧身份路径）与实际本地文件系统数字owner/group及ACL；按已审真实本地根使用只读元数据工具（如 find -xdev 针对候选数字owner/group、getfacl -n 针对对应ACL；不跟踪未知远程/网络文件系统、不输出私钥/业务值、不做递归chown），明确覆盖范围及排除理由。无数字授权、无人使用候选UID/GID、无原 Server 账号自身会话/任务/邮件/凭据/业务绑定，标准 usermod 不会改既有文件owner；检查 account hooks 与本机用户配置。若静态元数据无法充分覆盖、保留GID不安全或选定ID被占用，停止，不靠“VERIFIED”字样替代证据。
+- 确认 spark-iot-web 可短暂停顿、无未完成业务、实际依赖和持久数据保护、正常 TERM 停止及同一容器恢复后只读业务检查已知；外部编排/自动管理不会重新创建或连锁控制其他服务。无健康检查时明确实际业务可用性验证；原健康不通过、自动删除、未知停止信号、恢复条件或管理责任不明即STOP。保持其他数据库和服务原样。
+- 确认本窗口持续有人操作、必要原服务管理路径可用、能在异常时安全恢复同一容器。完成以上审查后才在本机TTY输入要求的确认语；这是现场事实确认，不是重新申请已批准授权。未完成则直接回车STOP。不得将脚本候选/合成状态当通过证据。
+
+**无强制终止设计：** [Docker 官方 stop 文档](https://docs.docker.com/reference/cli/docker/container/stop/)说明普通 timeout 到期会强制 SIGKILL，`--timeout -1` 取消超时和自动升级，等待正常退出；故使用 `container stop --timeout -1`，且仅受审 TERM 信号、非 AutoRemove 原容器。若服务不响应，可能一直等待；不提供有保证的停机时长，禁止用 kill、有限 stop timeout 或 restart 代替。若中断CLI，daemon 的停止请求可能仍在进行，不可据此宣称已取消；由现场原管理者观察并在确已退出且原ID/配置不变时恢复同一容器，不重复发送停止/启动或强杀。正常/异常情况下优先恢复本次确实已停止的原容器；若配置或状态变化/恢复失败，停止其他写入，保留私有证据。标准 [Ubuntu usermod](https://manpages.ubuntu.com/manpages/noble/man8/usermod.8.html)仅在原UID所有进程退出、全部前置满足后执行 -u，不用 -m/-o，不修改 GID/其他账户或原文件owner。成功修订不得回迁旧冲突UID。
+
+#### N2. 集中本机入口（已授权，尚未在维护者主机执行）
+
+复用 63d3b0ca 的既有受限账户/目录与权限/peer入口要求，仅修订实际冲突及分配、严格原容器恢复顺序。固定提交审阅后执行，不从任意可变远程地址以 root 执行代码。初筛与人工现场审查均在停机前，实际维护中不需要再次输入数字或等待另一轮 ChatGPT；恢复后仅执行已批余三角色创建、空HOME/XDG、原环境不变和有限权限/真实TCP peer检查。实际HBA管理路径、独立人员保管及完整旧trust不可达尚无证据，本块仍不写HBA，不创建DB角色或权限；后续满足G1再使用已有授权，无需再次批准同一范围。实际原容器、完整静态文件/ACL及本机执行尚未验证；CI门禁不是宿主运行证据。
+
+```bash
+# PF01_UID_MAINTENANCE_BEGIN
+set -Eeuo pipefail
+umask 077
+[[ $(id -u) != 0 && ! -v CI && ! -v GITHUB_ACTIONS ]]
+[[ $(git branch --show-current) == main ]]
+[[ -z $(git --no-optional-locks status --porcelain=v1 --untracked-files=normal) ]]
+[[ $(git hash-object apps/server/src/main/resources/db/migration/V35__bind_independent_development_authority.sql) == d8b42c7dd8d49cde33f2bc9d6a3b489f64d7ae9e ]]
+state_root="${XDG_STATE_HOME:-$HOME/.local/state}"
+[[ -d $state_root && ! -L $state_root && -O $state_root && $(realpath -e "$state_root") == "$state_root" ]]
+work=$(mktemp -d "$state_root/lanveriq-pf01-os.XXXXXXXX")
+echo 'Private operation evidence retained in the existing XDG state directory.'
+sudo -v </dev/tty
+# Fixed reviewed Python input only; no repository code imported or run as root.
+sudo -n /usr/bin/python3 -I - <<'PY' | tee "$work/report.log" | sed '/^PRIVATE:/d'
+import grp, hashlib, ipaddress, json, os, pathlib, pwd, re, stat, struct, subprocess, sys, time
+P=pathlib.Path
+stage="preflight"
+names=("lanveriq-pf01-server","lanveriq-pf01-web","lanveriq-pf01-agent","lanveriq-pf01-approver")
+labels=("SERVER","WEB","AGENT_GPUI","APPROVER")
+dirs=(".config",".local",".local/share",".local/state",".cache")
+env={"PATH":"/usr/sbin:/usr/bin:/sbin:/bin","LANG":"C","LC_ALL":"C","HOME":"/root"}
+def require(ok,reason):
+    if not ok: raise RuntimeError(reason)
+def run(args,timeout=20,check=True):
+    return subprocess.run(args,env=env,cwd="/",stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE,text=True,timeout=timeout,check=check)
+def emit(s): print(s,flush=True)
+def exists(p): return os.path.lexists(p)
+def local_rows(path):
+    return {s.split(":",1)[0]:s for s in P(path).read_text().splitlines() if s and not s.startswith("#")}
+def metadata(p):
+    try:
+        s=p.lstat()
+        return (s.st_dev,s.st_ino,s.st_uid,s.st_gid,s.st_mode,s.st_size,s.st_mtime_ns,s.st_ctime_ns)
+    except FileNotFoundError: return None
+def private_dir(p,u):
+    s=p.lstat()
+    return stat.S_ISDIR(s.st_mode) and s.st_uid==u.pw_uid and s.st_gid==u.pw_gid and stat.S_IMODE(s.st_mode)==0o700
+def account(name):
+    try: return pwd.getpwnam(name)
+    except KeyError: return None
+def group(name):
+    try: return grp.getgrnam(name)
+    except KeyError: return None
+def process_ids(watch=None):
+    # All task credentials, including supplementary groups. Do not skip
+    # unreadable live tasks; exited tasks are the only allowed omission.
+    uids,gids,matched=set(),set(),set()
+    for p in P("/proc").iterdir():
+        if not p.name.isdecimal(): continue
+        try:
+            for task in (p/"task").iterdir():
+                try:
+                    s=dict(x.split(":",1) for x in (task/"status").read_text().splitlines() if ":" in x)
+                    u=set(map(int,s["Uid"].split()))
+                    g=set(map(int,(s["Gid"]+" "+s["Groups"]).split()))
+                    uids.update(u); gids.update(g)
+                    if watch in u: matched.add(int(p.name))
+                except (FileNotFoundError,ProcessLookupError): continue
+        except (FileNotFoundError,ProcessLookupError): continue
+    return uids,gids,matched
+def no_processes(uid):
+    return not process_ids(uid)[2]
+def validate_account(name,u,allow_active=False):
+    require(name in local_rows("/etc/passwd") and name in local_rows("/etc/group"),"NONLOCAL_ACCOUNT")
+    require(u.pw_uid!=0 and u.pw_uid!=operator.pw_uid and u.pw_gid!=0,"UID_GID")
+    require(u.pw_dir=="/home/"+name and u.pw_shell=="/usr/sbin/nologin","ACCOUNT_PROFILE")
+    g=group(name)
+    require(g and g.gr_gid==u.pw_gid and not g.gr_mem,"PRIVATE_GROUP")
+    require(set(os.getgrouplist(name,u.pw_gid))=={u.pw_gid},"SUPPLEMENTARY_GROUP")
+    require(sum(x.pw_uid==u.pw_uid for x in pwd.getpwall())==1 and
+            sum(x.pw_gid==u.pw_gid for x in pwd.getpwall())==1,"SHARED_ID")
+    status=run(["/usr/bin/passwd","-S",name]).stdout.split()
+    require(len(status)>1 and status[0]==name and status[1]=="L","PASSWORD_NOT_LOCKED")
+    require(not exists(P("/var/lib/systemd/linger")/name),"LINGER_EXISTS")
+    if not allow_active: require(no_processes(u.pw_uid),"ACTIVE_UID")
+    for f in ("/etc/subuid","/etc/subgid"):
+        if P(f).exists():
+            require(not any(x.split(":",1)[0] in (name,str(u.pw_uid)) for x in P(f).read_text().splitlines()),"SUBORDINATE_ID")
+    sudo=run(["/usr/bin/sudo","-n","-l","-U",name],check=False)
+    require(sudo.returncode==1 and re.search(r"User "+re.escape(name)+r" is not allowed to run sudo on ",sudo.stdout+sudo.stderr),"SUDO_POLICY_NOT_PROVEN_DENIED")
+    home=P(u.pw_dir)
+    if exists(home):
+        require(private_dir(home,u),"EXISTING_HOME_METADATA")
+        allowed={P(d) for d in dirs}
+        # No other preexisting resources, files or symlinks are adopted.
+        for root,children,files in os.walk(home,followlinks=False):
+            require(not files,"EXISTING_HOME_NOT_EMPTY")
+            for child in children:
+                p=P(root)/child
+                require(p.relative_to(home) in allowed and private_dir(p,u),"EXISTING_HOME_CONTENT")
+    return u
+def as_user(u,code,*args):
+    return ["/usr/bin/setpriv","--reuid="+str(u.pw_uid),"--regid="+str(u.pw_gid),
+            "--clear-groups","--inh-caps=-all","--ambient-caps=-all","--bounding-set=-all",
+            "--no-new-privs","/usr/bin/python3","-I","-c",code,*map(str,args)]
+def docker(*args):
+    return run(["/usr/bin/docker","--host","unix:///var/run/docker.sock",*args]).stdout.strip()
+def inventory():
+    ids=docker("ps","-a","--no-trunc","--format","{{.ID}}").splitlines()
+    require(all(re.fullmatch("[a-f0-9]{64}",c) for c in ids),"CONTAINER_ID_LIST")
+    result={}
+    for c in ids:
+        v=json.loads(docker("inspect",c))
+        require(len(v)==1 and v[0]["Id"]==c,"CONTAINER_INSPECT")
+        result[c]=v[0]
+    return result
+def fingerprint(v):
+    # In-memory only; no raw inspect output or environment in the report.
+    return hashlib.sha256(json.dumps([v[k] for k in ("Id","Name","Image","Config","HostConfig","Mounts")],
+                                    sort_keys=True,separators=(",",":")).encode()).hexdigest()
+def peers(vs,exclude):
+    return {c:(v["Name"],v["State"]["Status"],v["State"]["StartedAt"],v["RestartCount"],fingerprint(v))
+            for c,v in vs.items() if c!=exclude}
+def defs():
+    d={}
+    for line in P("/etc/login.defs").read_text().splitlines():
+        f=line.split("#",1)[0].split()
+        if len(f)==2 and f[0] in ("UID_MIN","UID_MAX","GID_MIN","GID_MAX","MAIL_DIR","MAIL_FILE"):
+            require(f[0] not in d,"LOGIN_DEFS_AMBIGUOUS")
+            d[f[0]]=f[1]
+    for k in ("UID_MIN","UID_MAX","GID_MIN","GID_MAX"):
+        require(k in d and d[k].isdecimal(),"LOGIN_DEFS_RANGE")
+        d[k]=int(d[k])
+    require(0<d["UID_MIN"]<=d["UID_MAX"] and 0<d["GID_MIN"]<=d["GID_MAX"],"LOGIN_DEFS_RANGE")
+    return d
+def subranges():
+    r=[]
+    for f in ("/etc/subuid","/etc/subgid"):
+        if P(f).exists():
+            for line in P(f).read_text().splitlines():
+                if not line or line.startswith("#"): continue
+                _,start,size=line.split(":")
+                a,b=int(start),int(size)
+                require(a>=0 and b>0,"SUBID_RANGE")
+                r.append((a,a+b))
+    return r
+def reserved(vs):
+    pu,pg,_=process_ids()
+    out=pu|pg|{x.pw_uid for x in pwd.getpwall()}|{x.pw_gid for x in pwd.getpwall()}|{g.gr_gid for g in grp.getgrall()}
+    for v in vs.values():
+        # Numeric Config.User fields are exclusions, not a complete
+        # image/service/mapping review. Names, userns and entrypoint
+        # behavior must be audited by the local owner before maintenance.
+        for x in (v["Config"].get("User") or "").split(":"):
+            if x.isdecimal(): out.add(int(x))
+    return out
+def nss_free(n):
+    try: pwd.getpwuid(n); return False
+    except KeyError: pass
+    try: grp.getgrgid(n); return False
+    except KeyError: return True
+def free(n,used,ranges):
+    return n not in used and nss_free(n) and not any(a<=n<b for a,b in ranges)
+def tty_review(prompt,expected):
+    with open("/dev/tty","w") as w:
+        w.write(prompt+"\n"); w.flush()
+    with open("/dev/tty","r") as r:
+        require(r.readline().strip()==expected,"LOCAL_REVIEW_NOT_CONFIRMED")
+def verify_unused_server(u,d):
+    require(u.pw_name==names[0] and u.pw_dir=="/home/"+names[0] and not exists(P(u.pw_dir)),"SERVER_HOME_PRESENT")
+    mail=[P("/var/mail")/u.pw_name,P("/var/spool/mail")/u.pw_name]
+    if "MAIL_DIR" in d:
+        require(P(d["MAIL_DIR"]).is_absolute(),"MAIL_DIR_UNKNOWN")
+        mail.append(P(d["MAIL_DIR"])/u.pw_name)
+    if "MAIL_FILE" in d:
+        m=P(d["MAIL_FILE"])
+        require(not m.is_absolute() and ".." not in m.parts,"MAIL_FILE_UNKNOWN")
+        mail.append(P(u.pw_dir)/m)
+    require(not any(exists(p) for p in mail),"SERVER_MAILBOX_PRESENT")
+    require(not any(exists(P(p)/u.pw_name) for p in ("/var/spool/cron/crontabs","/var/spool/cron","/var/lib/systemd/linger")),"SERVER_TASK_OR_LINGER")
+    validate_account(u.pw_name,u,allow_active=True)
+def match_target(uid,c):
+    pids=process_ids(uid)[2]
+    if not pids: return False
+    top=docker("top",c,"-eo","pid").splitlines()
+    require(top and top[0].strip()=="PID" and all(x.strip().isdecimal() for x in top[1:]),"TARGET_TOP")
+    require(pids<=set(map(int,top[1:])),"OTHER_UID_PROCESS")
+    for p in pids:
+        cg=(P("/proc")/str(p)/"cgroup").read_text()
+        require(re.search(r"(?:^|[/\-])"+c+r"(?:\.scope|/|$)",cg,re.M),"TARGET_CGROUP")
+    require(process_ids(uid)[2]==pids,"UID_PROCESS_SET_CHANGED")
+    return True
+def inspect_one(c):
+    a=json.loads(docker("inspect",c))
+    require(len(a)==1 and a[0]["Id"]==c and a[0]["Name"]=="/spark-iot-web","TARGET_ID")
+    return a[0]
+def db():
+    # Narrow unchanged V35/HBA/absence-of-candidates guard, not a new backup.
+    q="""SELECT current_setting('server_version_num')||'|'||
+    (SELECT max(version::int) FROM public.flyway_schema_history)||'|'||
+    (SELECT count(*) FROM public.flyway_schema_history WHERE NOT success)||'|'||
+    (SELECT count(*) FROM public.flyway_schema_history WHERE version='35' AND success)||'|'||
+    (SELECT count(*) FROM pf01_authority.scope)||'|'||(SELECT count(*) FROM pf01_authority.approval)||'|'||
+    (SELECT count(*) FROM pf01_authority.revocation)||'|'||(SELECT count(*) FROM pf01_authority.terminal)||'|'||
+    (SELECT count(*) FROM pg_roles WHERE rolname IN ('pf01_runtime','pf01_approver','pf01_arbiter'))||'|'||
+    (SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND backend_type='client backend' AND pid<>pg_backend_pid())||'|'||
+    encode(sha256(pg_read_binary_file(current_setting('hba_file'))),'hex')"""
+    require(docker("inspect","-f","{{.Name}}|{{.State.Running}}",cid)=="/spark-postgres|true","CONTAINER_CHANGED")
+    r=docker("exec","-e","PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=5000",
+             cid,"psql","-X","-w","-qAt","-v","ON_ERROR_STOP=1","-U","root","-d","lanveriq","-c",q)
+    require(re.fullmatch(r"180007\|35\|0\|1\|0\|0\|0\|0\|0\|0\|[a-f0-9]{64}",r),"V35_OR_HBA_BASELINE")
+    return r
+def connections():
+    result=set()
+    for path in ("/proc/net/tcp","/proc/net/tcp6"):
+        for line in docker("exec",cid,"cat",path).splitlines()[1:]:
+            f=line.split()
+            if len(f)<10 or f[3]!="01" or f[1].split(":")[1].upper()!="1538": continue
+            remote,port=f[2].split(":")
+            b=b"".join(struct.pack("=I",int(remote[i:i+8],16)) for i in range(0,len(remote),8))
+            ip=ipaddress.ip_address(b)
+            if isinstance(ip,ipaddress.IPv6Address) and ip.ipv4_mapped: ip=ip.ipv4_mapped
+            result.add((str(ip),int(port,16),f[9]))
+    return result
+try:
+    require(os.geteuid()==0 and int(os.environ.get("SUDO_UID","0"))>0,"TRUSTED_OPERATOR")
+    operator=pwd.getpwuid(int(os.environ["SUDO_UID"]))
+    os.chdir("/")
+    os.umask(0o077)
+    parent=P("/home").lstat()
+    require(stat.S_ISDIR(parent.st_mode) and parent.st_uid==0 and not parent.st_mode&0o022,"HOME_PARENT")
+    for tool in ("/usr/sbin/useradd","/usr/sbin/usermod","/usr/sbin/groupadd","/usr/sbin/nologin","/usr/bin/passwd","/usr/bin/sudo","/usr/bin/setpriv","/usr/bin/docker"):
+        require(P(tool).is_file() and P(tool).stat().st_uid==0 and not P(tool).stat().st_mode&0o022,"SYSTEM_TOOL")
+    cid=docker("inspect","-f","{{.Id}}","spark-postgres")
+    require(re.fullmatch("[a-f0-9]{64}",cid) and docker("port",cid,"5432/tcp")=="127.0.0.1:5432","DATABASE_TARGET")
+    original_db=db()
+    old_passwd=local_rows("/etc/passwd")
+    old_group=local_rows("/etc/group")
+    old_home=P(operator.pw_dir)
+    protected=[old_home/x for x in (".config/lanveriq",".local/share/lanveriq",".local/state/lanveriq",
+        ".pgpass",".docker",".ssh",".config/lanveriq/agent/device-identity.pem",
+        ".local/share/lanveriq/pki/agent-identity.pem")]
+    protected += [P(x) for x in ("/etc/lanveriq-agent","/etc/lanveriq-server","/etc/lanveriq-web","/etc/caddy","/usr/bin/lanveriq-agent")]
+    baseline={str(p):metadata(p) for p in protected}
+    # One continuation only from the recorded partial creation. Any
+    # different account state is a separate recovery decision, not a retry.
+    stage="static_identity_and_container_review"
+    u=account(names[0])
+    require(u is not None,"SERVER_ACCOUNT_ABSENT")
+    d=defs()
+    verify_unused_server(u,d)
+    old_uid,server_gid=u.pw_uid,u.pw_gid
+    require(all(account(n) is None and group(n) is None and not exists(P("/home")/n) for n in names[1:]),"REMAINING_IDENTITY_COLLISION")
+    defaults=run(["/usr/sbin/useradd","-D"]).stdout
+    require(re.search(r"(?m)^CREATE_MAIL_SPOOL=no$",defaults),"USERADD_MAIL_DEFAULT")
+    for hook in (P("/etc/shadow-maint/useradd-pre.d"),P("/etc/shadow-maint/useradd-post.d"),P("/etc/shadow-maint/usermod-pre.d"),P("/etc/shadow-maint/usermod-post.d")):
+        require(not hook.exists() or not any(hook.iterdir()),"ACCOUNT_TOOL_HOOK_REVIEW")
+    vs=inventory()
+    targets=[c for c,v in vs.items() if v["Name"]=="/spark-iot-web"]
+    require(len(targets)==1,"TARGET_NOT_UNIQUE")
+    target=targets[0]; v=vs[target]
+    require(v["State"]["Status"]=="running" and not v["State"]["Paused"] and not v["State"]["Restarting"],"TARGET_NOT_STABLY_RUNNING")
+    require(not v["HostConfig"]["AutoRemove"],"TARGET_AUTO_REMOVE")
+    require((v["Config"].get("StopSignal") or "SIGTERM").upper() in ("SIGTERM","TERM","15"),"STOP_SIGNAL_NOT_TERM")
+    health=v["State"].get("Health",{}).get("Status","NONE")
+    require(health in ("healthy","NONE"),"TARGET_NOT_HEALTHY")
+    original_target=fingerprint(v)
+    original_peers=peers(vs,target)
+    original_started=v["State"]["StartedAt"]
+    active=match_target(old_uid,target)
+    pu,pg,_=process_ids()
+    require(server_gid not in pg and not any(g.gr_gid==server_gid and g.gr_name!=names[0] for g in grp.getgrall()),"SERVER_GID_ACTIVE_OR_SHARED")
+    ranges=subranges()
+    require(not any(a<=server_gid<b for a,b in ranges),"SERVER_GID_SUBID")
+    used=reserved(vs)|{old_uid,server_gid}
+    lo=max(d["UID_MIN"],d["GID_MIN"]); hi=min(d["UID_MAX"],d["GID_MAX"])
+    require(lo<=hi,"STATIC_RANGE_INTERSECTION")
+    # Deterministic provisional choices, explicit IDs at application.
+    # Never treat these as fully audited simply because NSS/proc are free.
+    ids=[]
+    for n in range(lo,hi+1):
+        if free(n,used,ranges):
+            ids.append(n); used.add(n)
+            if len(ids)==4: break
+    require(len(ids)==4,"NO_FOUR_SCREENED_IDS")
+    allocation={n:(uid,server_gid if i==0 else uid) for i,(n,uid) in enumerate(zip(names,ids))}
+    for n,(uid,gid) in allocation.items():
+        emit("PRIVATE:PROVISIONAL "+n+" UID="+str(uid)+" GID="+str(gid))
+    emit("PRIVATE:TARGET_ID="+target+" CONFIG_DIGEST="+original_target)
+    emit("PASS: provisional NSS/process/sub-ID/numeric container declaration screen")
+    # The owner must review the real application, persistent ownership/ACL,
+    # stopped container and service identity declarations, external managers.
+    # The tty is not a new authorization request. It records the unautomatable
+    # precondition review in the already authorized maintenance window.
+    review="\n".join(n+" UID="+str(x)+" GID="+str(y) for n,(x,y) in allocation.items())
+    tty_review("PRIVATE local review only (do not paste IDs into chat):\n"+review+
+      "\nTarget: spark-iot-web; health="+health+"; old UID active="+str(active)+
+      "\nReview N1 checklist in the pinned document, including original application shutdown/recovery, all persistent numeric owner/ACL and future identities, original GID, no Server bindings and complete coverage. Use a separate local terminal if necessary. If any item is unknown, press Enter without the phrase. Only after actual review type VERIFIED PF01 MAINTENANCE", "VERIFIED PF01 MAINTENANCE")
+    emit("OWNER_STATIC_AND_MAINTENANCE_REVIEW=REPORTED_PASS")
+    def recheck_plan():
+        now=inventory()
+        require(target in now and fingerprint(now[target])==original_target and peers(now,target)==original_peers,"CONTAINER_BASELINE_CHANGED")
+        require(defs()==d and subranges()==ranges,"STATIC_RULES_CHANGED")
+        now_used=reserved(now)
+        require(all(free(n,now_used,ranges) for n in ids),"NEW_ID_OCCUPIED")
+        require(local_rows("/etc/passwd")==old_passwd and local_rows("/etc/group")==old_group,"ORIGINAL_ACCOUNT_BASELINE_CHANGED")
+        require(all(metadata(P(k))==m for k,m in baseline.items()),"ORIGINAL_PATH_METADATA_CHANGED")
+        require(account(names[0]).pw_uid==old_uid and account(names[0]).pw_gid==server_gid,"SERVER_ID_CHANGED")
+        verify_unused_server(account(names[0]),d)
+        require(all(account(n) is None and group(n) is None and not exists(P("/home")/n) for n in names[1:]),"REMAINING_IDENTITY_COLLISION")
+        require(server_gid not in process_ids()[1],"SERVER_GID_ACTIVE")
+    recheck_plan()
+    require(db()==original_db,"DATABASE_OR_HBA_CHANGED")
+    stage="bounded_container_maintenance"
+    requested_stop=False
+    stop_completed=False
+    corrected=False
+    try:
+        require(inspect_one(target)["State"]["StartedAt"]==original_started,"TARGET_RESTARTED")
+        if match_target(old_uid,target):
+            requested_stop=True
+            emit("MAINTENANCE_TARGET=spark-iot-web; graceful stop only, no timeout escalation")
+            # Docker's -1 means no timeout/SIGKILL escalation. Do not wrap
+            # this in a finite kill timeout or substitute docker restart.
+            run(["/usr/bin/docker","--host","unix:///var/run/docker.sock","container","stop","--timeout","-1",target],timeout=None)
+            stop_completed=True
+            stopped=inspect_one(target)
+            require(stopped["State"]["Status"]=="exited" and not stopped["State"]["OOMKilled"] and stopped["State"]["ExitCode"] in (0,143),"TARGET_STOP_NOT_NORMAL")
+            emit("PASS: target stopped; no forced termination requested")
+        else:
+            emit("TARGET_STOP=SKIPPED_OLD_UID_IDLE")
+        require(no_processes(old_uid),"OLD_UID_STILL_ACTIVE")
+        recheck_plan()
+        require(no_processes(old_uid),"OLD_UID_STILL_ACTIVE")
+        # Standard tool, only the unused candidate UID; no -m, -o or force.
+        run(["/usr/sbin/usermod","-u",str(ids[0]),names[0]])
+        u=account(names[0])
+        require(u.pw_uid==ids[0] and u.pw_gid==server_gid,"SERVER_UID_REASSIGNMENT")
+        expected=old_passwd[names[0]].split(":")
+        expected[2]=str(ids[0])
+        require(local_rows("/etc/passwd").get(names[0])==":".join(expected),"SERVER_OTHER_FIELDS_CHANGED")
+        old_passwd[names[0]]=":".join(expected)
+        validate_account(names[0],u)
+        corrected=True
+        emit("SERVER_UID_REASSIGNMENT=PASS_LOCKED_GID_UNCHANGED")
+    finally:
+        if requested_stop:
+            # Even if usermod/precheck fails, restore only the original
+            # container that actually exited. If stop is still pending,
+            # never race it with a start or another stop.
+            restored=inspect_one(target)
+            require(fingerprint(restored)==original_target,"TARGET_CONFIG_CHANGED_RECOVERY_REQUIRED")
+            if restored["State"]["Status"]=="exited":
+                run(["/usr/bin/docker","--host","unix:///var/run/docker.sock","container","start",target],timeout=120)
+                deadline=time.monotonic()+120
+                while True:
+                    restored=inspect_one(target)
+                    if restored["State"]["Status"]=="running" and (health=="NONE" or restored["State"].get("Health",{}).get("Status")=="healthy"):
+                        break
+                    require(time.monotonic()<deadline,"TARGET_RECOVERY_HEALTH_NOT_VERIFIED")
+                    time.sleep(1)
+                require(fingerprint(restored)==original_target and peers(inventory(),target)==original_peers,"ORIGINAL_CONTAINER_OR_PEERS_CHANGED")
+                tty_review("Verify the original spark-iot-web application using its reviewed read-only health/availability check and original persistent ownership/ACL/UID/GID. If unavailable or unknown, press Enter. If actually verified type VERIFIED ORIGINAL SERVICE", "VERIFIED ORIGINAL SERVICE")
+                emit("TARGET_RESTORED=PASS_OWNER_REPORTED")
+            else:
+                require(not stop_completed and restored["State"]["Status"]=="running","TARGET_RECOVERY_STATE_UNKNOWN")
+                emit("STOP: stop request may still be pending; original manager must observe completion and restore same container; no further writes")
+                raise RuntimeError("STOP_COMPLETION_UNKNOWN")
+    require(corrected,"SERVER_UID_NOT_VERIFIED")
+    require(peers(inventory(),target)==original_peers and fingerprint(inspect_one(target))==original_target,"CONTAINER_BASELINE_CHANGED")
+    require(no_processes(ids[0]),"NEW_SERVER_UID_ACTIVE")
+    stage="remaining_account_creation"
+    for i,(name,label) in enumerate(zip(names,labels)):
+        if i==0:
+            emit(label+"_ACCOUNT=REUSED_REASSIGNED_LOCKED")
+        else:
+            n=ids[i]
+            require(account(name) is None and group(name) is None and not exists(P("/home")/name),"REMAINING_IDENTITY_COLLISION")
+            require(free(n,reserved(inventory()),subranges()),"NEW_ID_OCCUPIED")
+            run(["/usr/sbin/groupadd","-g",str(n),name])
+            run(["/usr/sbin/useradd","-M","-N","-g",name,"-u",str(n),"-l","-d","/home/"+name,"-s","/usr/sbin/nologin",
+                 "-p","!","-K","SUB_UID_COUNT=0","-K","SUB_GID_COUNT=0",name])
+            emit(label+"_ACCOUNT=CREATED_LOCKED_EXPLICIT_ID")
+        u=validate_account(name,account(name))
+        require((u.pw_uid,u.pw_gid)==allocation[name],"ALLOCATION_CHANGED")
+        home=P(u.pw_dir)
+        if not exists(home):
+            home.mkdir(mode=0o700)
+            os.chown(home,u.pw_uid,u.pw_gid)
+        require(private_dir(home,u),"HOME_METADATA")
+        # Create only absent generic directories under the unprivileged UID.
+        run(as_user(u,"import pathlib,sys,os; os.umask(0o077); h=pathlib.Path(sys.argv[1]); [(h/d).mkdir(mode=0o700,exist_ok=True) for d in sys.argv[2:]]",home,*dirs))
+        validate_account(name,u)
+        require(all(private_dir(home/d,u) for d in dirs),"XDG_METADATA")
+        emit("PRIVATE:"+label+"_UID_GID="+str(u.pw_uid)+":"+str(u.pw_gid))
+        emit(label+"_HOME_XDG=PASS")
+    stage="permission_screen"
+    # No privileged operations as the candidate; inspect effective access
+    # to existing management sockets and old identity locations only.
+    probe="""import os, pathlib, stat, sys
+s=dict(x.split(':',1) for x in pathlib.Path('/proc/self/status').read_text().splitlines() if ':' in x)
+if s['NoNewPrivs'].strip()!='1' or any(int(s[k].strip(),16) for k in ('CapInh','CapPrm','CapEff','CapAmb')): sys.exit(2)
+for p in sys.argv[1:]:
+    try: st=os.stat(p)
+    except (FileNotFoundError,PermissionError): continue
+    if stat.S_ISSOCK(st.st_mode):
+        if os.access(p,os.W_OK,effective_ids=True): sys.exit(3)
+    elif stat.S_ISDIR(st.st_mode):
+        if os.access(p,os.X_OK,effective_ids=True): sys.exit(4)
+    elif os.access(p,os.R_OK|os.W_OK,effective_ids=True) or os.access(p,os.R_OK,effective_ids=True) or os.access(p,os.W_OK,effective_ids=True): sys.exit(5)
+"""
+    targets=[str(p) for p in protected[:8]]+["/run/docker.sock","/var/run/docker.sock",
+        "/run/podman/podman.sock","/var/run/postgresql/.s.PGSQL.5432",
+        "/run/user/"+str(operator.pw_uid)+"/docker.sock",
+        "/run/user/"+str(operator.pw_uid)+"/podman/podman.sock"]
+    for name,label in zip(names,labels):
+        run(as_user(account(name),probe,*targets))
+        emit(label+"_PERMISSION_SCREEN=PASS_LIMITED")
+    stage="unchanged_baseline"
+    require(all(local_rows("/etc/passwd").get(k)==v for k,v in old_passwd.items()) and
+            all(local_rows("/etc/group").get(k)==v for k,v in old_group.items()),"OLD_ACCOUNTS_CHANGED")
+    require(all(metadata(P(k))==v for k,v in baseline.items()),"OLD_PATH_METADATA_CHANGED")
+    require(db()==original_db,"DATABASE_OR_HBA_CHANGED")
+    require(peers(inventory(),target)==original_peers and fingerprint(inspect_one(target))==original_target,"CONTAINER_BASELINE_CHANGED")
+    emit("PASS: original account/group entries except approved Server UID, selected path metadata, container configurations and V35/HBA unchanged")
+    emit("PF01_OS_ACCOUNT_DIRECTORY_PREPARATION=PASS_OWNER_RUN")
+    stage="peer_observation"
+    for name,label in ((names[0],labels[0]),(names[3],labels[3])):
+        before=connections()
+        p=subprocess.Popen(as_user(account(name),
+            "import socket,time; s=socket.create_connection(('127.0.0.1',5432),timeout=3); print('READY',flush=True); time.sleep(12); s.close()"),
+            env=env,cwd="/",stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+        try:
+            require(p.stdout.readline().strip()=="READY","TCP_HANDSHAKE")
+            added=connections()-before
+            require(len(added)==1,"PEER_NOT_UNIQUE")
+            ip=ipaddress.ip_address(next(iter(added))[0])
+            require(not ip.is_loopback and not ip.is_unspecified and not ip.is_multicast,"OLD_TRUST_OR_INVALID_PEER")
+            emit("PRIVATE:"+label+"_PEER_CIDR="+str(ip)+"/"+str(ip.max_prefixlen))
+            emit(label+"_PEER=OBSERVED_NON_LOOPBACK_NOT_AUTHENTICATED")
+        finally:
+            if p.poll() is None: p.terminate()
+            p.communicate(timeout=5)
+    require(db()==original_db,"DATABASE_OR_HBA_CHANGED")
+    emit("PF01_OS_TCP_PEER_OBSERVATION=PASS_LIMITED")
+    emit("STOP: HBA_NOT_RUN; independent custody, complete effective privilege and old trust reachability review still required")
+    sys.exit(2)
+except (Exception, KeyboardInterrupt) as e:
+    reason=str(e) if isinstance(e,RuntimeError) else type(e).__name__
+    emit("STOP: stage="+stage+" reason="+reason+"; retain private evidence, verify original service if maintenance requested; no account deletion, forced stop, automatic UID rollback or HBA write")
+    sys.exit(1)
+PY
+# PF01_UID_MAINTENANCE_END
+```
+
+**结果边界：** `OWNER_STATIC_AND_MAINTENANCE_REVIEW=REPORTED_PASS` 为现场维护者事实核对，非自动全文件审计；`SERVER_UID_REASSIGNMENT=PASS_LOCKED_GID_UNCHANGED` 与 `TARGET_RESTORED=PASS_OWNER_REPORTED`（若旧UID已自然空闲则无停机）分别记录修订/恢复。出现 STOP 不盲重跑，若停止请求已发出先保障原容器实际恢复，保持已修订UID/锁定账户和私有证据，不自动回迁或删账号。私有日志过滤 PRIVATE，不上传真实数字/地址。四账户与通用目录和有限权限/peer的 PASS 仍不替代完整独立保管、有效权限、旧trust/HBA实际认证。当前 LOCAL_OS_UID_MAINTENANCE_AUTHORIZED_OWNER_EXECUTION，实际维护/UID/完整OS/peer/HBA NOT RUN，71/100、PF-01 BLOCKED、G-05 FROZEN、PF-02未开始、生产/发行OFF。
