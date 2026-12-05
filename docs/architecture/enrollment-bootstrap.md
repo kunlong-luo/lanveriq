@@ -379,3 +379,49 @@ At c52437d3 [core #46996648711](https://github.com/kunlong-luo/lanveriq/actions/
 **2026-12-04 owner-reported V30 migration diagnosis:** 维护者第二次只读输出确认：`git status --short --untracked-files=normal` 仅 `?? apps/web/scripts/`；现行 main 无该路径，历史 retired scripts 禁止重建，目录内容未知，不得删除、自动忽略或提交。建议维护者将整个目录移至仓库外新建 0700 私有保留目录，检查工作区 clean；若有仍需保留的工具，另审其职责后归入既有 tools，不覆盖现有文件。实际 Flyway 最新 V30 success，最近十项均 success，failed_migrations=0，close_table_exists=false；此前 V34 FAIL 现已定位为 V31–V34 未应用（owner-reported，尚未执行 Flyway validate / 全对象核对）。本轮审核四个现有 SQL：V31 nullable token approval lineage / receipt、V32 global claim 与 nullable device pair lineage / receipt（只回填新 V31 receipt claim）、V33 lifecycle receipt 与新 claim action constraint、V34 close receipt 与 action constraint；增加相关函数、约束、触发器、按新动作的审计唯一索引。迁移本身未见删除/覆盖旧业务行、证书或角色授权，但 ALTER/索引/约束需要锁，旧数据库上的兼容性、锁与实际校验仍需验证，后续触发器业务写入不等于迁移时修改旧行。方案待独立批准：复用唯一现有 lanveriq PG18；停止业务写入且确认实际无写者、保留 Caddy/Agent/证书原状；在仓库外私有目录生成原生完整 pg_dump -Fc，检查可读性和摘要，按现有 backup 规范在另行批准的临时隔离环境验证恢复（无第二持久数据库，绝不上传实际归档），核实原业务关键行及原身份保护基线；仅用项目现有 Spring Boot/Flyway 非 Web、其他业务 OFF 的受审 migration-only 执行方式，以现有 schema owner 身份从 V30 顺序 validate/migrate 到 V34；迁移后核实四个版本、失败=0、原业务数据不变、新独立收据为空、权限/配置无扩大。任何失败停止，保留原归档/诊断，禁止 repair/clean/手工插入 Flyway 历史/原地覆盖恢复。未收到迁移/备份验证独立批准，未执行上述写入；独立 role/CA/四端运行另行批准。PF-01 BLOCKED，下一动作 LOCAL_V30_TO_V34_MIGRATION_APPROVAL，71/100，G-05 FROZEN、PF-02 未开始、生产/发行 OFF。
 
 **2026-12-04 bounded local migration authorization:** 维护者已明确授权备份并验证现有 Lanveriq PostgreSQL、V30→V34，保护现有数据/设备身份/证书，生产/发行 OFF。现有备份规范新增限定执行段 [PF-01 本机迁移](../operations/backup.md#pf-01-本机-v30-至-v34-迁移2026-12-04已获限定批准)：单一现有 DB，保留私有 pg_dump -Fc、sha256/TOC、同镜像 network none/tmpfs 一次性实际 pg_restore --single-transaction、原 public 表逐行摘要对比（不证明 ACL 完整恢复），验证通过后使用已有 Gradle bootJar、净化环境 dev/non-web Spring Flyway target34/group/validate、其他业务 OFF、一次隐藏现有密码；前后只读检查无其他客户端、版本、原业务行、新标记/收据为空；失败保留归档、不重试/repair/clean/原地覆盖。真实本机操作块尚未执行/验证（无本机控制权限），工具不新增；同意不延伸到 role grant、CA 签署、真实注册、生产或 G-08。d3c519ff 最新 GPUI #47303007984 SUCCESS，最终 8/8。当前 LOCAL_V30_TO_V34_MIGRATION_AUTHORIZED_NOT_RUN，下一动作维护者执行上述限定流程并提交脱敏 PASS/STOP。71/100，PF-01 BLOCKED，G-05 FROZEN，PF-02 未开始。
+
+## PF-01 独立本机部署边界审查（2026-12-05，设计候选，禁止直接部署）
+
+维护者仅批准独立身份、最小权限、开发 PKI 与恢复方案审查；实际 GRANT/角色、账号及组创建、主机配置、密钥/证书签发、信任导入、业务注册和临时入口启用均未批准。固定审查源 [48d0f1b3](https://github.com/kunlong-luo/lanveriq/tree/48d0f1b312b7c78d2b1928237572c99635555f45)，已有本机 V34 迁移 PASS 和 14cee856 只读 5/5 PASS、4 NOT_RUN，不重跑迁移。以下为源码发现与必要的部署设计，不是可执行授权清单。保留原备份、历史失败、原身份/PKI/数据库；唯一持久 lanveriq PG18，Redis OFF。
+
+### 1. 同库实际运行角色：对象级候选不等于行级隔离
+
+审查 `EnrollmentSelectionService.requireRestrictedDevelopmentRuntime`：同一实际事务 current_user=session_user、非默认直接 LOGIN、无超级/建库/建角色/复制/BYPASSRLS/角色 membership、非数据库/public 关系/函数所有者、无数据库/schema CREATE，六个审批/审计历史表不能 UPDATE（含列权限）/DELETE/TRUNCATE/TRIGGER。该守卫并未证明所有有效 PUBLIC/继承权限、行级范围、所有函数 EXECUTE 或认证读取隔离。V31–V34 提供开发 lineage、唯一消费、DB 时钟、不可变历史及 scoped receipt 触发器，但本四迁移未引入 RLS。V34 device/credential guard 的开发 lineage 分支不会替一般旧记录建立全库 ACL；不可把 Java 的业务谓词当成直接 SQL 的行隔离。
+
+审查现有 `PostgreSqlCertificateRegistrationIT` restricted JPA fixture（disposable PG18, non-web，console auth OFF，mock AdminPrincipal）：列级授权如下，仅记录确切依赖，不复制 SQL 或测试密码到真实库。
+
+| 对象 | 已验 fixture 的权限依赖 | 真实部署约束（待实现/验收） |
+| --- | --- | --- |
+| DB/schema | CONNECT / public USAGE | 独立直接登录；固定 127.0.0.1:5432/lanveriq；有效权限（含 PUBLIC、TEMP、其他 DB/schema、函数）审查；无所有权/角色切换/DDL/全库预定义角色 |
+| users | SELECT id,normalized_login,disabled_at,session_version；UPDATE created_at 用于行锁 | 仅独立管理员行；认证还需 password_hash，但不得扩大到既有账号；拒绝直接修改身份、密码、session_version、created_at |
+| device_groups,roles,user_role_scopes,user_data_grants | SELECT；分别 UPDATE created_at、code、granted_at、granted_at 用于行锁 | 仅独立组/管理员精确 scope；共享角色字典只读，尤其禁止实际 UPDATE roles.code；锁实现需重新审查，不为行锁授予能修改共享数据的权限 |
+| enrollment_tokens,devices,device_enrollment_csrs,device_credentials | SELECT/INSERT；分别 UPDATE consumed_at；enrollment_state,enrolled_at,revoked_at；reviewed_by,reviewed_at；status,revoked_at | 只允许独立 scope/审批 lineage 的必要读写；原有行和跨组/未绑定插入/直接 SQL 旁路必须拒绝；无 DELETE/TRUNCATE/DDL |
+| development_enrollment_approval_claims 与四张 issue/pair/lifecycle/close receipts | SELECT/INSERT，触发器生成/核对链 | 限定本次独立范围、append-only，禁止直接伪造、重放、错绑及历史修改；未获独立文件批准不能以普通 SQL 代替产品入口 |
+| admin_access_log | SELECT(id)；测试实际验证缺 INSERT 回滚，再授予 INSERT | 保持精确 append-only，限独立 principal/group/动作；不得修改/删除旧审计 |
+| admin_auth_log | fixture 未覆盖；实际 AdminAuthenticationAudit INSERT，成功登录/登出须写审计 | 明确允许独立登录/登出和不含身份的拒绝/限流审计，不能伪造旧 principal、更新/删除/截断；现有 runtime guard 的六表检查不含该表，部署候选须补齐 |
+
+**阻塞 DB-SCOPE：** `AdminAccountRepository.findByNormalizedLogin/findById` 返回包含 password_hash 的 AdminAccount JPA 实体，`AdminIdentityUserDetailsService` 认证及 `ConsoleSessionRevalidationFilter` 重查账号；现有 non-web fixture 不证明普通登录。仅补 GRANT SELECT(password_hash) 或 admin_auth_log INSERT 不安全。固定独立账号的登录查询、会话/审计范围须与实际 DB 登录级行隔离一致。候选优先在现有 Flyway/JPA 体系设计专用角色的数据库强制 scope（评估按角色 RLS 与精确、经审查的锁/受限事务实现，不以客户端可设 GUC、全表授权或隐含 SECURITY DEFINER 代替授权）。共享 roles.code 锁权限必须消除或证明无法实改；禁止对既有角色全局 REVOKE 或直接修改现有策略以测试。RLS 的 USING/WITH CHECK、锁、触发器、连接池和旧角色兼容须先在现有 disposable PG18 测试验证；目前没有已审可执行 GRANT、最终 RLS 策略或新迁移，用户本机仍 V34。
+
+退出测试：真实独立 LOGIN（非 SET ROLE/mock）、实际 Spring 登录/CSRF/session/logout/audit、六步业务与关闭、Hibernate validate/Flyway OFF；同角色直接 SQL 尝试读取旧管理员密码摘要/设备/证书、修改旧 device/credential/token/CSR/roles.code/锁列、跨组插入、伪造 receipt/audit、历史 UPDATE/DELETE/TRUNCATE/TRIGGER、PUBLIC/函数/DDL/角色提升必须拒绝或不可见且原行不变；缺任一必要权限整事务回滚、重复/过期/错绑/撤回及连接复用负测。仅在合成隔离 CI 做破坏性负测，不能在现有真实记录上尝试写入。新增功能 SHA/实际 CI PASS 后才独立审批具体宿主 ACL 及可逆配置。
+
+### 2. OS UID、私有目录与 Web 控制面
+
+Agent/GPUI 复用现有固定 prepare/pair/import/activate bridge。 `enrollment_linux.rs` 要求实际非 root UID 与 original_uid 不同、独立 0700 父目录、新 bundle（不覆盖现有 key）、UUIDv7 审批、DER CSR/SPKI 摘要；pair attempt 先持久保留，不确定结果不得重放。 `enrollment_local_review.rs` schema v2 import/activate 绑定独立 UID、prepare/pair/action UUID、路径/CSR/SPKI/leaf/issuer 摘要、120s 窗口，拒绝已有 Agent/PKI runtime namespaces、错误 lineage、旧版降级；历史观察单独审批只读。 `apps/desktop/src/runtime_metadata.rs` 复用固定 Agent 命令与显式确认，不给 GUI root 或通用 shell。独立实际 UID/home/XDG config,data,state,cache,runtime 与独立私有路径待核对；不得复制旧私钥/SQLite、借用原 Agent UID 或更改原文件 ACL。KDE/X11 下独立普通用户 GUI 会话的可行性待验，禁止宽松 xhost 或共享旧会话凭据；不要求更换桌面、安装系统服务。Server、Web、Agent 运行身份不应持有可控制宿主的 Docker socket/组、sudo 或其他提权能力。
+
+**阻塞 WEB-CONTROL：** `apps/web/tools/local-dev.py` independent serve 仍以当前 UID 读取 Docker/Caddy 容器、验证 edge 和 proof，随后 os.execvpe 启动 Next.js，未切换低权限身份。即使 os.getuid()!=0，能控制通常的 rootful Docker 等价高权限，不能为独立 Web UID 加 docker 组来满足启动检查。候选复用现有 enable/serve/disable 工具与 Next dev 入口，分离受明确批准的 edge 操作员（验证容器/配置、切换/恢复）和无 Docker/socket/sudo 权限的 Web 运行者；只交付绑定 UID、关闭基线、公开材料摘要、有效期和精确一次性私有证明，不能把宿主写权限、Docker FD、原环境凭据传给 Next。必须审查真实启动、证明过期、替换/篡改、伪造边界、权限泄漏与恢复；目前未实现/未验此分离，不启用 independent edge。若不能在本机安全分离，单独将相关写动作移到可销毁隔离环境。
+
+### 3. 开发 PKI / Caddy / 审批记录（无签发）
+
+复用既有 `local-owner-web.py` 独立关闭 baseline（三个 canonical loopback hosts、TLS1.3、默认 503）；固定 `/etc/caddy/tls/lanveriq/development-enrollment` 三 frontend leaf/key、三个独立 console/enroll/agent upstream proxy leaf/key、backend-ca 与 agent-client-ca；Web 另持 root 管理的独立 console CA 公有证书。需另审独立 frontend trust chain、Spring backend server leaf 与 upstream client trust chain、独立开发设备 issuer/leaf，所有用途正确 SAN/EKU、有效期、链及私钥匹配；不得把旧 CA/私钥或系统 trust store 用作便利替代。Caddy 持有的用途私钥不得流入 Web/Agent 或聊天；独立设备私钥只能在独立 Agent 私有目录生成，外部签发仅使用 CSR 公有材料，签发/登记另行批准。
+
+`DevelopmentEnrollmentHttpMode` 的 root-protected transport record 绑定实际 Server UID、独立 runtime role、三 upstream proxy DER pin 与 issuer pin（彼此不同）、三个 host、≤900s；独立 `local-dev.py` edge record 绑定 Web UID/Caddy ID/关闭 baseline 摘要及公有证书聚合摘要。保护记录必须 root 管理、父目录不可由运行用户写、拒绝 symlink/异常权限/错 UID/替换/过期，不能作为 action approval。Server 要求 127.0.0.1:8443、TLS1.3/mTLS、Flyway OFF、DDL validate/SQL init never、禁止其它业务。独立 Caddy renderer 仅精确 auth/selection/issue/POST review/register/pair/activate 及必要 Web 静态/HMR；旧资产、inventory、heartbeat、错误 method/host/SNI/peer/CA/伪造 forwarded headers、无/过期记录必须拒绝。已有 Caddy adapt 和 hosted synthetic TLS 不是本机独立双跳握手或钥匙保管证明。先固定关闭 baseline 并证明 503/无业务转发，再单独批准实际材料和启用；不修改系统全局信任、不启动入口。
+
+### 4. 批准顺序和可验证恢复
+
+1. 先完成 DB-SCOPE、WEB-CONTROL 源码候选和上述合成 CI；本机只读 5/5 与 V34 不重做。授权前准备完整权限 diff、独立账号/目录、用途公有 pin、配置 hash 和回滚边界，不能以代码测试绿代替宿主审批。
+2. 独立准备授权后才在唯一现有 DB 创建精确独立角色/组/管理员（空 scope、无其他组授权/数据 grant），建立专用 UID/private roots 及独立开发材料（密钥/签发仍须明确分项批准）。保留原 V34 数据/配置/ACL/身份/SQLite/PKI 与 Caddy baseline 的受限本机证据，实际原表对比应排除且精确登记新增独立行，不覆盖原数据库；V30 备份不得原地恢复到 V34。不得改变既有角色、共享字典或旧信任。
+3. 先验证关闭入口、权限和双跳 TLS 负测，再分别批准 baseline/transport/edge 与 issue → prepare → pair → review → 外部公有证书签署及 register → import → activate → history。时间窗口必须有足够余量；每个动作单独限时，未知结果保留 receipt/attempt 不自动重试；本地 root 管理不等同组织独立 L3。
+4. 收尾先停独立入口及写者，保留 issue/pair/receipt 链与完成 close 所需权限和记录；复用 DevelopmentEnrollmentCloseRunner 在真实非 Web 受限登录、Flyway OFF、SQL init never/validate、其他功能 OFF、精确 issue UUID、独立 close 审批和真实终端 CLOSE 后执行一次；验证 durable close、token 不可配对、精确开发 device/credential 状态及审计保留。不得先撤销关闭需要的权限/删除记录。若失败停止并保全，不能手工补 receipt/改旧记录。
+5. close 成功后撤销独立写入/观察记录及临时访问，停 Web/Server/Agent，恢复原 Caddy 配置并检查已知容器/摘要及 closed listener；只撤销本次新增的权限与材料，不修改原角色/CA。保留不可变历史并核对原业务行、原身份/SQLite/PKI/配置/有效 ACL 及监听。出现差异 STOP，禁止无审查 rm/reset/全量恢复或启用生产。
+
+当前：设计审查完成、DB-SCOPE 与 WEB-CONTROL 源码硬化/合成验证待实施，真实权限、UID、PKI、信任、业务及清理 NOT RUN；未运行任何本机写命令，未新增工具或运行工程。下一动作：先在现有产品模块完成这两个安全边界候选及对应自动化负测，不直接请求宿主 GRANT/证书签发批准。PF-01 BLOCKED，G-05 FROZEN，PF-02 NOT STARTED，71/100、Gate 0/10、生产/发行 OFF。[ACTIVE PLAN](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 为单一任务交接。
