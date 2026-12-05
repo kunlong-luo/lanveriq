@@ -79,6 +79,19 @@ Single pre-release project version, semver tags at verified milestone; Event `sc
 ## Working hygiene
 Tests for touched source, local compile/type/lint, formatting and secrets checks. **Daily L1** relevant path-filtered Java JUnit, Rust Linux portable tests and targeted Windows SCM/manifest changes, Next.js Vitest/typecheck/build; security changes must keep immediate targeted negative tests. **L2** explicit batch-wide synthetic PG18/Caddy/TLS; **L3** acceptance tags/dispatch for full Chromium/Windows/Linux and release gates. Do not mark a synthetic green run as real-device test or legal approval. See [testing strategy](../testing/strategy.md).
 
+## 算法、设计模式与性能工程规范（2026-12-05 ACTIVE）
+
+采用符合业务边界的成熟算法与框架能力，不以模式数量、语言或框架品牌替代证据。变更热路径时说明数据规模、时间/空间复杂度（含最坏情况）、I/O 次数、内存/队列上限、并发冲突和失败恢复；对安全关键操作保留拒绝、审计与原子性。
+
+| 组件 | 复用现有实现 / 优化优先项 | 必要约束 |
+| --- | --- | --- |
+| Agent Rust/Tokio/SQLite | 指数退避+有界抖动、防抖、持久 checkpoint、异步 I/O、精确 ACK；在现有采集/发送路径按测量引入增量采集、受限批处理及背压 | 不无限重试/排队；保留序列、revision、幂等与显式 gap；断网/重连/取消/重启一致性；不因性能启用未批准采集 |
+| Server Spring/JPA/PG18 | Repository、service/facade、DI、事务工作单元；批量 INSERT/冲突去重，查询投影；按实际 EXPLAIN 与基线选索引/游标分页、受限并发、连接池 | 避免 N+1、无界全表/大事务、持锁网络 I/O；保持固定 RBAC/RLS/ACL、审批窗口和审计；Redis 仅经审查缓存非授权数据，默认 OFF |
+| Web Next/React | 单一设计系统、查询策略、分页、按需加载；大列表虚拟化及请求合并仅在规模/测量需要时采用 | 缓存按身份与数据范围隔离；不缓存安全决定、凭据或撤回状态；保持取消、会话变化清空与无自动重试边界 |
+| Desktop GPUI/Rust | 原生组件、异步任务、有界状态、按需渲染；根据 profiling 决定列表虚拟化、分配优化 | UI 线程不承担阻塞 I/O，保持键盘/输入法/可访问性、权限分离、历史状态真实；不为提速绕过原生 broker 或信任检查 |
+
+性能变更走 **测量→定位→设计→实现→同条件复测**；以现有 [Performance](../testing/strategy.md#performance) 和 V2.1 评分子项为准。复杂抽象、微服务、CQRS、消息中间件、额外数据库、Redis 集群、虚拟线程或自制无锁算法不是默认方案；先证明既有能力不足，再经范围/成本/安全审查。复用现有工具、CI 与本机开发环境；不增加当前 PF 的独立任务或部署授权。性能目标未测不等同失败，也不等同达标。性能回归与安全正确性同时记录，安全优先。
+
 ## Security
 No hardcoded secrets, private employee data in fixtures, hidden monitoring, insecure TLS, database credentials in frontend, or network-public PostgreSQL. CI tokens minimal permissions; production logs redacted.
 

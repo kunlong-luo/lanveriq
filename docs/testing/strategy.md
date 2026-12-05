@@ -51,6 +51,19 @@ Do not conflate unit CI green with end-to-end, platform or security certificatio
 
 ## Performance
 
+**2026-12-05 V2.1 performance engineering rubric (maintainer-approved).** This replaces only the 10-point performance subitems; other seven dimensions and 100-point total unchanged. V2.0 2/10 (overall 70/100) remains the pinned historical baseline; V2.1 3/10 (overall 71/100) is a rubric recalculation, not a benchmark gain. Fixed evidence baseline 6faf6d6a; no new performance run.
+
+| Subitem | Max | Baseline | Evidence and full-credit boundary |
+| --- | ---: | ---: | --- |
+| Algorithms/data structures | 1.5 | 1 | Actual [inventory scheduling](../../apps/agent/src/inventory_schedule.rs): bounded exponential retry/jitter, debounce, persisted identity; [batch conflict handling](../../apps/server/src/main/java/com/lanveriq/server/events/JpaEventIngestionRepository.java) and [reconnect exact ACK L2 #45554279736](https://github.com/kunlong-luo/lanveriq/actions/runs/45554279736) SUCCESS. Remaining 0.5 requires representative cardinality, worst-case complexity and bounded queue/replay behavior measurements. |
+| Concurrency/async scheduling | 1.5 | 1 | Actual [Tokio runtime](../../apps/agent/src/heartbeat_runtime.rs), cancellable delay, persisted schedule and existing Agent [unit #47238841940](https://github.com/kunlong-luo/lanveriq/actions/runs/47238841940) SUCCESS; actual reconnect L2 above. Remaining 0.5 requires representative burst/backpressure/concurrency/cancellation evidence. |
+| Query/storage efficiency | 2 | 1 | [PG18 query and pool #47025500392](https://github.com/kunlong-luo/lanveriq/actions/runs/47025500392) SUCCESS; scoped projection query budget and bounded pool observation, not full HTTP latency. Remaining 1 requires representative query plans/cardinality, write/queue/storage and pool saturation recovery evidence at comparable scales. |
+| CPU/memory resources | 2 | 0 | Agent and GPUI release process CPU/RSS/PSS/peak targets below: one point for each component with reproducible agreed measurements; no credit for language choice alone. |
+| API latency/throughput | 2 | 0 | One point for authorized API/heartbeat P95 targets; one for representative sustained load/reconnect throughput with error/p99 and bounded storage/queue evidence; no comparable run established. |
+| Desktop/Web rendering | 1 | 0 | 0.5 each for repeatable GPUI interactive readiness and actual Web LCP/INP target evidence; first pixel/CI build alone insufficient. |
+
+The first two subitems credit implemented efficiency-oriented behavior, not measured speed; the other four require scoped quantitative evidence. Score 0 where evidence absent, partial credit only for the explicit boundary reached, full credit only on all stated criteria. Do not count query or queue evidence as API throughput, or asynchronous implementation as CPU/RSS proof. Record exact functional SHA, environment, workload, all attempts, variability, old/new result, and remaining limitation. Subsequent comparable evidence updates use the fixed V2.1 rubric; no extra PF, dependencies or release gates. [Standards](../development/standards.md) governs design choices.
+
 **2026-12-02 maintainer-approved initial optimization targets. NOT RUN / not established benchmarks.** Keep the security, authorization, lossless-with-explicit-gap and transactional correctness requirements unchanged. Do not use a faster unsafe configuration as a comparison baseline.
 
 | Metric | Proposed initial target | Measurement scope |
