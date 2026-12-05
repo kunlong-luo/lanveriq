@@ -416,6 +416,8 @@ stage=preflight
 restore_id=''
 restore_name=''
 work=''
+resume=false
+if [[ $# == 1 && $1 == --resume-backup ]]; then resume=true; elif [[ $# != 0 ]]; then exit 2; fi
 docker_local() { /usr/bin/docker --host unix:///var/run/docker.sock "$@"; }
 cleanup() {
   local rc=$?
@@ -546,6 +548,30 @@ sudo -v </dev/tty
 state_root=${XDG_STATE_HOME:-$HOME/.local/state}
 [[ $state_root == /* && -d $state_root && ! -L $state_root && -O $state_root ]]
 [[ $(realpath -e "$state_root") == "$state_root" ]]
+source_work=''
+if [[ $resume == true ]]; then
+  # Only a single private backup-stage STOP candidate from the old block.
+  # Do not guess between multiple archives, or resume any attempted migration.
+  shopt -s nullglob
+  candidates=()
+  for d in "$state_root"/lanveriq-pf01-v35.*; do
+    [[ -d $d && ! -L $d && -O $d && $(stat -c %a "$d") == 700 ]] || continue
+    [[ -f "$d/database.toc" && ! -L "$d/database.toc" && ! -s "$d/database.toc" &&
+       ! -e "$d/restore.log" && ! -e "$d/rehearsal.log" && ! -e "$d/migrate.log" ]] || continue
+    candidates+=("$d")
+  done
+  [[ ${#candidates[@]} == 1 ]] || { echo 'STOP: unique backup-stage archive not found'; exit 1; }
+  source_work=${candidates[0]}
+  for f in lanveriq-v34.dump lanveriq-v34.dump.sha256 archive.toc roles.before acl.before rows.before history.before schema.before; do
+    [[ -f "$source_work/$f" && ! -L "$source_work/$f" && -O "$source_work/$f" &&
+       -s "$source_work/$f" && $(stat -c %a "$source_work/$f") == 600 &&
+       $(stat -c %h "$source_work/$f") == 1 ]]
+  done
+  # A checksum file must name only the original archive, not another file.
+  [[ $(cat "$source_work/lanveriq-v34.dump.sha256") =~ ^[a-f0-9]{64}\ \ lanveriq-v34\.dump$ ]]
+  (cd "$source_work" && sha256sum -c lanveriq-v34.dump.sha256)
+  [[ $(grep -Ec '^[0-9]+; [0-9]+ [0-9]+ DATABASE - lanveriq ' "$source_work/archive.toc" || true) == 0 ]]
+fi
 work=$(mktemp -d "$state_root/lanveriq-pf01-v35.XXXXXXXX")
 echo 'PASS: scoped V34 baseline; no other client observed'
 stage=build
@@ -561,15 +587,33 @@ rows "$cid" >"$work/rows.before"
 old_history "$cid" >"$work/history.before"
 schema_hash "$cid" >"$work/schema.before"
 archive="$work/lanveriq-v34.dump"
-docker_local exec -e 'PGOPTIONS=-c default_transaction_read_only=on -c lock_timeout=1000' \
-  "$cid" pg_dump -w -U root -d lanveriq --format=custom >"$archive" 2>"$work/dump.log"
-[[ -s $archive ]]
-(cd "$work" && sha256sum lanveriq-v34.dump >lanveriq-v34.dump.sha256 && sha256sum -c lanveriq-v34.dump.sha256)
-docker_local exec -i "$cid" pg_restore --list <"$archive" >"$work/archive.toc"
+if [[ $resume == true ]]; then
+  for f in roles acl rows history schema; do
+    cmp -s "$source_work/$f.before" "$work/$f.before" || { echo "STOP: original baseline differs: $f"; exit 1; }
+  done
+  # Preserve the original private archive; use a separate private copy.
+  cp --reflink=auto -- "$source_work/lanveriq-v34.dump" "$archive"
+  cp -- "$source_work/lanveriq-v34.dump.sha256" "$work/lanveriq-v34.dump.sha256"
+  (cd "$work" && sha256sum -c lanveriq-v34.dump.sha256)
+  # Compare full logical archive, including database-level definitions and ACL;
+  # stream a read-only dump for comparison, never create another fresh backup.
+  old_hash=$(docker_local exec -i "$cid" pg_restore --create --restrict-key=PF01CompareOnly -f - <"$archive" | sha256sum)
+  live_hash=$(docker_local exec -e 'PGOPTIONS=-c default_transaction_read_only=on -c lock_timeout=1000' "$cid" pg_dump -w -U root -d lanveriq -Fc | docker_local exec -i "$cid" pg_restore --create --restrict-key=PF01CompareOnly -f - | sha256sum)
+  [[ $old_hash == "$live_hash" ]] || { echo 'STOP: original archive differs from live V34'; exit 1; }
+  echo 'PASS: existing V34 archive and complete baseline match; no new backup'
+else
+  docker_local exec -e 'PGOPTIONS=-c default_transaction_read_only=on -c lock_timeout=1000' \
+    "$cid" pg_dump -w -U root -d lanveriq --format=custom >"$archive" 2>"$work/dump.log"
+  [[ -s $archive ]]
+  (cd "$work" && sha256sum lanveriq-v34.dump >lanveriq-v34.dump.sha256 && sha256sum -c lanveriq-v34.dump.sha256)
+fi
+stage=archive_toc
+# --list without --create filters database-level entries on PostgreSQL 18.
+docker_local exec -i "$cid" pg_restore --create --list <"$archive" >"$work/archive.toc" 2>"$work/toc.log"
 # Database creation and database-level metadata are restored separately;
 # CREATE DATABASE cannot run inside the subsequent atomic object restore.
 awk '/^[0-9]+; [0-9]+ [0-9]+ (DATABASE |ACL - DATABASE |COMMENT - DATABASE |SECURITY LABEL - DATABASE )/{print}' "$work/archive.toc" >"$work/database.toc"
-[[ $(grep -Ec '^[0-9]+; [0-9]+ [0-9]+ DATABASE - lanveriq ' "$work/database.toc") == 1 ]]
+[[ $(grep -Ec '^[0-9]+; [0-9]+ [0-9]+ DATABASE - lanveriq ' "$work/database.toc" || true) == 1 ]] || { echo 'STOP: expected exactly one database creation TOC entry'; exit 1; }
 echo 'PASS: fresh V34 archive and TOC'
 stage=isolated_restore
 restore_name="lanveriq-pf01-v35-$(basename "$work" | sed 's/.*\.//')"
@@ -686,8 +730,8 @@ old_history "$cid" >"$work/history.recheck"
 schema_hash "$cid" >"$work/schema.recheck"
 for f in roles acl rows history schema; do cmp -s "$work/$f.before" "$work/$f.recheck"; done
 # Strict full logical archive equality before live write (fixed key, never executed).
-old_hash=$(docker_local exec -i "$cid" pg_restore --restrict-key=PF01CompareOnly -f - <"$archive" | sha256sum)
-live_hash=$(docker_local exec -e 'PGOPTIONS=-c default_transaction_read_only=on -c lock_timeout=1000' "$cid" pg_dump -w -U root -d lanveriq -Fc | docker_local exec -i "$cid" pg_restore --restrict-key=PF01CompareOnly -f - | sha256sum)
+old_hash=$(docker_local exec -i "$cid" pg_restore --create --restrict-key=PF01CompareOnly -f - <"$archive" | sha256sum)
+live_hash=$(docker_local exec -e 'PGOPTIONS=-c default_transaction_read_only=on -c lock_timeout=1000' "$cid" pg_dump -w -U root -d lanveriq -Fc | docker_local exec -i "$cid" pg_restore --create --restrict-key=PF01CompareOnly -f - | sha256sum)
 [[ $old_hash == "$live_hash" ]]
 idle
 echo 'PASS: live V34 still matches verified archive; applying V35 once'
@@ -714,5 +758,7 @@ stage=cleanup
 # EXIT cleanup emits the sole final PASS marker only if container removal succeeds.
 # PF01_V35_END
 ```
+
+**2026-12-05 本机首次 STOP 与限定续跑：** 维护者报告 ea811f4e 执行中 V34 基线/无其他客户端/新鲜归档 SHA256 PASS，stage=backup STOP；未到隔离恢复/迁移，保留原归档及日志。已定位操作块缺陷：PostgreSQL 18.7 的 PrintTOCSummary 按 _tocEntryRequired 筛选，普通 --list 不列 DATABASE 及数据库级 ACL/属性；原检查却要求 DATABASE。参见 [PG18.7 源码](https://sources.debian.org/src/postgresql-18/18.7-1/src/bin/pg_dump/pg_backup_archiver.c/)，修正为 --create --list（仅列目录，不连接/创建数据库），增加独立 archive_toc 阶段和明确拒绝。真实首次停止的准确命令尚待原私有 TOC 证实，不宣称实际恢复成功。限定续跑用 Bash 参数 --resume-backup；只在唯一私有旧备份目录符合空 database.toc、原 TOC 无 DATABASE、原摘要/ACL/角色/历史齐全、无恢复/迁移日志且写者持续停止时自动选择；保留原文件，新工作目录私有复制并复核完整基线及含数据库级定义的流式逻辑 dump 一致性，任何差异 STOP。无需重建新鲜备份；不复用其他失败或已尝试迁移的目录。没有任何实际角色授权或宿主迁移成功证据，PF-01 BLOCKED、G-05 FROZEN、PF-02 未开始、生产/发行 OFF。
 
 **结果边界：** 只有最终 `PF01_V35_LOCAL_MIGRATION=PASS` 且本机所有者确认原身份/SQLite/PKI/服务边界未变，才记录本机 V35 迁移 PASS；若最后阶段 STOP，可能 V35 已提交，先只读核对 Flyway 状态，不降级、不 repair/clean、不覆盖原库。角色与独立 PKI/TLS、业务写入、共同撤回仍待分别批准。该本机逻辑备份不证明独立物理灾备，G-08 OPEN。

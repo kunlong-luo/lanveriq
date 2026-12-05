@@ -488,6 +488,8 @@ G-05 恢复须重新获得独立图形 VM 范围与信任交接、真实产品�
 
 **2026-12-05 维护者独立批准 V35 本机迁移（NOT RUN）：** 复用唯一 lanveriq PostgreSQL，停止其写者、新鲜 V34 归档、隔离同镜像恢复、原角色/所有者/ACL/RLS 及行/序列核验、同一正式 jar 先在隔离 V35 预演及默认 target34 启动验证；全部 PASS 后单次宿主 migration-only。详见[既有备份手册集中命令](../operations/backup.md#已批准的一次本机-v35-操作2026-12-05)。仅适用已知 root/lanveriq 拓扑；未知角色或权限、任何差异即 STOP，保留私有归档，不自动重试、不恢复覆盖。临时角色仅用于隔离恢复，宿主角色/PKI/签发/注册/信任及共同关闭分别授权；不修改默认 target、不新增工具/持久库、不提前 PF-02。f49df11f 文档 4/4 SUCCESS，功能 a168ccbe 6/6 SUCCESS，V2.1 71→71，未获实际本机结果。G-05 FROZEN，生产/正式发行 OFF。
 
+**2026-12-05 V35 本机首次 STOP：** 维护者按 ea811f4e 报告 V34 baseline/无其他客户端与新鲜归档 SHA256 PASS，stage=backup STOP；隔离恢复、V35 预演、宿主迁移 NOT RUN。复核 PG18.7 源码发现普通 pg_restore --list 会筛掉 DATABASE，而旧检查要求该条目；修正 --create --list（不执行恢复），明确 archive_toc 阶段，提供唯一旧归档、完整原基线与当前逻辑 dump 一致性限定续跑，原目录不覆盖；精确宿主停止原因尚待 TOC 实证。现有安全约束、授权和门禁不变，评分 71/100 不变，不增设工具。
+
 **阶段 3 集中验收执行顺序（除上述 V35 限定批准外，仍待独立授权）：**
 
 1. **集中验收前置（V35 迁移限定获批 / NOT RUN）：** 固定已全绿功能 SHA a168ccbe（后续仅文档），使用同一已批准备份窗口只读核对真实本机 PostgreSQL/Flyway V34、实际 DB owner/runtime ACL、普通 Spring/Caddy/Next listener 与配置摘要、原设备/Agent SQLite/PKI 及证书指纹。不得输出密码、令牌或私钥，不复制原身份；如 V34 未应用，必须另行审核和批准迁移与恢复方案。独立部署角色与独立管理员/组的建立必须经单独授权（现有测试 grants 非部署清单，需核对真实登录所需权限）。
