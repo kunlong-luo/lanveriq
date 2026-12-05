@@ -8,6 +8,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
+import org.springframework.beans.factory.ObjectProvider;
+import com.lanveriq.server.enrollment.DevelopmentEnrollmentHttpMode;
+import com.lanveriq.server.enrollment.EnrollmentSelectionService;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -29,12 +32,15 @@ public class ConsoleEnrollmentHttpSecurityConfiguration {
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE + 8)
     SecurityFilterChain scopedEnrollmentConsole(HttpSecurity http, Environment environment,
-                                                 AdminAccountRepository accounts) throws Exception {
+                                                 AdminAccountRepository accounts,
+                                                 ObjectProvider<EnrollmentSelectionService> selection) throws Exception {
         var origin = new ConsoleOriginPolicy(environment.getProperty("lanveriq.console.auth.origin"));
         return http
                 .securityMatcher("/api/v1/enrollments", "/api/v1/enrollments/selection", "/api/v1/devices/*/enrollment-csr",
                         "/api/v1/devices/*/client-certificates")
-                .addFilterBefore(new ConsoleRequestGuardFilter(origin), CsrfFilter.class)
+                .addFilterBefore(ConsoleRequestGuardFilter.forConsole(origin, environment, selection),
+                        DevelopmentEnrollmentHttpMode.enabled(environment)
+                                ? SecurityContextHolderFilter.class : CsrfFilter.class)
                 .addFilterAfter(new ConsoleSessionRevalidationFilter(accounts), SecurityContextHolderFilter.class)
                 .addFilterBefore(new ConsoleEnrollmentGuardFilter(), AuthorizationFilter.class)
                 .authorizeHttpRequests(auth -> {

@@ -1339,6 +1339,8 @@ class PostgreSqlCertificateRegistrationIT {
             assertEquals(role,rt.execute(ignored->em.createNativeQuery("SELECT current_user").getSingleResult()));
             rt.executeWithoutResult(ignored->sel.requireRestrictedDevelopmentRuntime(role));
             assertThrows(AccessDeniedException.class,()->rt.executeWithoutResult(ignored->
+                    sel.requireActiveDevelopmentRowSecurity()));
+            assertThrows(AccessDeniedException.class,()->rt.executeWithoutResult(ignored->
                     sel.requireRestrictedDevelopmentRuntime("other_runtime")));
             assertThrows(AccessDeniedException.class,()->transaction().executeWithoutResult(ignored->
                     selection.requireRestrictedDevelopmentRuntime(null)));
@@ -1350,6 +1352,15 @@ class PostgreSqlCertificateRegistrationIT {
             } finally {
                 transaction().executeWithoutResult(ignored->manager.createNativeQuery(
                         "REVOKE UPDATE(approval_id) ON development_enrollment_close_receipts FROM pf01_runtime_synthetic").executeUpdate());
+            }
+            transaction().executeWithoutResult(ignored->manager.createNativeQuery(
+                    "GRANT UPDATE(outcome) ON admin_auth_log TO pf01_runtime_synthetic").executeUpdate());
+            try {
+                assertThrows(AccessDeniedException.class,()->rt.executeWithoutResult(ignored->
+                        sel.requireRestrictedDevelopmentRuntime(role)));
+            } finally {
+                transaction().executeWithoutResult(ignored->manager.createNativeQuery(
+                        "REVOKE UPDATE(outcome) ON admin_auth_log FROM pf01_runtime_synthetic").executeUpdate());
             }
             transaction().executeWithoutResult(ignored->manager.createNativeQuery(
                     "GRANT pg_read_all_data TO pf01_runtime_synthetic").executeUpdate());
@@ -1439,6 +1450,139 @@ class PostgreSqlCertificateRegistrationIT {
                 }
             }
             assertEquals(0L,count("credentials"));assertEquals(0L,count("audit"));
+        }
+    }
+
+    @Test
+    void independentRolePoliciesIsolateAccountDeviceCredentialAndAuthAudit() throws Exception {
+        // First role-bound policy candidate in the existing disposable PG18
+        // fixture only. Not a migration, complete policy set or deployment SQL.
+        String role="pf01_scope_synthetic", dbPassword="disposable-pf01-scope-only";
+        String login="pf01-scope."+UUID.randomUUID(), oldLogin="pf01-old."+UUID.randomUUID();
+        String password="synthetic-"+UUID.randomUUID();
+        UUID[] scope=createEmptyDevelopmentScope();
+        UUID actor=scope[0], group=scope[1];
+        String hash=passwordEncoder.encode(password);
+        UUID newDevice=transaction().execute(ignored->{
+            for(UUID id:List.of(actor,adminId)) {
+                manager.createNativeQuery("UPDATE users SET normalized_login=:login,password_hash=:hash WHERE id=:id")
+                        .setParameter("login",id.equals(actor)?login:oldLogin)
+                        .setParameter("hash",hash).setParameter("id",id).executeUpdate();
+            }
+            return (UUID)manager.createNativeQuery("INSERT INTO devices(group_id,enrollment_state) VALUES(:g,'pending_certificate') RETURNING id")
+                    .setParameter("g",group).getSingleResult();
+        });
+        transaction().executeWithoutResult(ignored->{
+            for(UUID d:List.of(deviceId,newDevice)) {
+                String fp=UUID.randomUUID().toString().replace("-","")+UUID.randomUUID().toString().replace("-","");
+                manager.createNativeQuery("""
+                        INSERT INTO device_credentials(device_id,client_cert_sha256_fingerprint,
+                            issuer_id,serial_number,csr_spki_digest,status,issued_at,expires_at)
+                        VALUES(:d,:fp,'pf01-scope-synthetic',:serial,:spki,'pending',
+                            clock_timestamp(),clock_timestamp()+interval '1 hour')
+                        """).setParameter("d",d).setParameter("fp",fp)
+                        .setParameter("serial",UUID.randomUUID().toString()).setParameter("spki",csrSpkiSha256).executeUpdate();
+            }
+            for(String sql:List.of(
+                    "CREATE ROLE "+role+" LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '"+dbPassword+"'",
+                    "GRANT CONNECT ON DATABASE lanveriq_certificate_synthetic TO "+role,
+                    "GRANT USAGE ON SCHEMA public TO "+role,
+                    "GRANT SELECT(id,normalized_login,password_hash,disabled_at,session_version) ON users TO "+role,
+                    "GRANT SELECT ON device_groups,devices,device_credentials TO "+role,
+                    "GRANT INSERT(group_id,enrollment_state),UPDATE(enrollment_state) ON devices TO "+role,
+                    "GRANT UPDATE(status,revoked_at) ON device_credentials TO "+role,
+                    "GRANT INSERT(principal_id,action,outcome) ON admin_auth_log TO "+role,
+                    "ALTER TABLE users ENABLE ROW LEVEL SECURITY",
+                    "ALTER TABLE device_groups ENABLE ROW LEVEL SECURITY",
+                    "ALTER TABLE devices ENABLE ROW LEVEL SECURITY",
+                    "ALTER TABLE device_credentials ENABLE ROW LEVEL SECURITY",
+                    "ALTER TABLE admin_auth_log ENABLE ROW LEVEL SECURITY",
+                    "CREATE POLICY pf01_scope_candidate ON users FOR SELECT TO "+role+" USING (id='"+actor+"'::uuid)",
+                    "CREATE POLICY pf01_scope_candidate ON device_groups FOR SELECT TO "+role+" USING (id='"+group+"'::uuid)",
+                    "CREATE POLICY pf01_scope_candidate ON devices FOR ALL TO "+role+" USING (group_id='"+group+"'::uuid) WITH CHECK (group_id='"+group+"'::uuid)",
+                    "CREATE POLICY pf01_scope_candidate ON device_credentials FOR ALL TO "+role+" USING (EXISTS (SELECT 1 FROM public.devices d WHERE d.id=device_id AND d.group_id='"+group+"'::uuid))",
+                    "CREATE POLICY pf01_scope_candidate ON admin_auth_log FOR INSERT TO "+role+" WITH CHECK ((principal_id='"+actor+"'::uuid AND outcome='allowed') OR (principal_id IS NULL AND outcome IN ('denied','rate_limited')))")) {
+                manager.createNativeQuery(sql).executeUpdate();
+            }
+        });
+        try {
+            try(var conn=java.sql.DriverManager.getConnection(postgres.getJdbcUrl(),role,dbPassword);
+                var st=conn.createStatement()) {
+                try(var rows=st.executeQuery("SELECT current_user=session_user AND current_user='"+role+"'")) {
+                    assertTrue(rows.next());assertTrue(rows.getBoolean(1));
+                }
+                for(String query:List.of("SELECT id FROM users WHERE id='"+actor+"'",
+                        "SELECT id FROM device_groups WHERE id='"+group+"'",
+                        "SELECT id FROM devices WHERE id='"+newDevice+"'",
+                        "SELECT id FROM device_credentials WHERE device_id='"+newDevice+"'")) {
+                    try(var rows=st.executeQuery(query)) {assertTrue(rows.next(),query);}
+                }
+                for(String query:List.of("SELECT password_hash FROM users WHERE id='"+adminId+"'",
+                        "SELECT id FROM device_groups WHERE id='"+groupId+"'",
+                        "SELECT id FROM devices WHERE id='"+deviceId+"'",
+                        "SELECT id FROM device_credentials WHERE device_id='"+deviceId+"'")) {
+                    try(var rows=st.executeQuery(query)) {assertTrue(!rows.next(),query);}
+                }
+                assertEquals(0,st.executeUpdate("UPDATE devices SET enrollment_state='revoked' WHERE id='"+deviceId+"'"));
+                assertEquals(0,st.executeUpdate("UPDATE device_credentials SET status='revoked',revoked_at=clock_timestamp() WHERE device_id='"+deviceId+"'"));
+                for(String denied:List.of(
+                        "INSERT INTO devices(group_id,enrollment_state) VALUES('"+groupId+"','pending_certificate')",
+                        "UPDATE users SET password_hash='not-allowed' WHERE id='"+actor+"'",
+                        "UPDATE roles SET code='not-allowed'",
+                        "INSERT INTO admin_auth_log(principal_id,action,outcome) VALUES('"+adminId+"','login','allowed')",
+                        "UPDATE admin_auth_log SET outcome='denied'")) {
+                    var failure=assertThrows(java.sql.SQLException.class,()->st.execute(denied));
+                    assertEquals("42501",failure.getSQLState(),denied);
+                }
+                st.execute("SET row_security=off");
+                assertEquals("42501",assertThrows(java.sql.SQLException.class,
+                        ()->st.executeQuery("SELECT password_hash FROM users")).getSQLState());
+            }
+            // Actual provider on the restricted login; not HTTP/CSRF evidence.
+            try(var ctx=new org.springframework.boot.builder.SpringApplicationBuilder(
+                    com.lanveriq.server.LanveriqServerApplication.class)
+                    .web(org.springframework.boot.WebApplicationType.NONE).run(
+                        "--spring.main.web-application-type=none","--spring.flyway.enabled=false",
+                        "--spring.sql.init.mode=never","--spring.jpa.hibernate.ddl-auto=validate",
+                        "--spring.datasource.url="+postgres.getJdbcUrl(),"--spring.datasource.username="+role,
+                        "--spring.datasource.password="+dbPassword,"--lanveriq.bootstrap.enabled=false",
+                        "--lanveriq.console.auth.enabled=false","--lanveriq.client-cert-registration.enabled=false",
+                        "--spring.main.banner-mode=off")) {
+                var provider=ctx.getBean(AuthenticationProvider.class);
+                var auth=provider.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(login,password));
+                assertEquals(actor,((AdminPrincipal)auth.getPrincipal()).userId());
+                assertThrows(BadCredentialsException.class,()->provider.authenticate(
+                        UsernamePasswordAuthenticationToken.unauthenticated(oldLogin,password)));
+                var audit=ctx.getBean(AdminAuthenticationAudit.class);
+                audit.loginAllowed(actor);audit.logoutAllowed(actor);audit.loginDenied();
+                var rt=new TransactionTemplate(ctx.getBean(PlatformTransactionManager.class));
+                var sel=ctx.getBean(EnrollmentSelectionService.class);
+                rt.executeWithoutResult(ignored->sel.requireRestrictedDevelopmentRuntime(role));
+                // Five policies are deliberately insufficient for PF-01.
+                assertThrows(AccessDeniedException.class,()->rt.executeWithoutResult(
+                        ignored->sel.requireActiveDevelopmentRowSecurity()));
+            }
+            transaction().executeWithoutResult(ignored->{
+                assertEquals("pending_certificate",manager.createNativeQuery("SELECT enrollment_state FROM devices WHERE id=:id")
+                        .setParameter("id",deviceId).getSingleResult());
+                assertEquals("pending",manager.createNativeQuery("SELECT status FROM device_credentials WHERE device_id=:id")
+                        .setParameter("id",deviceId).getSingleResult());
+                assertEquals(hash,manager.createNativeQuery("SELECT password_hash FROM users WHERE id=:id")
+                        .setParameter("id",adminId).getSingleResult());
+                assertEquals(2L,((Number)manager.createNativeQuery("SELECT count(*) FROM admin_auth_log WHERE principal_id=:id AND outcome='allowed'")
+                        .setParameter("id",actor).getSingleResult()).longValue());
+                assertEquals(0L,((Number)manager.createNativeQuery("SELECT count(*) FROM admin_auth_log WHERE principal_id=:id")
+                        .setParameter("id",adminId).getSingleResult()).longValue());
+            });
+        } finally {
+            transaction().executeWithoutResult(ignored->{
+                for(String table:List.of("users","device_groups","devices","device_credentials","admin_auth_log")) {
+                    manager.createNativeQuery("DROP POLICY pf01_scope_candidate ON "+table).executeUpdate();
+                    manager.createNativeQuery("ALTER TABLE "+table+" DISABLE ROW LEVEL SECURITY").executeUpdate();
+                }
+                manager.createNativeQuery("DROP OWNED BY "+role).executeUpdate();
+                manager.createNativeQuery("DROP ROLE "+role).executeUpdate();
+            });
         }
     }
 

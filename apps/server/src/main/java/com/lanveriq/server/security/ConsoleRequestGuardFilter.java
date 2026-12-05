@@ -6,6 +6,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Collections;
+import java.util.function.Consumer;
+import com.lanveriq.server.enrollment.DevelopmentEnrollmentHttpMode;
+import com.lanveriq.server.enrollment.EnrollmentSelectionService;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.core.env.Environment;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,9 +23,27 @@ final class ConsoleRequestGuardFilter extends OncePerRequestFilter {
 
     private static final Logger LOG = LoggerFactory.getLogger(ConsoleRequestGuardFilter.class);
     private final ConsoleOriginPolicy policy;
+    private final Consumer<HttpServletRequest> independentBoundary;
 
     ConsoleRequestGuardFilter(ConsoleOriginPolicy policy) {
+        this(policy, request -> {});
+    }
+
+    private ConsoleRequestGuardFilter(ConsoleOriginPolicy policy,
+                                      Consumer<HttpServletRequest> independentBoundary) {
         this.policy = policy;
+        this.independentBoundary = independentBoundary;
+    }
+
+    static ConsoleRequestGuardFilter forConsole(ConsoleOriginPolicy policy, Environment environment,
+                                                ObjectProvider<EnrollmentSelectionService> selection) {
+        return new ConsoleRequestGuardFilter(policy, request -> {
+            if (DevelopmentEnrollmentHttpMode.enabled(environment)) {
+                DevelopmentEnrollmentHttpMode.require(environment, request,
+                        DevelopmentEnrollmentHttpMode.Route.CONSOLE);
+                selection.getObject().requireApprovedDevelopmentConsoleRuntime();
+            }
+        });
     }
 
     @Override
@@ -59,6 +82,15 @@ final class ConsoleRequestGuardFilter extends OncePerRequestFilter {
         if (!allowed) {
             response.setHeader("Cache-Control", "no-store");
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
+        // Independent mode places this filter before SecurityContextHolderFilter,
+        // so an unapproved transport/DB gate cannot reach account or audit work.
+        try {
+            independentBoundary.accept(request);
+        } catch (RuntimeException denied) {
+            response.setHeader("Cache-Control", "no-store");
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             return;
         }
         chain.doFilter(request, response);

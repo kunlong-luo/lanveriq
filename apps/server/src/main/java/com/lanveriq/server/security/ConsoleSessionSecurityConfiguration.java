@@ -9,6 +9,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
+import org.springframework.beans.factory.ObjectProvider;
+import com.lanveriq.server.enrollment.DevelopmentEnrollmentHttpMode;
+import com.lanveriq.server.enrollment.EnrollmentSelectionService;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -38,7 +41,8 @@ public class ConsoleSessionSecurityConfiguration {
     SecurityFilterChain consoleAuthenticationOnly(
             HttpSecurity http, AuthenticationProvider adminAuthenticationProvider,
             Environment environment, AdminAccountRepository accounts,
-            AdminAuthenticationAudit audit) throws Exception {
+            AdminAuthenticationAudit audit,
+            ObjectProvider<EnrollmentSelectionService> selection) throws Exception {
         var policy = new ConsoleOriginPolicy(
                 environment.getProperty("lanveriq.console.auth.origin"));
         var csrfTokens = new HttpSessionCsrfTokenRepository();
@@ -46,8 +50,9 @@ public class ConsoleSessionSecurityConfiguration {
 
         return http
                 .securityMatcher("/api/v1/auth/**")
-                .addFilterBefore(new ConsoleRequestGuardFilter(policy),
-                        CsrfFilter.class)
+                .addFilterBefore(ConsoleRequestGuardFilter.forConsole(policy, environment, selection),
+                        DevelopmentEnrollmentHttpMode.enabled(environment)
+                                ? SecurityContextHolderFilter.class : CsrfFilter.class)
                 .addFilterAfter(new ConsoleSessionRevalidationFilter(accounts),
                         SecurityContextHolderFilter.class)
                 .addFilterBefore(new ConsoleLoginRateLimitFilter(new ConsoleLoginRateLimiter(), audit),

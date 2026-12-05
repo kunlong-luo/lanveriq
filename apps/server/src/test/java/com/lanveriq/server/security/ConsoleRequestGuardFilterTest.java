@@ -33,6 +33,31 @@ class ConsoleRequestGuardFilterTest {
     }
 
     @Test
+    void independentConsoleDeniesUnapprovedTransportBeforeLoginOrSessionLookup() throws Exception {
+        var env = new org.springframework.mock.env.MockEnvironment()
+                .withProperty("lanveriq.enrollment.development-http-enabled", "true");
+        @SuppressWarnings("unchecked")
+        org.springframework.beans.factory.ObjectProvider<com.lanveriq.server.enrollment.EnrollmentSelectionService> selection =
+                Mockito.mock(org.springframework.beans.factory.ObjectProvider.class);
+        var independent = ConsoleRequestGuardFilter.forConsole(
+                new ConsoleOriginPolicy("https://console.lanveriq.internal"), env, selection);
+        for (String path : java.util.List.of("/api/v1/auth/login", "/api/v1/auth/session",
+                "/api/v1/auth/csrf", "/api/v1/enrollments/selection")) {
+            var request = new MockHttpServletRequest(path.endsWith("login") ? "POST" : "GET", path);
+            request.addHeader("Host", "console.lanveriq.internal");
+            request.addHeader("Origin", "https://console.lanveriq.internal");
+            request.addHeader("Sec-Fetch-Site", "same-origin");
+            var response = new MockHttpServletResponse();
+            FilterChain next = Mockito.mock(FilterChain.class);
+            independent.doFilter(request, response, next);
+            assertEquals(403, response.getStatus(), path);
+            assertEquals("no-store", response.getHeader("Cache-Control"));
+            verify(next, never()).doFilter(Mockito.any(), Mockito.any());
+        }
+        Mockito.verifyNoInteractions(selection);
+    }
+
+    @Test
     void deniesMissingOriginCrossHostAndCrossSiteBeforeSecurityLogin() throws Exception {
         deny(login());
         var wrongHost = loginWithHost("agent.lanveriq.internal");

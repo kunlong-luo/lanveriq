@@ -249,9 +249,11 @@ public class EnrollmentSelectionService {
         applyDevelopmentWriteBudget(a.notBefore(),a.expires());
         if (expectedRuntimeRole==null || expectedRuntimeRole.isBlank()) throw closeDenied();
         requireRestrictedDevelopmentRuntime(expectedRuntimeRole);
+        requireActiveDevelopmentRowSecurity();
         lockDevelopmentClose(a);
         if (DevelopmentEnrollmentApproval.currentClose(issue).filter(a::equals).isEmpty()) throw closeDenied();
         requireRestrictedDevelopmentRuntime(expectedRuntimeRole);
+        requireActiveDevelopmentRowSecurity();
         requireDevelopmentWindow(a.notBefore(),a.expires());
         commitDevelopmentClose(a);
     }
@@ -391,7 +393,7 @@ public class EnrollmentSelectionService {
                            WHERE n.nspname='public' AND c.relname IN (
                                'development_enrollment_approval_claims','development_enrollment_issue_receipts',
                                'development_enrollment_pair_receipts','development_enrollment_lifecycle_receipts',
-                               'development_enrollment_close_receipts','admin_access_log')
+                               'development_enrollment_close_receipts','admin_access_log','admin_auth_log')
                              AND (has_table_privilege(c.oid,'UPDATE,DELETE,TRUNCATE,TRIGGER')
                                   OR has_any_column_privilege(c.oid,'UPDATE'))
                        )
@@ -400,8 +402,39 @@ public class EnrollmentSelectionService {
         }
     }
 
+    /**
+     * Necessary catalog gate only: active RLS does not prove that its policies
+     * are correct. Do not deploy independent mode until exact policy predicates,
+     * direct SQL denials and ordinary-role compatibility have been verified.
+     */
+    void requireActiveDevelopmentRowSecurity() {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || !Boolean.TRUE.equals(manager.createNativeQuery("""
+                    SELECT count(*)=16
+                       AND bool_and(pg_catalog.row_security_active(c.oid::regclass))
+                       AND current_setting('row_security')='on'
+                    FROM pg_catalog.pg_class c
+                    JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+                    WHERE n.nspname='public' AND c.relkind IN ('r','p')
+                      AND c.relname IN ('users','roles','device_groups','user_role_scopes','user_data_grants',
+                        'enrollment_tokens','devices','device_enrollment_csrs','device_credentials',
+                        'development_enrollment_approval_claims','development_enrollment_issue_receipts',
+                        'development_enrollment_pair_receipts','development_enrollment_lifecycle_receipts',
+                        'development_enrollment_close_receipts','admin_access_log','admin_auth_log')
+                    """).getSingleResult())) {
+            throw new AccessDeniedException("Development enrollment row security not ready");
+        }
+    }
+
     void requireApprovedDevelopmentRuntime() {
         requireRestrictedDevelopmentRuntime(DevelopmentEnrollmentHttpMode.approvedRuntimeRole());
+        requireActiveDevelopmentRowSecurity();
+    }
+
+    /** Independent console precondition, before authentication or session lookup. */
+    @Transactional(readOnly = true)
+    public void requireApprovedDevelopmentConsoleRuntime() {
+        requireApprovedDevelopmentRuntime();
     }
 
     private static long capTimeout(long cap, long existing) {

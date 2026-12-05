@@ -126,6 +126,7 @@ REQUIRED_CASES = {
         "approvedDevelopmentClosureRevokesExactActiveCredentialAndRollsBackAuditFailure",
         "approvedDevelopmentConcurrentReviewOnlyOneCommitsAndCloseIsTerminal",
         "approvedDevelopmentLifecycleUsesIndependentRestrictedJpaLogin",
+        "independentRolePoliciesIsolateAccountDeviceCredentialAndAuthAudit",
         "localExpiredRenewalIsScopedAtomicAndIssuesNewEpochWithoutRebindingHistory",
         "realPasswordManifestOpenSslAndPostgresCommitInstallSameIdentity",
         "scopedTokenCsrAndReviewFormOnePostgresPendingIdentityLifecycle",
