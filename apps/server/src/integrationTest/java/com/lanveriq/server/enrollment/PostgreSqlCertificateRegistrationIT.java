@@ -1297,14 +1297,32 @@ class PostgreSqlCertificateRegistrationIT {
 
     @Test
     void approvedDevelopmentLifecycleUsesIndependentRestrictedJpaLogin() throws Exception {
+        exerciseIndependentRuntime(null);
+    }
+
+    @Test
+    void approvedDevelopmentProductServiceEntrypointsUseIndependentRestrictedJpaLogin(@TempDir Path temporary) throws Exception {
+        exerciseIndependentRuntime(temporary);
+    }
+
+    private void exerciseIndependentRuntime(Path temporary) throws Exception {
         // Disposable PG18 only. No grants or login provisioning in product code.
         // Use the actual product RLS installer and exact application column
         // ACLs on one role; grants and role provisioning are disposable only.
-        String role="pf01_runtime_synthetic";
+        boolean services=temporary!=null;
+        String suffix=services?"_services":"";
+        String role="pf01_runtime_synthetic"+suffix;
         String password="disposable-pf01-runtime-only";
-        String approver="pf01_product_approver", arbiter="pf01_product_arbiter";
+        String approver="pf01_product_approver"+suffix, arbiter="pf01_product_arbiter"+suffix;
         String approverPassword="synthetic-approver-"+UUID.randomUUID();
-        String legacy="pf01_product_legacy", legacyPassword="synthetic-legacy-"+UUID.randomUUID();
+        String legacy="pf01_product_legacy"+suffix, legacyPassword="synthetic-legacy-"+UUID.randomUUID();
+        SyntheticIssuer serviceIssuer=services?syntheticIssuer():null;
+        Path ca=services?temporary.resolve("public-test-ca.pem"):null;
+        if (services) {
+            try(var writer=new JcaPEMWriter(Files.newBufferedWriter(ca))) {
+                writer.writeObject(serviceIssuer.root());
+            }
+        }
         UUID[] scope=createEmptyDevelopmentScope();
         List<String> authorityFunctions=List.of("ready()","safe_role(oid,boolean)","publish()","revoke()",
                 "consume()","check_claim()","check_audit()","check_new_business()","claim_admitted(uuid,text)",
@@ -1316,7 +1334,7 @@ class PostgreSqlCertificateRegistrationIT {
                 "development_enrollment_close_receipts","admin_access_log");
         transaction().executeWithoutResult(ignored -> {
             for(String sql:List.of(
-                    "CREATE ROLE pf01_runtime_synthetic LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD 'disposable-pf01-runtime-only'",
+                    "CREATE ROLE "+role+" LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD 'disposable-pf01-runtime-only'",
                     "CREATE ROLE "+approver+" LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '"+approverPassword+"'",
                     "CREATE ROLE "+arbiter+" NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS",
                     "CREATE ROLE "+legacy+" LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '"+legacyPassword+"'",
@@ -1331,14 +1349,14 @@ class PostgreSqlCertificateRegistrationIT {
                     "GRANT USAGE ON SCHEMA pf01_authority TO "+approver+","+role,
                     "GRANT EXECUTE ON FUNCTION pf01_authority.publish_approval(uuid,text,jsonb,timestamptz,timestamptz),pf01_authority.revoke_approval(uuid) TO "+approver,
                     "GRANT EXECUTE ON FUNCTION pf01_authority.ready(),pf01_authority.claim_admitted(uuid,text) TO "+role,
-                    "GRANT CONNECT ON DATABASE lanveriq_certificate_synthetic TO pf01_runtime_synthetic",
-                    "GRANT USAGE ON SCHEMA public TO pf01_runtime_synthetic",
-                    "GRANT SELECT(id,normalized_login,disabled_at,session_version) ON users TO pf01_runtime_synthetic",
-                    "GRANT UPDATE(created_at) ON users TO pf01_runtime_synthetic",
-                    "GRANT SELECT ON device_groups,roles,user_role_scopes,user_data_grants,enrollment_tokens,devices,device_enrollment_csrs,device_credentials,development_enrollment_approval_claims,development_enrollment_issue_receipts,development_enrollment_pair_receipts,development_enrollment_lifecycle_receipts,development_enrollment_close_receipts TO pf01_runtime_synthetic",
-                    "GRANT UPDATE(created_at) ON device_groups TO pf01_runtime_synthetic",
-                    "GRANT UPDATE(code) ON roles TO pf01_runtime_synthetic",
-                    "GRANT UPDATE(granted_at) ON user_role_scopes,user_data_grants TO pf01_runtime_synthetic",
+                    "GRANT CONNECT ON DATABASE lanveriq_certificate_synthetic TO "+role,
+                    "GRANT USAGE ON SCHEMA public TO "+role,
+                    "GRANT SELECT(id,normalized_login,disabled_at,session_version) ON users TO "+role,
+                    "GRANT UPDATE(created_at) ON users TO "+role,
+                    "GRANT SELECT ON device_groups,roles,user_role_scopes,user_data_grants,enrollment_tokens,devices,device_enrollment_csrs,device_credentials,development_enrollment_approval_claims,development_enrollment_issue_receipts,development_enrollment_pair_receipts,development_enrollment_lifecycle_receipts,development_enrollment_close_receipts TO "+role,
+                    "GRANT UPDATE(created_at) ON device_groups TO "+role,
+                    "GRANT UPDATE(code) ON roles TO "+role,
+                    "GRANT UPDATE(granted_at) ON user_role_scopes,user_data_grants TO "+role,
                     "GRANT INSERT(token_sha256,group_id,policy_notice_version,expires_at,created_by,created_at,development_approval_id) ON enrollment_tokens TO "+role,
                     "GRANT INSERT(group_id,enrollment_state,created_at,development_pair_approval_id) ON devices TO "+role,
                     "GRANT INSERT(device_id,csr_pem_public,csr_sha256_digest,csr_spki_digest,requested_at,pending_expires_at) ON device_enrollment_csrs TO "+role,
@@ -1349,11 +1367,11 @@ class PostgreSqlCertificateRegistrationIT {
                     "GRANT INSERT(approval_id,action,parent_approval_id,pair_approval_id,device_id,csr_sha256,spki_sha256,credential_id,fingerprint,issuer_id,serial_number,issued_at,expires_at,action_not_before,action_expires) ON development_enrollment_lifecycle_receipts TO "+role,
                     "GRANT INSERT(approval_id,issue_approval_id,token_id,pair_approval_id,device_id,credential_id,fingerprint,action_not_before,action_expires) ON development_enrollment_close_receipts TO "+role,
                     "GRANT INSERT(principal_id,action,outcome) ON admin_auth_log TO "+role,
-                    "GRANT UPDATE(consumed_at) ON enrollment_tokens TO pf01_runtime_synthetic",
-                    "GRANT UPDATE(enrollment_state,enrolled_at,revoked_at) ON devices TO pf01_runtime_synthetic",
-                    "GRANT UPDATE(reviewed_by,reviewed_at) ON device_enrollment_csrs TO pf01_runtime_synthetic",
-                    "GRANT UPDATE(status,revoked_at) ON device_credentials TO pf01_runtime_synthetic",
-                    "GRANT SELECT(id) ON admin_access_log TO pf01_runtime_synthetic")) {
+                    "GRANT UPDATE(consumed_at) ON enrollment_tokens TO "+role,
+                    "GRANT UPDATE(enrollment_state,enrolled_at,revoked_at) ON devices TO "+role,
+                    "GRANT UPDATE(reviewed_by,reviewed_at) ON device_enrollment_csrs TO "+role,
+                    "GRANT UPDATE(status,revoked_at) ON device_credentials TO "+role,
+                    "GRANT SELECT(id) ON admin_access_log TO "+role)) {
                 manager.createNativeQuery(sql).executeUpdate();
             }
             for(String f:authorityFunctions) manager.createNativeQuery(
@@ -1373,7 +1391,8 @@ class PostgreSqlCertificateRegistrationIT {
                     "--spring.sql.init.mode=never","--spring.jpa.hibernate.ddl-auto=validate",
                     "--spring.datasource.url="+postgres.getJdbcUrl(),"--spring.datasource.username="+role,
                     "--spring.datasource.password="+password,"--lanveriq.bootstrap.enabled=false",
-                    "--lanveriq.console.auth.enabled=false","--lanveriq.client-cert-registration.enabled=false",
+                     "--lanveriq.console.auth.enabled=false","--lanveriq.client-cert-registration.enabled="+services,
+                    "--lanveriq.client-cert-registration.trusted-ca-file="+(services?ca.toAbsolutePath():""),
                     "--spring.main.banner-mode=off")) {
             assertTrue(ctx.getBeansOfType(org.flywaydb.core.Flyway.class).isEmpty());
             var rt=new TransactionTemplate(ctx.getBean(PlatformTransactionManager.class));
@@ -1406,6 +1425,12 @@ class PostgreSqlCertificateRegistrationIT {
                     """).setParameter("runtime",role).setParameter("arbiter",arbiter).setParameter("legacy",legacy).getSingleResult());
             rt.executeWithoutResult(ignored->sel.requireActiveDevelopmentRowSecurity());
             rt.executeWithoutResult(ignored->sel.requireTrustedDevelopmentAuthority());
+            if (services) {
+                transaction().executeWithoutResult(ignored->manager.createNativeQuery(
+                        "GRANT INSERT(principal_id,resource_id,device_group_id,action,outcome,recorded_at) ON admin_access_log TO "+role).executeUpdate());
+                exerciseProductServices(ctx,authority,role,scope,serviceIssuer);
+                return;
+            }
             // An accidental direct grant must invalidate the trust gate.
             transaction().executeWithoutResult(ignored->manager.createNativeQuery(
                     "GRANT INSERT ON pf01_authority.approval TO "+approver).executeUpdate());
@@ -1454,31 +1479,31 @@ class PostgreSqlCertificateRegistrationIT {
             assertThrows(AccessDeniedException.class,()->transaction().executeWithoutResult(ignored->
                     selection.requireRestrictedDevelopmentRuntime(null)));
             transaction().executeWithoutResult(ignored->manager.createNativeQuery(
-                    "GRANT UPDATE(approval_id) ON development_enrollment_close_receipts TO pf01_runtime_synthetic").executeUpdate());
+                    "GRANT UPDATE(approval_id) ON development_enrollment_close_receipts TO "+role).executeUpdate());
             try {
                 assertThrows(AccessDeniedException.class,()->rt.executeWithoutResult(ignored->
                         sel.requireRestrictedDevelopmentRuntime(role)));
             } finally {
                 transaction().executeWithoutResult(ignored->manager.createNativeQuery(
-                        "REVOKE UPDATE(approval_id) ON development_enrollment_close_receipts FROM pf01_runtime_synthetic").executeUpdate());
+                        "REVOKE UPDATE(approval_id) ON development_enrollment_close_receipts FROM "+role).executeUpdate());
             }
             transaction().executeWithoutResult(ignored->manager.createNativeQuery(
-                    "GRANT UPDATE(outcome) ON admin_auth_log TO pf01_runtime_synthetic").executeUpdate());
+                    "GRANT UPDATE(outcome) ON admin_auth_log TO "+role).executeUpdate());
             try {
                 assertThrows(AccessDeniedException.class,()->rt.executeWithoutResult(ignored->
                         sel.requireRestrictedDevelopmentRuntime(role)));
             } finally {
                 transaction().executeWithoutResult(ignored->manager.createNativeQuery(
-                        "REVOKE UPDATE(outcome) ON admin_auth_log FROM pf01_runtime_synthetic").executeUpdate());
+                        "REVOKE UPDATE(outcome) ON admin_auth_log FROM "+role).executeUpdate());
             }
             transaction().executeWithoutResult(ignored->manager.createNativeQuery(
-                    "GRANT pg_read_all_data TO pf01_runtime_synthetic").executeUpdate());
+                    "GRANT pg_read_all_data TO "+role).executeUpdate());
             try {
                 assertThrows(AccessDeniedException.class,()->rt.executeWithoutResult(ignored->
                         sel.requireRestrictedDevelopmentRuntime(role)));
             } finally {
                 transaction().executeWithoutResult(ignored->manager.createNativeQuery(
-                        "REVOKE pg_read_all_data FROM pf01_runtime_synthetic").executeUpdate());
+                        "REVOKE pg_read_all_data FROM "+role).executeUpdate());
             }
             rt.executeWithoutResult(ignored->sel.requireRestrictedDevelopmentRuntime(role));
             var issue=persistableIssue(scope,developmentApprovalId());
@@ -1519,7 +1544,7 @@ class PostgreSqlCertificateRegistrationIT {
                 assertEquals(0L,developmentGroupTokenCount(scope[1]));
                 assertEquals(0L,trustedTerminalCount(issue.approvalId()));
                 transaction().executeWithoutResult(ignored->manager.createNativeQuery(
-                        "GRANT INSERT(principal_id,resource_id,device_group_id,action,outcome,recorded_at) ON admin_access_log TO pf01_runtime_synthetic").executeUpdate());
+                        "GRANT INSERT(principal_id,resource_id,device_group_id,action,outcome,recorded_at) ON admin_access_log TO "+role).executeUpdate());
                 long expiredEnd=Instant.now().getEpochSecond()-1;
                 assertEquals("42501",assertThrows(java.sql.SQLException.class,()->
                         publishTrustedApproval(authority,issue,developmentApprovalId(),"issue",
@@ -1793,6 +1818,126 @@ class PostgreSqlCertificateRegistrationIT {
                         "ALTER FUNCTION pf01_authority."+f+" OWNER TO "+postgres.getUsername()).executeUpdate();
             });
         }
+    }
+
+
+    // Actual Spring service proxies, JDBC runtime/approver identities, RLS and
+    // PKIX; only protected OS observations are replaced in this isolated test.
+    // No production switch, parser bypass or test credential is added to main.
+    private void exerciseProductServices(org.springframework.context.ConfigurableApplicationContext ctx,
+            java.sql.Connection authority,String role,UUID[] scope,SyntheticIssuer issuer) throws Exception {
+        var tokens=ctx.getBean(EnrollmentTokenIssuer.class);
+        var facade=ctx.getBean(AuthenticatedEnrollmentTokenIssuer.class);
+        var pairs=ctx.getBean(PendingEnrollmentService.class);
+        var registrar=ctx.getBean(ReviewedDeviceCertificateRegistrationService.class);
+        var sel=ctx.getBean(EnrollmentSelectionService.class);
+        var base=persistableIssue(scope,developmentApprovalId()).baseline();
+        var ttl=Duration.ofMinutes(5);
+        AdminPrincipal principal=Mockito.mock(AdminPrincipal.class);
+        Mockito.when(principal.isEnabled()).thenReturn(true);
+        Mockito.when(principal.userId()).thenReturn(scope[0]);
+        Mockito.when(principal.sessionVersion()).thenReturn(base.sessionVersion());
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(principal,null,List.of()));
+        try(var root=Mockito.mockStatic(DevelopmentEnrollmentApproval.class);
+            var transport=Mockito.mockStatic(DevelopmentEnrollmentHttpMode.class)) {
+            transport.when(DevelopmentEnrollmentHttpMode::approvedRuntimeRole).thenReturn(role);
+            root.when(DevelopmentEnrollmentApproval::current).thenReturn(java.util.Optional.of(base));
+            var prepared=facade.prepareApprovedDevelopment(scope[1],1,ttl);
+            assertEquals(base.admin(),prepared.adminId());
+            assertEquals(base.group(),prepared.groupId());
+            assertEquals(base.sessionVersion(),prepared.sessionVersion());
+            assertEquals(0L,developmentGroupTokenCount(scope[1]));
+            var issue=new DevelopmentEnrollmentApproval.IssueTokenApproval(base,developmentApprovalId(),1,300,
+                    prepared.preparedAt(),Math.min(prepared.expiresAt(),Instant.now().getEpochSecond()+60));
+            publishTrustedApproval(authority,issue,issue.approvalId(),"issue",issue.notBefore(),issue.expires(),
+                    "jsonb_build_object('token_verifier',CAST(? AS text))",prepared.verifierSha256());
+            root.when(()->DevelopmentEnrollmentApproval.currentIssueToken(scope[0],scope[1],base.sessionVersion(),1,ttl))
+                    .thenReturn(java.util.Optional.of(issue));
+            var issued=facade.issueApprovedDevelopment(scope[1],1,ttl);
+            assertEquals(prepared.verifierSha256(),java.util.HexFormat.of().formatHex(
+                    new EnrollmentTokenCodec().verifierFor(issued.plaintext())));
+            assertEquals(1L,trustedTerminalCount(issue.approvalId(),"consume"));
+            assertThrows(AccessDeniedException.class,()->tokens.issueApprovedDevelopment(scope[1],1,ttl));
+            var keys=syntheticP256Keys();
+            String csrPem=syntheticP256Csr(keys);
+            var csr=new CertificateSigningRequestValidator().validate(csrPem);
+            String pairBinding="jsonb_build_object('issue_approval_id',CAST(? AS uuid),'token_id',CAST(? AS uuid),"
+                    +"'csr_sha256',CAST(? AS text),'spki_sha256',CAST(? AS text))";
+            // A published, once-valid approval becomes unusable on DB wall time.
+            long now=Instant.now().getEpochSecond();
+            var expired=new DevelopmentEnrollmentApproval.PairApproval(base,developmentApprovalId(),issue.approvalId(),
+                    issued.id(),1,csr.csrSha256Digest(),csr.spkiSha256Digest(),now-1,now+3);
+            publishTrustedApproval(authority,issue,expired.approvalId(),"pair",expired.notBefore(),expired.expires(),
+                    pairBinding,issue.approvalId(),issued.id(),expired.csrSha256(),expired.spkiSha256());
+            manager.createNativeQuery("SELECT 1 FROM pg_sleep(3.2)").getSingleResult();
+            root.when(()->DevelopmentEnrollmentApproval.currentPair(Mockito.eq(1L),
+                    Mockito.any(CertificateSigningRequestValidator.ValidatedCsr.class)))
+                    .thenReturn(java.util.Optional.of(expired));
+            assertThrows(AccessDeniedException.class,()->pairs.registerApprovedDevelopment(issued.plaintext(),1,csrPem));
+            assertEquals(0L,trustedTerminalCount(expired.approvalId()));
+            assertEquals(0L,pairDeviceCount(scope[1]));
+            var pair=pairApproval(issue,issued.id(),csr,developmentApprovalId());
+            publishTrustedApproval(authority,issue,pair.approvalId(),"pair",pair.notBefore(),pair.expires(),
+                    pairBinding,issue.approvalId(),issued.id(),pair.csrSha256(),pair.spkiSha256());
+            root.when(()->DevelopmentEnrollmentApproval.currentPair(Mockito.eq(1L),
+                    Mockito.any(CertificateSigningRequestValidator.ValidatedCsr.class)))
+                    .thenReturn(java.util.Optional.of(pair));
+            var pending=pairs.registerApprovedDevelopment(issued.plaintext(),1,csrPem);
+            assertEquals(1L,trustedTerminalCount(pair.approvalId(),"consume"));
+            var f=new LifecycleFixture(scope,pair,pending.deviceId(),keys,csr);
+            String leafPem=syntheticSignedLeaf(issuer,f.device(),keys);
+            var leaf=new ClientCertificateProfileValidator(issuer.root(),Clock.systemUTC()).validate(
+                    leafPem,f.device(),csr.spkiSha256Digest());
+            UUID prior=pair.approvalId();
+            for(var action:DevelopmentEnrollmentApproval.Action.values()) {
+                boolean review=action==DevelopmentEnrollmentApproval.Action.REVIEW;
+                var a=lifecycleApproval(f,action,prior,review?null:leaf,developmentApprovalId());
+                UUID credential=action==DevelopmentEnrollmentApproval.Action.ACTIVATE
+                        ?(UUID)manager.createNativeQuery("SELECT id FROM device_credentials WHERE device_id=:id")
+                            .setParameter("id",f.device()).getSingleResult():null;
+                publishTrustedApproval(authority,issue,a.approvalId(),action.code(),a.notBefore(),a.expires(),
+                        "jsonb_build_object('issue_approval_id',CAST(? AS uuid),'parent_approval_id',CAST(? AS uuid),"
+                        +"'pair_approval_id',CAST(? AS uuid),'device_id',CAST(? AS uuid),'csr_sha256',CAST(? AS text),"
+                        +"'spki_sha256',CAST(? AS text),'fingerprint',CAST(? AS text),'issuer_id',CAST(? AS text),"
+                        +"'serial_number',CAST(? AS text),'issued_at',extract(epoch FROM CAST(? AS timestamptz)),"
+                        +"'expires_at',extract(epoch FROM CAST(? AS timestamptz)),'credential_id',CAST(? AS uuid))",
+                        issue.approvalId(),a.parentApprovalId(),a.pairApprovalId(),a.deviceId(),a.csrSha256(),a.spkiSha256(),
+                        review?null:leaf.fingerprint(),review?null:leaf.issuerId(),review?null:leaf.serial(),
+                        review?null:leaf.issuedAt().toString(),review?null:leaf.expiresAt().toString(),credential);
+                root.when(()->DevelopmentEnrollmentApproval.currentLifecycle(action,f.device())).thenReturn(java.util.Optional.of(a));
+                switch(action) {
+                    case REVIEW -> assertEquals(csr.csrSha256Digest(),registrar.prepareApprovedDevelopmentReview(f.device()).csrSha256());
+                    case REGISTER -> assertEquals(leaf.fingerprint(),registrar.registerApprovedDevelopment(
+                            f.device(),csr.csrSha256Digest(),leafPem,leaf.issuerId()).fingerprint());
+                    case ACTIVATE -> {
+                        registrar.activateApprovedDevelopment(f.device(),leaf.fingerprint(),leaf.issuerId());
+                        registrar.activateApprovedDevelopment(f.device(),leaf.fingerprint(),leaf.issuerId());
+                    }
+                }
+                assertEquals(1L,trustedTerminalCount(a.approvalId(),"consume"));
+                prior=a.approvalId();
+            }
+            UUID credential=(UUID)manager.createNativeQuery("SELECT id FROM device_credentials WHERE device_id=:id")
+                    .setParameter("id",f.device()).getSingleResult();
+            var close=closeApproval(f,credential,leaf.fingerprint());
+            publishTrustedApproval(authority,issue,close.approvalId(),"close",close.notBefore(),close.expires(),
+                    "jsonb_build_object('issue_approval_id',CAST(? AS uuid),'token_id',CAST(? AS uuid),"
+                    +"'pair_approval_id',CAST(? AS uuid),'device_id',CAST(? AS uuid),'credential_id',CAST(? AS uuid),"
+                    +"'fingerprint',CAST(? AS text))",issue.approvalId(),issued.id(),close.pairApprovalId(),close.deviceId(),
+                    close.credentialId(),close.fingerprint());
+            root.when(()->DevelopmentEnrollmentApproval.currentClose(issue.approvalId())).thenReturn(java.util.Optional.of(close));
+            SecurityContextHolder.clearContext();
+            sel.closeApprovedDevelopment(close,role);
+            assertEquals(1L,trustedTerminalCount(close.approvalId(),"consume"));
+            assertEquals(3L,lifecycleCount(f.device()));
+            assertEquals("revoked",manager.createNativeQuery("SELECT enrollment_state FROM devices WHERE id=:id")
+                    .setParameter("id",f.device()).getSingleResult());
+            assertEquals("revoked",manager.createNativeQuery("SELECT status FROM device_credentials WHERE id=:id")
+                    .setParameter("id",credential).getSingleResult());
+            assertEquals(6L,((Number)manager.createNativeQuery("SELECT count(*) FROM admin_access_log WHERE device_group_id=:g")
+                    .setParameter("g",scope[1]).getSingleResult()).longValue());
+        } finally {SecurityContextHolder.clearContext();}
     }
 
     private void assertTrustedBindingDenied(Runnable write) {
