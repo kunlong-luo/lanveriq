@@ -499,3 +499,58 @@ Existing helper CI adds synthetic candidate-file assertions and real disposable 
 **2026-12-05 CI correction:** 58586b0f final 5/8; PG18 #47481103468, integration compile #47481103441 and Batch A #47481103473 failed on the same two JUnit overload/generic inference errors, so the new mandatory restricted-authentication assertions did not execute. a168ccbe assigns the two existing scoped counts to primitive long before asserting 1/0; no query, assertion, authority, migration or production code change. a168ccbe final 6/6 SUCCESS: compile #47481572325, PG18 #47481572362 (mandatory JUnit evidence check passed, job 145553513356), Batch A #47481572380 (all three jobs passed), Server #47481572310, docs #47481572357 and RD-2 #47481572298. Restricted authentication and six-action service assertions now have disposable PG18 L2 evidence, still with protected root and transport observation replaced. No host V35 deployment or independently trusted ordinary four-app run; the existing migration and recovery approval card remains the next step. Keep V35 host migration, real role/OS/PKI/TLS and four-app withdrawal/close separately authorized and NOT RUN. PF-01 BLOCKED; G-05 frozen, PF-02 unstarted, production/release OFF.
 
 **2026-12-05 当前部署状态更新（覆盖前述未部署历史观察）：** 2026-12-05 维护者按 d04dcb50（功能 a168ccbe，V35 blob d8b42c7dd8d49cde33f2bc9d6a3b489f64d7ae9e）报告 `PF01_V35_LOCAL_MIGRATION=PASS`：原私有 V34 归档 SHA256/当前完整逻辑基线 PASS；真实隔离 PG18.7 恢复、角色/所有者/ACL/RLS、行/序列/历史、完整 TOC 与限定15 CHECK+1部分唯一索引的 varchar[]→text[] 等价证明 PASS；比较器合成正反例及7负例 PASS；同正式 jar 隔离 target35 与默认 target34 非 Web 启动 PASS；实际单次 V35 成功、失败0、authority四表空、原行/角色/ACL/历史不变，实际 V35 完整 TOC/定义复核 PASS，临时容器已清理、备份保留、报告未操作原 Agent/SQLite/PKI 路径、业务及发行 OFF。此为维护者本机限定操作报告，非独立 L3、真实四端/HTTP、独立信任或物理灾备；未测量性能，外部身份文件未另行做前后独立摘要复核。不得重跑 V30→34 或 V34→35、不得以旧归档覆盖现有库。 d04dcb50 文档 CI 4/4，a168ccbe 功能 CI 6/6。V35 本机迁移前置完成；当前唯一下一步 LOCAL_INDEPENDENT_ROLE_DEPLOYMENT_REVIEW，实际 runtime/approver/arbiter、独立 admin/group 和 install_scope_policies 调用未授权。复用已验 V35 策略安装器、固定 publish/revoke、ready 及实际认证 JPA 用例；审查具体具名旧角色、16表精确 ACL/RLS、锁列、NOLOGIN arbiter 函数/读写边界、临时 CREATE 撤回及恢复，不以合成 grants 代替部署授权；不启用业务或写者，独立 OS/PKI/TLS、真实四端和共同关闭仍待分别授权/验收。评分71/100，G-05 FROZEN、PF-02 未开始、生产/发行 OFF。
+
+## PF-01 V35 实际独立数据库部署审查（2026-12-05，未授权执行）
+
+**当前权威交接：** main 68946971 的文档/Next/preview/RD-2 4/4 SUCCESS（#47494650452/#47494650381/#47494650402/#47494650393）。V35 宿主迁移 d04dcb50 维护者报告 PASS；不重跑迁移。固定 V35 blob d8b42c7dd8d49cde33f2bc9d6a3b489f64d7ae9e、实际 PostgreSqlCertificateRegistrationIT 的 exerciseIndependentRuntime / createEmptyDevelopmentScope 与功能 a168ccbe 6/6 SUCCESS（PG18 #47481572362、Batch A #47481572380）。本节取代前述 V34 方案的当前部署状态，不覆盖历史证据。用户本轮只批准方案审查，**无实际角色、账号、组、scope、GRANT、RLS、PKI、信任、注册或入口启动授权**。下述是审查上限、前置和退出条件，不是可复制执行的 SQL。
+
+### A. 单库四类责任与权限上限
+
+| 责任 | 建议边界（新名称仅候选；真实名字/角色 OID 待审） |
+| --- | --- |
+| 受控部署 owner | 原 DB/schema/table owner（已验拓扑 root/lanveriq，实际对象 owner 须核对）；持停写窗口和一次性事务；仅它建立新 actor/group、scope、安装策略和配置固定函数 owner；普通应用不得持有该 owner 连接/密码 |
+| 独立 runtime | 候选 pf01_runtime，直接 LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS，无任何入/出 membership；仅 lanveriq 连接及必要 public、pf01_authority USAGE；EXECUTE ready()、claim_admitted(uuid,text)；真实独立 Server 连接池使用，Flyway OFF/SQL init never/DDL validate；不得拥有 DB/schema/table/function 或访问 authority 四表、执行发布/撤回/安装器；Web/Agent/GPUI 不持 DB 凭据 |
+| 独立 approver | 候选 pf01_approver，同受限直接 LOGIN；仅本库连接、authority USAGE、EXECUTE publish_approval(uuid,text,jsonb,timestamptz,timestamptz) 与 revoke_approval(uuid)，无直接 authority/业务表读写、无 runtime/owner 密码；独立操作者保管，限时逐动作批准，不预发布或自动批准；数据库发布不替代独立 root/transport 观察 |
+| NOLOGIN arbiter | 候选 pf01_arbiter，NOLOGIN 及相同禁止属性、无入/出 membership；authority USAGE，四表 SELECT、approval/revocation/terminal INSERT，禁止 scope INSERT、UPDATE/DELETE/TRUNCATE/TRIGGER；public USAGE，只读 enrollment_tokens、development_enrollment_issue_receipts、development_enrollment_pair_receipts；不拥有表或 schema、不拥有 DB、无业务 DML；不向任一应用开放凭据或 SET ROLE |
+
+V35 现有测试把以下 11 个函数 OWNER 转移给 arbiter：ready()、safe_role(oid,boolean)、publish()、revoke()、consume()、check_claim()、check_audit()、check_new_business()、claim_admitted(uuid,text)、publish_approval(uuid,text,jsonb,timestamptz,timestamptz)、revoke_approval(uuid)。逐签名核实、固定 search_path=pg_catalog、SECURITY DEFINER 属性、全部 PUBLIC EXECUTE 撤销；临时授予 authority schema CREATE 仅用于转移 OWNER，必须在同事务撤销。install_scope_policies(name,name,name[])（SECURITY INVOKER）和 reject_mutation() 保持原受控 owner，不交给 runtime/approver。禁止 GRANT ALL、所有权大范围转移、GRANT role membership 作为方便替代、永久保留临时 CREATE、直接写入 approval/revocation/terminal。
+
+### B. 16 表 runtime 权限及 RLS（当前成功 fixture 的列依赖上限）
+
+S=SELECT，I=INSERT，U=UPDATE；未列出均拒绝。S(*) 表示已通过的集成测试使用整表 SELECT，并非已证明每列均必要；实际部署前必须核实源码/实体映射和现存额外列，不能把它扩大到其他表、未来列或全 schema。锁列 U 仅为 SELECT FOR UPDATE 的 PostgreSQL 权限依赖，配合 restrictive UPDATE WITH CHECK(false)，不得实际修改。所有历史写入须经 V35 触发器和真实服务事务约束。
+
+| public 表 | fixture S/I/U 上限 | 产品 RLS 与拒绝 |
+| --- | --- | --- |
+| users | S(id,normalized_login,disabled_at,session_version,password_hash)；U(created_at) | 仅独立 actor；password_hash 在 RLS 就绪后才允许；旧用户/摘要不可见，不能更改身份、密码、锁列 |
+| roles | S(*)；U(code) | 仅 owner_security_admin 字典；U 锁专用 |
+| device_groups | S(*)；U(created_at) | 仅独立 group；U 锁专用 |
+| user_role_scopes | S(*)；U(granted_at) | actor OR group 冲突可见；U 锁专用，不能写入授权 |
+| user_data_grants | S(*)；U(granted_at) | actor OR group 冲突可见；U 锁专用；独立范围初始无 grant |
+| enrollment_tokens | S(*)；I(token_sha256,group_id,policy_notice_version,expires_at,created_by,created_at,development_approval_id)；U(consumed_at) | actor OR group 读取冲突；写入同时绑定 actor AND group 且非空 approval 标记 |
+| devices | S(*)；I(group_id,enrollment_state,created_at,development_pair_approval_id)；U(enrollment_state,enrolled_at,revoked_at) | 同组，写入须有 pair 标记且 replaces_device_id IS NULL；不接管旧设备 |
+| device_enrollment_csrs | S(*)；I(device_id,csr_pem_public,csr_sha256_digest,csr_spki_digest,requested_at,pending_expires_at)；U(reviewed_by,reviewed_at) | 精确已标记设备链，审核后 actor/时间匹配 |
+| device_credentials | S(*)；I(id,device_id,client_cert_sha256_fingerprint,issuer_id,serial_number,csr_spki_digest,status,issued_at,expires_at)；U(status,revoked_at) | 精确已标记设备链；不读取或轮换旧证书 |
+| admin_auth_log | I(principal_id,action,outcome) | 不授 S/U；独立 actor allowed 或 NULL principal denied/rate_limited |
+| development_enrollment_approval_claims | S(*)；I(approval_id,action) | 读取沿四类收据 lineage；插入 claim_admitted，事务内最终消费 |
+| development_enrollment_issue_receipts | S(*)；I(approval_id,token_id,server_uid,admin_id,group_id,session_version,notice_version,lifetime_seconds,baseline_not_before,baseline_expires,action_not_before,action_expires) | actor AND group |
+| development_enrollment_pair_receipts | S(*)；I(approval_id,issue_approval_id,token_id,device_id,csr_sha256,spki_sha256,action_not_before,action_expires) | 关联同 scope issue |
+| development_enrollment_lifecycle_receipts | S(*)；I(approval_id,action,parent_approval_id,pair_approval_id,device_id,csr_sha256,spki_sha256,credential_id,fingerprint,issuer_id,serial_number,issued_at,expires_at,action_not_before,action_expires) | 关联 pair 及同 device，review/register/activate |
+| development_enrollment_close_receipts | S(*)；I(approval_id,issue_approval_id,token_id,pair_approval_id,device_id,credential_id,fingerprint,action_not_before,action_expires) | 关联同 issue 和 token |
+| admin_access_log | S(id)；I(principal_id,resource_id,device_group_id,action,outcome,recorded_at) | actor AND group、allowed、精确动作及收据资源 lineage；append-only |
+
+没有直接 sequence grant、其他表/视图/函数授权出现在成功 fixture；默认值、触发器、函数调用及新列的实际依赖仍须在本机目录/源码对照。admin_auth_log 的允许写入策略与独立业务 receipt gate 不同，不能宣称每条认证审计也由终端消费绑定。只在隔离 CI 使用恶意 UPDATE/DELETE/TRUNCATE/DDL 负例；本机不得对旧真实记录执行破坏性探测。
+
+### C. 已发现的部署风险及必需补齐信息（不是新功能任务）
+
+1. **有效权限不是 GRANT 清单。** safe_role 检查直接角色属性和双向成员关系；ready 是必要而非充分条件，只核 16 表具名策略存在、部分 ACL/owner、8 触发器及 SECURITY DEFINER owner，不逐项证明所有 RLS 谓词、PUBLIC 继承、额外函数/视图/列授权、TEMP、默认 ACL 或其他库访问。逐对象核对 pg_roles（不读密码）、pg_auth_members、pg_database/datacl、pg_namespace/nspacl、pg_class/relacl、pg_attribute/attacl、pg_proc/proacl/proowner/prosecdef/proconfig、pg_default_acl、pg_policy、pg_trigger 和有效权限函数；保留私有明细，只回传脱敏结论。对两个新登录角色特别审查 PostgreSQL 默认 PUBLIC CONNECT/TEMP 与共享实例其他数据库（CONNECT、pg_hba 匹配、其他 schema/函数/数据权限），NOINHERIT 不屏蔽 PUBLIC。不能用对新角色 REVOKE 来否定 PUBLIC grant；不能为完成 PF-01 全局撤销其他项目的 PUBLIC 权限或改共享 HBA。若无法用现有访问边界限制角色的有效连接/访问，必须先单独审核范围最小的主机认证配置或隔离该写动作，保持 BLOCKED。
+2. **旧角色兼容策略不是隔离旧 owner。** install_scope_policies 的 p_legacy 仅具名既有角色，FOR ALL USING(true)/WITH CHECK(true) 不增加 ACL 但保留原可访问范围（包括新 scope 上 ACL 已允许的读操作）；所有者/超级用户本来可绕过未 FORCE 的 RLS。原本机 lanveriq owner 不自动加入 p_legacy，也不能当独立受限运行者；具名旧业务角色实际集合、有效权限与新 scope 读写/密码可见性必须逐一复核；不以旧角色能插 token 的合成负例推断所有旧读写都受限。V35 check_new_business 防保留 scope 的非 runtime token/device 插入，不等于全部旧 owner DML 防护。保留受控 owner 作为可信 DBA 边界、旧普通写者停止；若旧普通角色需要可访问独立 hash、凭据、修改独立行或策略无法兼容，不能直接部署该宽兼容策略，另审同一既定范围内的必要修复。不得擅自 FORCE RLS 或撤销旧业务权限。
+3. **单 scope、一次安装、不可变 OID。** scope 的 runtime/approver OID、actor/group 唯一，UPDATE/DELETE/TRUNCATE 被拒绝；installer 拒绝任一已有 RLS/策略（本机迁移时原基线无策略，授权前再核对当前状态），无增量合并或自动卸载。不能随意 DROP/重建同名角色、删除 scope、禁 trigger 或直接修改系统表。OID 复用及角色改名必须纳入长期保留与恢复评审。即使完成业务 close，scope/审批/terminal/receipt/audit 仍保留。现有一次性测试 finally DROP POLICY/DISABLE RLS 及 owner 恢复是 disposable 清理，不是本机回收命令。
+4. **独立账号与组。** 仅采用 createEmptyDevelopmentScope 的语义：新空 device_groups(name)，新 users(normalized_login,password_hash)，仅一条 user_role_scopes 指向已有 owner_security_admin 字典及新组，无 user_data_grants、其他 actor/group 绑定、既有 token/device/receipt。真实账号使用现有 Spring PasswordEncoder 的适配格式、独立随机密码、私下交付，不复制 fixture 的假 hash/已知密码，不开启 bootstrap。当前账号/组名称、实际字典唯一性、现有 scope 及身份保管者尚未具名；此轮仅候选设计。任何真实账号创建另批。DB 登录与 Web 管理员密码不同、分权保管；不能把同一操作员同时当独立审批证明。
+
+### D. 集中部署事务及恢复策略（下一次具体授权前不可执行）
+
+- **预提交审查：** 固定功能 SHA/V35、保留既有私有 V34 归档（不得原地恢复覆盖 V35）、确认 V35 成功一次且 authority 空、原业务写者停、无额外客户端；在同一窗口只读记录 V35 的对象/有效 ACL/角色/策略/函数 owner、原行及外部身份保护基线。已有 V35 PASS 不重跑备份恢复；如后续确需新的 V35 归档另纳入明确授权。审定全部角色名、旧角色 allowlist、跨库/HBA 约束、actor/group、权限精确清单和保管主体；尚无本机实际目录快照，不声称上述清单可直接部署。
+- **准备事务（待批准）：** 受控 owner 在单一事务、ON_ERROR_STOP、短 lock_timeout/statement_timeout 中核对基线，建立仅三新角色（初始 NOLOGIN，事务内最终按 safe_role 启用两个 LOGIN）、独立账号/空组/唯一角色 scope；仅确切 OID、固定函数 owner 与权限，临时 CREATE 同事务撤回；调用正式 installer 一次，检查全部生成谓词和有效 ACL，再授独立账号 hash 列及最小业务列；核对 role attributes、4 authority 表仅 scope 1 行其余 0、16 RLS 和策略/owner/8 trigger、无旧 ACL/数据变化、无新增 PUBLIC/其他项目授权，事务失败全部 rollback。密码仅在本机受控安全输入/保管，不记录命令文本、Git/聊天、argv 或日志；若无法保证数据库日志脱敏和新凭据安全配置，STOP。实际凭据登录及 ready 的 session_user 检验必须在提交后用两个独立真实连接验证，不能把事务内 SET ROLE 模拟当证据。
+- **提交后、业务始终 OFF：** 使用真正 runtime/approver session_user=current_user 的独立登录；runtime ready() true、scope 读可见而旧记录/摘要不可见、禁止直读 authority 和调用发布/撤回/安装器；approver 只能固定函数且无表访问/所有权，NOLOGIN arbiter 不可登录或被 SET ROLE；验证有效 ACL/列权限和公共权限无旁路、非 Web Flyway OFF/SQL init never/DDL validate。只读观察和元数据判断足以做本机禁止项；若需失败写入证明，复用现有隔离 PG18 CI，不写旧真实数据。此步骤不发布审批、不启动注册、不开 PKI，不把单一 role 验证当真实 HTTP/四端完成。
+- **撤回/恢复：** 提交前错误整体回滚；提交后未通过则停止应用/审批入口、关闭新角色连接并由受控 owner 按单独批准 NOLOGIN/精确 REVOKE（runtime/approver）使 ready fail-closed，保留原不可变 scope、arbiter 及策略/历史；不自动 DROP 角色、DISABLE RLS、撤换函数 owner、删除账号/组或恢复旧库。确认没有已发布/消费动作才选择未使用 scope 封存；一旦已有业务，先依既有独立 close/terminal receipt 撤回，再封存角色，旧证书和数据不改。恢复旧业务必须核实具名旧角色兼容及原数据、Caddy、SQLite/PKI 边界；未经批准继续停写。若需清除已提交且不可变 scope 或回退 RLS/owner，属于新的显式恢复决策，不是自动 rollback。
+- **退出条件：** 真实本机目录、最小有效权限及旧兼容审查通过并完成具体授权 → 原子部署与独立登录/ready 实际 PASS → 独立 OS/PKI/TLS、普通四端和共同 close 仍分别审批；本次仅方案审查 PASS、实际部署 NOT RUN。当前缺口为实际有效 ACL/HBA/旧角色读写边界、独立主体与名称保管确认。不得将 PF-01 标 DONE，不开放生产/发行。工程评分 71/100（性能3/10），G-05 FROZEN、PF-02 未开始、Gate 0/10。
