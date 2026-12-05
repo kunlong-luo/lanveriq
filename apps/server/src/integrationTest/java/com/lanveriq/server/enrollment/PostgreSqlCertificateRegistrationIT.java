@@ -1848,6 +1848,17 @@ class PostgreSqlCertificateRegistrationIT {
             assertEquals(base.group(),prepared.groupId());
             assertEquals(base.sessionVersion(),prepared.sessionVersion());
             assertEquals(0L,developmentGroupTokenCount(scope[1]));
+            var expiredIssue=new DevelopmentEnrollmentApproval.IssueTokenApproval(base,developmentApprovalId(),1,300,
+                    prepared.preparedAt(),Instant.now().getEpochSecond()+3);
+            publishTrustedApproval(authority,expiredIssue,expiredIssue.approvalId(),"issue",
+                    expiredIssue.notBefore(),expiredIssue.expires(),
+                    "jsonb_build_object('token_verifier',CAST(? AS text))",prepared.verifierSha256());
+            awaitApprovalExpiry(expiredIssue.expires());
+            root.when(()->DevelopmentEnrollmentApproval.currentIssueToken(scope[0],scope[1],base.sessionVersion(),1,ttl))
+                    .thenReturn(java.util.Optional.of(expiredIssue));
+            assertThrows(AccessDeniedException.class,()->facade.issueApprovedDevelopment(scope[1],1,ttl));
+            assertEquals(0L,trustedTerminalCount(expiredIssue.approvalId()));
+            assertEquals(0L,developmentGroupTokenCount(scope[1]));
             var issue=new DevelopmentEnrollmentApproval.IssueTokenApproval(base,developmentApprovalId(),1,300,
                     prepared.preparedAt(),Math.min(prepared.expiresAt(),Instant.now().getEpochSecond()+60));
             publishTrustedApproval(authority,issue,issue.approvalId(),"issue",issue.notBefore(),issue.expires(),
@@ -1870,7 +1881,7 @@ class PostgreSqlCertificateRegistrationIT {
                     issued.id(),1,csr.csrSha256Digest(),csr.spkiSha256Digest(),now-1,now+3);
             publishTrustedApproval(authority,issue,expired.approvalId(),"pair",expired.notBefore(),expired.expires(),
                     pairBinding,issue.approvalId(),issued.id(),expired.csrSha256(),expired.spkiSha256());
-            manager.createNativeQuery("SELECT 1 FROM pg_sleep(3.2)").getSingleResult();
+            awaitApprovalExpiry(expired.expires());
             root.when(()->DevelopmentEnrollmentApproval.currentPair(Mockito.eq(1L),
                     Mockito.any(CertificateSigningRequestValidator.ValidatedCsr.class)))
                     .thenReturn(java.util.Optional.of(expired));
@@ -1896,13 +1907,34 @@ class PostgreSqlCertificateRegistrationIT {
                 UUID credential=action==DevelopmentEnrollmentApproval.Action.ACTIVATE
                         ?(UUID)manager.createNativeQuery("SELECT id FROM device_credentials WHERE device_id=:id")
                             .setParameter("id",f.device()).getSingleResult():null;
-                publishTrustedApproval(authority,issue,a.approvalId(),action.code(),a.notBefore(),a.expires(),
-                        "jsonb_build_object('issue_approval_id',CAST(? AS uuid),'parent_approval_id',CAST(? AS uuid),"
+                String binding="jsonb_build_object('issue_approval_id',CAST(? AS uuid),'parent_approval_id',CAST(? AS uuid),"
                         +"'pair_approval_id',CAST(? AS uuid),'device_id',CAST(? AS uuid),'csr_sha256',CAST(? AS text),"
                         +"'spki_sha256',CAST(? AS text),'fingerprint',CAST(? AS text),'issuer_id',CAST(? AS text),"
                         +"'serial_number',CAST(? AS text),'issued_at',extract(epoch FROM CAST(? AS timestamptz)),"
-                        +"'expires_at',extract(epoch FROM CAST(? AS timestamptz)),'credential_id',CAST(? AS uuid))",
-                        issue.approvalId(),a.parentApprovalId(),a.pairApprovalId(),a.deviceId(),a.csrSha256(),a.spkiSha256(),
+                        +"'expires_at',extract(epoch FROM CAST(? AS timestamptz)),'credential_id',CAST(? AS uuid))";
+                long deadline=Instant.now().getEpochSecond()+3;
+                var expiredAction=new DevelopmentEnrollmentApproval.LifecycleApproval(a.baseline(),action,
+                        developmentApprovalId(),a.parentApprovalId(),a.pairApprovalId(),a.deviceId(),a.csrSha256(),
+                        a.spkiSha256(),a.fingerprint(),a.issuer(),deadline-4,deadline);
+                publishTrustedApproval(authority,issue,expiredAction.approvalId(),action.code(),
+                        expiredAction.notBefore(),expiredAction.expires(),binding,issue.approvalId(),a.parentApprovalId(),a.pairApprovalId(),a.deviceId(),a.csrSha256(),a.spkiSha256(),
+                        review?null:leaf.fingerprint(),review?null:leaf.issuerId(),review?null:leaf.serial(),
+                        review?null:leaf.issuedAt().toString(),review?null:leaf.expiresAt().toString(),credential);
+                awaitApprovalExpiry(deadline);
+                root.when(()->DevelopmentEnrollmentApproval.currentLifecycle(action,f.device()))
+                        .thenReturn(java.util.Optional.of(expiredAction));
+                long before=lifecycleCount(f.device());
+                assertThrows(AccessDeniedException.class,()->{
+                    switch(action) {
+                        case REVIEW -> registrar.prepareApprovedDevelopmentReview(f.device());
+                        case REGISTER -> registrar.registerApprovedDevelopment(f.device(),csr.csrSha256Digest(),leafPem,leaf.issuerId());
+                        case ACTIVATE -> registrar.activateApprovedDevelopment(f.device(),leaf.fingerprint(),leaf.issuerId());
+                    }
+                });
+                assertEquals(0L,trustedTerminalCount(expiredAction.approvalId()));
+                assertEquals(before,lifecycleCount(f.device()));
+                publishTrustedApproval(authority,issue,a.approvalId(),action.code(),a.notBefore(),a.expires(),
+                        binding,issue.approvalId(),a.parentApprovalId(),a.pairApprovalId(),a.deviceId(),a.csrSha256(),a.spkiSha256(),
                         review?null:leaf.fingerprint(),review?null:leaf.issuerId(),review?null:leaf.serial(),
                         review?null:leaf.issuedAt().toString(),review?null:leaf.expiresAt().toString(),credential);
                 root.when(()->DevelopmentEnrollmentApproval.currentLifecycle(action,f.device())).thenReturn(java.util.Optional.of(a));
@@ -1921,10 +1953,25 @@ class PostgreSqlCertificateRegistrationIT {
             UUID credential=(UUID)manager.createNativeQuery("SELECT id FROM device_credentials WHERE device_id=:id")
                     .setParameter("id",f.device()).getSingleResult();
             var close=closeApproval(f,credential,leaf.fingerprint());
-            publishTrustedApproval(authority,issue,close.approvalId(),"close",close.notBefore(),close.expires(),
-                    "jsonb_build_object('issue_approval_id',CAST(? AS uuid),'token_id',CAST(? AS uuid),"
+            String closeBinding="jsonb_build_object('issue_approval_id',CAST(? AS uuid),'token_id',CAST(? AS uuid),"
                     +"'pair_approval_id',CAST(? AS uuid),'device_id',CAST(? AS uuid),'credential_id',CAST(? AS uuid),"
-                    +"'fingerprint',CAST(? AS text))",issue.approvalId(),issued.id(),close.pairApprovalId(),close.deviceId(),
+                    +"'fingerprint',CAST(? AS text))";
+            long deadline=Instant.now().getEpochSecond()+3;
+            var expiredClose=new DevelopmentEnrollmentApproval.CloseApproval(close.baseline(),developmentApprovalId(),
+                    close.issueApprovalId(),close.tokenId(),close.pairApprovalId(),close.deviceId(),
+                    close.credentialId(),close.fingerprint(),deadline-4,deadline);
+            publishTrustedApproval(authority,issue,expiredClose.approvalId(),"close",
+                    expiredClose.notBefore(),expiredClose.expires(),closeBinding,issue.approvalId(),issued.id(),close.pairApprovalId(),close.deviceId(),
+                    close.credentialId(),close.fingerprint());
+            awaitApprovalExpiry(deadline);
+            root.when(()->DevelopmentEnrollmentApproval.currentClose(issue.approvalId()))
+                    .thenReturn(java.util.Optional.of(expiredClose));
+            assertThrows(AccessDeniedException.class,()->sel.closeApprovedDevelopment(expiredClose,role));
+            assertEquals(0L,trustedTerminalCount(expiredClose.approvalId()));
+            assertEquals("active",manager.createNativeQuery("SELECT enrollment_state FROM devices WHERE id=:id")
+                    .setParameter("id",f.device()).getSingleResult());
+            publishTrustedApproval(authority,issue,close.approvalId(),"close",close.notBefore(),close.expires(),
+                    closeBinding,issue.approvalId(),issued.id(),close.pairApprovalId(),close.deviceId(),
                     close.credentialId(),close.fingerprint());
             root.when(()->DevelopmentEnrollmentApproval.currentClose(issue.approvalId())).thenReturn(java.util.Optional.of(close));
             SecurityContextHolder.clearContext();
@@ -1938,6 +1985,16 @@ class PostgreSqlCertificateRegistrationIT {
             assertEquals(6L,((Number)manager.createNativeQuery("SELECT count(*) FROM admin_access_log WHERE device_group_id=:g")
                     .setParameter("g",scope[1]).getSingleResult()).longValue());
         } finally {SecurityContextHolder.clearContext();}
+    }
+
+    // Wait on the actual database clock, with a bounded duration. No clock
+    // override, expired-at-publication fixture, or mutable approval history.
+    private void awaitApprovalExpiry(long deadline) {
+        assertEquals(Boolean.TRUE,manager.createNativeQuery("""
+                SELECT clock_timestamp()>=to_timestamp(:deadline)
+                FROM pg_sleep(GREATEST(0,LEAST(5,extract(epoch FROM
+                    to_timestamp(:deadline)-clock_timestamp())+0.1))::double precision)
+                """).setParameter("deadline",deadline).getSingleResult());
     }
 
     private void assertTrustedBindingDenied(Runnable write) {
