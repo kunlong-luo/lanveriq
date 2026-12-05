@@ -1600,3 +1600,23 @@ PY
 已在同一 N2 入口修订：在受控 C locale/root 查询下，仅允许 rc0/1、stderr无警告、stdout完整匹配具名目标的单行标准否定列表；显示命令权限列表则STOP，任何其他返回、额外输出/警告、空输出、其他用户名或未知结果均STOP。先核本机 sudoers NSS 为 files（缺省本地或显式 files）；其他来源/复杂规则需实审，不默认否定；visudo -c -q 仅校验、不编辑，错误/警告拒绝。实际 Server UID 修订前后及所有候选账户仍调用同一检查，不能因锁密码、nologin、无sudo组或单个命令拒绝断言无有效sudo。额外内置10项分类合成自测在写入前执行（含 rc0/1明确否定、实际权限列表、混合输出、其他用户、密码/插件错误、空/未知码、stderr否定等），并输出实际脱敏退出码/分类，不打印主机名、原sudoers规则或命令权限详情。若仍 UNKNOWN 或 SOURCE/CONFIG 检查失败，先针对实际 sudo 配置/来源审查，不绕过 guard、不修改 sudoers、不反复运行全部环境诊断。
 
 **续跑：** 由于此次实际 STOP 在所有变更前，当前状态仍符合原 N2 的唯一续跑起点（Server部分创建且锁定、其余未创建）。使用修订后固定 main 提交的同一 PF01_UID_MAINTENANCE_BEGIN/END 入口，不再使用8abedf9c历史版本；保持 N1 真实静态/持久ACL/依赖/恢复条件及现场审查、仅原容器正常TERM且无超时强杀、实际旧UID空闲才修订、优先恢复原容器。现有授权不重复申请。未确认实际 sudo 拒绝，尚未证明现场执行；合成分类自测与文档CI不能代替主机权限或恢复证据。当前 LOCAL_OS_UID_MAINTENANCE_SUDO_GUARD_FIXED_OWNER_EXECUTION，实际维护/UID/完整OS/peer/HBA NOT RUN；71/100、PF-01 BLOCKED、G-05 FROZEN、PF-02未开始、生产/发行OFF。
+
+### P. 实际 sudo PASS、静态初筛完成与现场安全退出（2026-12-05）
+
+aa25057f 最终4/4 SUCCESS（docs #47516916114、RD-2 #47516916089、Next #47516916126、preview #47516916130）。维护者实际输出：sudo 分类10项 PASS，Server EXIT=0 RESULT=DENIED_EXPLICIT（证实 O 节上游返回语义适用于本机），NSS/process/sub-ID/numeric container declaration 初筛 PASS，四具名身份候选已生成（实际数字仅本机私有记录，不写仓库），spark-iot-web health=healthy、old UID active=True。随后在 N1 现场审核门禁回车，`static_identity_and_container_review/LOCAL_REVIEW_NOT_CONFIRMED`，系正常安全退出，不是新增技术故障。未发送停止请求、未修订UID、未创建余三账户、未改HBA/DB/PKI；无恢复操作。保留所有既有有效证据，不重新运行 I/J/L/V35/ACL，不为再次获得相同报告反复执行 N2。
+
+**剩余阻塞收敛为现场事实，不是授权或 sudo 检查。** N2 初筛不能保证本机已有静态文件数字所有权、ACL、停止容器/未来服务的数字身份，也不能从 healthy 推断业务允许暂停。原 N1 要求把复杂技术审查交给维护者，操作体验不理想。不得让维护者为了继续而盲输确认语；不能用本轮报告冒充完整分配或维护前置 PASS。所有此前授权保留。
+
+**本机实际审核的最短路径（只读、无需另建工具）：** 利用现有容器管理/Compose 资料和本机工具，先查看下列有限元数据，核对现有私有报告中的四候选 UID/GID（含保留 Server GID）；不打印容器环境变量、命令行、配置文件内容或凭据，不复制私有结果到聊天。
+
+```bash
+# Existing local Docker only; no stop/start or data access.
+docker --host unix:///var/run/docker.sock inspect   --format 'name={{.Name}} status={{.State.Status}} health={{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}} user={{.Config.User}} userns={{.HostConfig.UsernsMode}} stop={{.Config.StopSignal}} restart={{.HostConfig.RestartPolicy.Name}} auto_remove={{.HostConfig.AutoRemove}}'   spark-iot-web
+docker --host unix:///var/run/docker.sock inspect   --format '{{range .Mounts}}{{println .Type .Source .Destination .RW}}{{end}}' spark-iot-web
+docker --host unix:///var/run/docker.sock ps -a   --format '{{.Names}} {{.Status}}'
+findmnt -rn -o TARGET,FSTYPE
+```
+
+结合真实管理清单审运行/停止容器及服务的具名/数字身份、宿主映射与未来重启。仅在确认为本地、属于本次身份保护范围的实际持久根，使用 `sudo find <已核实本地根> -xdev \( -uid <候选UID> -o -gid <候选GID> \) -printf '%U:%G\n' | sort | uniq -c` 检查数字权属（对每个候选及保留GID，注意独立挂载根需另审）；使用既有 ACL 工具 `getfacl -n` 核实实际受保护对象的具名数字ACL与default ACL。示意占位符不是可直接执行的路径或数字。不要求扫描不明远程文件系统、读取旧密钥或递归改权限。结果仅证明实际覆盖范围，任何所有权/ACL/未来身份未知都不能视为安全。确认该容器真实业务允许短暂停止、无在途操作，已知原正常恢复与只读业务验证方式。只有上述现场事实完整确认才继续原已授权 N2，执行时重新检查易变前置；无需再次征求同一授权。若无法覆盖这些事实，不继续反复本机诊断；保持 Server 锁定且不运行，停止本机维护路径，按 ACTIVE PLAN 已有局部隔离原则提出一次明确的替代验收范围审批（仅冲突的独立部署/信任验收，不迁移整个项目，不重做 V35，不擅自更改原身份或将合成证据冒充真实独立 L3）。
+
+**当前 LOCAL_OS_MAINTENANCE_LOCAL_REVIEW_NOT_CONFIRMED。** 实际 sudo/初筛 PASS，现场权属/ACL/容器维护事实未确认；UID修订、余三账户/目录、实际peer/HBA、DB角色/授权/PKI/注册 NOT RUN。工程评分71/100、PF-01 BLOCKED、G-05 FROZEN、PF-02 未开始、生产及正式发行 OFF。

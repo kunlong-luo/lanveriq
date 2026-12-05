@@ -1144,3 +1144,5 @@ PY
 **spark-iot-web 限定维护已批准（2026-12-05）：** 1d562abf 4/4 SUCCESS；[集中续跑N](../architecture/enrollment-bootstrap.md#n-已批准-spark-iot-web-限定维护及集中身份续跑2026-12-05)在本机停机前审实际依赖/持久owner及ACL/静态分配/恢复条件；普通 stop 超时会SIGKILL，仅允许 TERM 的 docker stop --timeout -1，不强杀、不重建、不中断其他服务。实际停止后才修订未使用Server UID，不改GID，成功或失败优先恢复精确原容器并核实原可用性及权属。若CLI中断，daemon停止可能仍进行，不竞态start/重复stop；由现场管理者观察恢复。失败保留私有记录及账户、不回迁冲突UID。原V35不重复迁移/恢复；HBA仍须完整独立前置。实际维护/UID/OS/HBA NOT RUN。
 
 **sudo列表前置STOP修订（2026-12-05）：** 8abedf9c 4/4 SUCCESS；维护者实际STOP于static_identity_and_container_review的SUDO_POLICY_NOT_PROVEN_DENIED，未停止容器、修订UID或创建余三账户；无恢复动作。见[O节](../architecture/enrollment-bootstrap.md#o-实际-sudo-列表误判修订2026-12-05)：sudo root list-other-user 的明确否定可rc0（上游源码），修订N2为严格具名完整拒绝文本/无警告+rc0/1、files来源与visudo只读检查、10项合成自测和脱敏结果；权限列表或未知STOP，不改sudoers。仅从原未变更起点使用新固定提交，N1维护/恢复边界不变；HBA/DB权限未执行，不重复V35。
+
+**现场安全退出（2026-12-05）：** aa25057f 4/4；维护者实际sudo分类10/10、Server rc0明确否定、数字初筛PASS、spark-iot-web healthy且旧UID活动，随后 LOCAL_REVIEW_NOT_CONFIRMED（停机前正常退出）。未停止容器、改UID、创建余三账号或写HBA，无恢复操作；私有候选数字不入Git。见[现场事实阻塞](../architecture/enrollment-bootstrap.md#p-实际-sudo-pass静态初筛完成与现场安全退出2026-12-05)，不得盲输确认或重复旧诊断；若现场覆盖不足，维持BLOCKED并单独审局部隔离替代。V35不重跑。

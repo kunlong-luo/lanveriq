@@ -526,6 +526,8 @@ G-05 恢复须重新获得独立图形 VM 范围与信任交接、真实产品�
 
 **2026-12-05 sudo 列表前置STOP修订：** 8abedf9c 4/4 SUCCESS（docs #47515365121、RD-2 #47515365129、Next #47515365108、preview #47515365132）。维护者实报 static_identity_and_container_review/SUDO_POLICY_NOT_PROVEN_DENIED，发生于首次Server validate，早于分配审定/容器停止/UID修改/余三账号，无恢复动作。上游sudo 1.9.15p5 display_privs 在无权限列表仍true、policy_list exit(ok!=1)，故旧硬性rc1不正确；主机实际rc/输出尚未知。既有[架构O](../architecture/enrollment-bootstrap.md#o-实际-sudo-列表误判修订2026-12-05)修订N2同一入口：完整具名标准否定stdout+无stderr且rc0/1、files来源与visudo只读校验；10项合成分类自测、实际脱敏EXIT/RESULT，权限列表/其他输出/配置错误STOP，不改sudoers、不弱化实际权限检查。未进入写入阶段可从同一新固定入口续跑，N1静态权属/依赖/无强制终止/原容器恢复条件及授权不变，不重复V35/ACL/冲突诊断。当前 LOCAL_OS_UID_MAINTENANCE_SUDO_GUARD_FIXED_OWNER_EXECUTION，实际本机sudo/维护/UID/完整OS/peer/HBA仍未通过，71/100、PF-01 BLOCKED、G-05 FROZEN、PF-02未开始、生产/发行OFF。
 
+**2026-12-05 现场安全退出：** aa25057f 最终4/4 SUCCESS（docs #47516916114、RD-2 #47516916089、Next #47516916126、preview #47516916130）。维护者实报sudo分类10/10 PASS、Server EXIT0 DENIED_EXPLICIT（O修订本机验证）、NSS/proc/subID/numeric容器声明初筛PASS、四具名候选生成（数字不入Git）、spark-iot-web healthy/旧UID活动；随后static_identity_and_container_review/LOCAL_REVIEW_NOT_CONFIRMED，正常退出于任何写入之前。无恢复动作，不重新诊断/迁移/申请同一授权。[架构P](../architecture/enrollment-bootstrap.md#p-实际-sudo-pass静态初筛完成与现场安全退出2026-12-05)收敛实际持久owner/ACL、容器/服务未来身份映射与正常维护恢复事实，利用现有工具和管理资料，有限本地元数据；不把初筛或确认语等同实证，不盲目重跑N2。若不能覆盖现场事实，维持BLOCKED，按已定局部隔离原则另审明确替代范围而非迁移整个项目。当前 LOCAL_OS_MAINTENANCE_LOCAL_REVIEW_NOT_CONFIRMED；实际UID/余三账户/目录/peer/HBA/DB授权/PKI/业务NOT RUN。71/100、PF-01 BLOCKED、G-05 FROZEN、PF-02未开始、生产/发行OFF。
+
 **阶段 3 集中验收执行顺序（V35 迁移限定 PASS；后续仍待独立授权）：**
 
 1. **集中验收前置（V35 本机迁移 PASS，独立部署待审）：** 固定功能 a168ccbe 与维护者报告 d04dcb50；保留私有归档/日志、同一已验 V35 数据库及原业务基线，不重复迁移/恢复或前置报告。实际独立 DB role/ACL/RLS、具名旧角色兼容、独立管理员/组、OS/PKI/TLS 与关闭恢复方案须单独批准，当前写者保持停止，不输出密码、令牌、私钥或原身份。
