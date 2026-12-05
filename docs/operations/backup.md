@@ -930,4 +930,59 @@ PY
 
 **2026-12-05 第二次恢复诊断及 Schema 比较修订：** 维护者报告唯一恢复目录，role-restore.log NONEMPTY_NO_ERROR、create.log/restore.log EMPTY、ROLES/ACL/ROWS/HISTORY MATCH、SCHEMA DIFF；宿主 LIVE_VERSION=34、FAILED=0、AUTHORITY=false、TEMP_CONTAINERS=0。实际隔离恢复命令已执行，数据/权限/角色/历史匹配，但完整 Schema 门禁未通过，真实结构差异还是导出顺序差异未确定。0350c246 文档 4/4 SUCCESS。保留原归档、二次失败与原始 hash；同集群前后比较继续严格不变。仅对跨集群原始 schema-only hash 不同，使用 PostgreSQL 18 原生 pg_dump custom、pg_restore --schema-only --create --list 与 --use-list 的完整 TOC 对齐：拒绝重复/异常条目，要求完整对象清单（含数据库）相等，以左侧自然顺序重新渲染两侧完整 SQL（不连接执行、不省略 owner/ACL、不删除 SQL 内容、不排序 SQL 行），逐字节相等才通过；真实差异保留私有 SQL/diff 并仅输出类型和数量。参见 [PG18 pg_restore](https://www.postgresql.org/docs/18/app-pgrestore.html)。此修订仅改本机手册，尚未实际执行，不能声称之前 Schema DIFF 已解决；不得降低验证要求。仍从原唯一备份阶段 STOP 目录以 --resume-backup 限定续跑，不生成新鲜备份，不复用第二次临时容器。若 V34 的完整结构不等即在任何迁移前 STOP。V35 宿主迁移仍 NOT RUN。
 
+**2026-12-05 第三次 STOP（894af339）：** 维护者报告复用原归档及完整基线、TOC、恢复后的 ROLES/ACL/RLS/ROWS/SEQUENCES/HISTORY、完整 schema TOC 清单均 PASS，完整对齐 SQL 比较 STOP: OTHER_SQL=32（增删行合计，非32个对象），stage=isolated_schema_compare；V35 预演及宿主迁移 NOT RUN。3fa6c0c3 2/4，docs/Next FAIL（CURRENT_STATUS 容量问题，docs 已见日志），894af339 最终 4/4 SUCCESS。现有完整私有 SQL/diff 已保留，不重跑恢复、不改比较策略，先仅在原目录读取差异；以下只读命令输出行多重集诊断（仅诊断，不是通过条件）、差异块脱敏 token（名称/值用临时别名，保留相同 token 对应关系）及本机版本/容器数量。不得发送原 SQL/diff 或摘要，不按行排序通过，不把 OTHER_SQL 直接视为无害。待明确根因后再修订集中方案。
+
+```bash
+# PF01_V35_SCHEMA_DIAG_BEGIN
+python3 - <<'PY'
+import collections, difflib, os, pathlib, re, stat
+root = pathlib.Path(os.environ.get("XDG_STATE_HOME") or str(pathlib.Path.home()/".local/state"))
+files = ("v34_restore.left.sql", "v34_restore.right.sql", "v34_restore.private.diff")
+def private(p, directory=False):
+    try:
+        s = p.lstat()
+        return (stat.S_ISDIR(s.st_mode) if directory else stat.S_ISREG(s.st_mode)) and s.st_uid == os.getuid() and stat.S_IMODE(s.st_mode) == (0o700 if directory else 0o600)
+    except OSError:
+        return False
+dirs = [p for p in root.glob("lanveriq-pf01-v35.*")
+        if private(p, True) and all(private(p/f) for f in files)
+        and not any((p/f).exists() for f in ("rehearsal.log","ordinary-start.log","migrate.log"))]
+print("SCHEMA_DIFF_CANDIDATES="+str(len(dirs)))
+if len(dirs) != 1:
+    raise SystemExit("STOP: unique private schema difference not found")
+p=dirs[0]
+left,right=[(p/f).read_text(encoding="utf-8").splitlines() for f in files[:2]]
+print("FULL_LINE_MULTISET="+("MATCH" if collections.Counter(left)==collections.Counter(right) else "DIFF"))
+print("TRIM_TRAILING_COMMA_MULTISET="+("MATCH" if collections.Counter(x.strip().removesuffix(",") for x in left)==collections.Counter(x.strip().removesuffix(",") for x in right) else "DIFF"))
+# Diagnostic only: tokenize every changed line and show safe grammar tokens;
+# identifiers/literals are assigned ephemeral aliases, never output values.
+keywords=set("""CREATE ALTER TABLE CONSTRAINT CHECK NOT NULL DEFAULT UNIQUE PRIMARY KEY FOREIGN REFERENCES ON UPDATE DELETE CASCADE RESTRICT SET NO ACTION MATCH FULL SIMPLE DEFERRABLE INITIALLY DEFERRED IMMEDIATE VALIDATED VALID ENFORCED INHERIT INHERITS GENERATED ALWAYS AS IDENTITY BY STORED VIRTUAL COLLATE COLLATION USING INDEX WITH WITHOUT TIME ZONE SELECT FROM WHERE AND OR IS DISTINCT BETWEEN IN ANY ALL CASE WHEN THEN ELSE END TRUE FALSE CAST ARRAY INTEGER BIGINT SMALLINT TEXT BOOLEAN UUID TIMESTAMP TIMESTAMPTZ NUMERIC BYTEA JSON JSONB CHARACTER VARYING VARCHAR DOUBLE PRECISION REAL DATE INTERVAL OWNER TO GRANT REVOKE EXECUTE FUNCTION RETURNS LANGUAGE BEGIN RETURN EXCEPTION IF LOOP FOR EACH ROW STATEMENT BEFORE AFTER INSERT TRIGGER POLICY ENABLE DISABLE SECURITY DEFINER INVOKER DATABASE SCHEMA SEQUENCE EXTENSION AS CHECK OPTION""".split())
+tokens=re.compile(r"""'(?:''|[^'])*'|"(?:""|[^"])*"|\$[A-Za-z_0-9]*\$|[A-Za-z_][A-Za-z_0-9$]*|[0-9]+(?:\.[0-9]+)?|::|<=|>=|<>|!=|[(),.;=<>+*/%[\]:-]|[^\s]""",re.X)
+aliases={}
+def alias(t):
+    if t.upper() in keywords: return t.upper()
+    if t in ("::","<=",">=","<>","!=") or (len(t)==1 and t in "(),.;=<>+*/%[]:-"): return t
+    if t not in aliases: aliases[t]="X"+str(len(aliases)+1)
+    return aliases[t]
+def shape(line):
+    return " ".join(alias(t) for t in tokens.findall(line))
+sm=difflib.SequenceMatcher(a=left,b=right,autojunk=False)
+changes=[x for x in sm.get_opcodes() if x[0]!="equal"]
+print("DIFF_BLOCKS="+str(len(changes)))
+for k,(_,i,j,u,v) in enumerate(changes,1):
+    print(f"BLOCK_{k}: left={j-i} right={v-u}")
+    for sign,lines in (("-",left[i:j]),("+",right[u:v])):
+        for line in lines:
+            print(sign+" "+shape(line))
+PY
+/usr/bin/docker --host unix:///var/run/docker.sock exec \
+  -e 'PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=3000' \
+  spark-postgres psql -X -w -qAt -v ON_ERROR_STOP=1 -U root -d lanveriq \
+  -c "SELECT 'LIVE_VERSION='||max(version::int)||'; FAILED='||count(*) FILTER(WHERE NOT success)||'; AUTHORITY='||(to_regnamespace('pf01_authority') IS NOT NULL)::text FROM public.flyway_schema_history;"
+/usr/bin/docker --host unix:///var/run/docker.sock ps -a \
+  --filter 'name=^/lanveriq-pf01-v35-' --format '{{.Status}}' |
+  awk 'END{print "TEMP_CONTAINERS=" NR+0}'
+# PF01_V35_SCHEMA_DIAG_END
+```
+
 **结果边界：** 只有最终 `PF01_V35_LOCAL_MIGRATION=PASS` 且本机所有者确认原身份/SQLite/PKI/服务边界未变，才记录本机 V35 迁移 PASS；若最后阶段 STOP，可能 V35 已提交，先只读核对 Flyway 状态，不降级、不 repair/clean、不覆盖原库。角色与独立 PKI/TLS、业务写入、共同撤回仍待分别批准。该本机逻辑备份不证明独立物理灾备，G-08 OPEN。

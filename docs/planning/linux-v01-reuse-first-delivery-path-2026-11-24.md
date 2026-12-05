@@ -496,6 +496,8 @@ G-05 恢复须重新获得独立图形 VM 范围与信任交接、真实产品�
 
 **文档 CI 修订：** 3fa6c0c3 的 docs #47484214689 因 CURRENT_STATUS 超过 8000 UTF-8 字节 FAIL；精简交接，详细证据仍留本账本及 backup.md，不改守卫、不改正式源码或迁移规则。修订 CI 待验。
 
+**2026-12-05 V35 第三次 STOP：** 3fa6c0c3 最终 2/4（docs #47484214689、Next #47484214706 FAIL；preview #47484214773、RD-2 #47484214742 SUCCESS）；894af339 最终 4/4 SUCCESS（docs #47484302161、Next #47484301817、preview #47484301868、RD-2 #47484301829）。维护者续跑原归档、完整基线、TOC、隔离恢复角色/ACL/RLS/行/序列/历史及 schema TOC 完整清单 PASS；完整 SQL 字节比对 OTHER_SQL=32 STOP（增删行总数），V35 预演/宿主迁移 NOT RUN。保留私有两侧 SQL 和 diff，按 backup.md 新增只读脱敏 token 差异诊断，不再重复恢复、不得以行多重集相等替代完整定义、暂不改比较策略；真实差异原因待证。评分71/100不变，PF-01 BLOCKED、G-05 FROZEN、PF-02 未开始、生产及发行 OFF。
+
 **阶段 3 集中验收执行顺序（除上述 V35 限定批准外，仍待独立授权）：**
 
 1. **集中验收前置（V35 迁移限定获批 / NOT RUN）：** 固定已全绿功能 SHA a168ccbe（后续仅文档），使用同一已批准备份窗口只读核对真实本机 PostgreSQL/Flyway V34、实际 DB owner/runtime ACL、普通 Spring/Caddy/Next listener 与配置摘要、原设备/Agent SQLite/PKI 及证书指纹。不得输出密码、令牌或私钥，不复制原身份；如 V34 未应用，必须另行审核和批准迁移与恢复方案。独立部署角色与独立管理员/组的建立必须经单独授权（现有测试 grants 非部署清单，需核对真实登录所需权限）。
