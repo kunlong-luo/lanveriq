@@ -3,7 +3,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {Card,CardHeader,CardTitle,CardDescription,CardContent} from './components/ui/card';
 import {ConsoleSelect} from './components/ui/console-select';
-import {createStagedEnrollment,type EnrollmentSelection,type EnrollmentCursor,type EnrollmentReview,type EnrollmentReceipt,publicLeafHandoff,type PublicLeafHandoff} from './lib/staged-enrollment';
+import {createStagedEnrollment,type EnrollmentSelection,type EnrollmentCursor,type EnrollmentReview,type EnrollmentReceipt,type PreparedEnrollment,publicLeafHandoff,type PublicLeafHandoff} from './lib/staged-enrollment';
 
 const ORIGIN='https://console.lanveriq.internal';
 
@@ -20,6 +20,8 @@ export function StagedEnrollmentPanel({principal,requireDevelopment=false}:{
   const [device,setDevice]=useState('');
   const [review,setReview]=useState<EnrollmentReview|null>(null);
   const [receipt,setReceipt]=useState<EnrollmentReceipt|null>(null);
+  const [prepared,setPrepared]=useState<PreparedEnrollment|null>(null);
+  const preparationExpiry=useRef<ReturnType<typeof setTimeout>|null>(null);
   const [handoff,setHandoff]=useState<PublicLeafHandoff|null>(null);
   const [message,setMessage]=useState('尚未加载授权注册数据。');
   const [busy,setBusy]=useState(false);
@@ -28,6 +30,11 @@ export function StagedEnrollmentPanel({principal,requireDevelopment=false}:{
   const expiry=useRef<ReturnType<typeof setTimeout>|null>(null);
   const handoffExpiry=useRef<ReturnType<typeof setTimeout>|null>(null);
   const pem=useRef<HTMLTextAreaElement>(null);
+  function clearPreparation(){
+    if(preparationExpiry.current!==null)clearTimeout(preparationExpiry.current);
+    preparationExpiry.current=null;
+    setPrepared(null);
+  }
   function clearToken(){
     if(expiry.current!==null)clearTimeout(expiry.current);
     expiry.current=null;
@@ -46,7 +53,7 @@ export function StagedEnrollmentPanel({principal,requireDevelopment=false}:{
     epoch.current++;
     controller.current?.abort();
     controller.current=null;
-    clearToken();clearHandoff();clearReview();setSelection(null);setCursor({});setGroup('');setDevice('');setBusy(false);
+    clearPreparation();clearToken();clearHandoff();clearReview();setSelection(null);setCursor({});setGroup('');setDevice('');setBusy(false);
   }
   useEffect(()=>{
     const lock=()=>{reset();setMessage('会话或连接已变化，已清除注册数据。请重新确认。');};
@@ -57,6 +64,7 @@ export function StagedEnrollmentPanel({principal,requireDevelopment=false}:{
       document.removeEventListener('visibilitychange',hidden);
       window.removeEventListener('pagehide',lock);window.removeEventListener('offline',lock);
       epoch.current++;controller.current?.abort();
+      if(preparationExpiry.current!==null)clearTimeout(preparationExpiry.current);
       if(expiry.current!==null)clearTimeout(expiry.current);
       if(handoffExpiry.current!==null)clearTimeout(handoffExpiry.current);
     };
@@ -67,7 +75,7 @@ export function StagedEnrollmentPanel({principal,requireDevelopment=false}:{
       accept:(value:T,started:number)=>void){
     if(controller.current)return;
     const c=new AbortController();controller.current=c;const e=++epoch.current;
-    setBusy(true);setMessage('正在确认服务器响应…');clearToken();clearHandoff();
+    setBusy(true);setMessage('正在确认服务器响应…');clearPreparation();clearToken();clearHandoff();
     const started=Date.now();
     try{
       const client=createStagedEnrollment(ORIGIN,window.location.origin,principal,
@@ -89,10 +97,27 @@ export function StagedEnrollmentPanel({principal,requireDevelopment=false}:{
         next.groupsAfter?'本页已无授权设备组，可返回首页核对。':'没有可发起注册的授权设备组。');
     });
   }
+  function prepare(){
+    if(!selectedGroup||controller.current||receipt||prepared||!selection?.developmentApprovalRequired)return;
+    clearReview();
+    void run(c=>c.prepare(selectedGroup.id),value=>{
+      const remaining=value.expiresAt*1000-Date.now();
+      if(remaining<=0){setMessage('准备已过期，请重新确认服务器状态。');return;}
+      setPrepared(value);
+      setMessage('已生成待批准的 verifier 摘要；尚未签发。请由独立批准者核对并发布限时批准。');
+      preparationExpiry.current=setTimeout(()=>{
+        setPrepared(null);
+        setMessage('准备窗口已到期；未签发新凭据。请重新加载确认。');
+      },remaining);
+    });
+  }
   function issue(){
     if(!selectedGroup||controller.current||receipt||(requireDevelopment&&!selection?.developmentApprovalRequired))return;
+    const development=selection?.developmentApprovalRequired===true;
+    if(development&&(!prepared||prepared.groupId!==selectedGroup.id||prepared.expiresAt*1000<=Date.now()))return;
+    const descriptor=prepared??undefined;
     clearReview();
-    void run(c=>c.issue(selectedGroup.id,selection?.developmentApprovalRequired===true),(value,started)=>{
+    void run(c=>c.issue(selectedGroup.id,development,descriptor),(value,started)=>{
       const remaining=started+value.expires_in_seconds*1000-Date.now();
       if(remaining<=0){setMessage('凭据已过期，请重新发起。');return;}
       setReceipt(value);setMessage('已签发一次性凭据，设备尚未注册。');
@@ -139,9 +164,18 @@ export function StagedEnrollmentPanel({principal,requireDevelopment=false}:{
       {selection&&selection.groups.length>0&&<section className="login-fields" aria-label="发起注册">
         <ConsoleSelect label="授权设备组" value={group} disabled={busy}
           options={[{value:'',label:'请选择授权设备组'},...selection.groups.map(g=>({value:g.id,label:g.name}))]}
-          onChange={value=>{clearToken();setGroup(value);}}/>
+          onChange={value=>{clearPreparation();clearToken();setGroup(value);}}/>
         <p>{selectedGroup?'签发目标：'+selectedGroup.name+' · '+selectedGroup.id:'请明确选择目标设备组后再发起注册。'}</p>
-        <button type="button" className="primary-action" disabled={busy||!selectedGroup||!!receipt} onClick={issue}>生成五分钟一次性注册凭据</button>
+        {selection.developmentApprovalRequired?<>
+          <button type="button" className="primary-action" disabled={busy||!selectedGroup||!!receipt||!!prepared} onClick={prepare}>准备独立签发审批</button>
+          {prepared&&<div className="login-fields"><p>此摘要不是批准，也不是注册凭据。请独立批准者核对以下范围；不要将任何私钥或凭据交给本页。</p>
+            <label htmlFor="pf01-prepare">待批准范围与 verifier（JSON）</label>
+            <textarea id="pf01-prepare" readOnly rows={8} value={JSON.stringify(prepared,null,2)} autoComplete="off"/>
+            <p>仅在独立批准完成后显式请求签发。取消显示不撤回数据库批准。</p>
+            <button type="button" className="primary-action" disabled={busy} onClick={issue}>独立批准完成，确认签发</button>
+            <button type="button" className="secondary-action" disabled={busy} onClick={()=>{clearPreparation();setMessage('已清除准备摘要；未撤回服务器批准。');}}>清除准备摘要</button>
+          </div>}
+        </>:<button type="button" className="primary-action" disabled={busy||!selectedGroup||!!receipt} onClick={issue}>生成五分钟一次性注册凭据</button>}
         {receipt&&<div><p>告知版本：{receipt.policy_notice_version}；凭据仅显示一次，不会保存。</p>
           {requireDevelopment&&<p>令牌编号（用于独立配对审批）：{receipt.token_id}</p>}
           <output aria-label="一次性注册凭据">{receipt.token}</output>
@@ -150,7 +184,7 @@ export function StagedEnrollmentPanel({principal,requireDevelopment=false}:{
       {selection&&selection.pending.length>0&&<section className="login-fields" aria-label="审核设备">
         <ConsoleSelect label="待审核设备" value={device} disabled={busy}
           options={[{value:'',label:'请选择待审核设备'},...selection.pending.map(p=>({value:p.deviceId,label:p.groupName+' · '+p.deviceId}))]}
-          onChange={value=>{clearReview();clearToken();setDevice(value);}}/>
+          onChange={value=>{clearPreparation();clearReview();clearToken();setDevice(value);}}/>
         <button type="button" className="secondary-action" disabled={busy||!device} onClick={read}>{selection.developmentApprovalRequired?'确认独立审核并读取 CSR':'读取公有 CSR'}</button>
         {review&&<><p>CSR SHA-256：{review.csrSha256}</p>
           {requireDevelopment&&<p>SPKI SHA-256：{review.spkiSha256}</p>}

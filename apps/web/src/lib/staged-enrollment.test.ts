@@ -69,6 +69,63 @@ describe('PF-01 staged console enrollment transport',()=>{
     const a=stub([session(),response,session()]);
     await expect(createStagedEnrollment(origin,origin,'synthetic',a.fetcher).selection({},true)).resolves.toEqual({...payload,developmentApprovalRequired:true});
   });
+  it('prepares an exact independent descriptor before explicitly issuing its matching verifier',async()=>{
+    const now=Math.floor(Date.now()/1000);
+    const verifier=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new Uint8Array(32))),
+      b=>b.toString(16).padStart(2,'0')).join('');
+    const descriptor={adminId:id,groupId:id,sessionVersion:0,serverUid:1000,
+      baselineNotBefore:now-10,baselineExpires:now+600,noticeVersion:1,
+      lifetimeSeconds:300,preparedAt:now,expiresAt:now+60,verifierSha256:verifier};
+    const dev=(value:unknown,status=200)=>{
+      const response=json(value,status);
+      response.headers.set('X-Lanveriq-Enrollment-Mode','development');return response;
+    };
+    const receipt={token_id:id,token:'A'.repeat(43),policy_notice_version:1,expires_in_seconds:300};
+    const a=stub([session(),json({csrfToken:'first'}),dev(descriptor),session(),
+      session(),json({csrfToken:'second'}),dev(receipt,201),session()]);
+    const client=createStagedEnrollment(origin,origin,'synthetic',a.fetcher);
+    await expect(client.issue(id,true)).rejects.toThrow();
+    expect(a.calls).toHaveLength(0);
+    const prepared=await client.prepare(id);
+    expect(prepared).toEqual(descriptor);
+    expect(a.calls).toHaveLength(4);
+    expect(a.calls[2]).toMatchObject({url:origin+'/api/v1/enrollments',init:{method:'POST',
+      body:JSON.stringify({group_id:id}),headers:{'X-CSRF-TOKEN':'first',
+        'X-Lanveriq-Enrollment-Mode':'development','X-Lanveriq-Enrollment-Prepare':'1'}}});
+    await expect(client.issue(id,true,prepared)).resolves.toEqual(receipt);
+    expect(a.calls).toHaveLength(8);
+    expect(a.calls[6]).toMatchObject({url:origin+'/api/v1/enrollments',init:{method:'POST',
+      body:JSON.stringify({group_id:id}),headers:{'X-CSRF-TOKEN':'second','X-Lanveriq-Enrollment-Mode':'development'}}});
+    expect(a.calls[6].init?.headers).not.toHaveProperty('X-Lanveriq-Enrollment-Prepare');
+  });
+  it('rejects forged, expired, downgraded or mismatched preparation without fallback',async()=>{
+    const now=Math.floor(Date.now()/1000);
+    const descriptor={adminId:id,groupId:id,sessionVersion:0,serverUid:1000,
+      baselineNotBefore:now-10,baselineExpires:now+600,noticeVersion:1,
+      lifetimeSeconds:300 as const,preparedAt:now-1,expiresAt:now+60,verifierSha256:'b'.repeat(64)};
+    const dev=(value:unknown,status=200)=>{
+      const response=json(value,status);response.headers.set('X-Lanveriq-Enrollment-Mode','development');return response;
+    };
+    for(const invalid of [{...descriptor,token:'secret'},{...descriptor,groupId:'00000000-0000-7000-8000-000000000002'},
+      {...descriptor,expiresAt:now},{...descriptor,expiresAt:now+121},{...descriptor,serverUid:0},
+      {...descriptor,baselineExpires:now+200},{...descriptor,verifierSha256:'not-a-verifier'}]){
+      const a=stub([session(),json({csrfToken:'test'}),dev(invalid),session()]);
+      await expect(createStagedEnrollment(origin,origin,'synthetic',a.fetcher).prepare(id)).rejects.toThrow();
+      expect(a.calls.filter(c=>c.init?.method==='POST')).toHaveLength(1);
+    }
+    const down=stub([session(),json({csrfToken:'test'}),json(descriptor)]);
+    await expect(createStagedEnrollment(origin,origin,'synthetic',down.fetcher).prepare(id)).rejects.toThrow();
+    const noRequest=stub([]);
+    const client=createStagedEnrollment(origin,origin,'synthetic',noRequest.fetcher);
+    await expect(client.issue(id,true,{...descriptor,expiresAt:now})).rejects.toThrow();
+    await expect(client.issue(id,false,descriptor)).rejects.toThrow();
+    expect(noRequest.calls).toHaveLength(0);
+    const receipt={token_id:id,token:'A'.repeat(43),policy_notice_version:1,expires_in_seconds:300};
+    const mismatch=stub([session(),json({csrfToken:'test'}),dev(receipt,201),session()]);
+    await expect(createStagedEnrollment(origin,origin,'synthetic',mismatch.fetcher)
+      .issue(id,true,descriptor)).rejects.toThrow('Prepared verifier mismatch');
+    expect(mismatch.calls).toHaveLength(4);
+  });
   it('issues with a fresh CSRF and same-origin no-store, never retries',async()=>{
     const receipt={token_id:id,token:'A'.repeat(43),policy_notice_version:9,expires_in_seconds:300};
     const a=stub([session(),json({csrfToken:'synthetic-csrf'}),json(receipt,201),session()]);

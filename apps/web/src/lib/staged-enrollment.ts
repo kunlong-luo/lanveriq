@@ -10,6 +10,11 @@ export type EnrollmentReview = { deviceId: string; groupId: string; publicPem: s
   csrSha256: string; spkiSha256: string };
 export type EnrollmentReceipt = { token: string; policy_notice_version: number;
   expires_in_seconds: number; token_id: string };
+export type PreparedEnrollment = {
+  adminId:string; groupId:string; sessionVersion:number; serverUid:number;
+  baselineNotBefore:number; baselineExpires:number; noticeVersion:number;
+  lifetimeSeconds:300; preparedAt:number; expiresAt:number; verifierSha256:string;
+};
 type CertificateReceipt = { deviceId: string; fingerprint: string; expiresAt: string };
 export type PublicLeafHandoff = { fingerprint: string; pem: string };
 
@@ -85,13 +90,17 @@ export function createStagedEnrollment(expectedOrigin: string, browserOrigin: st
     const session = await auth.session();
     if (session.kind !== 'authenticated' || session.login !== principal) throw new Error('Session changed');
   }
-  async function request(path: string, status: number, body?: object, cursor?: EnrollmentCursor, development?: boolean): Promise<unknown> {
+  async function request(path: string, status: number, body?: object, cursor?: EnrollmentCursor, development?: boolean, preparation=false): Promise<unknown> {
     await checkSession();
     const headers: Record<string,string> = {Accept:'application/json'};
     if(cursor){
       if(path!=='/api/v1/enrollments/selection'||body) throw new Error('Invalid cursor operation');
       if(cursor.groupsAfter!==undefined)headers['X-Enrollment-Groups-After']=cursor.groupsAfter;
       if(cursor.pendingAfter!==undefined)headers['X-Enrollment-Pending-After']=cursor.pendingAfter;
+    }
+    if(preparation){
+      if(!development||!body||path!=='/api/v1/enrollments')throw new Error('Invalid preparation operation');
+      headers['X-Lanveriq-Enrollment-Prepare']='1';
     }
     if (body) {
       if(development)headers['X-Lanveriq-Enrollment-Mode']='development';
@@ -131,12 +140,44 @@ export function createStagedEnrollment(expectedOrigin: string, browserOrigin: st
         throw new Error('Independent development scope not confirmed');
       return selection;
     },
-    async issue(groupId: string,development=false): Promise<EnrollmentReceipt> {
+    async prepare(groupId:string):Promise<PreparedEnrollment> {
+      if(!id(groupId))throw new Error('Invalid group');
+      const r=object(await request('/api/v1/enrollments',200,{group_id:groupId},undefined,true,true));
+      const fields=['adminId','groupId','sessionVersion','serverUid','baselineNotBefore','baselineExpires',
+        'noticeVersion','lifetimeSeconds','preparedAt','expiresAt','verifierSha256'];
+      const integer=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
+      const now=Math.floor(Date.now()/1000);
+      if(Object.keys(r).length!==fields.length||fields.some(k=>!Object.hasOwn(r,k))||
+          !id(r.adminId)||r.groupId!==groupId||!integer(r.sessionVersion)||
+          !integer(r.serverUid)||r.serverUid<1||r.serverUid>=4294967295||
+          !integer(r.baselineNotBefore)||!integer(r.baselineExpires)||
+          !integer(r.noticeVersion)||r.noticeVersion<1||r.lifetimeSeconds!==300||
+          !integer(r.preparedAt)||!integer(r.expiresAt)||!digest(r.verifierSha256)||
+          r.baselineNotBefore>r.preparedAt||r.baselineExpires-r.baselineNotBefore>900||
+          r.preparedAt>now||r.expiresAt<=now||r.expiresAt<=r.preparedAt||
+          r.expiresAt-r.preparedAt>120||r.expiresAt+300>r.baselineExpires)
+        throw new Error('Invalid preparation descriptor');
+      return {adminId:r.adminId,groupId,sessionVersion:r.sessionVersion,serverUid:r.serverUid,
+        baselineNotBefore:r.baselineNotBefore,baselineExpires:r.baselineExpires,noticeVersion:r.noticeVersion,
+        lifetimeSeconds:300,preparedAt:r.preparedAt,expiresAt:r.expiresAt,verifierSha256:r.verifierSha256};
+    },
+    async issue(groupId: string,development=false,prepared?:PreparedEnrollment): Promise<EnrollmentReceipt> {
       if (!id(groupId)) throw new Error('Invalid group');
+      if(development?(!prepared||prepared.groupId!==groupId||prepared.expiresAt*1000<=Date.now()||
+          !digest(prepared.verifierSha256)):prepared!==undefined)throw new Error('Preparation not confirmed');
       const r = object(await request('/api/v1/enrollments',201,{group_id:groupId},undefined,development));
       if (!id(r.token_id) || typeof r.token !== 'string' || !/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(r.token) ||
           typeof r.policy_notice_version !== 'number' || !Number.isSafeInteger(r.policy_notice_version) ||
           r.policy_notice_version < 1 || r.expires_in_seconds !== 300) throw new Error('Invalid token receipt');
+      if(prepared){
+        const raw=Uint8Array.from(atob(r.token.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0));
+        try{
+          const verifier=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',raw)),
+            b=>b.toString(16).padStart(2,'0')).join('');
+          if(verifier!==prepared.verifierSha256||r.policy_notice_version!==prepared.noticeVersion||
+              Date.now()>=prepared.expiresAt*1000)throw new Error('Prepared verifier mismatch or expired');
+        }finally{raw.fill(0);}
+      }
       return {token:r.token,token_id:r.token_id,policy_notice_version:r.policy_notice_version,expires_in_seconds:300};
     },
     async review(device: Pending,development=false): Promise<EnrollmentReview> {
