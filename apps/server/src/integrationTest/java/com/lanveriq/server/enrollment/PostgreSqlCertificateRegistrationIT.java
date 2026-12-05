@@ -1448,12 +1448,14 @@ class PostgreSqlCertificateRegistrationIT {
                             "GRANT INSERT(principal_id,resource_id,device_group_id,action,outcome,recorded_at) ON admin_access_log TO "+role).executeUpdate();
                 });
                 rt.executeWithoutResult(ignored->sel.requireTrustedDevelopmentAuthority());
-                assertEquals(1L,rt.execute(ignored->((Number)em.createNativeQuery(
+                long scopedAccountCount=rt.execute(ignored->((Number)em.createNativeQuery(
                         "SELECT count(*) FROM users WHERE id=:id AND password_hash IS NOT NULL")
-                        .setParameter("id",scope[0]).getSingleResult()).longValue()));
-                assertEquals(0L,rt.execute(ignored->((Number)em.createNativeQuery(
+                        .setParameter("id",scope[0]).getSingleResult()).longValue());
+                long foreignAccountCount=rt.execute(ignored->((Number)em.createNativeQuery(
                         "SELECT count(*) FROM users WHERE id=:id AND password_hash IS NOT NULL")
-                        .setParameter("id",adminId).getSingleResult()).longValue()));
+                        .setParameter("id",adminId).getSingleResult()).longValue());
+                assertEquals(1L,scopedAccountCount);
+                assertEquals(0L,foreignAccountCount);
                 var provider=ctx.getBean(AuthenticationProvider.class);
                 var auth=provider.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(consoleLogin,consolePassword));
                 assertTrue(auth.isAuthenticated());
