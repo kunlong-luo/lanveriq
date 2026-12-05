@@ -1796,6 +1796,154 @@ class PostgreSqlCertificateRegistrationIT {
         }
     }
 
+    @Test
+    void independentHistoryReadPoliciesHideForeignLineageAndDenyDirectAppend() throws Exception {
+        // Both scopes have genuine synthetic issue/pair/review/close receipts
+        // generated through the existing repositories, not fabricated rows.
+        // This is the observation-only candidate: it deliberately does NOT
+        // permit receipt creation by the runtime or prove a trusted writer.
+        var own=lifecycleFixture();
+        var foreign=lifecycleFixture();
+        for(var f:List.of(own,foreign)) {
+            persistLifecycle(lifecycleApproval(f,DevelopmentEnrollmentApproval.Action.REVIEW,
+                    f.pair().approvalId(),null,developmentApprovalId()),null);
+            persistClose(closeApproval(f,null,"-"));
+        }
+        String role="pf01_history_synthetic", password="disposable-pf01-history-only";
+        UUID actor=own.scope()[0], group=own.scope()[1];
+        List<String> tables=List.of("development_enrollment_approval_claims",
+                "development_enrollment_issue_receipts","development_enrollment_pair_receipts",
+                "development_enrollment_lifecycle_receipts","development_enrollment_close_receipts","admin_access_log");
+        String issue="public.development_enrollment_issue_receipts";
+        String pair="public.development_enrollment_pair_receipts";
+        String lifecycle="public.development_enrollment_lifecycle_receipts";
+        String close="public.development_enrollment_close_receipts";
+        String claims="development_enrollment_approval_claims";
+        transaction().executeWithoutResult(ignored->{
+            for(String sql:List.of(
+                    "CREATE ROLE "+role+" LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '"+password+"'",
+                    "GRANT CONNECT ON DATABASE lanveriq_certificate_synthetic TO "+role,
+                    "GRANT USAGE ON SCHEMA public TO "+role,
+                    "GRANT SELECT ON "+String.join(",",tables)+" TO "+role)) {
+                manager.createNativeQuery(sql).executeUpdate();
+            }
+            for(String table:tables) {
+                manager.createNativeQuery("ALTER TABLE "+table+" ENABLE ROW LEVEL SECURITY").executeUpdate();
+            }
+            for(String sql:List.of(
+                    "CREATE POLICY pf01_history_read ON "+issue+" FOR SELECT TO "+role+
+                        " USING (admin_id='"+actor+"'::uuid AND group_id='"+group+"'::uuid)",
+                    "CREATE POLICY pf01_history_read ON "+pair+" FOR SELECT TO "+role+
+                        " USING (EXISTS (SELECT 1 FROM "+issue+" i WHERE i.approval_id=issue_approval_id))",
+                    "CREATE POLICY pf01_history_read ON "+lifecycle+" FOR SELECT TO "+role+
+                        " USING (EXISTS (SELECT 1 FROM "+pair+" p WHERE p.approval_id=pair_approval_id AND p.device_id=development_enrollment_lifecycle_receipts.device_id))",
+                    "CREATE POLICY pf01_history_read ON "+close+" FOR SELECT TO "+role+
+                        " USING (EXISTS (SELECT 1 FROM "+issue+" i WHERE i.approval_id=issue_approval_id AND i.token_id=development_enrollment_close_receipts.token_id))",
+                    "CREATE POLICY pf01_history_read ON "+claims+" FOR SELECT TO "+role+
+                        " USING (EXISTS (SELECT 1 FROM "+issue+" i WHERE i.approval_id="+claims+".approval_id AND "+claims+".action='issue')"+
+                        " OR EXISTS (SELECT 1 FROM "+pair+" p WHERE p.approval_id="+claims+".approval_id AND "+claims+".action='pair')"+
+                        " OR EXISTS (SELECT 1 FROM "+lifecycle+" l WHERE l.approval_id="+claims+".approval_id AND l.action="+claims+".action)"+
+                        " OR EXISTS (SELECT 1 FROM "+close+" c WHERE c.approval_id="+claims+".approval_id AND "+claims+".action='close'))",
+                    "CREATE POLICY pf01_history_read ON admin_access_log FOR SELECT TO "+role+
+                        " USING (principal_id='"+actor+"'::uuid AND device_group_id='"+group+"'::uuid AND outcome='allowed' AND ("+
+                        " (action='development_enrollment_token.issue' AND EXISTS (SELECT 1 FROM "+issue+" i WHERE i.token_id=resource_id))"+
+                        " OR (action='development_enrollment_token.pair' AND EXISTS (SELECT 1 FROM "+pair+" p WHERE p.device_id=resource_id))"+
+                        " OR (EXISTS (SELECT 1 FROM "+lifecycle+" l WHERE l.device_id=resource_id AND admin_access_log.action='development_enrollment_device.'||l.action))"+
+                        " OR (action='development_enrollment_scope.close' AND EXISTS (SELECT 1 FROM "+close+" c WHERE c.token_id=resource_id))))")) {
+                manager.createNativeQuery(sql).executeUpdate();
+            }
+            // Even if shape-only INSERT ACLs are granted, no write policy
+            // exists in this candidate. This does not authorize live writes.
+            manager.createNativeQuery("GRANT INSERT(approval_id,action) ON "+claims+" TO "+role).executeUpdate();
+            manager.createNativeQuery("GRANT INSERT(principal_id,resource_id,device_group_id,action,outcome,recorded_at) ON admin_access_log TO "+role).executeUpdate();
+        });
+        try {
+            try(var conn=java.sql.DriverManager.getConnection(postgres.getJdbcUrl(),role,password);
+                var st=conn.createStatement()) {
+                try(var rows=st.executeQuery("SELECT current_user=session_user AND current_user='"+role+"'")) {
+                    assertTrue(rows.next());assertTrue(rows.getBoolean(1));
+                }
+                for(String table:tables) {
+                    int expected=table.equals(claims)||table.equals("admin_access_log")?4:1;
+                    try(var rows=st.executeQuery("SELECT count(*) FROM "+table)) {
+                        assertTrue(rows.next());assertEquals(expected,rows.getInt(1),table);
+                    }
+                }
+                for(String query:List.of(
+                        "SELECT approval_id FROM "+issue+" WHERE approval_id='"+foreign.pair().issueApprovalId()+"'",
+                        "SELECT approval_id FROM "+pair+" WHERE approval_id='"+foreign.pair().approvalId()+"'",
+                        "SELECT approval_id FROM "+lifecycle+" WHERE device_id='"+foreign.device()+"'",
+                        "SELECT approval_id FROM "+close+" WHERE issue_approval_id='"+foreign.pair().issueApprovalId()+"'",
+                        "SELECT approval_id FROM "+claims+" WHERE approval_id='"+foreign.pair().approvalId()+"'",
+                        "SELECT id FROM admin_access_log WHERE principal_id='"+foreign.scope()[0]+"'")) {
+                    try(var rows=st.executeQuery(query)){assertTrue(!rows.next(),query);}
+                }
+                for(String sql:List.of(
+                        "INSERT INTO "+claims+"(approval_id,action) VALUES(uuidv7(),'issue')",
+                        "INSERT INTO admin_access_log(principal_id,resource_id,device_group_id,action,outcome) VALUES('"+actor+"',uuidv7(),'"+group+"','development_enrollment_token.issue','allowed')",
+                        "UPDATE "+claims+" SET action='close'",
+                        "DELETE FROM "+pair,
+                        "TRUNCATE "+close)) {
+                    assertEquals("42501",assertThrows(java.sql.SQLException.class,()->st.execute(sql)).getSQLState(),sql);
+                }
+                st.execute("SET row_security=off");
+                assertEquals("42501",assertThrows(java.sql.SQLException.class,()->st.executeQuery("SELECT * FROM "+claims)).getSQLState());
+            }
+            try(var ctx=new org.springframework.boot.builder.SpringApplicationBuilder(
+                    com.lanveriq.server.LanveriqServerApplication.class)
+                    .web(org.springframework.boot.WebApplicationType.NONE).run(
+                        "--spring.main.web-application-type=none","--spring.flyway.enabled=false",
+                        "--spring.sql.init.mode=never","--spring.jpa.hibernate.ddl-auto=validate",
+                        "--spring.datasource.url="+postgres.getJdbcUrl(),"--spring.datasource.username="+role,
+                        "--spring.datasource.password="+password,"--lanveriq.bootstrap.enabled=false",
+                        "--lanveriq.console.auth.enabled=false","--lanveriq.client-cert-registration.enabled=false",
+                        "--spring.main.banner-mode=off")) {
+                var rt=new TransactionTemplate(ctx.getBean(PlatformTransactionManager.class));
+                var sel=ctx.getBean(EnrollmentSelectionService.class);
+                rt.executeWithoutResult(ignored->sel.requireDevelopmentHistoryMutationPrivileges());
+                for(String[] grant:new String[][]{
+                        {"INSERT(consumed_at)","development_enrollment_issue_receipts"},
+                        {"INSERT","development_enrollment_pair_receipts"},
+                        {"INSERT(consumed_at)","development_enrollment_lifecycle_receipts"},
+                        {"INSERT(consumed_at)","development_enrollment_close_receipts"},
+                        {"INSERT(id)","admin_access_log"},{"INSERT(recorded_at)","admin_auth_log"},
+                        {"UPDATE(action)",claims},{"DELETE",claims},{"TRUNCATE","admin_access_log"}}) {
+                    transaction().executeWithoutResult(ignored->manager.createNativeQuery(
+                            "GRANT "+grant[0]+" ON "+grant[1]+" TO "+role).executeUpdate());
+                    try {
+                        assertThrows(AccessDeniedException.class,()->rt.executeWithoutResult(
+                                ignored->sel.requireDevelopmentHistoryMutationPrivileges()));
+                    } finally {
+                        transaction().executeWithoutResult(ignored->manager.createNativeQuery(
+                                "REVOKE "+grant[0]+" ON "+grant[1]+" FROM "+role).executeUpdate());
+                    }
+                }
+                rt.executeWithoutResult(ignored->sel.requireDevelopmentHistoryMutationPrivileges());
+                // Observation policy is not permission to run a registration.
+                assertThrows(AccessDeniedException.class,()->rt.executeWithoutResult(
+                        ignored->sel.requireActiveDevelopmentRowSecurity()));
+            }
+            for(var f:List.of(own,foreign)) {
+                assertEquals(4L,((Number)manager.createNativeQuery(
+                        "SELECT count(*) FROM admin_access_log WHERE principal_id=:actor AND device_group_id=:group")
+                        .setParameter("actor",f.scope()[0]).setParameter("group",f.scope()[1]).getSingleResult()).longValue());
+                assertEquals(1L,lifecycleCount(f.device()));
+                assertEquals(1L,((Number)manager.createNativeQuery(
+                        "SELECT count(*) FROM development_enrollment_close_receipts WHERE issue_approval_id=:issue")
+                        .setParameter("issue",f.pair().issueApprovalId()).getSingleResult()).longValue());
+            }
+        } finally {
+            transaction().executeWithoutResult(ignored->{
+                for(String table:tables) {
+                    manager.createNativeQuery("DROP POLICY pf01_history_read ON "+table).executeUpdate();
+                    manager.createNativeQuery("ALTER TABLE "+table+" DISABLE ROW LEVEL SECURITY").executeUpdate();
+                }
+                manager.createNativeQuery("DROP OWNED BY "+role).executeUpdate();
+                manager.createNativeQuery("DROP ROLE "+role).executeUpdate();
+            });
+        }
+    }
+
     private void rejectDevelopmentScopeMutation(UUID actor, UUID group, Runnable mutation) {
         // Each synthetic negative is rolled back. The check observes the same
         // transaction snapshot and must not leave any fixture mutation behind.

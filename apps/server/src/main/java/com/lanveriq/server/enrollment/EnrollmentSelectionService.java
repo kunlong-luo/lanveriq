@@ -426,6 +426,54 @@ public class EnrollmentSelectionService {
         }
         requireDevelopmentLockOnlyScope();
         requireDevelopmentBusinessMutationPrivileges();
+        requireDevelopmentHistoryMutationPrivileges();
+    }
+
+    /**
+     * History is append-only even when a caller can execute SQL directly.
+     * Limit INSERT to the exact V31-V34 repository/trigger columns; clocks
+     * assigned inside receipt triggers and audit identity defaults must not
+     * be independently writable. This is an ACL ceiling, NOT authorization
+     * to fabricate an otherwise well-shaped claim, receipt or audit event.
+     */
+    void requireDevelopmentHistoryMutationPrivileges() {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || !Boolean.TRUE.equals(manager.createNativeQuery("""
+                    SELECT count(*)=7 AND bool_and(
+                        NOT pg_catalog.has_table_privilege(c.oid,'UPDATE,DELETE,TRUNCATE,TRIGGER')
+                        AND NOT pg_catalog.has_any_column_privilege(c.oid,'UPDATE')
+                        AND NOT EXISTS (
+                            SELECT 1 FROM pg_catalog.pg_attribute a
+                            WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
+                              AND pg_catalog.has_column_privilege(c.oid,a.attnum,'INSERT')
+                              AND NOT (a.attname=ANY(allowed.insert_columns))
+                        ))
+                    FROM (VALUES
+                        ('development_enrollment_approval_claims',ARRAY['approval_id','action']),
+                        ('development_enrollment_issue_receipts',
+                         ARRAY['approval_id','token_id','server_uid','admin_id','group_id','session_version',
+                               'notice_version','lifetime_seconds','baseline_not_before','baseline_expires',
+                               'action_not_before','action_expires']),
+                        ('development_enrollment_pair_receipts',
+                         ARRAY['approval_id','issue_approval_id','token_id','device_id','csr_sha256','spki_sha256',
+                               'action_not_before','action_expires']),
+                        ('development_enrollment_lifecycle_receipts',
+                         ARRAY['approval_id','action','parent_approval_id','pair_approval_id','device_id',
+                               'csr_sha256','spki_sha256','credential_id','fingerprint','issuer_id',
+                               'serial_number','issued_at','expires_at','action_not_before','action_expires']),
+                        ('development_enrollment_close_receipts',
+                         ARRAY['approval_id','issue_approval_id','token_id','pair_approval_id','device_id',
+                               'credential_id','fingerprint','action_not_before','action_expires']),
+                        ('admin_access_log',
+                         ARRAY['principal_id','resource_id','device_group_id','action','outcome','recorded_at']),
+                        ('admin_auth_log',ARRAY['principal_id','action','outcome'])
+                    ) AS allowed(table_name,insert_columns)
+                    JOIN pg_catalog.pg_namespace n ON n.nspname='public'
+                    JOIN pg_catalog.pg_class c ON c.relnamespace=n.oid
+                      AND c.relname=allowed.table_name AND c.relkind IN ('r','p')
+                    """).getSingleResult())) {
+            throw new AccessDeniedException("Development enrollment history mutation privileges not ready");
+        }
     }
 
     /**
