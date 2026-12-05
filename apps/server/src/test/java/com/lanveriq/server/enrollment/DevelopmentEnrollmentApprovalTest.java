@@ -254,8 +254,71 @@ class DevelopmentEnrollmentApprovalTest {
 
     @Test
     void transportApprovalPinsPurposeSeparatePeersIssuerRoleAndExpiry() {
-        String transport="""
-                schema_version=1
+        String edge=edgeWire(100,900);
+        String transport=transportWire(edge,200,800);
+        assertTrue(DevelopmentEnrollmentHttpMode.parse(bytes(transport),1000,200).isPresent());
+        for(String invalid:List.of(transport.replace("b".repeat(64),"a".repeat(64)),
+                transport.replace("schema_version=2","schema_version=1"),
+                transport.replace("web_edge_sha256="+sha256(edge)+"\n",""),
+                transport.replace(sha256(edge),"0".repeat(64)),
+                transport.replace("https://console","http://console"),
+                transport.replace("runtime_role=lanveriq_dev_runtime","runtime_role=lanveriq"),
+                transport.replace("expires_unix=800","expires_unix=1101"),
+                transport.replace("development-transport","development-baseline"))) {
+            assertTrue(DevelopmentEnrollmentHttpMode.parse(bytes(invalid),1000,200).isEmpty());
+        }
+        assertTrue(DevelopmentEnrollmentHttpMode.parse(bytes(transport),1001,200).isEmpty());
+        assertTrue(DevelopmentEnrollmentHttpMode.parse(bytes(transport),1000,800).isEmpty());
+        var approved=DevelopmentEnrollmentHttpMode.parse(bytes(transport),1000,200).orElseThrow();
+        assertTrue(DevelopmentEnrollmentHttpMode.matchesEdge(approved,bytes(edge),200));
+        for(String changed:List.of(edge.replace("web_gid=1002","web_gid=1003"),edge+"\n",
+                edge.replace("schema_version=2","schema_version=1"),
+                edge.replace("expires_unix=900","expires_unix=899"))) {
+            assertTrue(!DevelopmentEnrollmentHttpMode.matchesEdge(approved,bytes(changed),200));
+        }
+        assertTrue(!DevelopmentEnrollmentHttpMode.matchesEdge(approved,bytes(edge),800));
+        for(String invalid:List.of(edge.replace("operator_uid=1001","operator_uid=1000"),
+                edge.replace("web_uid=1002","web_uid=1000"),
+                edge.replace("web_uid=1002","web_uid=1001"),edgeWire(201,900),edgeWire(100,799))) {
+            var bound=DevelopmentEnrollmentHttpMode.parse(bytes(transportWire(invalid,200,800)),1000,200).orElseThrow();
+            assertTrue(!DevelopmentEnrollmentHttpMode.matchesEdge(bound,bytes(invalid),200));
+        }
+        var request=new org.springframework.mock.web.MockHttpServletRequest();
+        assertTrue(!DevelopmentEnrollmentHttpMode.trustedPeer(request,"a".repeat(64)));
+        var env=new org.springframework.mock.env.MockEnvironment().withProperty("lanveriq.enrollment.development-http-enabled","true");
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,()->DevelopmentEnrollmentHttpMode.requireConsoleMode(env,request));
+        request.addHeader(DevelopmentEnrollmentHttpMode.HEADER,"development");
+        DevelopmentEnrollmentHttpMode.requireConsoleMode(env,request);
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,()->DevelopmentEnrollmentHttpMode.requireConsoleMode(new org.springframework.mock.env.MockEnvironment(),request));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,()->DevelopmentEnrollmentHttpMode.require(env,request,DevelopmentEnrollmentHttpMode.Route.CONSOLE));
+    }
+
+
+    private static String sha256(String value) {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes(value)));
+        } catch(java.security.GeneralSecurityException impossible) {throw new AssertionError(impossible);}
+    }
+
+    private static String edgeWire(long start,long end) {
+        return """
+                schema_version=2
+                purpose=development-web-edge
+                operator_uid=1001
+                web_uid=1002
+                web_gid=1002
+                container_id=%s
+                baseline_sha256=%s
+                console_ca_sha256=%s
+                materials_sha256=%s
+                not_before_unix=%d
+                expires_unix=%d
+                """.formatted("1".repeat(64),"2".repeat(64),"3".repeat(64),"4".repeat(64),start,end);
+    }
+
+    private static String transportWire(String edge,long start,long end) {
+        return """
+                schema_version=2
                 purpose=development-transport
                 server_uid=1000
                 console_origin=https://console.lanveriq.internal
@@ -266,27 +329,35 @@ class DevelopmentEnrollmentApprovalTest {
                 agent_proxy_sha256=%s
                 issuer_sha256=%s
                 runtime_role=lanveriq_dev_runtime
-                not_before_unix=200
-                expires_unix=800
-                """.formatted("a".repeat(64),"b".repeat(64),"c".repeat(64),"d".repeat(64));
-        assertTrue(DevelopmentEnrollmentHttpMode.parse(bytes(transport),1000,200).isPresent());
-        for(String invalid:List.of(transport.replace("b".repeat(64),"a".repeat(64)),
-                transport.replace("https://console","http://console"),
-                transport.replace("runtime_role=lanveriq_dev_runtime","runtime_role=lanveriq"),
-                transport.replace("expires_unix=800","expires_unix=1101"),
-                transport.replace("development-transport","development-baseline"))) {
-            assertTrue(DevelopmentEnrollmentHttpMode.parse(bytes(invalid),1000,200).isEmpty());
+                web_edge_sha256=%s
+                not_before_unix=%d
+                expires_unix=%d
+                """.formatted("a".repeat(64),"b".repeat(64),"c".repeat(64),"d".repeat(64),sha256(edge),start,end);
+    }
+
+    @Test
+    void liveRuntimeRoleRejectsWithdrawnOrReplacedSharedEdgeWithoutRestart() {
+        long now=java.time.Instant.now().getEpochSecond();
+        String edge=edgeWire(now-10,now+300);
+        String transport=transportWire(edge,now-5,now+120);
+        Path edgePath=Path.of("/etc/lanveriq-web/enrollment-development-edge.properties");
+        Path transportPath=Path.of("/etc/lanveriq-server/enrollment-development-transport.properties");
+        try(var root=org.mockito.Mockito.mockStatic(DevelopmentEnrollmentApproval.class,
+                org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            root.when(DevelopmentEnrollmentApproval::serverUid).thenReturn(java.util.Optional.of(1000L));
+            root.when(()->DevelopmentEnrollmentApproval.readProtected(transportPath)).thenReturn(java.util.Optional.of(bytes(transport)));
+            root.when(()->DevelopmentEnrollmentApproval.readProtected(edgePath)).thenReturn(java.util.Optional.of(bytes(edge)));
+            assertEquals("lanveriq_dev_runtime",DevelopmentEnrollmentHttpMode.approvedRuntimeRole());
+            root.when(()->DevelopmentEnrollmentApproval.readProtected(edgePath)).thenReturn(java.util.Optional.empty());
+            assertThrows(org.springframework.security.access.AccessDeniedException.class,DevelopmentEnrollmentHttpMode::approvedRuntimeRole);
+            root.when(()->DevelopmentEnrollmentApproval.readProtected(edgePath))
+                    .thenReturn(java.util.Optional.of(bytes(edge.replace("web_gid=1002","web_gid=1003"))));
+            assertThrows(org.springframework.security.access.AccessDeniedException.class,DevelopmentEnrollmentHttpMode::approvedRuntimeRole);
+            root.when(()->DevelopmentEnrollmentApproval.readProtected(edgePath)).thenReturn(java.util.Optional.of(bytes(edge)));
+            root.when(()->DevelopmentEnrollmentApproval.readProtected(transportPath))
+                    .thenReturn(java.util.Optional.of(bytes(transport)),java.util.Optional.empty());
+            assertThrows(org.springframework.security.access.AccessDeniedException.class,DevelopmentEnrollmentHttpMode::approvedRuntimeRole);
         }
-        assertTrue(DevelopmentEnrollmentHttpMode.parse(bytes(transport),1001,200).isEmpty());
-        assertTrue(DevelopmentEnrollmentHttpMode.parse(bytes(transport),1000,800).isEmpty());
-        var request=new org.springframework.mock.web.MockHttpServletRequest();
-        assertTrue(!DevelopmentEnrollmentHttpMode.trustedPeer(request,"a".repeat(64)));
-        var env=new org.springframework.mock.env.MockEnvironment().withProperty("lanveriq.enrollment.development-http-enabled","true");
-        assertThrows(org.springframework.security.access.AccessDeniedException.class,()->DevelopmentEnrollmentHttpMode.requireConsoleMode(env,request));
-        request.addHeader(DevelopmentEnrollmentHttpMode.HEADER,"development");
-        DevelopmentEnrollmentHttpMode.requireConsoleMode(env,request);
-        assertThrows(org.springframework.security.access.AccessDeniedException.class,()->DevelopmentEnrollmentHttpMode.requireConsoleMode(new org.springframework.mock.env.MockEnvironment(),request));
-        assertThrows(org.springframework.security.access.AccessDeniedException.class,()->DevelopmentEnrollmentHttpMode.require(env,request,DevelopmentEnrollmentHttpMode.Route.CONSOLE));
     }
 
     @Test

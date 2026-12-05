@@ -21,6 +21,8 @@ import org.springframework.security.access.AccessDeniedException;
  */
 public final class DevelopmentEnrollmentHttpMode {
     private static final Path TRANSPORT=Path.of("/etc/lanveriq-server/enrollment-development-transport.properties");
+    // Public metadata only: never read the private Web launch/proof record.
+    private static final Path EDGE=Path.of("/etc/lanveriq-web/enrollment-development-edge.properties");
     private static final String FLAG="lanveriq.enrollment.development-http-enabled";
     public static final String HEADER="X-Lanveriq-Enrollment-Mode";
     private DevelopmentEnrollmentHttpMode() {}
@@ -28,7 +30,7 @@ public final class DevelopmentEnrollmentHttpMode {
     public enum Route { CONSOLE, PAIR, ACTIVATE }
 
     record Transport(long uid,String consoleOrigin,String consolePin,String enrollmentHost,
-            String enrollmentPin,String agentHost,String agentPin,String issuerPin,String runtimeRole,long start,long end) {}
+            String enrollmentPin,String agentHost,String agentPin,String issuerPin,String runtimeRole,String edgeDigest,long start,long end) {}
 
     public static boolean enabled(Environment env) {
         return env.getProperty(FLAG,Boolean.class,false);
@@ -38,19 +40,19 @@ public final class DevelopmentEnrollmentHttpMode {
         if (!DevelopmentEnrollmentApproval.canonicalAscii(bytes) || uid<=0 || uid>=0xffffffffL) return Optional.empty();
         try {
             String[] l=new String(bytes,StandardCharsets.US_ASCII).split("\\n",-1);
-            if(l.length!=14 || !l[13].isEmpty() || !l[0].equals("schema_version=1")
+            if(l.length!=15 || !l[14].isEmpty() || !l[0].equals("schema_version=2")
                     || !l[1].equals("purpose=development-transport")) return Optional.empty();
             var t=new Transport(number(l[2],"server_uid"),field(l[3],"console_origin"),field(l[4],"console_proxy_sha256"),
                     field(l[5],"enrollment_host"),field(l[6],"enrollment_proxy_sha256"),field(l[7],"agent_host"),
                     field(l[8],"agent_proxy_sha256"),field(l[9],"issuer_sha256"),field(l[10],"runtime_role"),
-                    number(l[11],"not_before_unix"),number(l[12],"expires_unix"));
+                    field(l[11],"web_edge_sha256"),number(l[12],"not_before_unix"),number(l[13],"expires_unix"));
             if(t.uid()!=uid || !t.consoleOrigin().matches("https://console\\.[a-z0-9][a-z0-9.-]{1,240}[a-z0-9]")
                     || !t.enrollmentHost().matches("enroll\\.[a-z0-9][a-z0-9.-]{1,240}[a-z0-9]")
                     || !t.agentHost().matches("agent\\.[a-z0-9][a-z0-9.-]{1,240}[a-z0-9]")
                     || List.of(t.consoleOrigin(),t.enrollmentHost(),t.agentHost()).stream().anyMatch(x->x.contains(".."))
                     || List.of(t.consolePin(),t.enrollmentPin(),t.agentPin(),t.issuerPin()).stream().anyMatch(x->!digest(x))
                     || new java.util.HashSet<>(List.of(t.consolePin(),t.enrollmentPin(),t.agentPin(),t.issuerPin())).size()!=4
-                    || !t.runtimeRole().matches("[a-z][a-z0-9_]{1,62}") || List.of("lanveriq","postgres").contains(t.runtimeRole())
+                    || !digest(t.edgeDigest()) || !t.runtimeRole().matches("[a-z][a-z0-9_]{1,62}") || List.of("lanveriq","postgres").contains(t.runtimeRole())
                     || t.start()>now || t.end()<=now || t.end()<=t.start() || t.end()-t.start()>900) return Optional.empty();
             return Optional.of(t);
         } catch(RuntimeException invalid) {return Optional.empty();}
@@ -63,10 +65,41 @@ public final class DevelopmentEnrollmentHttpMode {
                 && !value.equals("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
     }
 
+    // Bind the same independently protected, public session edge observed
+    // by the Web launcher. Do not grant Server access to Web's private proof.
+    static boolean matchesEdge(Transport t,byte[] bytes,long now) {
+        if (!DevelopmentEnrollmentApproval.canonicalAscii(bytes)) return false;
+        try {
+            String[] l=new String(bytes,StandardCharsets.US_ASCII).split("\\n",-1);
+            if(l.length!=12 || !l[11].isEmpty() || !l[0].equals("schema_version=2")
+                    || !l[1].equals("purpose=development-web-edge")) return false;
+            long operator=number(l[2],"operator_uid"), web=number(l[3],"web_uid"),
+                    group=number(l[4],"web_gid"), start=number(l[9],"not_before_unix"),
+                    end=number(l[10],"expires_unix");
+            if(operator<=0 || operator>=0xffffffffL || web<=0 || web>=0xffffffffL
+                    || group<=0 || group>=0xffffffffL || operator==web
+                    || t.uid()==operator || t.uid()==web
+                    || !digest(field(l[5],"container_id")) || !digest(field(l[6],"baseline_sha256"))
+                    || !digest(field(l[7],"console_ca_sha256")) || !digest(field(l[8],"materials_sha256"))
+                    || start>now || end<=now || end<=start || end-start>900
+                    || t.start()<start || t.end()>end || t.start()>now || t.end()<=now) return false;
+            return MessageDigest.isEqual(HexFormat.of().parseHex(t.edgeDigest()),
+                    MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch(java.security.GeneralSecurityException | RuntimeException invalid) {return false;}
+    }
+
     private static Optional<Transport> current() {
         return DevelopmentEnrollmentApproval.serverUid().flatMap(uid ->
-                DevelopmentEnrollmentApproval.readProtected(TRANSPORT).flatMap(bytes ->
-                    parse(bytes,uid,Instant.now().getEpochSecond())));
+                DevelopmentEnrollmentApproval.readProtected(TRANSPORT).flatMap(bytes -> {
+                    var t=parse(bytes,uid,Instant.now().getEpochSecond());
+                    if(t.isEmpty()) return Optional.empty();
+                    return DevelopmentEnrollmentApproval.readProtected(EDGE).filter(edge ->
+                            matchesEdge(t.get(),edge,Instant.now().getEpochSecond()))
+                            .flatMap(edge -> DevelopmentEnrollmentApproval.readProtected(TRANSPORT)
+                                    .filter(again -> MessageDigest.isEqual(bytes,again))
+                                    .filter(again -> t.get().end()>Instant.now().getEpochSecond())
+                                    .map(again -> t.get()));
+                }));
     }
 
     /** Reobserve the independently pinned role inside the actual JPA transaction. */
