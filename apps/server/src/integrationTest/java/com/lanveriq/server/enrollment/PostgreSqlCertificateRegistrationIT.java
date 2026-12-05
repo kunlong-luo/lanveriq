@@ -1531,6 +1531,11 @@ class PostgreSqlCertificateRegistrationIT {
                         """).setParameter("d",d).setParameter("fp",fp)
                         .setParameter("serial",UUID.randomUUID().toString()).setParameter("spki",csrSpkiSha256).executeUpdate();
             }
+        });
+        // Commit fixture DML and let the deferred V31/V32 constraint
+        // triggers finish before acquiring ALTER TABLE locks for RLS DDL.
+        // Do not disable triggers or make the production constraints immediate.
+        transaction().executeWithoutResult(ignored->{
             for(String sql:List.of(
                     "CREATE ROLE "+role+" LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '"+dbPassword+"'",
                     "GRANT CONNECT ON DATABASE lanveriq_certificate_synthetic TO "+role,
