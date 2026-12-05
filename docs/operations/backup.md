@@ -361,16 +361,18 @@ PF01
 
 ## PF-01 V35 独立部署前置（待单独批准）
 
-现行默认 Flyway target=34；维护者报告 V34 已迁移，V35 宿主 NOT RUN。标题保留既有链接；2026-12-05 维护者已单独批准下方一次本机迁移操作，不授权实际角色/信任/注册。复用唯一 lanveriq PostgreSQL 18、原私有备份与恢复流程；不新增持久库、Redis 或工具。
+现行默认 Flyway target=34；维护者已报告 V35 宿主限定迁移 PASS（d04dcb50），不再执行迁移。标题保留既有链接；以下原执行卡与命令为历史证据，不是当前操作许可。实际角色/信任/注册仍未授权。复用唯一 lanveriq PostgreSQL 18、原私有备份与恢复流程；不新增持久库、Redis 或工具。
 
 - **迁移单独批准前：** 固定已通过相应 CI 的源码和 V35 文件 SHA；确认 V34 历史、无失败、schema public、pf01_authority 尚不存在，核对实际 DB/schema owner、现行登录角色及有效 ACL/成员关系、16 表的所有权/RLS/策略、触发器和原业务行基线。V35 创建 schema、四个新表、函数及 public 触发器，不建立登录角色、不写旧业务行；创建 schema 需要受审迁移身份具备 DB CREATE，不能授给 runtime/approver/arbiter。现有策略或角色/权限不明即 STOP，不静默合并。迁移锁/耗时、老数据兼容仍需在隔离恢复库验证。
 - **恢复验证：** 停止实际写者，制作新鲜私有完整逻辑归档并校验 SHA/TOC；在单次无网络的同版本临时环境实际恢复并核对业务行、schema、序列、所有权、ACL、角色成员关系与 RLS 元数据。原先 V34 行摘要恢复证据不等于本次 ACL 恢复证据。全局角色及密码摘要如需保留仅限授权者本机受保护归档，不进 Git 或聊天；逻辑恢复到不同集群的 role OID 可能变化，尤其 V35 scope 记录绑定 OID，不允许按旧 OID 盲目恢复权限或重绑。V35 前恢复与后续已配置 authority 的灾备是不同边界。
-- **迁移获批后（2026-12-05 已获限定批准、尚未执行）：** 先在临时恢复库以受审 schema/DB owner 验证 V34→V35、真实 Flyway validate、锁及旧角色兼容；仅确认后才允许单次实际 migration-only non-web 显式 target35（普通启动仍保持 target34，所有业务/issuer/Redis/远控开关 OFF）。核对 V35 唯一成功、零失败、新 authority 四表为空、原 public 业务数据不变、既有 ACL/身份/PKI 未扩大或覆盖。不得把迁移成功当作独立运行就绪；禁止 repair/clean、手工篡改 Flyway 历史或原地覆盖恢复。失败保留私有归档及诊断，停止并重新审查。
+- **历史迁移验收要求（2026-12-05 已获限定批准且实际 PASS）：** 先在临时恢复库以受审 schema/DB owner 验证 V34→V35、真实 Flyway validate、锁及旧角色兼容；仅确认后才允许单次实际 migration-only non-web 显式 target35（普通启动仍保持 target34，所有业务/issuer/Redis/远控开关 OFF）。核对 V35 唯一成功、零失败、新 authority 四表为空、原 public 业务数据不变、既有 ACL/身份/PKI 未扩大或覆盖。不得把迁移成功当作独立运行就绪；禁止 repair/clean、手工篡改 Flyway 历史或原地覆盖恢复。失败保留私有归档及诊断，停止并重新审查。
 - **独立配置另行批准：** 根据现有 V35 install_scope_policies 与同角色 PG18 测试审核具体最小列 ACL、具名旧角色兼容和无继承/成员关系的独立 LOGIN runtime、LOGIN approver、NOLOGIN arbiter；只给 arbiter 受审固定 SECURITY DEFINER 函数所有权与所需读/插入权限，临时 schema CREATE 必须撤回；审批者仅固定 publish/revoke EXECUTE，不给任意 DML；独立用户/组及运行者只见本范围，真实认证必要的 password_hash 仅在已核验精确 users RLS 后授予独立 runtime。禁止复制 CI 凭据或将测试 SQL 直接部署。真实连接、跨范围拒绝、lock-only、审计、任意宽权限/成员关系拒绝、原角色兼容及 ready() 必须分别验证；ready() 不是任意策略正确性的完整证明。后续独立 PKI、OS/checkout、TLS、实际签署/注册/关闭仍按 ACTIVE PLAN 单独授权。
 
 **集中审批/交付顺序（2026-12-05）：** 58586b0f 必需 PG18/compile/Batch A 因测试编译失败；a168ccbe 最终 6/6 SUCCESS（PG18 #47481572362、Batch A #47481572380）。已固定功能 SHA `a168ccbea9171797566d354c38f7ff2e747185a2`；V35 源码 Git blob `d8b42c7dd8d49cde33f2bc9d6a3b489f64d7ae9e`（非归档 SHA256）。下一步单独批准本次 V34 备份、临时恢复及 V35 migration-only；角色配置、独立 OS/PKI/TLS 和业务写入分别授权，不把迁移批准扩展到 grants、签发、注册。临时恢复需保留原对象所有者与具名旧角色的 ACL/RLS 语义，不能用 --no-owner/--no-acl 的恢复结果证明权限等价；若所需角色定义不能安全隔离复现则 STOP。迁移后还须在临时恢复库验证计划使用的正常启动配置与 V35 兼容（保持业务 OFF），未通过前不得恢复写者或自行更改默认 Flyway target。故障时停止写入、保存失败状态与归档，恢复方案须另获批准；禁止自动原地覆盖、任意 OID 重绑或复用过期批准。既有 V30→V34 操作块已完成，不得直接重跑或简单替换版本号。
 
-### 本机操作交付卡（已获限定批准；只限 V35，不是权限或签发授权）
+### 本机操作交付卡（历史已完成；只限 V35，不是权限或签发授权）
+
+**已完成，不得重复执行本节任何迁移命令。**
 
 **批准范围：** 在现有单一持久数据库 lanveriq 上停止其写入端，建立私有 V34 新鲜归档并在一次性隔离 PG18.7 环境完成恢复及 V35 迁移预演；全部前置 PASS 后，才可使用同一受审 jar/迁移身份执行一次实际 V34→V35。保留原 Agent SQLite、身份、证书、Caddy 与其他项目数据库；不安装软件、不改变信任、不建立持久第二库、不授予角色权限。任一 STOP 不自动续跑，实际恢复覆盖/角色配置另行批准。
 
@@ -396,15 +398,13 @@ work=$(mktemp -d "${XDG_STATE_HOME:-$HOME/.local/state}/lanveriq-pf01-v35.XXXXXX
 (cd "$work" && sha256sum lanveriq-v34.dump >lanveriq-v34.dump.sha256 && sha256sum -c lanveriq-v34.dump.sha256)
 ```
 
-使用上述片段前确认 XDG state 父目录为可信的绝对私有路径且存在、spark-postgres/root 与现有实际环境匹配；每条命令失败立即停止，归档不可覆盖。归档生成不代表可恢复。第4/5步沿用既有原应用入口的 flags：spring.profiles.active=dev、spring.config.location=classpath:/application.yml、spring.main.web-application-type=none、spring.main.keep-alive=false、spring.flyway.enabled=true、spring.flyway.target=35、spring.flyway.group=true、clean-disabled=true、baseline-on-migrate=false、out-of-order=false、validate-on-migrate=true、spring.sql.init.mode=never、spring.jpa.hibernate.ddl-auto=validate；显式关闭全部业务、issuer、Redis/远控并设置有界 lock_timeout/statement_timeout。实际 JDBC 地址、登录角色及隔离 Java 启动方式按下方批准操作的固定本机拓扑核对；不符合即 STOP。此处不声称执行了迁移或恢复。
-
-当前仍 PF-01 BLOCKED，G-05 FROZEN，PF-02 未开始；生产及正式发行 OFF。未执行宿主写入。
+使用上述片段前确认 XDG state 父目录为可信的绝对私有路径且存在、spark-postgres/root 与现有实际环境匹配；每条命令失败立即停止，归档不可覆盖。归档生成不代表可恢复。第4/5步沿用既有原应用入口的 flags：spring.profiles.active=dev、spring.config.location=classpath:/application.yml、spring.main.web-application-type=none、spring.main.keep-alive=false、spring.flyway.enabled=true、spring.flyway.target=35、spring.flyway.group=true、clean-disabled=true、baseline-on-migrate=false、out-of-order=false、validate-on-migrate=true、spring.sql.init.mode=never、spring.jpa.hibernate.ddl-auto=validate；显式关闭全部业务、issuer、Redis/远控并设置有界 lock_timeout/statement_timeout。实际 JDBC 地址、登录角色及隔离 Java 启动方式按下方批准操作的固定本机拓扑核对；不符合即 STOP。以上为历史操作要求；实际迁移及恢复结论见本节末尾。当前仍 PF-01 BLOCKED，G-05 FROZEN，PF-02 未开始；生产及正式发行 OFF。
 
 ### 已批准的一次本机 V35 操作（2026-12-05）
 
-维护者已明确批准本机唯一 PostgreSQL 的新鲜 V34 备份、一次性隔离恢复、所有权与 ACL/RLS 验证，全部前置 PASS 后执行一次 V34→V35。**尚未执行**。实际运行角色、审批角色、PKI、注册、信任变更不在授权内；临时容器内仅为恢复而复现已有角色，不是宿主角色授权。G-05 FROZEN、PF-02 NOT STARTED、生产及正式发行 OFF。
+维护者已明确批准本机唯一 PostgreSQL 的新鲜 V34 备份、一次性隔离恢复、所有权与 ACL/RLS 验证，全部前置 PASS 后执行一次 V34→V35。**已实际 PASS，仅保留历史，不得再执行下方操作块。** 实际运行角色、审批角色、PKI、注册、信任变更不在授权内；临时容器内仅为恢复而复现已有角色，不是宿主角色授权。G-05 FROZEN、PF-02 NOT STARTED、生产及正式发行 OFF。
 
-**执行前：** 在已同步、干净的 main 仓库根目录，以现有普通开发用户停止 Lanveriq 自己的 Server/Agent/Web 写入端并保持停止；不停止共享 PostgreSQL/Redis 或其他项目，不修改 Caddy、设备身份、SQLite、PKI。下面仅支持原已验本机 `spark-postgres`、PG18.7、127.0.0.1:5432、`root` 只读管理员与 `lanveriq` 迁移 owner、无额外角色依赖/成员关系/已有 RLS/自定义 schema/外部表/大型对象，数据库 ≤256MiB。若实际不同必须 STOP 后审查，不能删掉检查或扩大角色权限。临时恢复保留对象所有者与 ACL；数据库创建/数据库级权限从原归档 TOC 单独恢复，然后其余对象单事务恢复，完整 schema（含数据库 owner/ACL）、角色属性及行/序列/旧历史逐一比较。既有角色密码不导出，临时角色无真实密码，隔离 PostgreSQL 仅 loopback trust。为了复用现有 Java25 而不下载镜像/开放端口，短暂使用现有 sudo 的 nsenter 加入临时容器仅 loopback 的网络命名空间，runuser 降权为原非 root UID 执行同一 jar；不执行 root checkout、不安装软件、不修改 sudo/OS 配置。缺少现成命令/授权则 STOP。原普通 target34 配置的非 Web 启动兼容性在隔离 V35 实库先验证（非实际 HTTP/四端启动验收），不允许放宽 Flyway validate；不擅自改默认 target。原 DB 密码只在最后一次隐藏输入，不进 argv、日志或 Git。归档/日志保留在私有 XDG state 目录，仅回传 PASS/STOP 脱敏行。脚本为受审操作方案，尚未在维护者主机实际运行；任何 STOP 保留所有写者停止状态，不自行重试/恢复。不要重复旧 V30→V34 块。
+**执行前：** 在已同步、干净的 main 仓库根目录，以现有普通开发用户停止 Lanveriq 自己的 Server/Agent/Web 写入端并保持停止；不停止共享 PostgreSQL/Redis 或其他项目，不修改 Caddy、设备身份、SQLite、PKI。下面仅支持原已验本机 `spark-postgres`、PG18.7、127.0.0.1:5432、`root` 只读管理员与 `lanveriq` 迁移 owner、无额外角色依赖/成员关系/已有 RLS/自定义 schema/外部表/大型对象，数据库 ≤256MiB。若实际不同必须 STOP 后审查，不能删掉检查或扩大角色权限。临时恢复保留对象所有者与 ACL；数据库创建/数据库级权限从原归档 TOC 单独恢复，然后其余对象单事务恢复，完整 schema（含数据库 owner/ACL）、角色属性及行/序列/旧历史逐一比较。既有角色密码不导出，临时角色无真实密码，隔离 PostgreSQL 仅 loopback trust。为了复用现有 Java25 而不下载镜像/开放端口，短暂使用现有 sudo 的 nsenter 加入临时容器仅 loopback 的网络命名空间，runuser 降权为原非 root UID 执行同一 jar；不执行 root checkout、不安装软件、不修改 sudo/OS 配置。缺少现成命令/授权则 STOP。原普通 target34 配置的非 Web 启动兼容性在隔离 V35 实库先验证（非实际 HTTP/四端启动验收），不允许放宽 Flyway validate；不擅自改默认 target。原 DB 密码只在最后一次隐藏输入，不进 argv、日志或 Git。归档/日志保留在私有 XDG state 目录，仅回传 PASS/STOP 脱敏行。此为已完成的历史受审操作方案；此前任何 STOP 保留所有写者停止状态，不自行重试/恢复。不要重复旧 V30→V34 块。
 
 以下为单个 Bash 操作块，先阅读，再完整复制执行（不要以 root 执行）。没有新建项目工具或持久数据库：
 
@@ -1117,4 +1117,6 @@ PY
 
 **2026-12-05 第三次差异根因与限定等价证明：** 1fcb2da7 最终 4/4 SUCCESS；维护者实际脱敏结果：15个差异块、增删各16行（15 CHECK、1 部分 UNIQUE INDEX），全部为同一 varchar 常量数组整体转 text[] 与逐元素转 text 的反解析表达差异，原逻辑、名称及枚举值别名一致；FULL_LINE_MULTISET/去尾逗号仍 DIFF。宿主 V34/失败0/authority不存在/临时容器0。与 PostgreSQL 官方邮件列表 [2026-01-07 同例](https://www.postgresql.org/message-id/1fa24f41862f214b44bcf94556db51c9946d28bd.camel@cybertec.at) 相符；[PG18 pg_cast](https://www.postgresql.org/docs/18/catalog-pg-cast.html) 中 b 表示 binary-coercible。修订仅允许在两侧实际内置 varchar→text 隐式 binary cast 无函数的前提下，将受审简单字符串常量 ANY 数组转换表达做一次精确改写；其余 SQL 字节完全一致，约束/索引名、列、字面值及顺序、括号、AND/OR、NULL、唯一性、所有权及 ACL 均不可变。绑定原私有16行差异集合，不接受其他定义或泛化排序；真实差异保留 STOP。比较器合成正反例与7项负例已在 Python 复核，执行端同样自检。--resume-backup 在 sudo/容器前自动选择唯一原归档及第三次保留的 SQL，核对原基线与恢复角色/ACL/rows/history、原归档 checksum 文件、实际内置 cast，先验证原私有16对 SQL 再继续；任何不符 STOP，不再盲目恢复。新恢复与 V35 跨集群比较也只接受原已审集合内的等价定义；同集群 hash 严格不变。已知归档不重新生成，旧临时库已清理所以仍需一次隔离恢复和预演。此方案未在宿主实际执行，V35 NOT RUN；默认 target34、角色/信任/注册/关闭均未变，71/100、PF-01 BLOCKED、G-05 FROZEN、PF-02 未开始、生产/发行 OFF。
 
-**结果边界：** 只有最终 `PF01_V35_LOCAL_MIGRATION=PASS` 且本机所有者确认原身份/SQLite/PKI/服务边界未变，才记录本机 V35 迁移 PASS；若最后阶段 STOP，可能 V35 已提交，先只读核对 Flyway 状态，不降级、不 repair/clean、不覆盖原库。角色与独立 PKI/TLS、业务写入、共同撤回仍待分别批准。该本机逻辑备份不证明独立物理灾备，G-08 OPEN。
+**本机最终结论（2026-12-05）：** 2026-12-05 维护者按 d04dcb50（功能 a168ccbe，V35 blob d8b42c7dd8d49cde33f2bc9d6a3b489f64d7ae9e）报告 `PF01_V35_LOCAL_MIGRATION=PASS`：原私有 V34 归档 SHA256/当前完整逻辑基线 PASS；真实隔离 PG18.7 恢复、角色/所有者/ACL/RLS、行/序列/历史、完整 TOC 与限定15 CHECK+1部分唯一索引的 varchar[]→text[] 等价证明 PASS；比较器合成正反例及7负例 PASS；同正式 jar 隔离 target35 与默认 target34 非 Web 启动 PASS；实际单次 V35 成功、失败0、authority四表空、原行/角色/ACL/历史不变，实际 V35 完整 TOC/定义复核 PASS，临时容器已清理、备份保留、报告未操作原 Agent/SQLite/PKI 路径、业务及发行 OFF。此为维护者本机限定操作报告，非独立 L3、真实四端/HTTP、独立信任或物理灾备；未测量性能，外部身份文件未另行做前后独立摘要复核。不得重跑 V30→34 或 V34→35、不得以旧归档覆盖现有库。 d04dcb50 四项 CI SUCCESS。保持写者停止，下一步独立角色权限与恢复审查；不重跑已完成操作，不复制实际归档/日志到 Git 或聊天，G-08 OPEN。此前三次 STOP 保留为历史。
+
+**结果边界（历史验收条件）：** 只有最终 `PF01_V35_LOCAL_MIGRATION=PASS` 且本机所有者确认原身份/SQLite/PKI/服务边界未变，才记录本机 V35 迁移 PASS；若最后阶段 STOP，可能 V35 已提交，先只读核对 Flyway 状态，不降级、不 repair/clean、不覆盖原库。角色与独立 PKI/TLS、业务写入、共同撤回仍待分别批准。该本机逻辑备份不证明独立物理灾备，G-08 OPEN。
