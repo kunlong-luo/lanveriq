@@ -554,3 +554,150 @@ S=SELECT，I=INSERT，U=UPDATE；未列出均拒绝。S(*) 表示已通过的集
 - **提交后、业务始终 OFF：** 使用真正 runtime/approver session_user=current_user 的独立登录；runtime ready() true、scope 读可见而旧记录/摘要不可见、禁止直读 authority 和调用发布/撤回/安装器；approver 只能固定函数且无表访问/所有权，NOLOGIN arbiter 不可登录或被 SET ROLE；验证有效 ACL/列权限和公共权限无旁路、非 Web Flyway OFF/SQL init never/DDL validate。只读观察和元数据判断足以做本机禁止项；若需失败写入证明，复用现有隔离 PG18 CI，不写旧真实数据。此步骤不发布审批、不启动注册、不开 PKI，不把单一 role 验证当真实 HTTP/四端完成。
 - **撤回/恢复：** 提交前错误整体回滚；提交后未通过则停止应用/审批入口、关闭新角色连接并由受控 owner 按单独批准 NOLOGIN/精确 REVOKE（runtime/approver）使 ready fail-closed，保留原不可变 scope、arbiter 及策略/历史；不自动 DROP 角色、DISABLE RLS、撤换函数 owner、删除账号/组或恢复旧库。确认没有已发布/消费动作才选择未使用 scope 封存；一旦已有业务，先依既有独立 close/terminal receipt 撤回，再封存角色，旧证书和数据不改。恢复旧业务必须核实具名旧角色兼容及原数据、Caddy、SQLite/PKI 边界；未经批准继续停写。若需清除已提交且不可变 scope 或回退 RLS/owner，属于新的显式恢复决策，不是自动 rollback。
 - **退出条件：** 真实本机目录、最小有效权限及旧兼容审查通过并完成具体授权 → 原子部署与独立登录/ready 实际 PASS → 独立 OS/PKI/TLS、普通四端和共同 close 仍分别审批；本次仅方案审查 PASS、实际部署 NOT RUN。当前缺口为实际有效 ACL/HBA/旧角色读写边界、独立主体与名称保管确认。不得将 PF-01 标 DONE，不开放生产/发行。工程评分 71/100（性能3/10），G-05 FROZEN、PF-02 未开始、Gate 0/10。
+
+### E. 本机实际有效权限集中只读核对（2026-12-05）
+
+上一轮方案提交 0599154c 最终 4/4 SUCCESS（docs #47495143128、Next #47495143112、preview #47495143049、RD-2 #47495143135）。当前维护者批准只读前置审查，不授权部署。复用已验 V35 单库和同一 Docker/psql 连接，不重复 V34/V35 迁移或恢复。依据 [PG18 权限](https://www.postgresql.org/docs/18/ddl-priv.html)、[有效权限查询](https://www.postgresql.org/docs/18/functions-info.html)、[HBA 首条匹配规则](https://www.postgresql.org/docs/18/auth-pg-hba-conf.html)、[HBA 视图局限](https://www.postgresql.org/docs/18/view-pg-hba-file-rules.html) 和 [RLS](https://www.postgresql.org/docs/18/ddl-rowsecurity.html)，新无 membership 角色仍具有 PUBLIC 有效权限；PG 默认给 PUBLIC 数据库 CONNECT/TEMP 和函数 EXECUTE。当前不能把 role 不存在时的 PUBLIC 查询当新角色已实际认证；pg_hba_file_rules 显示文件内容而非最后加载规则，Docker 桥接后的服务端来源地址不能从宿主 127.0.0.1 端口映射推定。
+
+**本机仅运行一次以下元数据报告。** 固定 main/V35 blob、已有 spark-postgres、root 本地无密码目录查询、只读事务与超时，无 sudo、无本机文件写入、无角色/账号/组、无 GRANT/REVOKE、无 HBA 修改/重载、无业务数据值/密码摘要/私钥、无新容器。报告只输出 16 张已知表列名（用于后续逐列对照）和聚合权限、候选冲突、脱敏 HBA 规则类别，不输出其他数据库/角色名称、原始地址、认证选项或错误内容。拟名 pf01_runtime/pf01_approver/pf01_arbiter 与 pf01-independent-admin/pf01-independent-dev 仅作冲突探针，真实名称与保管者须独立批准。命令尚未在维护者本机实际执行；COLLECTED_READ_ONLY_NOT_AUTHORIZED 只代表收集成功，不是安全 PASS。
+
+```bash
+# PF01_ROLE_BOUNDARY_BEGIN
+set -Eeuo pipefail
+[[ $(id -u) != 0 && ! -v CI && ! -v GITHUB_ACTIONS ]]
+[[ $(git branch --show-current) == main ]]
+[[ -z $(git --no-optional-locks status --porcelain=v1 --untracked-files=normal) ]]
+[[ $(git hash-object apps/server/src/main/resources/db/migration/V35__bind_independent_development_authority.sql) == d8b42c7dd8d49cde33f2bc9d6a3b489f64d7ae9e ]]
+docker_local() { /usr/bin/docker --host unix:///var/run/docker.sock "$@"; }
+cid=$(docker_local inspect -f '{{.Id}}' spark-postgres)
+[[ $cid =~ ^[a-f0-9]{64}$ ]]
+[[ $(docker_local inspect -f '{{.Name}}|{{.State.Running}}' "$cid") == '/spark-postgres|true' ]]
+[[ $(docker_local port "$cid" 5432/tcp) == '127.0.0.1:5432' ]]
+docker_local exec -i -e 'PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=15000 -c lock_timeout=1000' \
+  "$cid" psql -X -w -qAt -v ON_ERROR_STOP=1 -U root -d lanveriq <<'SQL'
+BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+SELECT jsonb_build_object('section','baseline',
+  'pg18_7',current_setting('server_version_num')::int=180007,
+  'read_only',current_setting('transaction_read_only')='on',
+  'database_ok',current_database()='lanveriq',
+  'owner_lanveriq',pg_get_userbyid(datdba)='lanveriq',
+  'session_root',session_user='root' AND current_user='root',
+  'flyway_latest',(SELECT max(version::int) FROM public.flyway_schema_history),
+  'flyway_failed',(SELECT count(*) FROM public.flyway_schema_history WHERE NOT success),
+  'v35_success',(SELECT count(*) FROM public.flyway_schema_history WHERE version='35' AND success),
+  'other_clients',(SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND backend_type='client backend' AND pid<>pg_backend_pid()),
+  'scope',(SELECT count(*) FROM pf01_authority.scope),
+  'approval',(SELECT count(*) FROM pf01_authority.approval),
+  'revocation',(SELECT count(*) FROM pf01_authority.revocation),
+  'terminal',(SELECT count(*) FROM pf01_authority.terminal))
+FROM pg_database WHERE datname=current_database();
+SELECT jsonb_build_object('section','roles',
+  'new_name_collisions',(SELECT count(*) FROM pg_roles WHERE rolname IN ('pf01_runtime','pf01_approver','pf01_arbiter')),
+  'other_non_pg_login',(SELECT count(*) FROM pg_roles WHERE rolcanlogin AND rolname NOT IN ('root','lanveriq') AND rolname !~ '^pg_'),
+  'other_non_pg_nologin',(SELECT count(*) FROM pg_roles WHERE NOT rolcanlogin AND rolname NOT IN ('root','lanveriq') AND rolname !~ '^pg_'),
+  'owner_login',(SELECT rolcanlogin FROM pg_roles WHERE rolname='lanveriq'),
+  'owner_privileged_attributes',(SELECT rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls FROM pg_roles WHERE rolname='lanveriq'),
+  'owner_or_root_memberships',(SELECT count(*) FROM pg_auth_members m JOIN pg_roles r ON r.oid=m.member OR r.oid=m.roleid WHERE r.rolname IN ('root','lanveriq')),
+  'other_local_role_dependencies',(SELECT count(*) FROM pg_shdepend d JOIN pg_roles r ON r.oid=d.refobjid
+      WHERE d.refclassid='pg_authid'::regclass
+      AND (d.dbid=(SELECT oid FROM pg_database WHERE datname=current_database()) OR (d.dbid=0 AND d.classid='pg_database'::regclass AND d.objid=(SELECT oid FROM pg_database WHERE datname=current_database())))
+      AND r.rolname NOT IN ('root','lanveriq','pg_database_owner')));
+SELECT jsonb_build_object('section','public_database',
+  'local_connect',has_database_privilege('public',current_database(),'CONNECT'),
+  'local_temp',has_database_privilege('public',current_database(),'TEMP'),
+  'local_create',has_database_privilege('public',current_database(),'CREATE'),
+  'other_connectable_public_connect',count(*) FILTER(WHERE datname<>current_database() AND datallowconn AND has_database_privilege('public',oid,'CONNECT')),
+  'other_non_template_public_connect',count(*) FILTER(WHERE datname<>current_database() AND NOT datistemplate AND datallowconn AND has_database_privilege('public',oid,'CONNECT')),
+  'other_connectable_public_temp',count(*) FILTER(WHERE datname<>current_database() AND datallowconn AND has_database_privilege('public',oid,'TEMP')))
+FROM pg_database;
+WITH ns AS (
+  SELECT oid,nspname FROM pg_namespace WHERE nspname !~ '^pg_' AND nspname<>'information_schema'
+), rel AS (
+  SELECT c.oid,c.relkind FROM pg_class c JOIN ns n ON n.oid=c.relnamespace
+), fn AS (
+  SELECT p.oid,p.prosecdef,p.prorettype,p.pronamespace FROM pg_proc p JOIN ns n ON n.oid=p.pronamespace
+)
+SELECT jsonb_build_object('section','public_objects',
+  'public_schema_usage',has_schema_privilege('public','public','USAGE'),
+  'public_schema_create',has_schema_privilege('public','public','CREATE'),
+  'authority_usage',has_schema_privilege('public','pf01_authority','USAGE'),
+  'authority_create',has_schema_privilege('public','pf01_authority','CREATE'),
+  'other_user_schemas',(SELECT count(*) FROM ns WHERE nspname NOT IN ('public','pf01_authority')),
+  'other_schema_public_usage',(SELECT count(*) FROM ns WHERE nspname NOT IN ('public','pf01_authority') AND has_schema_privilege('public',oid,'USAGE')),
+  'other_schema_public_create',(SELECT count(*) FROM ns WHERE nspname NOT IN ('public','pf01_authority') AND has_schema_privilege('public',oid,'CREATE')),
+  'table_or_view_public_acl',(SELECT count(*) FROM rel WHERE CASE WHEN relkind IN ('r','p','v','m','f') THEN has_table_privilege('public',oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN') ELSE false END),
+  'table_or_view_public_column_acl',(SELECT count(*) FROM rel WHERE CASE WHEN relkind IN ('r','p','v','m','f') THEN has_any_column_privilege('public',oid,'SELECT,INSERT,UPDATE,REFERENCES') ELSE false END),
+  'sequence_public_acl',(SELECT count(*) FROM rel WHERE CASE WHEN relkind='S' THEN has_sequence_privilege('public',oid,'USAGE,SELECT,UPDATE') ELSE false END),
+  'user_function_public_execute',(SELECT count(*) FROM fn WHERE has_function_privilege('public',oid,'EXECUTE')),
+  'nontrigger_public_execute',(SELECT count(*) FROM fn WHERE prorettype NOT IN ('trigger'::regtype,'event_trigger'::regtype) AND has_function_privilege('public',oid,'EXECUTE')),
+  'definer_public_execute',(SELECT count(*) FROM fn WHERE prosecdef AND has_function_privilege('public',oid,'EXECUTE')),
+  'authority_public_execute',(SELECT count(*) FROM fn WHERE pronamespace='pf01_authority'::regnamespace AND has_function_privilege('public',oid,'EXECUTE')),
+  'explicit_default_public_acl',(SELECT count(*) FROM pg_default_acl a CROSS JOIN LATERAL aclexplode(a.defaclacl) x WHERE x.grantee=0));
+-- Output only existing product table metadata; never values or hashes.
+WITH expected(name) AS (VALUES ('users'),('roles'),('device_groups'),('user_role_scopes'),('user_data_grants'),
+  ('enrollment_tokens'),('devices'),('device_enrollment_csrs'),('device_credentials'),('admin_auth_log'),
+  ('development_enrollment_approval_claims'),('development_enrollment_issue_receipts'),
+  ('development_enrollment_pair_receipts'),('development_enrollment_lifecycle_receipts'),
+  ('development_enrollment_close_receipts'),('admin_access_log'))
+SELECT jsonb_build_object('section','product_tables','expected',16,'found',count(c.oid),
+  'owner_lanveriq',count(*) FILTER(WHERE pg_get_userbyid(c.relowner)='lanveriq'),
+  'owner_root',count(*) FILTER(WHERE pg_get_userbyid(c.relowner)='root'),
+  'rls_enabled',count(*) FILTER(WHERE c.relrowsecurity),
+  'force_rls',count(*) FILTER(WHERE c.relforcerowsecurity),
+  'policies',coalesce(sum((SELECT count(*) FROM pg_policy p WHERE p.polrelid=c.oid)),0),
+  'columns',jsonb_object_agg(e.name,coalesce((SELECT jsonb_agg(a.attname ORDER BY a.attnum) FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped),'[]'::jsonb)),
+  'old_owner_select_count',count(*) FILTER(WHERE has_table_privilege('lanveriq',c.oid,'SELECT')),
+  'old_owner_update_count',count(*) FILTER(WHERE has_table_privilege('lanveriq',c.oid,'UPDATE')))
+FROM expected e LEFT JOIN pg_class c ON c.relname=e.name AND c.relnamespace='public'::regnamespace AND c.relkind IN ('r','p');
+SELECT jsonb_build_object('section','scope_candidates',
+  'owner_role_dictionary_count',(SELECT count(*) FROM public.roles WHERE code='owner_security_admin'),
+  'candidate_admin_collision',EXISTS(SELECT 1 FROM public.users WHERE normalized_login='pf01-independent-admin'),
+  'candidate_group_collision',EXISTS(SELECT 1 FROM public.device_groups WHERE name='pf01-independent-dev'),
+  'public_schema_owner_known',(SELECT pg_get_userbyid(nspowner) IN ('root','lanveriq','pg_database_owner') FROM pg_namespace WHERE nspname='public'),
+  'authority_schema_owner_lanveriq',(SELECT pg_get_userbyid(nspowner)='lanveriq' FROM pg_namespace WHERE nspname='pf01_authority'),
+  'authority_functions',(SELECT count(*) FROM pg_proc WHERE pronamespace='pf01_authority'::regnamespace),
+  'authority_definers',(SELECT count(*) FROM pg_proc WHERE pronamespace='pf01_authority'::regnamespace AND prosecdef),
+  'authority_function_owner_other',(SELECT count(*) FROM pg_proc WHERE pronamespace='pf01_authority'::regnamespace AND pg_get_userbyid(proowner) NOT IN ('root','lanveriq')),
+  'authority_public_triggers',(SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_proc p ON p.oid=t.tgfoid WHERE c.relnamespace='public'::regnamespace AND p.pronamespace='pf01_authority'::regnamespace AND t.tgenabled IN ('O','A')));
+-- Preserve HBA rule order, but never output file paths, raw addresses,
+-- unrelated database/role names, options, or parser error text.
+SELECT jsonb_build_object('section','hba_file_summary',
+  'rule_count',count(*),'parse_errors',count(*) FILTER(WHERE error IS NOT NULL),
+  'password_encryption',current_setting('password_encryption'),
+  'ssl',current_setting('ssl'),
+  'log_statement',current_setting('log_statement'),
+  'log_min_duration_statement',current_setting('log_min_duration_statement'),
+  'log_parameter_max_length',current_setting('log_parameter_max_length'),
+  'log_parameter_max_length_on_error',current_setting('log_parameter_max_length_on_error'),
+  'scope','file_only_not_loaded_rule_proof')
+FROM pg_hba_file_rules;
+SELECT jsonb_build_object('section','hba_rule','order',rule_number,'type',type,
+  'database_selector',ARRAY(SELECT CASE WHEN v IN ('all','sameuser','samerole','samegroup','replication','lanveriq') THEN v
+       WHEN left(v,1) IN ('/','@') THEN 'SPECIAL_REVIEW' ELSE 'OTHER_EXACT' END FROM unnest(database) d(v)),
+  'user_selector',ARRAY(SELECT CASE WHEN v IN ('all','root','lanveriq','pf01_runtime','pf01_approver','pf01_arbiter') THEN v
+       WHEN left(v,1) IN ('+','/','@') THEN 'SPECIAL_REVIEW' ELSE 'OTHER_EXACT' END FROM unnest(user_name) u(v)),
+  'address_class',CASE WHEN type='local' THEN 'socket' WHEN address IN ('all','samehost','samenet') THEN address
+       WHEN address IN ('0.0.0.0','::') AND netmask IN ('0.0.0.0','::') THEN 'all_ip'
+       WHEN address IN ('127.0.0.1','::1') AND netmask IN ('255.255.255.255','ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff') THEN 'single_loopback'
+       WHEN address IS NULL THEN 'unknown' ELSE 'other_network_or_host' END,
+  'auth_method',auth_method,'option_count',coalesce(cardinality(options),0))
+FROM pg_hba_file_rules WHERE error IS NULL ORDER BY rule_number;
+COMMIT;
+SQL
+echo 'PF01_ROLE_BOUNDARY_REPORT=COLLECTED_READ_ONLY_NOT_AUTHORIZED'
+# PF01_ROLE_BOUNDARY_END
+```
+
+**报告判定和最终清单收敛：**
+
+| 项目 | 需要满足的前置与具体处理（不是自动变更） |
+| --- | --- |
+| V35/停写 | 18.7、V35唯一成功/失败0、scope/approval/revocation/terminal 均0、other_clients=0；任何差异停止，不重跑迁移或覆盖 |
+| 原角色/对象 | 先对照 root/lanveriq、对象 owner、额外依赖、membership、16表 RLS/策略及8触发器；出现未知依赖/角色或策略须具体审查，不加入宽泛 legacy；原 owner 作为受控 DBA，不成为新 runtime |
+| PUBLIC | authority schema/函数无 PUBLIC 访问、无额外公开业务表/列/sequence/CREATE；普通触发器 EXECUTE 与可直接调用函数分别统计。发现 public definer、非触发器执行、其他 schema 或默认 ACL 需具体逐对象核对，不擅自撤销旧权限 |
+| 跨库/HBA | 若其他可连接库有 PUBLIC CONNECT，且 HBA 有潜在适用于新角色的宽规则，不能声称单库限制成立。只接受具名候选角色在 lanveriq 上经过独立认证且其他数据库/不期望来源拒绝，现有旧规则不变。候选处理为在实际首条匹配顺序中先以真实受控客户端来源允许这两个具名 role、目标库、已审密码/证书认证，随后对其余连接拒绝（含 socket/其他库；不能假定 Docker 内来源为127.0.0.1）。具体规则、地址及认证方案须在本机审核后独立批准；本轮不改文件、不 reload。若当前规则已限制，仍需实际独立登录和跨库拒绝证据；若无法安全限制，则保持 BLOCKED，不全局 REVOKE PUBLIC 或改其他数据库 |
+| 独立 actor/group | owner_security_admin 唯一、候选名无冲突、scope空；新独立组/账号及唯一 scope 仍未创建；只核碰撞与字典，不输出真实用户/设备信息，未来密码与审批保管主体分权确认 |
+| 列权限 | 将报告 product_tables.columns 与上节成功 fixture 及正式 JPA/SQL 所需列逐项对应；显式固定列集合，拒绝新增列/宽授权；若整实体查询确需全部当前列，说明依赖并固定集合，不给未来列自动授权。不把现存列清单本身当最小权限证明 |
+| 回收 | 部署前错误事务 rollback；提交后只按另批 NOLOGIN/精确权限撤回，确认既有会话结束及 ready fail-closed，scope/OID/历史保留。若需 HBA 变更，原 HBA/包含文件私有基线、修改前后解析与加载证据、原连接兼容和仅候选 role 影响、受控回滚另审。不得破坏旧业务或移除原保护 |
+
+本轮不生成未经核实的可执行 GRANT/CREATE ROLE 脚本；最终具名清单需实际报告、必要列对照及保管/认证边界确认，之后一次明确授权再执行。已完成的 V35 迁移不重验。若已知 PUBLIC/HBA 不满足，先解决明确阻塞而非继续堆叠验收工具。
