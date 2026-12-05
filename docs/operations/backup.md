@@ -414,13 +414,20 @@ set -Eeuo pipefail
 umask 077
 stage=preflight
 restore_id=''
+restore_name=''
 work=''
 docker_local() { /usr/bin/docker --host unix:///var/run/docker.sock "$@"; }
 cleanup() {
   local rc=$?
   trap - EXIT
   if [[ -n $restore_id ]]; then
-    docker_local rm -f -v "$restore_id" >/dev/null || { echo 'STOP: isolated container cleanup'; rc=1; }
+    if [[ $restore_id =~ ^[a-f0-9]{64}$ && $restore_id != "${cid:-}" && -n $restore_name ]] &&
+       [[ $(docker_local inspect -f '{{.Name}}|{{.HostConfig.NetworkMode}}' "$restore_id") == "/$restore_name|none" ]]; then
+      docker_local rm -f -v "$restore_id" >/dev/null || { echo 'STOP: isolated container cleanup'; rc=1; }
+    else
+      echo 'STOP: temporary container identity not confirmed; no container removed'
+      rc=1
+    fi
   fi
   if (( rc != 0 )); then
     printf 'STOP: stage=%s; keep private backup/logs; no retry or restore over live DB\n' "$stage"
@@ -565,8 +572,9 @@ awk '/^[0-9]+; [0-9]+ [0-9]+ (DATABASE |ACL - DATABASE |COMMENT - DATABASE |SECU
 [[ $(grep -Ec '^[0-9]+; [0-9]+ [0-9]+ DATABASE - lanveriq ' "$work/database.toc") == 1 ]]
 echo 'PASS: fresh V34 archive and TOC'
 stage=isolated_restore
+restore_name="lanveriq-pf01-v35-$(basename "$work" | sed 's/.*\.//')"
 restore_id=$(docker_local create --pull=never --network none \
-  --name "lanveriq-pf01-v35-$(basename "$work" | sed 's/.*\.//')" \
+  --name "$restore_name" \
   --security-opt no-new-privileges \
   --tmpfs /var/lib/postgresql:rw,nosuid,nodev,noexec,size=1g \
   -e POSTGRES_DB=pf01_bootstrap -e POSTGRES_USER=root \
@@ -664,6 +672,8 @@ verify_v35 "$restore_id" ordinary
 cmp -s "$work/schema.rehearsed" "$work/schema.ordinary"
 echo 'PASS: isolated V35 migration and unchanged default non-Web startup'
 stage=live_recheck
+[[ $(docker_local inspect -f '{{.Id}}|{{.State.Running}}' spark-postgres) == "$cid|true" ]]
+[[ $(docker_local port "$cid" 5432/tcp) == '127.0.0.1:5432' ]]
 idle
 [[ $(history "$cid") == '34|0|0' && $(role_boundary "$cid") == t ]]
 no_existing_policies "$cid"
