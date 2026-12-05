@@ -358,3 +358,14 @@ PF01
 ```
 
 仅回传终端 PASS/STOP 标记（私有路径可脱敏）；不要发 dump、行摘要、日志原文、密码或证书。若 STOP，先确认已应用版本及实际状态；不执行 Flyway repair/clean、不手动改历史、不原地覆盖恢复，不自行重跑。仅 `PF01_LOCAL_MIGRATION=PASS` 成功后再运行原 `tools/check.py pf01-preflight --local`，继续独立角色/PKI 的单独授权。工程 G-08 保持 OPEN。
+
+## PF-01 V35 独立部署前置（待单独批准）
+
+现行默认 Flyway target=34；维护者报告 V34 已迁移，V35 宿主 NOT RUN。本节仅为审查边界，不是可直接执行的迁移命令，也不延伸此前 V30→V34 授权。复用唯一 lanveriq PostgreSQL 18、原私有备份与恢复流程；不新增持久库、Redis 或工具。
+
+- **迁移单独批准前：** 固定已通过相应 CI 的源码和 V35 文件 SHA；确认 V34 历史、无失败、schema public、pf01_authority 尚不存在，核对实际 DB/schema owner、现行登录角色及有效 ACL/成员关系、16 表的所有权/RLS/策略、触发器和原业务行基线。V35 创建 schema、四个新表、函数及 public 触发器，不建立登录角色、不写旧业务行；创建 schema 需要受审迁移身份具备 DB CREATE，不能授给 runtime/approver/arbiter。现有策略或角色/权限不明即 STOP，不静默合并。迁移锁/耗时、老数据兼容仍需在隔离恢复库验证。
+- **恢复验证：** 停止实际写者，制作新鲜私有完整逻辑归档并校验 SHA/TOC；在单次无网络的同版本临时环境实际恢复并核对业务行、schema、序列、所有权、ACL、角色成员关系与 RLS 元数据。原先 V34 行摘要恢复证据不等于本次 ACL 恢复证据。全局角色及密码摘要如需保留仅限授权者本机受保护归档，不进 Git 或聊天；逻辑恢复到不同集群的 role OID 可能变化，尤其 V35 scope 记录绑定 OID，不允许按旧 OID 盲目恢复权限或重绑。V35 前恢复与后续已配置 authority 的灾备是不同边界。
+- **迁移获批后（尚未获批）：** 先在临时恢复库以受审 schema/DB owner 验证 V34→V35、真实 Flyway validate、锁及旧角色兼容；仅确认后才允许单次实际 migration-only non-web 显式 target35（普通启动仍保持 target34，所有业务/issuer/Redis/远控开关 OFF）。核对 V35 唯一成功、零失败、新 authority 四表为空、原 public 业务数据不变、既有 ACL/身份/PKI 未扩大或覆盖。不得把迁移成功当作独立运行就绪；禁止 repair/clean、手工篡改 Flyway 历史或原地覆盖恢复。失败保留私有归档及诊断，停止并重新审查。
+- **独立配置另行批准：** 根据现有 V35 install_scope_policies 与同角色 PG18 测试审核具体最小列 ACL、具名旧角色兼容和无继承/成员关系的独立 LOGIN runtime、LOGIN approver、NOLOGIN arbiter；只给 arbiter 受审固定 SECURITY DEFINER 函数所有权与所需读/插入权限，临时 schema CREATE 必须撤回；审批者仅固定 publish/revoke EXECUTE，不给任意 DML；独立用户/组及运行者只见本范围，真实认证必要的 password_hash 仅在已核验精确 users RLS 后授予独立 runtime。禁止复制 CI 凭据或将测试 SQL 直接部署。真实连接、跨范围拒绝、lock-only、审计、任意宽权限/成员关系拒绝、原角色兼容及 ready() 必须分别验证；ready() 不是任意策略正确性的完整证明。后续独立 PKI、OS/checkout、TLS、实际签署/注册/关闭仍按 ACTIVE PLAN 单独授权。
+
+当前仍 PF-01 BLOCKED，G-05 FROZEN，PF-02 未开始；生产及正式发行 OFF。未执行宿主写入。

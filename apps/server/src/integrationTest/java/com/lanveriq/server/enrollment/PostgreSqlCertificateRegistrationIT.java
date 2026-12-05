@@ -1324,6 +1324,19 @@ class PostgreSqlCertificateRegistrationIT {
             }
         }
         UUID[] scope=createEmptyDevelopmentScope();
+        String consoleLogin="pf01-runtime."+UUID.randomUUID();
+        String foreignLogin="pf01-foreign."+UUID.randomUUID();
+        String consolePassword="synthetic-console-"+UUID.randomUUID();
+        if (services) {
+            String hash=passwordEncoder.encode(consolePassword);
+            transaction().executeWithoutResult(ignored->{
+                for(UUID id:List.of(scope[0],adminId)) {
+                    manager.createNativeQuery("UPDATE users SET normalized_login=:login,password_hash=:hash WHERE id=:id")
+                            .setParameter("login",id.equals(scope[0])?consoleLogin:foreignLogin)
+                            .setParameter("hash",hash).setParameter("id",id).executeUpdate();
+                }
+            });
+        }
         List<String> authorityFunctions=List.of("ready()","safe_role(oid,boolean)","publish()","revoke()",
                 "consume()","check_claim()","check_audit()","check_new_business()","claim_admitted(uuid,text)",
                 "publish_approval(uuid,text,jsonb,timestamptz,timestamptz)","revoke_approval(uuid)");
@@ -1426,9 +1439,37 @@ class PostgreSqlCertificateRegistrationIT {
             rt.executeWithoutResult(ignored->sel.requireActiveDevelopmentRowSecurity());
             rt.executeWithoutResult(ignored->sel.requireTrustedDevelopmentAuthority());
             if (services) {
-                transaction().executeWithoutResult(ignored->manager.createNativeQuery(
-                        "GRANT INSERT(principal_id,resource_id,device_group_id,action,outcome,recorded_at) ON admin_access_log TO "+role).executeUpdate());
-                exerciseProductServices(ctx,authority,role,scope,serviceIssuer);
+                // Real JPA authentication needs just the scoped account hash.
+                // Grant this column only after the product RLS policies exist;
+                // retain the no-password-read repository-only test below.
+                transaction().executeWithoutResult(ignored->{
+                    manager.createNativeQuery("GRANT SELECT(password_hash) ON users TO "+role).executeUpdate();
+                    manager.createNativeQuery(
+                            "GRANT INSERT(principal_id,resource_id,device_group_id,action,outcome,recorded_at) ON admin_access_log TO "+role).executeUpdate();
+                });
+                rt.executeWithoutResult(ignored->sel.requireTrustedDevelopmentAuthority());
+                assertEquals(1L,rt.execute(ignored->((Number)em.createNativeQuery(
+                        "SELECT count(*) FROM users WHERE id=:id AND password_hash IS NOT NULL")
+                        .setParameter("id",scope[0]).getSingleResult()).longValue()));
+                assertEquals(0L,rt.execute(ignored->((Number)em.createNativeQuery(
+                        "SELECT count(*) FROM users WHERE id=:id AND password_hash IS NOT NULL")
+                        .setParameter("id",adminId).getSingleResult()).longValue()));
+                var provider=ctx.getBean(AuthenticationProvider.class);
+                var auth=provider.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(consoleLogin,consolePassword));
+                assertTrue(auth.isAuthenticated());
+                assertEquals(scope[0],((AdminPrincipal)auth.getPrincipal()).userId());
+                assertThrows(BadCredentialsException.class,()->provider.authenticate(
+                        UsernamePasswordAuthenticationToken.unauthenticated(consoleLogin,consolePassword+"-wrong")));
+                // The foreign account has the same valid hash but is invisible.
+                assertThrows(BadCredentialsException.class,()->provider.authenticate(
+                        UsernamePasswordAuthenticationToken.unauthenticated(foreignLogin,consolePassword)));
+                var audit=ctx.getBean(AdminAuthenticationAudit.class);
+                audit.loginAllowed(scope[0]);audit.loginDenied();
+                exerciseProductServices(ctx,authority,role,scope,serviceIssuer,auth);
+                audit.logoutAllowed(scope[0]);
+                assertEquals(2L,((Number)manager.createNativeQuery(
+                        "SELECT count(*) FROM admin_auth_log WHERE principal_id=:id AND outcome='allowed' AND action IN ('login','logout')")
+                        .setParameter("id",scope[0]).getSingleResult()).longValue());
                 return;
             }
             // An accidental direct grant must invalidate the trust gate.
@@ -1821,11 +1862,12 @@ class PostgreSqlCertificateRegistrationIT {
     }
 
 
-    // Actual Spring service proxies, JDBC runtime/approver identities, RLS and
-    // PKIX; only protected OS observations are replaced in this isolated test.
-    // No production switch, parser bypass or test credential is added to main.
+    // Actual Spring authentication, service proxies, JDBC runtime/approver
+    // identities, RLS and PKIX; only protected OS observations are replaced.
+    // No production switch, parser bypass or live credential is added.
     private void exerciseProductServices(org.springframework.context.ConfigurableApplicationContext ctx,
-            java.sql.Connection authority,String role,UUID[] scope,SyntheticIssuer issuer) throws Exception {
+            java.sql.Connection authority,String role,UUID[] scope,SyntheticIssuer issuer,
+            org.springframework.security.core.Authentication authentication) throws Exception {
         var tokens=ctx.getBean(EnrollmentTokenIssuer.class);
         var facade=ctx.getBean(AuthenticatedEnrollmentTokenIssuer.class);
         var pairs=ctx.getBean(PendingEnrollmentService.class);
@@ -1833,12 +1875,11 @@ class PostgreSqlCertificateRegistrationIT {
         var sel=ctx.getBean(EnrollmentSelectionService.class);
         var base=persistableIssue(scope,developmentApprovalId()).baseline();
         var ttl=Duration.ofMinutes(5);
-        AdminPrincipal principal=Mockito.mock(AdminPrincipal.class);
-        Mockito.when(principal.isEnabled()).thenReturn(true);
-        Mockito.when(principal.userId()).thenReturn(scope[0]);
-        Mockito.when(principal.sessionVersion()).thenReturn(base.sessionVersion());
-        SecurityContextHolder.getContext().setAuthentication(
-                UsernamePasswordAuthenticationToken.authenticated(principal,null,List.of()));
+        var principal=(AdminPrincipal)authentication.getPrincipal();
+        assertTrue(principal.isEnabled());
+        assertEquals(scope[0],principal.userId());
+        assertEquals(base.sessionVersion(),principal.sessionVersion());
+        SecurityContextHolder.getContext().setAuthentication(authentication);
         try(var root=Mockito.mockStatic(DevelopmentEnrollmentApproval.class);
             var transport=Mockito.mockStatic(DevelopmentEnrollmentHttpMode.class)) {
             transport.when(DevelopmentEnrollmentHttpMode::approvedRuntimeRole).thenReturn(role);
