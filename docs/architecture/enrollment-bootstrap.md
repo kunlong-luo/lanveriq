@@ -825,3 +825,49 @@ host ... all 覆盖 IPv4/IPv6（含非 SSL），不使用 hostssl 假称 TLS 可
 5. 新角色创建/GRANT/独立账号组必须另行批准；之后从真实两个 UID 以实际独立密码（不进 argv/Git/聊天/日志）验证 SCRAM 正向、错误密码、其他库/错误来源/旧 trust 入口拒绝、原连接兼容。该实测未完成前 PF-01 仍 BLOCKED，不启用注册或生产。所有后续身份/PKI/四端关闭仍独立批准。
 
 **当前结论：** HBA 限定范围 AUTHORIZED；身份/peer/旧 trust 的实际证据未取得，私有配置备份、HBA 写入、reload/回退 NOT RUN；本轮不创建 OS/DB 账号，不做实际配置修改。下一步 LOCAL_INDEPENDENT_OS_CUSTODY_AND_PEER_REVIEW；缺具名现有身份则先形成同一独立 OS 准备批准，不再要求重复 V35 或完整 ACL 报告。V2.1 71/100、G-05 FROZEN、PF-02 NOT STARTED、生产及正式发行 OFF。
+
+### H. PF-01 独立 OS 身份集中准备方案（2026-12-05，仅审查）
+
+维护者本轮批准统一规划 Server/Web/Agent/独立审批员的非 root 身份、目录权限、凭据保管、Docker/sudo隔离、GPUI边界及一次集中实施方案，**不授权创建账户、修改权限、配置或发布受保护记录**。b608b485 最终4/4 SUCCESS（docs #47511266574、RD-2 #47511266540、Next #47511266594、preview #47511266524）。继续复用现有 Pop!_OS/KDE/X11、现有单一 PostgreSQL18.7/V35（实际迁移PASS）、Redis及已审源码；G节HBA限定授权仍有效但执行前置未满足，不重复报告/迁移，不新增工具/工程/VM作为普通路径。
+
+#### H1. 身份、目录与凭据矩阵（候选名，实际存在性未核）
+
+| 主体 | OS身份候选/类型 | 专有状态与权限边界 |
+| --- | --- | --- |
+| Server | lanveriq-pf01-server；独立静态非 root UID/GID、私有组，服务型、默认无交互登录 | 独立 HOME/XDG/工作目录；仅该 UID 持 pf01_runtime 数据库凭据及随后另批的 Server TLS 私钥；不能持 approver/owner/issuer 密码或原设备身份；不安装常驻 unit、不自动启动 |
+| Web | lanveriq-pf01-web；独立静态非 root UID/GID、私有组，服务型、默认无交互登录 | 私有 HOME（源码要求无 group/other 位）、独立可写 Next 开发工作目录及缓存；仅 Web 读固定 root 私有 launch 文件与公开 CA/edge，不能持 DB 密码、Caddy管理权、原配置凭据；未来固定 transient unit |
+| Agent + GPUI | lanveriq-pf01-agent；独立静态非 root UID/GID、私有组，单独受控图形会话（仅此身份需要交互桌面） | 独立 HOME/XDG config/data/state/cache/runtime；同 UID 的 GPUI 通过固定 Agent 入口操作同一独立设备身份，不复制原 SQLite/私钥，不给 GUI root、sudo或通用 shell bridge；当前不生成 bundle 或注册 |
+| 独立数据库审批员 | lanveriq-pf01-approver；独立静态非 root UID/GID、私有组，默认无普通远程登录，具体受控操作员会话另审 | 私有 HOME/状态，仅审批员本人持 pf01_approver 凭据；只通过既有固定 publish/revoke 接口，逐动作明确同意；不得持 runtime、迁移 owner、设备/签发私钥或修改 root保护记录 |
+| 原 edge 操作员 | 保留既有经审查的非 root 管理身份（与 Web/Server 等不同） | 仅此已授权管理边界可调用原 Docker/Caddy操作和 prepare-launch；不把 Docker组/socket/FD/原状态给新运行者；实际 edge启用另批 |
+| 可信主机管理员 | 现有受控 root管理路径，不作为产品运行者 | 未来单独批准后核实身份/可信材料、发布固定 root保护记录、启停精确 unit及收尾；不运行用户可写代码为root、不作为独立数据库审批员的替代 |
+
+四个新专用 OS 账号为**最多四个必要身份**：存在可安全复用且真正独立的专用账号则复用，冲突/复用旧普通身份/不明权限即 STOP，不自动改名、删账号或修改其他用户。建议各自 /home/同名私有目录（0700，own UID/GID，umask077），不硬编码 UID/GID，选择空闲稳定静态 ID 由系统管理，记录本机私有映射；不得使用 DynamicUser 代替需要持久 UID 绑定的主体。新服务账号锁 OS 密码、无 SSH key、无计划任务/linger/常驻服务；Agent 图形会话须具名授权并有可控的登录机制，初始同样不创建或启用密码，不用 root/旧 X11 cookie 代替。审批员 OS 会话必须由独立保管人控制，单个维护者切 UID 不能宣称独立人员审计。若缺独立保管主体，保持 BLOCKED；不虚构。
+
+仅新路径及私有主组，先无歧义核对实际 HOME/组/账号/路径冲突、父目录不可被不可信主体替换、现存路径无 symlink；不递归 chmod/chown 原项目、原 HOME、/etc/lanveriq-*、Caddy、原 Agent/SQLite/PKI。除后续明确保护材料的 root:专用GID只读外，不创建跨角色共享组。各自 XDG_CONFIG_HOME、XDG_DATA_HOME、XDG_STATE_HOME、XDG_CACHE_HOME 应从私有 HOME 的标准 .config/.local/share/.local/state/.cache 解析，目录0700，敏感文件0600、不得复制旧 .env/.pgpass/ssh/配置。Web 源码固定以 pwd home 构建净化环境；Agent/GPUI 固定独立 XDG_DATA_HOME；XDG_RUNTIME_DIR 由真实 logind会话或受审等价私有运行目录管理（0700/正确UID，不借用旧 /run/user/UID 或手工伪造桌面会话）。不存在任何设备身份时仅创建通用私有目录，不预建会触发既有身份检查的 Agent runtime namespace/SQLite/bundle，不生成秘密。各角色日志/临时文件独立，不能将密码放 argv、聊天、Git、公共环境文件、诊断、日志或其他角色的 /proc 环境；后续凭据具体安全加载方式须与现有应用配置契合并另批，禁止复制现有 LANVERIQ_DB_PASSWORD 或全局信任。
+
+#### H2. 最新源码要求与现有产品复用
+
+固定 main b608b485，功能 a168ccbe 6/6；源码审查如下（blob SHA 仅证明本次读到内容，不代表实际运行）：
+
+- Server `DevelopmentEnrollmentApproval.java`（06183931）：实际 /proc/self unix UID 非0、非CI，固定 /etc/lanveriq-server/enrollment-development-session.properties、issue-token、pair及后续 action/close 记录；基线≤900s、动作≤120s，读取受保护文件并复核真实 UID/范围。后续独立 transport schema2 绑定 public Web edge 字节摘要；当前只准备身份，不创建这些批准文件、不把开发机环境变量当授权。未来 Server 非 Web验证采用现有 jar、Flyway OFF、SQL init never、DDL validate；独立 Server 凭据不能落入原配置或其他角色。
+- Web `apps/web/tools/local-dev.py`（1d24aa66）已分离 serve_independent / prepare-launch，独立分支不调用Docker、不读取原 operator状态、不改Caddy；固定 /etc/lanveriq-web/enrollment-development-edge.properties（root 0444/0644）、enrollment-development-console-ca.crt（同公开保护）、enrollment-development-launch.properties（root:web_gid 0440/0640），所有父目录 root 且无 group/other write、无 symlink，文件单链接、有限大小、稳定读取；仅后续批准才能发布，不把空/伪造记录预放。serve 校验真实 UID/GID、组、NoNewPrivs、CapInh/Prm/Eff/Amb=0、Docker socket不可写、无继承控制 FD；固定 system.slice/lanveriq-web-enrollment.service transient Type=exec、Restart=no、KillMode=control-group、SendSIGKILL=yes、Delegate=no、RuntimeMaxSec=15min、TimeoutStopSec=5s，bound boot/InvocationID/MainPID，净化环境和固定 PATH /usr/local/bin:/usr/bin:/bin、私有 HOME、127.0.0.1:3100。当前不创建/启动 unit。真实 launch 启动需要独立可写 Next checkout/build输出和已锁定 node_modules，不能对旧 checkout 授跨用户写权限；不得把旧 dotenv、Git credential、pnpm store token、owner HOME传给独立用户。可复用受审源码/已验依赖和必要缓存的安全只读副本，独立构建输出；如需独立 checkout、依赖安装或复制须在后续准备授权内明确范围，避免新增产品模块。
+- Agent `enrollment_linux.rs`（c6d41501）/`enrollment_local_review.rs`（b96ef9bc）：真实非root UID 与 original_uid 不同，私有父目录0700、新bundle0700、私钥0600，安全文件类型/归属/权限检查；固定 /etc/lanveriq-agent/enrollment-review.json、enrollment-history.json，另有按操作绑定的 root记录。仅模式0600文件保管并非硬件不可导出密钥；独立 UID 同一文件权限下的进程可读，独立账号不能与无关桌面应用共享。现有旧 config/data/PKI、设备身份及 SQLite 均保持；不复制、迁移、覆盖、轮换或注册，不创建假的 prepare/import/activate 记录。
+- GPUI `apps/desktop/src/runtime_metadata.rs`（812529ad）：固定 /usr/bin/lanveriq-agent 和 /etc/lanveriq-agent/enrollment-{status,reviewed-status,history,import,prepare,pair,activate}.sha256（按动作实际路径），root-owned 文件及全父目录不可组/其他写、非setuid、固定摘要；净化子进程环境、固定 timeout、明确确认、限定输出，传独立 XDG_DATA_HOME；GPUI不需要第五个 OS 账号，应在独立 Agent UID 的真实图形会话中运行。当前尚未确认固定 Agent 二进制/摘要与独立开发候选兼容；若缺失或旧版本不符，不改 PATH、复制假摘要、覆盖 /usr/bin 或重装原 Agent。精确受保护候选及其不影响现有安装的接入方案需另审/批准，不借 G-05安装权限。KDE/X11 不能用 xhost +、共享 XAUTHORITY/DBus/session cookie 或旧用户 GUI 伪装独立会话；优先现有登录管理器隔离的真实新会话，确认 DISPLAY/XDG_RUNTIME_DIR/DBus、会话权限、可切回原桌面；不能安全建立时仅该图形验收移隔离环境（不把全 PF-01重做为VM）。
+
+#### H3. 有效权限、运行制约及信任隔离
+
+- 四个新主体均无 root、sudo/wheel/admin、docker/podman、lxd/incus、disk/libvirt/kvm等提权相关组，无额外授权/组继承、polkit规则、sudoers具名/NSS组规则或委托 socket；仅看组名不是有效权限证明。可信管理员审查实际 sudo 授权、文件/目录ACL、所有本机 Docker端点（包括rootless socket、环境/远端）、container exec/nsenter/管理DB socket、原凭据和旧 home 访问、挂载、文件能力、继承FD及系统服务/用户单元管理权。禁止宽泛 sudo或Polkit grant，任何未知有效能力STOP。只读访问判断优先，不尝试提权或读取敏感值。对服务进程使用固定受审非root启动（NoNewPrivileges=yes、能力清零、关闭继承控制FD、无自动重启）；仅在现有接口兼容后另批生效，不引入新守护器。不要将私有组等同完整隔离；同UID进程、root、宿主管理员及可修改可信代码者仍是信任边界。
+- HBA 单库规则已获限定批准；四个UID准备后只需对实际 Server/approver 两个UID执行 G1 的短暂无认证TCP peer观察与旧trust入口不可达核对，Web/Agent/GPUI无需DB凭据或主动连库。不得以候选UID名称推定peer、用共享IP当独立身份认证。已验本机端口127.0.0.1只是宿主映射，容器侧需实测；若旧trust可达或网络隔离不足，STOP并另审必要修订，保持旧7条和其他项目不变。PostgreSQL SSL off不等于TLS，SCRAM仅认证；不自动启用TLS、签发CA或调整宿主信任。
+- 普通维护者拥有Docker权限不等于可作低权限运行者。root管理记录、edge控制、DB approver为分开的责任；即使同一物理主机也必须证明实际凭据及文件控制边界，独立人员是否存在尚待确认。固定代码/依赖/可写构建输出与 trusted root记录分离；新运行者不得修改 root保护文件或原服务/原应用；不得把已有 root 文件改为可写或让 root执行新用户的可写 checkout。
+
+#### H4. 一次集中授权的有限实施清单（当前仅方案，不执行）
+
+建议后续一次批准覆盖：在既有本机查明四候选账号/组/路径及独立主体，若无冲突则复用已审专用身份或仅创建缺失的至多四个专用非root账号/各自私有主组与空私有HOME/XDG通用目录，限定安全默认锁定密码/禁自动启动、独立权限核验及必要的已获批G1 TCP/HBA步骤（HBA只在实际身份、来源、旧trust隔离及可恢复管理路径全部通过时执行）。**不**包含设置交互密码、SSH登录、其他人员的凭据、实际 DB role/GRANT/RLS/独立管理员组、签发/导入PKI、root保护批准发布、业务入口、安装/覆盖Agent二进制或真实图形登录。具体独立操作者会话/图形登录、可信Agent pin/候选安装与材料交付按需要单独确认；如不具备，记录该项阻塞，不反复检查全环境。实际创建/复用名及UID/GID、私有路径、权限来源、负责人必须在执行前受控核实，先停写保留原状态；不需要再次授权已经批准且未扩大的 HBA 范围。
+
+顺序：① 固定已审 main、仅变更相关本机元数据检查（候选身份/路径、原账号和身份保护边界，不重跑V35/ACL报告）；② 可信管理员以现有系统账户管理命令一次创建缺失身份和目录，禁止自动接受冲突或更改旧账号；③ 核实实际 UID/GID/目录权限、有效 sudo/ACL/socket/capabilities/原资源不可达，暂不启动应用；④ 若 G1 真实独立 peer/旧trust/配置管理条件满足，则一次完成既有HBA授权的私有备份、精确规则、parse/reload/旧连接及失败恢复，任何不符STOP；⑤ 单独批准 DB部署及实际登录、PKI/OS批准记录、四端与共同关闭。OS账号/目录是否存在、实际UID和独立人员尚无本机报告，本轮不生成直接写宿主脚本；不得因文件准备完成即宣称实际独立身份验收PASS。
+
+#### H5. 安全撤回与退出条件
+
+操作前记录私有基线（原账号/组/权限、原身份/SQLite/PKI存在及保护摘要、旧服务与 HBA 管理路径；不输出秘密，不读取旧私钥内容）；只记录本次新建精确账号UID/GID/路径与变更清单。执行中失败立即停止，不自动重试，不改原文件/原用户，不停止共享PostgreSQL/Redis。尚无业务时只关闭本次候选使用/登录并保留新目录证据，若需删除仅可在单独批准且确认该身份没有进程/数据/绑定/审批/持久资源后按精确UID/路径执行；禁止 userdel -r、递归清理未知HOME、UID重用或清除历史。已修改HBA仅按G1恢复本次确证原文件/加载，不能把OS用户删除视为HBA回退。已有后续业务时须先按既有close/共同撤回/停止精确unit与凭据封存，保留不可变DB scope及历史，验证原环境不变后才考虑收尾。不以本方案授权卸载、安装或生产。
+
+方案审查完成；实际 OS 账号/组/目录、身份权限及 peer 证明、HBA备份/修改/reload、真实DB身份与PKI/TLS、图形会话、四端/close均 NOT RUN。当前 LOCAL_INDEPENDENT_OS_PREPARATION_APPROVAL（HBA 已授权待前置）；下一步仅请求一次上述有限身份准备授权。工程评分71/100（性能3/10），无新增性能或独立验收证据，PF-01 BLOCKED，G-05 FROZEN，PF-02未开始，生产/正式发行OFF。

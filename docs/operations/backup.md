@@ -1128,3 +1128,5 @@ PY
 **实际 HBA 报告及恢复边界（2026-12-05）：** 61f2b30b 4/4 SUCCESS；维护者报告 V35/空 authority/停写与现有 ACL 基线正常，本库无 PUBLIC CONNECT/TEMP，其他库仍有公开连接，HBA 7 条前6 trust/末 SCRAM、ssl off。参见[认证修订候选](../architecture/enrollment-bootstrap.md#f2-认证阻塞最小修订待独立批准非可执行配置)。仅候选新角色规则的 HBA 独立批准、私有原文件/包含关系/权限及原字节恢复、解析/加载及旧连接兼容；不得在 SQL rollback 中假称 HBA 恢复。实际 HBA 修改/重载、角色创建、授权均 NOT RUN。已验 V35 不重复迁移或用 V34 归档覆盖。
 
 **2026-12-05 限定 HBA 授权（已获批，执行受前置阻塞）：** 维护者批准仅 pf01_runtime/pf01_approver 认证边界。详见[实际操作窗口及恢复顺序](../architecture/enrollment-bootstrap.md#g1-确定性认证规则模板与执行次序尚不可直接应用)。先核独立 OS/实际 TCP peer/旧 trust 不可达及真实 HBA 持久管理路径；缺任一即 STOP，不提前写配置或生成重复归档。全部前置通过才私有保存原文件/包含关系/owner/mode/挂载/SHA、精确前缀、原字节后缀、解析、加载观察及旧连接验证；失败只恢复本次可确认的原文件并重新加载、保留证据。实际备份/写入/reload NOT RUN；禁止修改其他库/旧规则、创建角色、GRANT、签发注册或用 V34 归档覆盖 V35。新角色真实 LOGIN 仍为另一批准批次。
+
+**2026-12-05 独立 OS 准备恢复边界（仅方案）：** [集中身份准备方案](../architecture/enrollment-bootstrap.md#h-pf-01-独立-os-身份集中准备方案2026-12-05仅审查)限定至多四个新专用非root UID/私有主组/HOME与通用XDG目录，复用符合要求既有专用身份；原账号/目录/SQLite/PKI/Caddy不得修改。实际准备须单独批准，私有记录原基线及精确新UID/GID/路径；失败停写保留证据，不自动删除账号/目录、userdel -r、复用UID或移除DB scope/历史。HBA已获限定授权但真实独立身份/peer/旧trust尚未验；仅按G1恢复本次实际修改，不能以账号回收或数据库旧备份代替。实际OS/HBA变更NOT RUN，不重复V35。
