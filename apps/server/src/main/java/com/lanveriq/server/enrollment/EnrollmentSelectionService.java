@@ -250,10 +250,12 @@ public class EnrollmentSelectionService {
         if (expectedRuntimeRole==null || expectedRuntimeRole.isBlank()) throw closeDenied();
         requireRestrictedDevelopmentRuntime(expectedRuntimeRole);
         requireActiveDevelopmentRowSecurity();
+        requireTrustedDevelopmentAuthority();
         lockDevelopmentClose(a);
         if (DevelopmentEnrollmentApproval.currentClose(issue).filter(a::equals).isEmpty()) throw closeDenied();
         requireRestrictedDevelopmentRuntime(expectedRuntimeRole);
         requireActiveDevelopmentRowSecurity();
+        requireTrustedDevelopmentAuthority();
         requireDevelopmentWindow(a.notBefore(),a.expires());
         commitDevelopmentClose(a);
     }
@@ -552,9 +554,29 @@ public class EnrollmentSelectionService {
         }
     }
 
+    /** V34-only or unprovisioned authority must never mount a trusted write. */
+    void requireTrustedDevelopmentAuthority() {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || !Boolean.TRUE.equals(manager.createNativeQuery("""
+                    SELECT EXISTS (
+                        SELECT 1 FROM pg_catalog.pg_proc p
+                        JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
+                        WHERE n.nspname='pf01_authority' AND p.proname='ready'
+                          AND p.pronargs=0
+                          AND pg_catalog.has_schema_privilege(n.oid,'USAGE')
+                          AND pg_catalog.has_function_privilege(p.oid,'EXECUTE')
+                    )
+                    """).getSingleResult())
+                || !Boolean.TRUE.equals(manager.createNativeQuery(
+                    "SELECT pf01_authority.ready()").getSingleResult())) {
+            throw new AccessDeniedException("Independent development approval authority not ready");
+        }
+    }
+
     void requireApprovedDevelopmentRuntime() {
         requireRestrictedDevelopmentRuntime(DevelopmentEnrollmentHttpMode.approvedRuntimeRole());
         requireActiveDevelopmentRowSecurity();
+        requireTrustedDevelopmentAuthority();
     }
 
     /** Independent console precondition, before authentication or session lookup. */

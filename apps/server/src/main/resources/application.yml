@@ -50,6 +50,8 @@ spring:
   flyway:
     enabled: true
     validate-on-migrate: true
+    # V35 trusted authority is source-only until separately approved deployment.
+    target: '34'
 
 server:
   address: ${LANVERIQ_HTTP_BIND:127.0.0.1}
