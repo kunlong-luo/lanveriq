@@ -517,6 +517,95 @@ old_history() {
 # Compare cross-cluster schema definitions without treating TOC OIDs/order
 # as schema semantics. The original raw hashes remain retained and compared
 # strictly for same-cluster rechecks. Never execute the comparison SQL.
+# PF-01 known PG18 dump/restore rendering change; no DDL execution.
+# https://www.postgresql.org/message-id/1fa24f41862f214b44bcf94556db51c9946d28bd.camel@cybertec.at
+saved_schema_dir=''
+cast_equivalence() {
+  [[ $(sql "$1" "SELECT count(*)=1 AND bool_and(castmethod='b' AND castfunc=0 AND castcontext='i') FROM pg_catalog.pg_cast WHERE castsource='pg_catalog.varchar'::regtype AND casttarget='pg_catalog.text'::regtype") == t ]]
+}
+compare_known_casts() {
+  local left=$1 right=$2 reference=$3
+  [[ -n $reference ]] || return 1
+  python3 - "$left" "$right" "$reference" <<'PY'
+import collections, pathlib, re, sys
+# Only simple string constants in the one reviewed ANY(array cast) spelling.
+# Consume quoted strings/identifiers before matching inside them. Never
+# rewrite arbitrary SQL, function bodies, comments, casts, or whitespace.
+literal = r"'[A-Za-z0-9_.:/+@ -]+'"
+element = literal + r"::character varying"
+legacy = r"= ANY \(\(ARRAY\[(?P<items>" + element + r"(?:, " + element + r")*)\]\)::text\[\]\)"
+lexer = re.compile(legacy + r"""|'(?:''|[^'\\\r\n])*'|"(?:""|[^"\r\n])*" """.rstrip())
+def transform(line):
+    def rewrite(m):
+        if m["items"] is None:
+            return m[0]
+        return "= ANY (ARRAY[" + ", ".join("(" + item + ")::text" for item in m["items"].split(", ")) + "])"
+    return lexer.sub(rewrite, line), sum(m["items"] is not None for m in lexer.finditer(line))
+def kind(line):
+    if re.match(r"^[ \t]+CONSTRAINT [A-Za-z_][A-Za-z_0-9]* CHECK \(", line):
+        return "check"
+    if re.match(r"^CREATE UNIQUE INDEX [A-Za-z_][A-Za-z_0-9]* ON public\.[A-Za-z_][A-Za-z_0-9]* USING btree \(", line) and " WHERE " in line:
+        return "index"
+    return None
+def collect(left, right):
+    if len(left) != len(right):
+        raise ValueError("LINE_COUNT")
+    changed = collections.Counter()
+    for a, b in zip(left, right):
+        if a == b:
+            continue
+        k = kind(a)
+        if not k or k != kind(b) or any(x in a or x in b for x in ("\\", "$", "--", "/*", "*/")):
+            raise ValueError("UNREVIEWED_STATEMENT")
+        x, n = transform(a)
+        y, m = transform(b)
+        # One exact rewrite per line; all remaining bytes (including
+        # identifiers, literal values/order and surrounding logic) equal.
+        if n+m != 1 or x != y:
+            raise ValueError("UNREVIEWED_DEFINITION")
+        changed[(k, x)] += 1
+    return changed
+def read(p):
+    return pathlib.Path(p).read_bytes().decode("utf-8").splitlines(keepends=True)
+def self_test():
+    a = "    CONSTRAINT ck CHECK (((val)::text = ANY ((ARRAY['a'::character varying, 'b'::character varying])::text[])))\n"
+    b = "    CONSTRAINT ck CHECK (((val)::text = ANY (ARRAY[('a'::character varying)::text, ('b'::character varying)::text])))\n"
+    i = "CREATE UNIQUE INDEX ix ON public.foo USING btree (a, action) WHERE ((action)::text = ANY ((ARRAY['x'::character varying, 'y'::character varying])::text[]));\n"
+    j = "CREATE UNIQUE INDEX ix ON public.foo USING btree (a, action) WHERE ((action)::text = ANY (ARRAY[('x'::character varying)::text, ('y'::character varying)::text]));\n"
+    if collect([a,i],[b,j]) != collect([b,j],[a,i]) or len(collect([a,i],[b,j])) != 2:
+        raise ValueError("SELFTEST_POSITIVE")
+    for aa, bb in ((a,b.replace("'b'","'c'")), (a,b.replace("ck CHECK","other CHECK")),
+        (a,b.replace("ANY","ALL")), (i,j.replace("UNIQUE ","")), (a,b.replace(")))",")) OR TRUE)")),
+        (a,b.replace("('a'::character varying)::text, ('b'::character varying)::text","('b'::character varying)::text, ('a'::character varying)::text")),
+        (a,a.replace("::text[]","::varchar[]"))):
+        try:
+            collect([aa],[bb])
+        except ValueError:
+            continue
+        raise ValueError("SELFTEST_NEGATIVE")
+    print("PASS: schema comparator synthetic positive/reverse and 7 negative cases")
+try:
+    self_test()
+    ref = pathlib.Path(sys.argv[3])
+    allowed = collect(read(ref/"v34_restore.left.sql"), read(ref/"v34_restore.right.sql"))
+    counts = collections.Counter()
+    for (k,_),n in allowed.items():
+        counts[k] += n
+    # Bind the exception to the actual owner-reported 16 line pairs.
+    if counts != {"check":15, "index":1}:
+        raise ValueError("REFERENCE_COUNT")
+    actual = collect(read(sys.argv[1]), read(sys.argv[2]))
+    if actual - allowed:
+        raise ValueError("NEW_DEFINITION")
+    print("PASS: exact reviewed varchar-array cast equivalence; check="+str(sum(n for (k,_),n in actual.items() if k=="check"))+" index="+str(sum(n for (k,_),n in actual.items() if k=="index")))
+except (OSError, UnicodeError):
+    print("STOP: SCHEMA_CAST_PROOF_INPUT")
+    raise SystemExit(1)
+except ValueError as e:
+    print("STOP: SCHEMA_CAST_PROOF_"+str(e))
+    raise SystemExit(1)
+PY
+}
 compare_schema_pair() {
   local left=$1 right=$2 tag=$3 side db stem
   [[ $tag == v34_restore || $tag == v35_migrated ]]
@@ -573,6 +662,16 @@ PY
     # Retain exact private SQL and a private diff, expose only categories
     # and counts so the next decision is based on actual differences.
     diff -u "$work/$tag.left.sql" "$work/$tag.right.sql" >"$work/$tag.private.diff" || [[ $? == 1 ]]
+    # Check the real built-in binary cast in both clusters. A fallback
+    # is allowed only for exact definitions from the retained evidence.
+    if [[ -n $saved_schema_dir ]]; then
+      cast_equivalence "$left"
+      cast_equivalence "$right"
+      if compare_known_casts "$work/$tag.left.sql" "$work/$tag.right.sql" "$saved_schema_dir"; then
+        echo "PASS: complete aligned schema matches except reviewed equivalent casts ($tag)"
+        return 0
+      fi
+    fi
     python3 - "$work/$tag.private.diff" <<'PY'
 import collections, pathlib, re, sys
 counts=collections.Counter()
@@ -622,9 +721,6 @@ no_existing_policies() {
 [[ $(role_boundary "$cid") == t ]]
 no_existing_policies "$cid"
 idle
-# The only elevated action is joining the disposable network namespace;
-# the existing host Java binary and application run as the original nonroot UID.
-sudo -v </dev/tty
 state_root=${XDG_STATE_HOME:-$HOME/.local/state}
 [[ $state_root == /* && -d $state_root && ! -L $state_root && -O $state_root ]]
 [[ $(realpath -e "$state_root") == "$state_root" ]]
@@ -651,7 +747,36 @@ if [[ $resume == true ]]; then
   [[ $(cat "$source_work/lanveriq-v34.dump.sha256") =~ ^[a-f0-9]{64}\ \ lanveriq-v34\.dump$ ]]
   (cd "$source_work" && sha256sum -c lanveriq-v34.dump.sha256)
   [[ $(grep -Ec '^[0-9]+; [0-9]+ [0-9]+ DATABASE - lanveriq ' "$source_work/archive.toc" || true) == 0 ]]
+  # Reuse the already retained private aligned SQL, not another experiment.
+  # Bind it to the same original backup and the four matching restored
+  # baselines; a prior attempted migration is never a candidate.
+  schema_candidates=()
+  for d in "$state_root"/lanveriq-pf01-v35.*; do
+    [[ -d $d && ! -L $d && -O $d && $(stat -c %a "$d") == 700 ]] || continue
+    [[ -s "$d/v34_restore.left.sql" && -s "$d/v34_restore.right.sql" &&
+       -s "$d/v34_restore.private.diff" &&
+       ! -e "$d/rehearsal.log" && ! -e "$d/ordinary-start.log" && ! -e "$d/migrate.log" ]] || continue
+    schema_candidates+=("$d")
+  done
+  stage=retained_schema_precheck
+  [[ ${#schema_candidates[@]} == 1 ]] || { echo 'STOP: unique prior schema evidence not found'; exit 1; }
+  saved_schema_dir=${schema_candidates[0]}
+  for f in v34_restore.left.sql v34_restore.right.sql v34_restore.private.diff lanveriq-v34.dump.sha256 roles.before acl.before rows.before history.before schema.before roles.restored acl.restored rows.restored history.restored; do
+    [[ -f "$saved_schema_dir/$f" && ! -L "$saved_schema_dir/$f" && -O "$saved_schema_dir/$f" &&
+       -s "$saved_schema_dir/$f" && $(stat -c %a "$saved_schema_dir/$f") == 600 &&
+       $(stat -c %h "$saved_schema_dir/$f") == 1 ]]
+  done
+  cmp -s "$source_work/lanveriq-v34.dump.sha256" "$saved_schema_dir/lanveriq-v34.dump.sha256"
+  for f in roles acl rows history schema; do cmp -s "$source_work/$f.before" "$saved_schema_dir/$f.before"; done
+  for f in roles acl rows history; do cmp -s "$saved_schema_dir/$f.before" "$saved_schema_dir/$f.restored"; done
+  cast_equivalence "$cid"
+  compare_known_casts "$saved_schema_dir/v34_restore.left.sql" "$saved_schema_dir/v34_restore.right.sql" "$saved_schema_dir"
+  echo 'PASS: retained schema proof verified before any container or migration'
 fi
+# Only after the retained proof succeeds, request the existing sudo access
+# for isolated network namespace entry; Java still runs nonroot.
+stage=preflight
+sudo -v </dev/tty
 work=$(mktemp -d "$state_root/lanveriq-pf01-v35.XXXXXXXX")
 echo 'PASS: scoped V34 baseline; no other client observed'
 stage=build
@@ -798,10 +923,15 @@ verify_v35() {
   for f in roles acl rows history; do cmp -s "$work/$f.before" "$work/$f.$2"; done
 }
 isolated_java --spring.flyway.target=35 >"$work/rehearsal.log" 2>&1
+echo 'PASS: isolated V35 Flyway/application process exited successfully'
+stage=isolated_v35_verify
 verify_v35 "$restore_id" rehearsed
+echo 'PASS: isolated V35 state and original baseline verified'
 # Verify the unchanged default target=34 on V35 with all features OFF.
 # If the normal config fails validation, do NOT touch the persistent DB.
+stage=isolated_ordinary_start
 isolated_java >"$work/ordinary-start.log" 2>&1
+stage=isolated_ordinary_verify
 verify_v35 "$restore_id" ordinary
 cmp -s "$work/schema.rehearsed" "$work/schema.ordinary"
 echo 'PASS: isolated V35 migration and unchanged default non-Web startup'
@@ -984,5 +1114,7 @@ PY
   awk 'END{print "TEMP_CONTAINERS=" NR+0}'
 # PF01_V35_SCHEMA_DIAG_END
 ```
+
+**2026-12-05 第三次差异根因与限定等价证明：** 1fcb2da7 最终 4/4 SUCCESS；维护者实际脱敏结果：15个差异块、增删各16行（15 CHECK、1 部分 UNIQUE INDEX），全部为同一 varchar 常量数组整体转 text[] 与逐元素转 text 的反解析表达差异，原逻辑、名称及枚举值别名一致；FULL_LINE_MULTISET/去尾逗号仍 DIFF。宿主 V34/失败0/authority不存在/临时容器0。与 PostgreSQL 官方邮件列表 [2026-01-07 同例](https://www.postgresql.org/message-id/1fa24f41862f214b44bcf94556db51c9946d28bd.camel@cybertec.at) 相符；[PG18 pg_cast](https://www.postgresql.org/docs/18/catalog-pg-cast.html) 中 b 表示 binary-coercible。修订仅允许在两侧实际内置 varchar→text 隐式 binary cast 无函数的前提下，将受审简单字符串常量 ANY 数组转换表达做一次精确改写；其余 SQL 字节完全一致，约束/索引名、列、字面值及顺序、括号、AND/OR、NULL、唯一性、所有权及 ACL 均不可变。绑定原私有16行差异集合，不接受其他定义或泛化排序；真实差异保留 STOP。比较器合成正反例与7项负例已在 Python 复核，执行端同样自检。--resume-backup 在 sudo/容器前自动选择唯一原归档及第三次保留的 SQL，核对原基线与恢复角色/ACL/rows/history、原归档 checksum 文件、实际内置 cast，先验证原私有16对 SQL 再继续；任何不符 STOP，不再盲目恢复。新恢复与 V35 跨集群比较也只接受原已审集合内的等价定义；同集群 hash 严格不变。已知归档不重新生成，旧临时库已清理所以仍需一次隔离恢复和预演。此方案未在宿主实际执行，V35 NOT RUN；默认 target34、角色/信任/注册/关闭均未变，71/100、PF-01 BLOCKED、G-05 FROZEN、PF-02 未开始、生产/发行 OFF。
 
 **结果边界：** 只有最终 `PF01_V35_LOCAL_MIGRATION=PASS` 且本机所有者确认原身份/SQLite/PKI/服务边界未变，才记录本机 V35 迁移 PASS；若最后阶段 STOP，可能 V35 已提交，先只读核对 Flyway 状态，不降级、不 repair/clean、不覆盖原库。角色与独立 PKI/TLS、业务写入、共同撤回仍待分别批准。该本机逻辑备份不证明独立物理灾备，G-08 OPEN。
