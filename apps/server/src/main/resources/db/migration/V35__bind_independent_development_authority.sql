@@ -3,6 +3,15 @@
 -- Ordinary roles/scopes retain V31-V34 compatibility; the independent runtime
 -- is not ready until a trusted administrator provisions the exact scope,
 -- restricted roles, RLS/ACL and independent NOLOGIN function owner.
+-- This migration is intentionally restricted to the canonical application
+-- schema; never modify public tables from a custom-schema Flyway rehearsal.
+DO $
+BEGIN
+    IF current_schema() IS DISTINCT FROM 'public' THEN
+        RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='trusted authority requires canonical public schema';
+    END IF;
+END;
+$;
 CREATE SCHEMA pf01_authority;
 REVOKE ALL ON SCHEMA pf01_authority FROM PUBLIC;
 
@@ -67,11 +76,13 @@ CREATE FUNCTION pf01_authority.ready() RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
     SELECT EXISTS (
       SELECT 1 FROM pf01_authority.scope s
-      WHERE s.runtime_role=to_regrole(session_user)::oid
+      WHERE s.runtime_role=to_regrole(quote_ident(session_user))::oid
         AND pf01_authority.safe_role(s.runtime_role,true)
         AND pf01_authority.safe_role(s.approver_role,true)
-        AND pf01_authority.safe_role(to_regrole(current_user)::oid,false)
+        AND pf01_authority.safe_role(to_regrole(quote_ident(current_user))::oid,false)
         AND NOT has_schema_privilege(session_user,'pf01_authority','CREATE')
+        AND NOT has_database_privilege(s.approver_role,current_database(),'CREATE')
+        AND NOT has_database_privilege(current_user,current_database(),'CREATE')
         AND NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
           WHERE n.nspname='pf01_authority' AND c.relkind='r'
           AND (c.relowner=s.runtime_role OR has_table_privilege(session_user,c.oid,'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
@@ -79,7 +90,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
         AND NOT EXISTS (
           SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
           WHERE n.nspname IN ('pf01_authority','public') AND c.relkind IN ('r','p')
-            AND (c.relowner IN (s.approver_role,to_regrole(current_user)::oid)
+            AND (c.relowner IN (s.approver_role,to_regrole(quote_ident(current_user))::oid)
               OR has_table_privilege(s.approver_role,c.oid,'UPDATE,DELETE,TRUNCATE,TRIGGER')
               OR has_any_column_privilege(s.approver_role,c.oid,'UPDATE')
               OR has_table_privilege(current_user,c.oid,'UPDATE,DELETE,TRUNCATE,TRIGGER')
@@ -90,7 +101,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
                 AND has_any_column_privilege(current_user,c.oid,'INSERT'))))
         AND NOT EXISTS (SELECT 1 FROM pg_namespace n
           WHERE n.nspname IN ('public','pf01_authority')
-          AND (n.nspowner IN (s.runtime_role,s.approver_role,to_regrole(current_user)::oid)
+          AND (n.nspowner IN (s.runtime_role,s.approver_role,to_regrole(quote_ident(current_user))::oid)
             OR has_schema_privilege(s.approver_role,n.oid,'CREATE')
             OR has_schema_privilege(current_user,n.oid,'CREATE')))
         AND (SELECT count(*)=8 AND bool_and(t.tgenabled IN ('O','A'))
@@ -103,7 +114,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
               'pf01_authority_audit','pf01_authority_token','pf01_authority_device'))
         AND NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
           WHERE n.nspname='pf01_authority' AND p.prosecdef
-          AND p.proowner<>to_regrole(current_user)::oid)
+          AND p.proowner<>to_regrole(quote_ident(current_user))::oid)
     )
 $$;
 
@@ -112,10 +123,10 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE s pf01_authority.scope%ROWTYPE;
 BEGIN
     SELECT * INTO s FROM pf01_authority.scope WHERE runtime_role=NEW.runtime_role;
-    IF s.runtime_role IS NULL OR s.approver_role<>to_regrole(session_user)::oid
+    IF s.runtime_role IS NULL OR s.approver_role<>to_regrole(quote_ident(session_user))::oid
        OR NOT pf01_authority.safe_role(s.approver_role,true)
        OR NOT pf01_authority.safe_role(s.runtime_role,true)
-       OR NOT pf01_authority.safe_role(to_regrole(current_user)::oid,false)
+       OR NOT pf01_authority.safe_role(to_regrole(quote_ident(current_user))::oid,false)
        OR NEW.binding->>'admin_id' IS DISTINCT FROM s.admin_id::text
        OR NEW.binding->>'group_id' IS DISTINCT FROM s.group_id::text
        OR NEW.action_expires<=clock_timestamp() THEN
@@ -130,10 +141,10 @@ FOR EACH ROW EXECUTE FUNCTION pf01_authority.publish();
 CREATE FUNCTION pf01_authority.revoke() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
-    IF NOT pf01_authority.safe_role(to_regrole(current_user)::oid,false)
+    IF NOT pf01_authority.safe_role(to_regrole(quote_ident(current_user))::oid,false)
        OR NOT EXISTS (
           SELECT 1 FROM pf01_authority.approval a JOIN pf01_authority.scope s USING(runtime_role)
-          WHERE a.approval_id=NEW.approval_id AND s.approver_role=to_regrole(session_user)::oid
+          WHERE a.approval_id=NEW.approval_id AND s.approver_role=to_regrole(quote_ident(session_user))::oid
             AND pf01_authority.safe_role(s.approver_role,true)) THEN
         RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='independent revocation denied';
     END IF;
@@ -187,13 +198,18 @@ BEGIN
       ELSE
         RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='unexpected independent receipt source';
     END CASE;
+    -- Missing lineage is never evidence of an unreserved scope (including
+    -- when an incorrectly provisioned arbiter cannot see the parent).
+    IF i.approval_id IS NULL OR detail IS NULL OR resource IS NULL THEN
+        RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='independent receipt lineage not visible';
+    END IF;
     SELECT * INTO s FROM pf01_authority.scope
-      WHERE runtime_role=to_regrole(session_user)::oid OR approver_role=to_regrole(session_user)::oid
+      WHERE runtime_role=to_regrole(quote_ident(session_user))::oid OR approver_role=to_regrole(quote_ident(session_user))::oid
          OR admin_id=i.admin_id OR group_id=i.group_id
       ORDER BY runtime_role LIMIT 1;
     IF s.runtime_role IS NULL THEN RETURN NEW; END IF;
     IF i.approval_id IS NULL OR detail IS NULL OR resource IS NULL
-       OR s.runtime_role<>to_regrole(session_user)::oid
+       OR s.runtime_role<>to_regrole(quote_ident(session_user))::oid
        OR s.admin_id IS DISTINCT FROM i.admin_id OR s.group_id IS DISTINCT FROM i.group_id
        OR NOT pf01_authority.ready() THEN
         RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='independent receipt scope denied';
@@ -237,13 +253,13 @@ CREATE FUNCTION pf01_authority.check_claim() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pf01_authority.scope s WHERE
-        to_regrole(session_user)::oid IN (s.runtime_role,s.approver_role))
+        to_regrole(quote_ident(session_user))::oid IN (s.runtime_role,s.approver_role))
        OR EXISTS (SELECT 1 FROM pf01_authority.approval a WHERE a.approval_id=NEW.approval_id) THEN
         IF NOT EXISTS (SELECT 1 FROM pf01_authority.terminal t
           JOIN pf01_authority.approval a USING(approval_id)
           WHERE t.approval_id=NEW.approval_id AND t.decision='consume'
             AND t.transaction_id=pg_current_xact_id() AND a.action=NEW.action
-            AND a.runtime_role=to_regrole(session_user)::oid) THEN
+            AND a.runtime_role=to_regrole(quote_ident(session_user))::oid) THEN
             RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='independent claim has no trusted receipt';
         END IF;
     END IF;
@@ -257,13 +273,13 @@ CREATE FUNCTION pf01_authority.check_audit() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pf01_authority.scope s WHERE
-       to_regrole(session_user)::oid IN (s.runtime_role,s.approver_role)
+       to_regrole(quote_ident(session_user))::oid IN (s.runtime_role,s.approver_role)
        OR s.admin_id=NEW.principal_id OR s.group_id=NEW.device_group_id) THEN
         IF NOT EXISTS (SELECT 1 FROM pf01_authority.terminal t
           JOIN pf01_authority.approval a USING(approval_id)
           JOIN pf01_authority.scope s USING(runtime_role)
           WHERE t.decision='consume' AND t.transaction_id=pg_current_xact_id()
-            AND s.runtime_role=to_regrole(session_user)::oid
+            AND s.runtime_role=to_regrole(quote_ident(session_user))::oid
             AND s.admin_id=NEW.principal_id AND s.group_id=NEW.device_group_id
             AND t.resource_id=NEW.resource_id AND NEW.outcome='allowed'
             AND NEW.action=CASE a.action WHEN 'issue' THEN 'development_enrollment_token.issue'
@@ -293,10 +309,10 @@ BEGIN
         actor:=NULL; mark:=NEW.development_pair_approval_id;
     END IF;
     SELECT * INTO s FROM pf01_authority.scope WHERE
-       runtime_role=to_regrole(session_user)::oid OR approver_role=to_regrole(session_user)::oid
+       runtime_role=to_regrole(quote_ident(session_user))::oid OR approver_role=to_regrole(quote_ident(session_user))::oid
        OR admin_id=actor OR group_id=NEW.group_id ORDER BY runtime_role LIMIT 1;
     IF s.runtime_role IS NOT NULL AND (
-        s.runtime_role<>to_regrole(session_user)::oid OR s.group_id IS DISTINCT FROM NEW.group_id
+        s.runtime_role<>to_regrole(quote_ident(session_user))::oid OR s.group_id IS DISTINCT FROM NEW.group_id
         OR (actor IS NOT NULL AND actor IS DISTINCT FROM s.admin_id) OR mark IS NULL
         OR NOT pf01_authority.ready()) THEN
         RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='independent scope legacy insertion denied';

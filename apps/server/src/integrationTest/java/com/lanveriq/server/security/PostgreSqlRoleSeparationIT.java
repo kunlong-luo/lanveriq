@@ -92,6 +92,10 @@ class PostgreSqlRoleSeparationIT {
         var result=Flyway.configure()
                 .dataSource(postgres.getJdbcUrl(),MIGRATOR,MIGRATOR_PW)
                 .locations("classpath:db/migration")
+                // Preserve the explicitly bounded non-superuser V1..V34
+                // grant test. V35 is exercised by the independent authority
+                // JPA fixture, not by expanding this migrator's DB CREATE.
+                .target("34")
                 .validateOnMigrate(true)
                 .load().migrate();
         assertEquals(34,result.migrationsExecuted);

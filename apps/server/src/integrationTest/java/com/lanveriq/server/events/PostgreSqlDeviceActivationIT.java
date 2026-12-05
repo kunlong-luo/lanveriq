@@ -429,6 +429,9 @@ class PostgreSqlDeviceActivationIT {
                 .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                 .schemas(schema).defaultSchema(schema)
                 .locations("classpath:db/migration")
+                // This historical custom-schema V9 -> V34 test must not
+                // apply the separately gated public-schema V35 authority.
+                .target("34")
                 .load();
         // V10-V13 preserve legacy request lineage; V14/V15 add
         // internal review/MFA-proof constraints, V16 stages non-authenticating
