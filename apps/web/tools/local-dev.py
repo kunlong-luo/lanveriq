@@ -3,6 +3,9 @@
 import argparse
 import importlib.util
 import json
+import grp
+import pwd
+import shutil
 import os
 from pathlib import Path
 import re
@@ -24,9 +27,11 @@ spec.loader.exec_module(owner)
 # changed, and no key, CA or system trust is generated or imported.
 EDGE_APPROVAL = Path("/etc/lanveriq-web/enrollment-development-edge.properties")
 EDGE_CA = Path("/etc/lanveriq-web/enrollment-development-console-ca.crt")
+LAUNCH_APPROVAL = Path("/etc/lanveriq-web/enrollment-development-launch.properties")
+RUNTIME_PATH = "/usr/local/bin:/usr/bin:/bin"
 
 
-def protected_public(path, limit):
+def protected_file(path, limit, *, private_gid=None):
     for parent in path.parents:
         st = parent.lstat()
         owner.require(stat.S_ISDIR(st.st_mode) and st.st_uid == 0
@@ -35,7 +40,9 @@ def protected_public(path, limit):
     try:
         before = os.fstat(fd)
         owner.require(stat.S_ISREG(before.st_mode) and before.st_uid == 0
-                      and stat.S_IMODE(before.st_mode) in (0o444, 0o644)
+                      and ((private_gid is None and stat.S_IMODE(before.st_mode) in (0o444, 0o644))
+                           or (private_gid is not None and before.st_gid == private_gid
+                               and stat.S_IMODE(before.st_mode) in (0o440, 0o640)))
                       and before.st_nlink == 1 and 0 < before.st_size <= limit,
                       "Untrusted independent edge record")
         with os.fdopen(fd, "rb", closefd=False) as stream:
@@ -52,19 +59,124 @@ def protected_public(path, limit):
         os.close(fd)
 
 
-def parse_edge_approval(data, uid, now):
-    pattern = (rb"schema_version=1\npurpose=development-web-edge\n"
-               rb"web_uid=([1-9][0-9]{0,9})\ncontainer_id=([a-f0-9]{64})\n"
+def protected_public(path, limit):
+    return protected_file(path, limit)
+
+
+def parse_edge_approval(data, uid, now, *, operator=False):
+    # Never accept the former single-UID v1 approval for a new launch.
+    pattern = (rb"schema_version=2\npurpose=development-web-edge\n"
+               rb"operator_uid=([1-9][0-9]{0,9})\nweb_uid=([1-9][0-9]{0,9})\n"
+               rb"web_gid=([1-9][0-9]{0,9})\ncontainer_id=([a-f0-9]{64})\n"
                rb"baseline_sha256=([a-f0-9]{64})\nconsole_ca_sha256=([a-f0-9]{64})\n"
                rb"materials_sha256=([a-f0-9]{64})\nnot_before_unix=([0-9]{1,12})\nexpires_unix=([0-9]{1,12})\n")
     match = re.fullmatch(pattern, data)
     owner.require(match is not None and 0 < uid < 0xffffffff,
                   "Independent edge approval malformed")
-    web_uid, cid, baseline, ca, materials, start, end = match.groups()
-    owner.require(int(web_uid) == uid and int(start) <= now < int(end)
+    op_uid, web_uid, web_gid, cid, baseline, ca, materials, start, end = match.groups()
+    op, web, gid = map(int, (op_uid, web_uid, web_gid))
+    owner.require(all(0 < value < 0xffffffff for value in (op, web, gid))
+                  and op != web and uid == (op if operator else web)
+                  and int(start) <= now < int(end)
                   and 0 < int(end)-int(start) <= 900,
                   "Independent edge approval expired or foreign UID")
-    return cid.decode(), baseline.decode(), ca.decode(), materials.decode(), int(end)
+    return cid.decode(), baseline.decode(), ca.decode(), materials.decode(), int(end), web, gid
+
+
+def parse_launch_approval(data, edge, edge_expires, now):
+    # Root attests the active configuration and private Caddy proof after
+    # operator validation. The runtime receives neither Docker nor owner state.
+    pattern = (rb"schema_version=1\npurpose=development-web-launch\n"
+               rb"edge_sha256=([a-f0-9]{64})\n"
+               rb"snippet=(/data/lanveriq-owner-dev-[a-f0-9]{32}\.caddy)\n"
+               rb"active_sha256=([a-f0-9]{64})\nproof=([a-f0-9]{64})\n"
+               rb"not_before_unix=([0-9]{1,12})\nexpires_unix=([0-9]{1,12})\n")
+    match = re.fullmatch(pattern, data)
+    owner.require(match is not None, "Independent launch approval malformed")
+    edge_hash, snippet, active, proof, start, end = match.groups()
+    expected = owner.render_development_enrollment(owner.development_baseline(),
+                                                   snippet.decode("ascii"))
+    owner.require(edge_hash.decode() == owner.digest(edge)
+                  and active.decode() == owner.digest(expected)
+                  and int(start) <= now < int(end) <= edge_expires
+                  and 0 < int(end)-int(start) <= 900,
+                  "Independent launch approval mismatch or expired")
+    return proof.decode("ascii"), int(end)
+
+
+def require_unprivileged_runtime(uid, gid):
+    owner.require(os.getresuid() == (uid, uid, uid) and os.getresgid() == (gid, gid, gid),
+                  "Independent Web identity mismatch")
+    groups = set(os.getgroups()) | {gid}
+    forbidden = {"root", "sudo", "wheel", "admin", "docker", "lxd", "incus",
+                 "disk", "libvirt", "kvm", "podman"}
+    owner.require(0 not in groups and not any(g.gr_gid in groups and g.gr_name in forbidden
+                                            for g in grp.getgrall()),
+                  "Independent Web has privileged group membership")
+    status = dict(line.split(":", 1) for line in Path("/proc/self/status").read_text().splitlines()
+                  if ":" in line)
+    owner.require(status.get("NoNewPrivs", "").strip() == "1"
+                  and all(re.fullmatch(r"0+", status.get(k, "").strip())
+                          for k in ("CapInh", "CapPrm", "CapEff", "CapAmb")),
+                  "Independent Web requires no-new-privileges and no active capabilities")
+    for sock in (Path("/run/docker.sock"), Path("/var/run/docker.sock")):
+        owner.require(not os.access(sock, os.W_OK, effective_ids=True),
+                      "Independent Web can access Docker control socket")
+    for item in Path("/proc/self/fd").iterdir():
+        fd = int(item.name)
+        try:
+            info = os.fstat(fd)
+            inherited = os.get_inheritable(fd)
+        except OSError:
+            continue  # proc iteration may have closed its own descriptor
+        owner.require(not (fd >= 3 and inherited) and not (fd < 3 and stat.S_ISSOCK(info.st_mode)),
+                      "Independent Web inherited a control descriptor")
+
+
+def serve_independent():
+    # This branch never reads the operator profile/state, calls Docker,
+    # reloads Caddy or recovers it. Root-protected records are inputs only.
+    edge = protected_public(EDGE_APPROVAL, 1024)
+    _, baseline, ca_sha, _, edge_expires, uid, gid = parse_edge_approval(
+        edge, os.getuid(), int(time.time()))
+    require_unprivileged_runtime(uid, gid)
+    launch = protected_file(LAUNCH_APPROVAL, 1024, private_gid=gid)
+    proof, expires = parse_launch_approval(launch, edge, edge_expires, int(time.time()))
+    context, ca = independent_context()
+    owner.require(owner.digest(owner.development_baseline()) == baseline
+                  and owner.digest(ca) == ca_sha, "Independent launch CA/baseline mismatch")
+    account = pwd.getpwuid(uid)
+    home = Path(account.pw_dir)
+    st = home.lstat()
+    owner.require(home.is_absolute() and stat.S_ISDIR(st.st_mode)
+                  and st.st_uid == uid and not st.st_mode & 0o077,
+                  "Independent Web requires its own private home")
+    # No inherited owner PATH, Docker endpoint, Node options or application
+    # settings. This does not attest all host ACLs or local dotenv files.
+    env = {"PATH": RUNTIME_PATH, "HOME": str(home), "USER": account.pw_name,
+           "LOGNAME": account.pw_name, "LANG": "C.UTF-8",
+           "NEXT_TELEMETRY_DISABLED": "1"}
+    os.environ.clear()
+    os.environ.update(env)
+    owner.require(owner.ports(443, True) and owner.ports(8443, True)
+                  and owner.ports(3100, False), "Expected loopback edge/backend and free Web port")
+    owner.require(owner.development_negative(context, next_ready=False),
+                  "Independent edge HTTPS/anonymous route denial failed")
+    web = Path(__file__).resolve().parent.parent
+    owner.require((web / "node_modules/next").is_dir(),
+                  "Independent checkout requires existing locked dependencies")
+    pnpm = shutil.which("pnpm", path=RUNTIME_PATH)
+    owner.require(pnpm is not None, "Independent Web needs pnpm on the fixed runtime PATH")
+    owner.require(protected_public(EDGE_APPROVAL, 1024) == edge
+                  and protected_file(LAUNCH_APPROVAL, 1024, private_gid=gid) == launch
+                  and protected_public(EDGE_CA, 16384) == ca
+                  and int(time.time()) < expires, "Independent launch approval changed or expired")
+    require_unprivileged_runtime(uid, gid)
+    env.update(LANVERIQ_LOCAL_DEV="1", LANVERIQ_LOCAL_DEV_PROOF=proof,
+               LANVERIQ_LOCAL_DEV_ENROLLMENT="1", LANVERIQ_LOCAL_DEV_ENROLLMENT_EXPIRES=str(expires))
+    print("PASS: Independent Web runtime preconditions; no Docker management in runtime", flush=True)
+    os.chdir(web)
+    os.execve(pnpm, [pnpm, "exec", "next", "dev", "--hostname", "127.0.0.1", "--port", "3100"], env)
 
 
 def independent_context():
@@ -78,8 +190,8 @@ def independent_context():
 
 def require_independent_edge(container, cid, original, ca):
     observed = protected_public(EDGE_APPROVAL, 1024)
-    approved_cid, baseline, ca_sha, materials, expires = parse_edge_approval(
-        observed, os.getuid(), int(time.time()))
+    approved_cid, baseline, ca_sha, materials, expires, _, _ = parse_edge_approval(
+        observed, os.getuid(), int(time.time()), operator=True)
     owner.require(cid == approved_cid and original == owner.development_baseline()
                   and owner.digest(original) == baseline and owner.digest(ca) == ca_sha,
                   "Independent edge approval does not bind this baseline/container/CA")
@@ -156,11 +268,15 @@ def enable(config, container, state, context, *, independent=False, ca=None):
         owner.recover(config, container, state, context, daily=True)
         raise
     print("PASS: Persistent local developer edge enabled; no automatic production permission")
-    print("Start dedicated IDEA backend, then pnpm dev; stop backend when not in use.")
+    if independent:
+        print("Independent edge operator only; separate root-approved Web launch required.")
+    else:
+        print("Start dedicated IDEA backend, then pnpm dev; stop backend when not in use.")
     print("Run pnpm dev:off before formal acceptance or to close the developer edge.")
 
 
 def serve(config, container, state, context, *, independent=False, ca=None):
+    owner.require(not independent, "Independent Web must use its separately approved runtime")
     owner.private_dir(state)
     record = json.loads((state / "record.json").read_text())
     owner.require(record["config"] == str(config) and
@@ -172,8 +288,7 @@ def serve(config, container, state, context, *, independent=False, ca=None):
     active = config.read_bytes()
     owner.require(record.get("independent_enrollment", False) == independent,
                   "Development mode changed; close existing edge first")
-    expected = (owner.render_development_enrollment(original, record["snippet"]) if independent
-                else owner.render(original, record["snippet"], daily=True))
+    expected = owner.render(original, record["snippet"], daily=True)
     owner.require(owner.digest(active) == record["active"] and
                   active == expected and
                   owner.docker(container, "cat", "/etc/caddy/Caddyfile") == active,
@@ -189,13 +304,11 @@ def serve(config, container, state, context, *, independent=False, ca=None):
     owner.require(owner.ports(443, True) and owner.ports(8443, True) and
                   owner.ports(3100, False), "Expected loopback Caddy/IDEA and free 3100")
     owner.validate(container)
-    if independent:
-        require_independent_edge(container, record["container"], original, ca)
     # A closed or untrusted edge must not accept administrator credentials.
     # 502 is the expected login page status before Next starts.
     owner.require(owner.https_status(context, "/login") == 502,
                   "Expected trusted developer HTTPS with Next stopped")
-    owner.require((owner.development_negative if independent else owner.negative)(context, next_ready=False),
+    owner.require(owner.negative(context, next_ready=False),
                   "Expected anonymous session/detail and unsupported route/method denials; check dedicated backend")
     print("PASS: Trusted HTTPS anonymous device/detail and unsupported route/method denials", flush=True)
     web = Path(__file__).resolve().parent.parent
@@ -206,9 +319,6 @@ def serve(config, container, state, context, *, independent=False, ca=None):
     # The ordinary daily launcher must never inherit the separate enrollment UI mount.
     env.pop("LANVERIQ_LOCAL_DEV_ENROLLMENT", None)
     env.pop("LANVERIQ_LOCAL_DEV_ENROLLMENT_EXPIRES", None)
-    if independent:
-        expires = require_independent_edge(container, record["container"], original, ca)
-        env.update(LANVERIQ_LOCAL_DEV_ENROLLMENT="1", LANVERIQ_LOCAL_DEV_ENROLLMENT_EXPIRES=str(expires))
     env.update(LANVERIQ_LOCAL_DEV="1", LANVERIQ_LOCAL_DEV_PROOF=match.group(1).decode(),
                NEXT_TELEMETRY_DISABLED="1")
     print("Local Web: https://console.lanveriq.internal/login", flush=True)
@@ -227,6 +337,9 @@ def main():
     owner.require(os.getuid() != 0 and not os.environ.get("CI") and
                   os.environ.get("GITHUB_ACTIONS") != "true", "Non-root local developer only")
     os.umask(0o077)
+    if args.action == "serve" and args.independent_enrollment:
+        serve_independent()
+        return
     state, acceptance = paths()
     owner.require(not acceptance.exists(), "Existing acceptance session; use local-owner-web.py recover first")
     settings = owner.read_profile(owner.profile_location())
@@ -242,8 +355,7 @@ def main():
         if args.action=="disable":
             independent=prior
         elif args.action=="serve":
-            owner.require(not independent or prior, "Independent edge was not explicitly set up")
-            independent=prior
+            owner.require(not prior, "Independent edge cannot start Web as its operator; use separate runtime")
     context, ca = independent_context() if independent else (ssl.create_default_context(cafile=settings["ca"]),None)
     if args.action == "enable":
         enable(config, container, state, context, independent=independent, ca=ca)

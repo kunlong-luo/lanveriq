@@ -146,17 +146,65 @@ class OwnerTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("dev", Path(__file__).with_name("local-dev.py"))
         dev = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(dev)
-        record = ("schema_version=1\npurpose=development-web-edge\nweb_uid=1000\n"
+        record = ("schema_version=2\npurpose=development-web-edge\noperator_uid=1000\nweb_uid=1001\nweb_gid=1001\n"
                   +"container_id="+"a"*64+"\nbaseline_sha256="+"b"*64
                   +"\nconsole_ca_sha256="+"c"*64+"\nmaterials_sha256="+"d"*64
                   +"\nnot_before_unix=100\nexpires_unix=220\n").encode("ascii")
-        self.assertEqual(dev.parse_edge_approval(record,1000,100),("a"*64,"b"*64,"c"*64,"d"*64,220))
-        for bad, uid, now in ((record,1001,100),(record,0,100),(record,1000,220),
-                              (record,1000,99),(record.replace(b"220",b"1001"),1000,100),
-                              (record+b"web_uid=1000\n",1000,100),
-                              (record.replace(b"development-web-edge",b"development-transport"),1000,100)):
+        expected=("a"*64,"b"*64,"c"*64,"d"*64,220,1001,1001)
+        self.assertEqual(dev.parse_edge_approval(record,1001,100),expected)
+        self.assertEqual(dev.parse_edge_approval(record,1000,100,operator=True),expected)
+        for bad, uid, now in ((record,1000,100),(record,0,100),(record,1001,220),
+                              (record,1001,99),(record.replace(b"220",b"1001"),1001,100),
+                              (record+b"web_uid=1001\n",1001,100),
+                              (record.replace(b"operator_uid=1000",b"operator_uid=1001"),1001,100),
+                              (record.replace(b"schema_version=2",b"schema_version=1"),1001,100),
+                              (record.replace(b"development-web-edge",b"development-transport"),1001,100)):
             with self.assertRaises(RuntimeError):
                 dev.parse_edge_approval(bad,uid,now)
+        with self.assertRaises(RuntimeError):
+            dev.parse_edge_approval(record,1001,100,operator=True)
+        snippet="/data/lanveriq-owner-dev-"+"e"*32+".caddy"
+        active=owner.digest(owner.render_development_enrollment(owner.development_baseline(),snippet))
+        launch=("schema_version=1\npurpose=development-web-launch\nedge_sha256="+owner.digest(record)
+                +"\nsnippet="+snippet+"\nactive_sha256="+active+"\nproof="+"f"*64+
+                "\nnot_before_unix=110\nexpires_unix=200\n").encode("ascii")
+        self.assertEqual(dev.parse_launch_approval(launch,record,220,110),("f"*64,200))
+        for bad,edge,now in ((launch,record,200),(launch,record,109),
+                             (launch,record+b"\n",110),
+                             (launch.replace(active.encode(),b"0"*64),record,110),
+                             (launch.replace(b"expires_unix=200",b"expires_unix=221"),record,110),
+                             (launch+b"proof="+b"0"*64+b"\n",record,110)):
+            with self.assertRaises(RuntimeError):
+                dev.parse_launch_approval(bad,edge,220,now)
+
+    def test_independent_operator_cannot_exec_next_or_touch_docker_from_serve(self):
+        spec = importlib.util.spec_from_file_location("dev", Path(__file__).with_name("local-dev.py"))
+        dev = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(dev)
+        with patch.object(dev.owner, "mounted") as mounted, \
+             patch.object(dev.owner, "docker") as docker, \
+             patch.object(dev.os, "execvpe") as execute:
+            with self.assertRaisesRegex(RuntimeError,"separately approved runtime"):
+                dev.serve(None,None,None,None,independent=True)
+            mounted.assert_not_called()
+            docker.assert_not_called()
+            execute.assert_not_called()
+
+    def test_independent_runtime_refuses_missing_record_without_operator_access(self):
+        spec = importlib.util.spec_from_file_location("dev", Path(__file__).with_name("local-dev.py"))
+        dev = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(dev)
+        with patch.object(dev, "protected_public", side_effect=FileNotFoundError), \
+             patch.object(dev.owner, "read_profile") as profile, \
+             patch.object(dev.owner, "mounted") as mounted, \
+             patch.object(dev.owner, "docker") as docker, \
+             patch.object(dev.os, "execve") as execute:
+            with self.assertRaises(FileNotFoundError):
+                dev.serve_independent()
+            profile.assert_not_called()
+            mounted.assert_not_called()
+            docker.assert_not_called()
+            execute.assert_not_called()
 
     def test_independent_enrollment_exact_tls_and_methods(self):
         baseline=owner.development_baseline()
