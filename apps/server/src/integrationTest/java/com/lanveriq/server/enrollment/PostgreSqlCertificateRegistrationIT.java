@@ -1306,7 +1306,8 @@ class PostgreSqlCertificateRegistrationIT {
         String legacy="pf01_product_legacy", legacyPassword="synthetic-legacy-"+UUID.randomUUID();
         UUID[] scope=createEmptyDevelopmentScope();
         List<String> authorityFunctions=List.of("ready()","safe_role(oid,boolean)","publish()","revoke()",
-                "consume()","check_claim()","check_audit()","check_new_business()","claim_admitted(uuid,text)");
+                "consume()","check_claim()","check_audit()","check_new_business()","claim_admitted(uuid,text)",
+                "publish_approval(uuid,text,jsonb,timestamptz,timestamptz)","revoke_approval(uuid)");
         List<String> policyTables=List.of("users","roles","device_groups","user_role_scopes","user_data_grants",
                 "enrollment_tokens","devices","device_enrollment_csrs","device_credentials","admin_auth_log",
                 "development_enrollment_approval_claims","development_enrollment_issue_receipts",
@@ -1323,11 +1324,11 @@ class PostgreSqlCertificateRegistrationIT {
                     "GRANT SELECT(id) ON users,device_groups TO "+legacy,
                     "GRANT USAGE,CREATE ON SCHEMA pf01_authority TO "+arbiter,
                     "GRANT SELECT ON ALL TABLES IN SCHEMA pf01_authority TO "+arbiter,
-                    "GRANT INSERT ON pf01_authority.terminal TO "+arbiter,
+                    "GRANT INSERT ON pf01_authority.approval,pf01_authority.revocation,pf01_authority.terminal TO "+arbiter,
                     "GRANT USAGE ON SCHEMA public TO "+arbiter,
                     "GRANT SELECT ON public.enrollment_tokens,public.development_enrollment_issue_receipts,public.development_enrollment_pair_receipts TO "+arbiter,
                     "GRANT USAGE ON SCHEMA pf01_authority TO "+approver+","+role,
-                    "GRANT INSERT ON pf01_authority.approval,pf01_authority.revocation TO "+approver,
+                    "GRANT EXECUTE ON FUNCTION pf01_authority.publish_approval(uuid,text,jsonb,timestamptz,timestamptz),pf01_authority.revoke_approval(uuid) TO "+approver,
                     "GRANT EXECUTE ON FUNCTION pf01_authority.ready(),pf01_authority.claim_admitted(uuid,text) TO "+role,
                     "GRANT CONNECT ON DATABASE lanveriq_certificate_synthetic TO pf01_runtime_synthetic",
                     "GRANT USAGE ON SCHEMA public TO pf01_runtime_synthetic",
@@ -1383,6 +1384,27 @@ class PostgreSqlCertificateRegistrationIT {
             assertEquals(role,rt.execute(ignored->em.createNativeQuery("SELECT current_user").getSingleResult()));
             rt.executeWithoutResult(ignored->sel.requireRestrictedDevelopmentRuntime(role));
             rt.executeWithoutResult(ignored->sel.requireTrustedDevelopmentAuthority());
+            // An accidental direct grant must invalidate the trust gate.
+            transaction().executeWithoutResult(ignored->manager.createNativeQuery(
+                    "GRANT INSERT ON pf01_authority.approval TO "+approver).executeUpdate());
+            try {
+                assertThrows(AccessDeniedException.class,()->rt.executeWithoutResult(ignored->
+                        sel.requireTrustedDevelopmentAuthority()));
+            } finally {
+                transaction().executeWithoutResult(ignored->manager.createNativeQuery(
+                        "REVOKE INSERT ON pf01_authority.approval FROM "+approver).executeUpdate());
+            }
+            try(var st=authority.createStatement()) {
+                for(String denied:List.of(
+                        "INSERT INTO pf01_authority.approval(approval_id) VALUES(uuidv7())",
+                        "INSERT INTO pf01_authority.revocation(approval_id) VALUES(uuidv7())",
+                        "SELECT * FROM pf01_authority.scope",
+                        "SELECT * FROM pf01_authority.terminal",
+                        "SELECT pf01_authority.publish_approval(uuidv7(),'issue','{}'::jsonb,clock_timestamp()-interval '1 second',clock_timestamp()+interval '30 seconds')",
+                        "SELECT pf01_authority.revoke_approval(uuidv7())")) {
+                    assertEquals("42501",assertThrows(java.sql.SQLException.class,()->st.execute(denied)).getSQLState(),denied);
+                }
+            }
             assertThrows(AccessDeniedException.class,()->transaction().executeWithoutResult(ignored->
                     selection.requireTrustedDevelopmentAuthority()));
             assertThrows(AccessDeniedException.class,()->rt.executeWithoutResult(ignored->
@@ -1463,7 +1485,12 @@ class PostgreSqlCertificateRegistrationIT {
                 });
                 assertThrows(RuntimeException.class,issueTx::get);
                 assertEquals(0L,developmentGroupTokenCount(scope[1]));
-                publishTrustedApproval(authority,role,issue,issue.approvalId(),"issue",issue.notBefore(),issue.expires(),
+                assertEquals("42501",assertThrows(java.sql.SQLException.class,()->
+                        publishTrustedApproval(authority,issue,developmentApprovalId(),"issue",
+                                issue.notBefore(),issue.expires(),
+                                "jsonb_build_object('token_verifier',CAST(? AS text),'extra','not-allowed')",
+                                java.util.HexFormat.of().formatHex(secret.verifier()))).getSQLState());
+                publishTrustedApproval(authority,issue,issue.approvalId(),"issue",issue.notBefore(),issue.expires(),
                         "jsonb_build_object('token_verifier',CAST(? AS text))",
                         java.util.HexFormat.of().formatHex(secret.verifier()));
                 var failed=assertThrows(RuntimeException.class,issueTx::get);
@@ -1479,7 +1506,7 @@ class PostgreSqlCertificateRegistrationIT {
                         "GRANT INSERT(principal_id,resource_id,device_group_id,action,outcome,recorded_at) ON admin_access_log TO pf01_runtime_synthetic").executeUpdate());
                 long expiredEnd=Instant.now().getEpochSecond()-1;
                 assertEquals("42501",assertThrows(java.sql.SQLException.class,()->
-                        publishTrustedApproval(authority,role,issue,developmentApprovalId(),"issue",
+                        publishTrustedApproval(authority,issue,developmentApprovalId(),"issue",
                                 expiredEnd-30,expiredEnd,"jsonb_build_object('token_verifier',CAST(? AS text))",
                                 java.util.HexFormat.of().formatHex(secret.verifier()))).getSQLState());
                 // Test the migrated product arbitration itself using the
@@ -1495,7 +1522,7 @@ class PostgreSqlCertificateRegistrationIT {
                     try {
                         var revokeFirst=persistableIssue(scope,developmentApprovalId());
                         String v1="e1".repeat(32);
-                        publishTrustedApproval(authority,role,revokeFirst,revokeFirst.approvalId(),"issue",
+                        publishTrustedApproval(authority,revokeFirst,revokeFirst.approvalId(),"issue",
                                 revokeFirst.notBefore(),revokeFirst.expires(),"jsonb_build_object('token_verifier',CAST(? AS text))",v1);
                         authority.commit();
                         stageTrustedRevocation(authority,revokeFirst.approvalId());
@@ -1509,7 +1536,7 @@ class PostgreSqlCertificateRegistrationIT {
 
                         var rollbackFirst=persistableIssue(scope,developmentApprovalId());
                         String v2="e2".repeat(32);
-                        publishTrustedApproval(authority,role,rollbackFirst,rollbackFirst.approvalId(),"issue",
+                        publishTrustedApproval(authority,rollbackFirst,rollbackFirst.approvalId(),"issue",
                                 rollbackFirst.notBefore(),rollbackFirst.expires(),"jsonb_build_object('token_verifier',CAST(? AS text))",v2);
                         authority.commit();
                         stageAuthorityIssue(db,rollbackFirst,rollbackFirst.baseline().uid(),v2);
@@ -1573,7 +1600,7 @@ class PostgreSqlCertificateRegistrationIT {
             });
             assertThrows(RuntimeException.class,pairTx::get);
             assertEquals(0L,trustedTerminalCount(pair.approvalId()));
-            publishTrustedApproval(authority,role,issue,pair.approvalId(),"pair",pair.notBefore(),pair.expires(),
+            publishTrustedApproval(authority,issue,pair.approvalId(),"pair",pair.notBefore(),pair.expires(),
                     "jsonb_build_object('issue_approval_id',CAST(? AS uuid),'token_id',CAST(? AS uuid),"
                             +"'csr_sha256',CAST(? AS text),'spki_sha256',CAST(? AS text))",
                     issue.approvalId(),token,pair.csrSha256(),pair.spkiSha256());
@@ -1599,7 +1626,7 @@ class PostgreSqlCertificateRegistrationIT {
                 UUID activateCredential=action==DevelopmentEnrollmentApproval.Action.ACTIVATE
                         ?(UUID)manager.createNativeQuery("SELECT id FROM device_credentials WHERE device_id=:id")
                         .setParameter("id",f.device()).getSingleResult():null;
-                publishTrustedApproval(authority,role,issue,a.approvalId(),action.code(),a.notBefore(),a.expires(),
+                publishTrustedApproval(authority,issue,a.approvalId(),action.code(),a.notBefore(),a.expires(),
                         "jsonb_build_object('issue_approval_id',CAST(? AS uuid),'parent_approval_id',CAST(? AS uuid),"
                         +"'pair_approval_id',CAST(? AS uuid),'device_id',CAST(? AS uuid),'csr_sha256',CAST(? AS text),"
                         +"'spki_sha256',CAST(? AS text),'fingerprint',CAST(? AS text),'issuer_id',CAST(? AS text),"
@@ -1626,7 +1653,7 @@ class PostgreSqlCertificateRegistrationIT {
             });
             assertThrows(RuntimeException.class,closeTx::run);
             assertEquals(0L,trustedTerminalCount(close.approvalId()));
-            publishTrustedApproval(authority,role,issue,close.approvalId(),"close",close.notBefore(),close.expires(),
+            publishTrustedApproval(authority,issue,close.approvalId(),"close",close.notBefore(),close.expires(),
                     "jsonb_build_object('issue_approval_id',CAST(? AS uuid),'token_id',CAST(? AS uuid),"
                     +"'pair_approval_id',CAST(? AS uuid),'device_id',CAST(? AS uuid),'credential_id',CAST(? AS uuid),"
                     +"'fingerprint',CAST(? AS text))",issue.approvalId(),token,close.pairApprovalId(),close.deviceId(),
@@ -1659,6 +1686,8 @@ class PostgreSqlCertificateRegistrationIT {
                         "INSERT INTO development_enrollment_issue_receipts(consumed_at) VALUES(clock_timestamp())",
                         "INSERT INTO pf01_authority.terminal(approval_id,decision) VALUES ('"+issue.approvalId()+"','revoke')",
                         "DELETE FROM pf01_authority.approval WHERE false",
+                        "SELECT pf01_authority.publish_approval(uuidv7(),'issue','{}'::jsonb,clock_timestamp()-interval '1 second',clock_timestamp()+interval '30 seconds')",
+                        "SELECT pf01_authority.revoke_approval('"+issue.approvalId()+"')",
                         "SET ROLE "+approver,"SET ROLE "+arbiter,
                         "INSERT INTO development_enrollment_approval_claims VALUES (uuidv7(),'issue')",
                         "INSERT INTO admin_access_log(principal_id,resource_id,device_group_id,action,outcome) VALUES ('"
@@ -1677,7 +1706,9 @@ class PostgreSqlCertificateRegistrationIT {
             assertEquals(1L,trustedTerminalCount(issue.approvalId()));
             assertEquals(1L,trustedTerminalCount(pair.approvalId()));
             try(var st=authority.createStatement()) {
-                assertEquals("23505",assertThrows(java.sql.SQLException.class,()->st.executeUpdate(
+                assertEquals("23505",assertThrows(java.sql.SQLException.class,()->
+                        stageTrustedRevocation(authority,issue.approvalId())).getSQLState());
+                assertEquals("42501",assertThrows(java.sql.SQLException.class,()->st.executeUpdate(
                         "INSERT INTO pf01_authority.revocation VALUES ('"+issue.approvalId()+"')")).getSQLState());
                 assertEquals("42501",assertThrows(java.sql.SQLException.class,()->st.executeUpdate(
                         "INSERT INTO pf01_authority.terminal(approval_id,decision) VALUES ('"+issue.approvalId()+"','revoke')")).getSQLState());
@@ -1699,9 +1730,11 @@ class PostgreSqlCertificateRegistrationIT {
     }
 
     private void stageTrustedRevocation(java.sql.Connection issuer,UUID approval) throws java.sql.SQLException {
-        try(var st=issuer.prepareStatement("INSERT INTO pf01_authority.revocation(approval_id) VALUES(?)")) {
+        try(var st=issuer.prepareStatement("SELECT pf01_authority.revoke_approval(?)")) {
             st.setObject(1,approval);
-            assertEquals(1,st.executeUpdate());
+            try(var rows=st.executeQuery()) {
+                assertTrue(rows.next());assertEquals(approval,rows.getObject(1,UUID.class));assertFalse(rows.next());
+            }
         }
     }
 
@@ -1716,27 +1749,27 @@ class PostgreSqlCertificateRegistrationIT {
                 .setParameter("id",approval).getSingleResult()).longValue();
     }
 
-    private void publishTrustedApproval(java.sql.Connection approver,String role,
+    private void publishTrustedApproval(java.sql.Connection approver,
             DevelopmentEnrollmentApproval.IssueTokenApproval issue,UUID id,String action,long start,long end,
             String detail,Object... args) throws java.sql.SQLException {
         var b=issue.baseline();
         try(var st=approver.prepareStatement("""
-                INSERT INTO pf01_authority.approval
-                    (approval_id,runtime_role,action,binding,action_not_before,action_expires)
-                VALUES(?,to_regrole(?),?,jsonb_build_object(
+                SELECT pf01_authority.publish_approval(?,?,jsonb_build_object(
                     'admin_id',CAST(? AS uuid),'group_id',CAST(? AS uuid),
                     'server_uid',CAST(? AS bigint),'session_version',CAST(? AS bigint),
                     'notice_version',CAST(? AS bigint),'lifetime_seconds',CAST(? AS bigint),
                     'baseline_not_before',CAST(? AS bigint),'baseline_expires',CAST(? AS bigint)) ||
                 """+detail+",to_timestamp(?),to_timestamp(?))")) {
             int p=1;
-            st.setObject(p++,id);st.setString(p++,role);st.setString(p++,action);
+            st.setObject(p++,id);st.setString(p++,action);
             st.setObject(p++,b.admin());st.setObject(p++,b.group());st.setLong(p++,b.uid());
             st.setLong(p++,b.sessionVersion());st.setLong(p++,issue.noticeVersion());
             st.setLong(p++,issue.lifetimeSeconds());st.setLong(p++,b.notBefore());st.setLong(p++,b.expires());
             for(Object arg:args) st.setObject(p++,arg);
             st.setLong(p++,start);st.setLong(p,end);
-            assertEquals(1,st.executeUpdate());
+            try(var rows=st.executeQuery()) {
+                assertTrue(rows.next());assertEquals(id,rows.getObject(1,UUID.class));assertFalse(rows.next());
+            }
         }
     }
 

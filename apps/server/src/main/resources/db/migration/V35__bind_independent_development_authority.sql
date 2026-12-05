@@ -95,9 +95,9 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
               OR has_any_column_privilege(s.approver_role,c.oid,'UPDATE')
               OR has_table_privilege(current_user,c.oid,'UPDATE,DELETE,TRUNCATE,TRIGGER')
               OR has_any_column_privilege(current_user,c.oid,'UPDATE')
-              OR ((n.nspname,c.relname) NOT IN (('pf01_authority','approval'),('pf01_authority','revocation'))
-                AND has_any_column_privilege(s.approver_role,c.oid,'INSERT'))
-              OR ((n.nspname,c.relname)<>('pf01_authority','terminal')
+              OR has_any_column_privilege(s.approver_role,c.oid,'INSERT')
+              OR ((n.nspname,c.relname) NOT IN (('pf01_authority','approval'),
+                    ('pf01_authority','revocation'),('pf01_authority','terminal'))
                 AND has_any_column_privilege(current_user,c.oid,'INSERT'))))
         AND NOT EXISTS (SELECT 1 FROM pg_namespace n
           WHERE n.nspname IN ('public','pf01_authority')
@@ -115,6 +115,12 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
         AND NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
           WHERE n.nspname='pf01_authority' AND p.prosecdef
           AND p.proowner<>to_regrole(quote_ident(current_user))::oid)
+        AND (SELECT count(*)=2 AND bool_and(
+                 has_function_privilege(s.approver_role,p.oid,'EXECUTE')
+                 AND NOT has_function_privilege(s.runtime_role,p.oid,'EXECUTE'))
+             FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+             WHERE n.nspname='pf01_authority'
+               AND p.proname IN ('publish_approval','revoke_approval'))
     )
 $$;
 
@@ -447,6 +453,104 @@ BEGIN
     END LOOP;
 END;
 $pf01_policies$;
+
+
+-- The two bounded database publication operations are the independent
+-- approver's only write interface. No role identifier or SQL is supplied
+-- by a caller. The NOLOGIN arbiter needs INSERT on just the three authority
+-- tables; the approver has EXECUTE only, no direct table write privilege.
+-- Existing publication/revocation triggers still authenticate session_user.
+CREATE FUNCTION pf01_authority.publish_approval(p_id uuid,p_action text,p_binding jsonb,
+    p_start timestamptz,p_end timestamptz) RETURNS uuid
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $pf01_publish$
+DECLARE
+    s pf01_authority.scope%ROWTYPE;
+    keys text[]:=ARRAY['admin_id','group_id','server_uid','session_version','notice_version',
+                        'lifetime_seconds','baseline_not_before','baseline_expires'];
+    detail text[];
+    k text;
+    baseline_start numeric;
+    baseline_end numeric;
+    observed timestamptz:=clock_timestamp();
+BEGIN
+    SELECT * INTO s FROM pf01_authority.scope
+       WHERE approver_role=to_regrole(quote_ident(session_user))::oid;
+    IF s.runtime_role IS NULL OR NOT pf01_authority.safe_role(s.approver_role,true)
+       OR NOT pf01_authority.safe_role(s.runtime_role,true)
+       OR NOT pf01_authority.safe_role(to_regrole(quote_ident(current_user))::oid,false)
+       OR uuid_extract_version(p_id) IS DISTINCT FROM 7
+       OR jsonb_typeof(p_binding) IS DISTINCT FROM 'object'
+       OR pg_column_size(p_binding)>8192
+       OR p_start IS NULL OR p_end IS NULL
+       OR NOT isfinite(p_start) OR NOT isfinite(p_end)
+       OR p_start>observed OR p_end<=observed OR p_end<=p_start
+       OR p_end-p_start>interval '120 seconds' THEN
+        RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='independent approval publication denied';
+    END IF;
+    detail:=CASE p_action
+        WHEN 'issue' THEN ARRAY['token_verifier']
+        WHEN 'pair' THEN ARRAY['issue_approval_id','token_id','csr_sha256','spki_sha256']
+        WHEN 'review' THEN ARRAY['issue_approval_id','parent_approval_id','pair_approval_id',
+           'device_id','csr_sha256','spki_sha256','fingerprint','issuer_id','serial_number',
+           'issued_at','expires_at','credential_id']
+        WHEN 'register' THEN ARRAY['issue_approval_id','parent_approval_id','pair_approval_id',
+           'device_id','csr_sha256','spki_sha256','fingerprint','issuer_id','serial_number',
+           'issued_at','expires_at','credential_id']
+        WHEN 'activate' THEN ARRAY['issue_approval_id','parent_approval_id','pair_approval_id',
+           'device_id','csr_sha256','spki_sha256','fingerprint','issuer_id','serial_number',
+           'issued_at','expires_at','credential_id']
+        WHEN 'close' THEN ARRAY['issue_approval_id','token_id','pair_approval_id','device_id','credential_id','fingerprint']
+        ELSE NULL END;
+    IF detail IS NULL OR NOT (p_binding ?& (keys||detail))
+       OR p_binding-(keys||detail)<>'{}'::jsonb
+       OR p_binding->>'admin_id' IS DISTINCT FROM s.admin_id::text
+       OR p_binding->>'group_id' IS DISTINCT FROM s.group_id::text THEN
+        RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='independent approval binding denied';
+    END IF;
+    FOREACH k IN ARRAY ARRAY['server_uid','session_version','notice_version','lifetime_seconds',
+                             'baseline_not_before','baseline_expires'] LOOP
+        IF jsonb_typeof(p_binding->k) IS DISTINCT FROM 'number'
+           OR (p_binding->>k) !~ '^[0-9]{1,15}$' THEN
+            RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='independent approval binding denied';
+        END IF;
+    END LOOP;
+    baseline_start:=(p_binding->>'baseline_not_before')::numeric;
+    baseline_end:=(p_binding->>'baseline_expires')::numeric;
+    IF (p_binding->>'server_uid')::numeric NOT BETWEEN 1 AND 4294967294
+       OR (p_binding->>'notice_version')::numeric<1
+       OR (p_binding->>'lifetime_seconds')::numeric<>300
+       OR baseline_start>extract(epoch FROM observed)
+       OR baseline_end<=baseline_start OR baseline_end-baseline_start>900
+       OR (p_action<>'close' AND
+          (extract(epoch FROM p_start)<baseline_start OR extract(epoch FROM p_end)>baseline_end)) THEN
+        RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='independent approval binding denied';
+    END IF;
+    -- Every action-specific value is matched again to the normalized receipt
+    -- by consume(); this is a bounded publication contract, not a write grant.
+    IF p_action='issue' AND (jsonb_typeof(p_binding->'token_verifier') IS DISTINCT FROM 'string'
+          OR (p_binding->>'token_verifier') !~ '^[0-9a-f]{64}$') THEN
+        RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='independent verifier binding denied';
+    END IF;
+    INSERT INTO pf01_authority.approval(approval_id,runtime_role,action,binding,action_not_before,action_expires)
+        VALUES(p_id,s.runtime_role,p_action,p_binding,p_start,p_end);
+    RETURN p_id;
+END;
+$pf01_publish$;
+
+CREATE FUNCTION pf01_authority.revoke_approval(p_id uuid) RETURNS uuid
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $pf01_revoke$
+BEGIN
+    IF uuid_extract_version(p_id) IS DISTINCT FROM 7
+       OR NOT pf01_authority.safe_role(to_regrole(quote_ident(current_user))::oid,false)
+       OR NOT EXISTS (SELECT 1 FROM pf01_authority.scope s
+          WHERE s.approver_role=to_regrole(quote_ident(session_user))::oid
+            AND pf01_authority.safe_role(s.approver_role,true)) THEN
+        RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='independent revocation denied';
+    END IF;
+    INSERT INTO pf01_authority.revocation(approval_id) VALUES(p_id);
+    RETURN p_id;
+END;
+$pf01_revoke$;
 
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA pf01_authority FROM PUBLIC;
 -- No role provisioning or grants are included. Actual independent mode must
