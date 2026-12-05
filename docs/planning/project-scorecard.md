@@ -1,6 +1,6 @@
 # Lanveriq 工程成熟度自评（非发布许可）
 
-**ACTIVE · 2026-12-03 · `main` · 工程 71/100 · 发布 Gate 0/10 已关闭 · v0.1 NOT RELEASE READY。** 维护者自定义刻度，不是行业基准、独立审计、安全认证或上市批准。只由[唯一 G-01～G-10 发布门禁](release-gap-register.md)决定正式发行。
+**ACTIVE · 2026-12-05 · `main` · 工程 71/100 · 发布 Gate 0/10 已关闭 · v0.1 NOT RELEASE READY。** 维护者自定义刻度，不是行业基准、独立审计、安全认证或上市批准。只由[唯一 G-01～G-10 发布门禁](release-gap-register.md)决定正式发行。
 
 ## 当前评分（100 分）
 
@@ -22,7 +22,7 @@
 
 **2026-12-03 基础治理复评：** 单库/Redis/日志/目录、Gradle、Next/Orval 与私有 health（15c0289b、bd44396）CI SUCCESS，详见[目录审计](../governance/repository-layout-audit-2026-11-24.md)。不重复加分；真实共享实例、可信依赖、生产拓扑和独立签收仍缺。
 
-**PF-01 复评（2026-12-05）：** V31–V34/受限 JPA、Agent V2/GPUI、离线关闭及分层 DB-SCOPE PASS；维护者限定 V34 迁移报告 PASS、本机只读 5/5 PASS、4 NOT RUN；历史恢复 FAIL/STOP 保留。ebb3312a 6/6 SUCCESS（仅 issue 并发原型）；18a96683 Web 运行期撤回候选 8/8 SUCCESS（[helper #47464226585](https://github.com/kunlong-luo/lanveriq/actions/runs/47464226585)），非 OS 强制撤回。六动作正式可信写入、独立四端及实际授权/关闭恢复未完成。范围冻结，原分数不变；详细 SHA、CI、失败及限制见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 与[固定前版评分](https://github.com/kunlong-luo/lanveriq/blob/8e6fe9cdad1866c9202a29d47419438acdc44635/docs/planning/project-scorecard.md)。71/100、Gate 0/10 不变。
+**PF-01 复评（2026-12-05）：** V31–V34/Agent V2/GPUI/离线关闭及分层 DB-SCOPE PASS；限定本机 V34 迁移 PASS、只读 5/5 PASS、4 NOT RUN；历史 FAIL/STOP 保留。ebb3312a issue 原型 6/6、18a96683 Web 撤回候选 8/8。fdebf6a8 已提交 V35 正式事务守卫及全链测试；L1/Server/TLS/browser SUCCESS，PG18 #47467266043 FAIL（199/2）；baf1ae32 修复复验 #47467714382 PENDING。默认 target=34，未迁移宿主。可信签发准备、同角色 RLS/ACL、独立四端及实际授权/关闭仍未完，范围冻结不加分。详见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[固定前版评分](https://github.com/kunlong-luo/lanveriq/blob/85d654d04b9d268db8eadda829c65dcdad0c555a/docs/planning/project-scorecard.md)。71/100、Gate 0/10。
 
 **2026-12-02 优化规划：** 长期目标 90/100（18+14+20+14+10+14），非性能实测、非发行阈值；按 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[性能规范](../testing/strategy.md#performance)逐项取得证据。安装/安全需独立批准，当前仍 71/100。
 
