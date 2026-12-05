@@ -368,6 +368,34 @@ PF01
 - **迁移获批后（尚未获批）：** 先在临时恢复库以受审 schema/DB owner 验证 V34→V35、真实 Flyway validate、锁及旧角色兼容；仅确认后才允许单次实际 migration-only non-web 显式 target35（普通启动仍保持 target34，所有业务/issuer/Redis/远控开关 OFF）。核对 V35 唯一成功、零失败、新 authority 四表为空、原 public 业务数据不变、既有 ACL/身份/PKI 未扩大或覆盖。不得把迁移成功当作独立运行就绪；禁止 repair/clean、手工篡改 Flyway 历史或原地覆盖恢复。失败保留私有归档及诊断，停止并重新审查。
 - **独立配置另行批准：** 根据现有 V35 install_scope_policies 与同角色 PG18 测试审核具体最小列 ACL、具名旧角色兼容和无继承/成员关系的独立 LOGIN runtime、LOGIN approver、NOLOGIN arbiter；只给 arbiter 受审固定 SECURITY DEFINER 函数所有权与所需读/插入权限，临时 schema CREATE 必须撤回；审批者仅固定 publish/revoke EXECUTE，不给任意 DML；独立用户/组及运行者只见本范围，真实认证必要的 password_hash 仅在已核验精确 users RLS 后授予独立 runtime。禁止复制 CI 凭据或将测试 SQL 直接部署。真实连接、跨范围拒绝、lock-only、审计、任意宽权限/成员关系拒绝、原角色兼容及 ready() 必须分别验证；ready() 不是任意策略正确性的完整证明。后续独立 PKI、OS/checkout、TLS、实际签署/注册/关闭仍按 ACTIVE PLAN 单独授权。
 
-**集中审批/交付顺序（2026-12-05）：** 58586b0f 必需 PG18/compile/Batch A 因测试编译失败，a168ccbe 修复 CI 待验。先固定全绿功能 SHA，再单独批准本次 V34 备份、临时恢复及 V35 migration-only；角色配置、独立 OS/PKI/TLS 和业务写入分别授权，不把迁移批准扩展到 grants、签发、注册。临时恢复需保留原对象所有者与具名旧角色的 ACL/RLS 语义，不能用 --no-owner/--no-acl 的恢复结果证明权限等价；若所需角色定义不能安全隔离复现则 STOP。迁移后还须在临时恢复库验证计划使用的正常启动配置与 V35 兼容（保持业务 OFF），未通过前不得恢复写者或自行更改默认 Flyway target。故障时停止写入、保存失败状态与归档，恢复方案须另获批准；禁止自动原地覆盖、任意 OID 重绑或复用过期批准。既有 V30→V34 操作块已完成，不得直接重跑或简单替换版本号。
+**集中审批/交付顺序（2026-12-05）：** 58586b0f 必需 PG18/compile/Batch A 因测试编译失败；a168ccbe 最终 6/6 SUCCESS（PG18 #47481572362、Batch A #47481572380）。已固定功能 SHA `a168ccbea9171797566d354c38f7ff2e747185a2`；V35 源码 Git blob `d8b42c7dd8d49cde33f2bc9d6a3b489f64d7ae9e`（非归档 SHA256）。下一步单独批准本次 V34 备份、临时恢复及 V35 migration-only；角色配置、独立 OS/PKI/TLS 和业务写入分别授权，不把迁移批准扩展到 grants、签发、注册。临时恢复需保留原对象所有者与具名旧角色的 ACL/RLS 语义，不能用 --no-owner/--no-acl 的恢复结果证明权限等价；若所需角色定义不能安全隔离复现则 STOP。迁移后还须在临时恢复库验证计划使用的正常启动配置与 V35 兼容（保持业务 OFF），未通过前不得恢复写者或自行更改默认 Flyway target。故障时停止写入、保存失败状态与归档，恢复方案须另获批准；禁止自动原地覆盖、任意 OID 重绑或复用过期批准。既有 V30→V34 操作块已完成，不得直接重跑或简单替换版本号。
+
+### 本机操作交付卡（待批准；只限 V35，不是权限或签发授权）
+
+**批准范围：** 在现有单一持久数据库 lanveriq 上停止其写入端，建立私有 V34 新鲜归档并在一次性隔离 PG18.7 环境完成恢复及 V35 迁移预演；全部前置 PASS 后，才可使用同一受审 jar/迁移身份执行一次实际 V34→V35。保留原 Agent SQLite、身份、证书、Caddy 与其他项目数据库；不安装软件、不改变信任、不建立持久第二库、不授予角色权限。任一 STOP 不自动续跑，实际恢复覆盖/角色配置另行批准。
+
+| 顺序 | 具体操作及证据 | 拒绝条件 |
+| --- | --- | --- |
+| 1. 固定源和停写 | 审核 clean main 与功能 SHA 的 apps/server 无差异；git hash-object 核对 V35 blob；沿用 Java25/Gradle bootJar 与已有私有 Docker socket。停止仅 Lanveriq 的 Web/Server/Agent 写入会话，独立核验 PG18.7、127.0.0.1 绑定、实际 DB/schema owner、Flyway V34 唯一成功/零失败、authority schema 不存在。已有只读报告不必另行重复，必要检查纳入同一备份窗口。 | 未知写者、非预期版本/镜像、原工作树变更、角色或权限范围不清。 |
+| 2. 新鲜归档 | umask 077、全新私有目录；原生 pg_dump -Fc，记录 pg_restore --list 与 sha256sum；同时保留全 public 行内容摘要、schema/sequence/owner、数据库/对象/列 ACL、角色属性和成员关系、16 表 RLS/策略及 trigger 基线。以 pg_roles 等无密码目录核对本库 owner/ACL 依赖角色；不导出共享集群所有角色密码，不把私有元数据发给聊天或 CI。 | 归档/摘要不完整、存在不明对象/角色/外部依赖、无法维持停写。 |
+| 3. 隔离恢复 | 沿用现有同镜像、network none、无宿主数据挂载的临时恢复容器，从 template0 建库。由审核者按第2步具名角色依赖在临时实例复现所需角色属性与成员关系；密码独立生成且仅临时使用；明确核对数据库 owner、数据库级 ACL 与对象 ACL（不使用 --no-owner/--no-acl 作为权限等价证明），pg_restore --exit-on-error --single-transaction；逐项比对 V34 schema、行、序列、所有权、ACL、RLS、角色语义及原普通角色可用性。 | 无法安全复现所需角色或任何差异；不能以数量一致替代完整语义。 |
+| 4. 隔离迁移预演 | 使用同一已审查 jar、临时 schema/DB owner、非 Web 启动、显式 target35。临时 Java 执行端须只连接恢复库（可用已审核本地 Java25 OCI 镜像加入临时 PG 容器网络命名空间、只读 jar 挂载、无宿主配置/密钥挂载；无合适环境则 STOP）。实际 Flyway validate、V35唯一成功、authority四表空、原业务行/ACL/序列一致；检查新增 trigger、迁移锁等待与耗时，以及既有正常启动配置兼容性，业务均 OFF。 | 任何失败、超时、已有角色语义改变、默认 target34 的启动兼容性未验证。 |
+| 5. 持久库单次迁移 | 重新核验停写、V34、归档及当前完整逻辑基线一致；在受审本机非 Web jar 使用明确已核验 owner、仅显式 target35；不把密码置于 argv/Git/聊天，不修改默认配置。执行后核对相同 V35/四表/业务行/ACL/序列/trigger 证据，原身份/PKI/SQLite 未操作；尚不恢复写者。 | 任何异常保留归档、私有日志和实际 Flyway 状态；不得 repair/clean、手改历史、自动重试或原地覆盖。 |
+| 6. 交接 | 仅报告各阶段 PASS/STOP、V34/V35/失败数、原业务与权限是否一致、临时环境清理及原身份保护结论；不提供敏感值。下一批才审批实际最小权限、独立运行身份和 TLS 材料。 | 任一阶段 NOT RUN/FAIL 不标迁移 PASS 或 PF-01 DONE。 |
+
+已有 V30→V34 命令块只保留历史，不能简单替换版本。新鲜归档原生入口（仅批准且确认停写、实际容器和访问身份后，以下为操作片段，不是完整执行脚本）：
+
+```bash
+umask 077
+work=$(mktemp -d "${XDG_STATE_HOME:-$HOME/.local/state}/lanveriq-pf01-v35.XXXXXXXX")
+/usr/bin/docker --host unix:///var/run/docker.sock exec \
+  -e 'PGOPTIONS=-c default_transaction_read_only=on -c lock_timeout=1000' \
+  spark-postgres pg_dump -w -U root -d lanveriq --format=custom >"$work/lanveriq-v34.dump"
+/usr/bin/docker --host unix:///var/run/docker.sock exec -i spark-postgres \
+  pg_restore --list <"$work/lanveriq-v34.dump" >"$work/archive.toc"
+(cd "$work" && sha256sum lanveriq-v34.dump >lanveriq-v34.dump.sha256 && sha256sum -c lanveriq-v34.dump.sha256)
+```
+
+使用上述片段前确认 XDG state 父目录为可信的绝对私有路径且存在、spark-postgres/root 与现有实际环境匹配；每条命令失败立即停止，归档不可覆盖。归档生成不代表可恢复。第4/5步沿用既有原应用入口的 flags：spring.profiles.active=dev、spring.config.location=classpath:/application.yml、spring.main.web-application-type=none、spring.main.keep-alive=false、spring.flyway.enabled=true、spring.flyway.target=35、spring.flyway.group=true、clean-disabled=true、baseline-on-migrate=false、out-of-order=false、validate-on-migrate=true、spring.sql.init.mode=never、spring.jpa.hibernate.ddl-auto=validate；显式关闭全部业务、issuer、Redis/远控并设置有界 lock_timeout/statement_timeout。实际 JDBC 地址、登录角色及隔离 Java 启动方式以第1/3步确认的环境为准，不凭猜测提供可直接写入的宿主命令。此处不声称执行了迁移或恢复。
 
 当前仍 PF-01 BLOCKED，G-05 FROZEN，PF-02 未开始；生产及正式发行 OFF。未执行宿主写入。
