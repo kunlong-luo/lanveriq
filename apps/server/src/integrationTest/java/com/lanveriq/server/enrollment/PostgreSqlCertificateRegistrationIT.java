@@ -1947,7 +1947,8 @@ class PostgreSqlCertificateRegistrationIT {
     @Test
     void independentIssuerAuthorizationMustComeFromSeparateDatabasePrincipal() throws Exception {
         // Disposable PG18 prototype, not deployment DDL or a complete RLS role.
-        String runtime="pf01_authority_runtime", approver="pf01_authority_approver";
+        String runtime="pf01_authority_runtime", approver="pf01_authority_approver",
+                arbiter="pf01_authority_arbiter";
         String runtimePassword="synthetic-runtime-"+UUID.randomUUID();
         String approverPassword="synthetic-approver-"+UUID.randomUUID();
         String schema="pf01_authority_test";
@@ -1981,15 +1982,45 @@ class PostgreSqlCertificateRegistrationIT {
                     RETURN NEW;
                 END;
                 """;
+        // The first committed terminal decision wins. The unique index
+        // arbitrates across snapshots, not a caller-controlled session flag.
+        // The definer has only INSERT on the terminal table, never business DML.
+        String terminalBody="""
+                BEGIN
+                    IF TG_TABLE_SCHEMA='public' AND TG_TABLE_NAME='development_enrollment_issue_receipts' THEN
+                        INSERT INTO pf01_authority_test.terminal_issue(approval_id,decision)
+                            VALUES(NEW.approval_id,'consume');
+                        IF NEW.action_expires<=clock_timestamp() OR NEW.baseline_expires<=clock_timestamp() THEN
+                            RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='approval expired during arbitration';
+                        END IF;
+                    ELSIF TG_TABLE_SCHEMA='pf01_authority_test' AND TG_TABLE_NAME='revoked_issue' THEN
+                        INSERT INTO pf01_authority_test.terminal_issue(approval_id,decision)
+                            VALUES(NEW.approval_id,'revoke');
+                    ELSE
+                        RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='unexpected approval decision source';
+                    END IF;
+                    RETURN NEW;
+                END;
+                """;
         transaction().executeWithoutResult(ignored->{
             for(String sql:List.of(
                     "CREATE ROLE "+runtime+" LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '"+runtimePassword+"'",
                     "CREATE ROLE "+approver+" LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '"+approverPassword+"'",
+                    "CREATE ROLE "+arbiter+" NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS",
                     "CREATE SCHEMA "+schema,
                     "REVOKE ALL ON SCHEMA "+schema+" FROM PUBLIC",
                     "CREATE TABLE "+schema+".approved_issue (approval_id uuid PRIMARY KEY, actor uuid NOT NULL, device_group uuid NOT NULL, notice bigint NOT NULL, server_uid bigint NOT NULL, session_version bigint NOT NULL, lifetime_seconds bigint NOT NULL, baseline_not_before timestamptz NOT NULL, baseline_expires timestamptz NOT NULL, action_not_before timestamptz NOT NULL, action_expires timestamptz NOT NULL, verifier bytea NOT NULL)",
                     "CREATE TABLE "+schema+".revoked_issue (approval_id uuid PRIMARY KEY REFERENCES "+schema+".approved_issue(approval_id))",
-                    "REVOKE ALL ON "+schema+".approved_issue,"+schema+".revoked_issue FROM PUBLIC",
+                    "CREATE TABLE "+schema+".terminal_issue (approval_id uuid PRIMARY KEY REFERENCES "+schema+".approved_issue(approval_id), decision text NOT NULL CHECK (decision IN ('consume','revoke')))",
+                    "REVOKE ALL ON "+schema+".approved_issue,"+schema+".revoked_issue,"+schema+".terminal_issue FROM PUBLIC",
+                    "GRANT USAGE,CREATE ON SCHEMA "+schema+" TO "+arbiter,
+                    "GRANT INSERT ON "+schema+".terminal_issue TO "+arbiter,
+                    "CREATE FUNCTION "+schema+".decide_issue() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS '"+terminalBody.replace("'","''")+"'",
+                    "REVOKE ALL ON FUNCTION "+schema+".decide_issue() FROM PUBLIC",
+                    "ALTER FUNCTION "+schema+".decide_issue() OWNER TO "+arbiter,
+                    "REVOKE CREATE ON SCHEMA "+schema+" FROM "+arbiter,
+                    "CREATE TRIGGER pf01_authority_test_terminal BEFORE INSERT ON public.development_enrollment_issue_receipts FOR EACH ROW EXECUTE FUNCTION "+schema+".decide_issue()",
+                    "CREATE TRIGGER pf01_authority_test_revoke BEFORE INSERT ON "+schema+".revoked_issue FOR EACH ROW EXECUTE FUNCTION "+schema+".decide_issue()",
                     "GRANT USAGE ON SCHEMA "+schema+" TO "+runtime+","+approver,
                     "GRANT INSERT ON "+schema+".approved_issue,"+schema+".revoked_issue TO "+approver,
                     "GRANT SELECT ON "+schema+".approved_issue,"+schema+".revoked_issue TO "+runtime,
@@ -2022,6 +2053,9 @@ class PostgreSqlCertificateRegistrationIT {
                         "DELETE FROM "+schema+".approved_issue",
                         "INSERT INTO "+schema+".revoked_issue VALUES ('"+approval+"')",
                         "DELETE FROM "+schema+".revoked_issue",
+                        "INSERT INTO "+schema+".terminal_issue VALUES ('"+approval+"','consume')",
+                        "UPDATE "+schema+".terminal_issue SET decision='revoke'",
+                        "SET ROLE "+arbiter,
                         "SET ROLE "+approver,
                         "ALTER TABLE public.development_enrollment_issue_receipts DISABLE TRIGGER pf01_authority_test_guard")) {
                     assertEquals("42501",assertThrows(java.sql.SQLException.class,()->st.execute(denied)).getSQLState(),denied);
@@ -2038,9 +2072,12 @@ class PostgreSqlCertificateRegistrationIT {
                 st.executeUpdate("INSERT INTO "+schema+".revoked_issue VALUES ('"+revoked.approvalId()+"')");
                 assertEquals("42501",assertThrows(java.sql.SQLException.class,
                         ()->st.executeUpdate("DELETE FROM "+schema+".revoked_issue")).getSQLState());
+                assertEquals("42501",assertThrows(java.sql.SQLException.class,
+                        ()->st.executeUpdate("INSERT INTO "+schema+".terminal_issue VALUES ('"+approval+"','consume')")).getSQLState());
+                assertEquals("42501",assertThrows(java.sql.SQLException.class,
+                        ()->st.execute("SET ROLE "+arbiter)).getSQLState());
             }
-            // Committed revocation only; a concurrent revoke/consume race is
-            // not resolved by this prototype's snapshot-based guard.
+            // Committed revocation, tuple mismatch and expiry remain denied.
             assertEquals("42501",assertThrows(java.sql.SQLException.class,
                     ()->submitAuthorityIssue(db,a,a.baseline().uid()+1,verifier)).getSQLState());
             assertEquals("42501",assertThrows(java.sql.SQLException.class,
@@ -2053,7 +2090,65 @@ class PostgreSqlCertificateRegistrationIT {
             assertEquals(0L,developmentIssueCount(approval));
             assertEquals(0L,developmentGroupTokenCount(group));
 
-            UUID token=submitAuthorityIssue(db,a,a.baseline().uid(),verifier);
+            // Reuse the existing real JDBC connections. Two overlapping
+            // transactions with a bounded lock timeout demonstrate actual
+            // unique-index contention in both directions, without sleeps or
+            // a thread scheduling assumption. Retry is test-only.
+            db.setTransactionIsolation(java.sql.Connection.TRANSACTION_READ_COMMITTED);
+            issuer.setAutoCommit(false);
+            try(var s=db.createStatement()){s.execute("SET lock_timeout='500ms'");}
+            db.commit();
+            try(var s=issuer.createStatement()){s.execute("SET lock_timeout='500ms'");}
+            issuer.commit();
+
+            var revokeFirst=persistableIssue(createEmptyDevelopmentScope(),developmentApprovalId());
+            String revokeVerifier="f3".repeat(32);
+            publishAuthorityIssue(issuer,revokeFirst,revokeVerifier);
+            issuer.commit();
+            stageAuthorityRevocation(issuer,revokeFirst.approvalId());
+            assertEquals("55P03",assertThrows(java.sql.SQLException.class,
+                    ()->submitAuthorityIssue(db,revokeFirst,revokeFirst.baseline().uid(),revokeVerifier)).getSQLState());
+            issuer.commit();
+            assertEquals("42501",assertThrows(java.sql.SQLException.class,
+                    ()->submitAuthorityIssue(db,revokeFirst,revokeFirst.baseline().uid(),revokeVerifier)).getSQLState());
+            assertEquals(0L,developmentGroupTokenCount(revokeFirst.baseline().group()));
+            assertEquals(0L,developmentIssueCount(revokeFirst.approvalId()));
+
+            var rollbackFirst=persistableIssue(createEmptyDevelopmentScope(),developmentApprovalId());
+            String rollbackVerifier="f4".repeat(32);
+            publishAuthorityIssue(issuer,rollbackFirst,rollbackVerifier);
+            issuer.commit();
+            stageAuthorityIssue(db,rollbackFirst,rollbackFirst.baseline().uid(),rollbackVerifier);
+            try {
+                assertEquals("55P03",assertThrows(java.sql.SQLException.class,
+                        ()->stageAuthorityRevocation(issuer,rollbackFirst.approvalId())).getSQLState());
+            } finally {issuer.rollback();db.rollback();}
+            assertEquals(0L,developmentIssueCount(rollbackFirst.approvalId()));
+            assertEquals(0L,authorityTerminalCount(rollbackFirst.approvalId(),"consume"));
+            stageAuthorityRevocation(issuer,rollbackFirst.approvalId());
+            issuer.commit();
+            assertEquals("42501",assertThrows(java.sql.SQLException.class,
+                    ()->submitAuthorityIssue(db,rollbackFirst,rollbackFirst.baseline().uid(),rollbackVerifier)).getSQLState());
+
+            // Consume first: a racing revoke cannot win the same decision.
+            // Once committed, reduction of authority must use a separate
+            // close action rather than rewriting the issuance outcome.
+            UUID token=stageAuthorityIssue(db,a,a.baseline().uid(),verifier);
+            try {
+                assertEquals("55P03",assertThrows(java.sql.SQLException.class,
+                        ()->stageAuthorityRevocation(issuer,approval)).getSQLState());
+            } finally {issuer.rollback();}
+            db.commit();
+            try {
+                assertEquals("23505",assertThrows(java.sql.SQLException.class,
+                        ()->stageAuthorityRevocation(issuer,approval)).getSQLState());
+            } finally {issuer.rollback();}
+            assertEquals(1L,authorityTerminalCount(approval,"consume"));
+            assertEquals(0L,authorityTerminalCount(approval,"revoke"));
+            assertEquals(1L,authorityTerminalCount(revokeFirst.approvalId(),"revoke"));
+            assertEquals(1L,authorityTerminalCount(rollbackFirst.approvalId(),"revoke"));
+            assertEquals(1L,authorityTerminalCount(revoked.approvalId(),"revoke"));
+            assertEquals(0L,authorityTerminalCount(expired.approvalId(),"consume"));
             assertEquals(1L,developmentIssueCount(approval));
             assertEquals(1L,developmentGroupTokenCount(group));
             assertEquals(1L,((Number)manager.createNativeQuery("""
@@ -2066,8 +2161,9 @@ class PostgreSqlCertificateRegistrationIT {
         } finally {
             transaction().executeWithoutResult(ignored->{
                 manager.createNativeQuery("DROP TRIGGER pf01_authority_test_guard ON public.development_enrollment_issue_receipts").executeUpdate();
+                manager.createNativeQuery("DROP TRIGGER pf01_authority_test_terminal ON public.development_enrollment_issue_receipts").executeUpdate();
                 manager.createNativeQuery("DROP SCHEMA "+schema+" CASCADE").executeUpdate();
-                for(String role:List.of(runtime,approver)){
+                for(String role:List.of(runtime,approver,arbiter)){
                     manager.createNativeQuery("DROP OWNED BY "+role).executeUpdate();
                     manager.createNativeQuery("DROP ROLE "+role).executeUpdate();
                 }
@@ -2094,6 +2190,28 @@ class PostgreSqlCertificateRegistrationIT {
     private UUID submitAuthorityIssue(java.sql.Connection db,DevelopmentEnrollmentApproval.IssueTokenApproval a,
             long uid,String verifier) throws java.sql.SQLException {
         try {
+            UUID token=stageAuthorityIssue(db,a,uid,verifier);
+            db.commit();
+            return token;
+        } finally {db.rollback();}
+    }
+
+    private void stageAuthorityRevocation(java.sql.Connection issuer,UUID approval) throws java.sql.SQLException {
+        try(var st=issuer.prepareStatement("INSERT INTO pf01_authority_test.revoked_issue(approval_id) VALUES(?)")){
+            st.setObject(1,approval);
+            assertEquals(1,st.executeUpdate());
+        }
+    }
+
+    private long authorityTerminalCount(UUID approval,String decision) {
+        return ((Number)manager.createNativeQuery("""
+                SELECT count(*) FROM pf01_authority_test.terminal_issue
+                WHERE approval_id=:approval AND decision=:decision
+                """).setParameter("approval",approval).setParameter("decision",decision).getSingleResult()).longValue();
+    }
+
+    private UUID stageAuthorityIssue(java.sql.Connection db,DevelopmentEnrollmentApproval.IssueTokenApproval a,
+            long uid,String verifier) throws java.sql.SQLException {
             UUID token;
             try(var st=db.prepareStatement("""
                     INSERT INTO public.enrollment_tokens
@@ -2117,9 +2235,7 @@ class PostgreSqlCertificateRegistrationIT {
                 st.setLong(10,a.baseline().expires());st.setLong(11,a.notBefore());st.setLong(12,a.expires());
                 assertEquals(1,st.executeUpdate());
             }
-            db.commit();
             return token;
-        } finally {db.rollback();}
     }
 
     private void rejectDevelopmentScopeMutation(UUID actor, UUID group, Runnable mutation) {
