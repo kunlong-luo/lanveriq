@@ -871,3 +871,244 @@ host ... all 覆盖 IPv4/IPv6（含非 SSL），不使用 hostssl 假称 TLS 可
 操作前记录私有基线（原账号/组/权限、原身份/SQLite/PKI存在及保护摘要、旧服务与 HBA 管理路径；不输出秘密，不读取旧私钥内容）；只记录本次新建精确账号UID/GID/路径与变更清单。执行中失败立即停止，不自动重试，不改原文件/原用户，不停止共享PostgreSQL/Redis。尚无业务时只关闭本次候选使用/登录并保留新目录证据，若需删除仅可在单独批准且确认该身份没有进程/数据/绑定/审批/持久资源后按精确UID/路径执行；禁止 userdel -r、递归清理未知HOME、UID重用或清除历史。已修改HBA仅按G1恢复本次确证原文件/加载，不能把OS用户删除视为HBA回退。已有后续业务时须先按既有close/共同撤回/停止精确unit与凭据封存，保留不可变DB scope及历史，验证原环境不变后才考虑收尾。不以本方案授权卸载、安装或生产。
 
 方案审查完成；实际 OS 账号/组/目录、身份权限及 peer 证明、HBA备份/修改/reload、真实DB身份与PKI/TLS、图形会话、四端/close均 NOT RUN。当前 LOCAL_INDEPENDENT_OS_PREPARATION_APPROVAL（HBA 已授权待前置）；下一步仅请求一次上述有限身份准备授权。工程评分71/100（性能3/10），无新增性能或独立验收证据，PF-01 BLOCKED，G-05 FROZEN，PF-02未开始，生产/正式发行OFF。
+
+### I. 已批准独立 OS 集中准备的本机执行入口（2026-12-05）
+
+维护者本次明确授权复用合格专用身份或仅创建缺失的至多四个非root账户、私有主组、空 HOME/XDG 通用目录及核实权限、原身份保护、实际TCP来源；全部前置通过才继续既有 G1 HBA 授权。不得创建 DB角色/业务账号、GRANT/RLS、签发注册、覆盖Agent、启动业务。dce317db 最终4/4 SUCCESS（docs #47511700249、RD-2 #47511700267、Next #47511700312、preview #47511700244）。不重复 V35 迁移/恢复或完整 ACL 报告。
+
+**执行前提与限制：** 由本机维护者审阅固定提交中下方完整操作块后执行，不从可变远程地址执行root脚本、不把整个checkout交给root。仅固定 Python 输入/系统工具使用已存在 sudo；非root wrapper、私有本机日志。选择 Ubuntu/Pop!_OS 现有 useradd 的普通静态UID、锁定密码及 nologin（Agent图形登录以后另批）、无 skeleton/额外组/sub-ID/邮件默认/自动服务；未核实 useradd 默认值或 hooks 则 STOP，不为此更改系统默认配置。复用只接受四个具名、锁定、无运行进程、私有组与空通用目录的已有账户；其他现有专用身份需要具名映射审查，不直接改旧账号。先检查全部冲突，再创建；发生部分成功保留，不自动 userdel/chown旧目录。采用 [Ubuntu 24.04 useradd](https://manpages.ubuntu.com/manpages/noble/man8/useradd.8.html) 与 [setpriv](https://man7.org/linux/man-pages/man1/setpriv.1.html) 现成工具，不新增工具文件。执行前保持普通业务写者停止。
+
+下方实际创建入口只做授权 OS 资源准备，并在真实 Server/Approver UID 下以短暂无认证 TCP 握手观察容器实际 peer。使用现有 spark-postgres，V35/空 authority/候选 DB 角色0/本库其他客户端0及 HBA 文件摘要只做窄范围不变核对；原账号/组逐项比对、已知旧路径只比较元数据而非读取私钥或完整数据库。私有报告保存真实新UID/GID、peer CIDR；终端过滤 PRIVATE 行，不传原日志。权限筛选只检查实际 sudo 列表、私有组、NoNewPrivs/能力、已知 Docker/旧路径等，**不是完整 Polkit、任意 ACL、其他 socket/旧trust不可达或独立人员保管证明**。独立保管主体尚未确认，且实际 HBA 管理/挂载与旧trust完整隔离仍缺证据，因此本次可执行块固定不写 HBA；不得将 TCP peer 非 loopback 当作独立认证或全部前置通过。待真实报告与受控管理员确认后继续已经批准的 G1，不重新请求同一授权。脚本未在维护者主机执行，失败保留证据，仅发 PASS/STOP，不盲目重复。
+
+```bash
+# PF01_OS_PREPARE_BEGIN
+set -Eeuo pipefail
+umask 077
+[[ $(id -u) != 0 && ! -v CI && ! -v GITHUB_ACTIONS ]]
+[[ $(git branch --show-current) == main ]]
+[[ -z $(git --no-optional-locks status --porcelain=v1 --untracked-files=normal) ]]
+[[ $(git hash-object apps/server/src/main/resources/db/migration/V35__bind_independent_development_authority.sql) == d8b42c7dd8d49cde33f2bc9d6a3b489f64d7ae9e ]]
+state_root="${XDG_STATE_HOME:-$HOME/.local/state}"
+[[ -d $state_root && ! -L $state_root && -O $state_root && $(realpath -e "$state_root") == "$state_root" ]]
+work=$(mktemp -d "$state_root/lanveriq-pf01-os.XXXXXXXX")
+echo 'Private operation evidence retained in the existing XDG state directory.'
+sudo -v </dev/tty
+# Fixed reviewed Python input only; no repository code imported or run as root.
+sudo -n /usr/bin/python3 -I - <<'PY' | tee "$work/report.log" | sed '/^PRIVATE:/d'
+import grp, ipaddress, os, pathlib, pwd, re, stat, struct, subprocess, sys
+P=pathlib.Path
+stage="preflight"
+names=("lanveriq-pf01-server","lanveriq-pf01-web","lanveriq-pf01-agent","lanveriq-pf01-approver")
+labels=("SERVER","WEB","AGENT_GPUI","APPROVER")
+dirs=(".config",".local",".local/share",".local/state",".cache")
+env={"PATH":"/usr/sbin:/usr/bin:/sbin:/bin","LANG":"C","LC_ALL":"C","HOME":"/root"}
+def require(ok,reason):
+    if not ok: raise RuntimeError(reason)
+def run(args,timeout=20,check=True):
+    return subprocess.run(args,env=env,cwd="/",stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE,text=True,timeout=timeout,check=check)
+def emit(s): print(s,flush=True)
+def exists(p): return os.path.lexists(p)
+def local_rows(path):
+    return {s.split(":",1)[0]:s for s in P(path).read_text().splitlines() if s and not s.startswith("#")}
+def metadata(p):
+    try:
+        s=p.lstat()
+        return (s.st_dev,s.st_ino,s.st_uid,s.st_gid,s.st_mode,s.st_size,s.st_mtime_ns,s.st_ctime_ns)
+    except FileNotFoundError: return None
+def private_dir(p,u):
+    s=p.lstat()
+    return stat.S_ISDIR(s.st_mode) and s.st_uid==u.pw_uid and s.st_gid==u.pw_gid and stat.S_IMODE(s.st_mode)==0o700
+def account(name):
+    try: return pwd.getpwnam(name)
+    except KeyError: return None
+def group(name):
+    try: return grp.getgrnam(name)
+    except KeyError: return None
+def no_processes(uid):
+    for p in P("/proc").iterdir():
+        if not p.name.isdecimal(): continue
+        try:
+            line=next(x for x in (p/"status").read_text().splitlines() if x.startswith("Uid:"))
+            if uid in map(int,line.split()[1:]): return False
+        except (FileNotFoundError,ProcessLookupError,StopIteration): continue
+    return True
+def validate_account(name,u):
+    require(name in local_rows("/etc/passwd") and name in local_rows("/etc/group"),"NONLOCAL_ACCOUNT")
+    require(u.pw_uid!=0 and u.pw_uid!=operator.pw_uid and u.pw_gid!=0,"UID_GID")
+    require(u.pw_dir=="/home/"+name and u.pw_shell=="/usr/sbin/nologin","ACCOUNT_PROFILE")
+    g=group(name)
+    require(g and g.gr_gid==u.pw_gid and not g.gr_mem,"PRIVATE_GROUP")
+    require(set(os.getgrouplist(name,u.pw_gid))=={u.pw_gid},"SUPPLEMENTARY_GROUP")
+    require(sum(x.pw_uid==u.pw_uid for x in pwd.getpwall())==1 and
+            sum(x.pw_gid==u.pw_gid for x in pwd.getpwall())==1,"SHARED_ID")
+    status=run(["/usr/bin/passwd","-S",name]).stdout.split()
+    require(len(status)>1 and status[0]==name and status[1]=="L","PASSWORD_NOT_LOCKED")
+    require(no_processes(u.pw_uid) and not exists(P("/var/lib/systemd/linger")/name),"ACTIVE_OR_LINGER")
+    for f in ("/etc/subuid","/etc/subgid"):
+        if P(f).exists():
+            require(not any(x.split(":",1)[0] in (name,str(u.pw_uid)) for x in P(f).read_text().splitlines()),"SUBORDINATE_ID")
+    sudo=run(["/usr/bin/sudo","-n","-l","-U",name],check=False)
+    require(sudo.returncode==1 and re.search(r"User "+re.escape(name)+r" is not allowed to run sudo on ",sudo.stdout+sudo.stderr),"SUDO_POLICY_NOT_PROVEN_DENIED")
+    home=P(u.pw_dir)
+    if exists(home):
+        require(private_dir(home,u),"EXISTING_HOME_METADATA")
+        allowed={P(d) for d in dirs}
+        # No other preexisting resources, files or symlinks are adopted.
+        for root,children,files in os.walk(home,followlinks=False):
+            require(not files,"EXISTING_HOME_NOT_EMPTY")
+            for child in children:
+                p=P(root)/child
+                require(p.relative_to(home) in allowed and private_dir(p,u),"EXISTING_HOME_CONTENT")
+    return u
+def as_user(u,code,*args):
+    return ["/usr/bin/setpriv","--reuid="+str(u.pw_uid),"--regid="+str(u.pw_gid),
+            "--clear-groups","--inh-caps=-all","--ambient-caps=-all","--bounding-set=-all",
+            "--no-new-privs","/usr/bin/python3","-I","-c",code,*map(str,args)]
+def docker(*args):
+    return run(["/usr/bin/docker","--host","unix:///var/run/docker.sock",*args]).stdout.strip()
+def db():
+    # Narrow unchanged V35/HBA/absence-of-candidates guard, not a new backup.
+    q="""SELECT current_setting('server_version_num')||'|'||
+    (SELECT max(version::int) FROM public.flyway_schema_history)||'|'||
+    (SELECT count(*) FROM public.flyway_schema_history WHERE NOT success)||'|'||
+    (SELECT count(*) FROM public.flyway_schema_history WHERE version='35' AND success)||'|'||
+    (SELECT count(*) FROM pf01_authority.scope)||'|'||(SELECT count(*) FROM pf01_authority.approval)||'|'||
+    (SELECT count(*) FROM pf01_authority.revocation)||'|'||(SELECT count(*) FROM pf01_authority.terminal)||'|'||
+    (SELECT count(*) FROM pg_roles WHERE rolname IN ('pf01_runtime','pf01_approver','pf01_arbiter'))||'|'||
+    (SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND backend_type='client backend' AND pid<>pg_backend_pid())||'|'||
+    encode(sha256(pg_read_binary_file(current_setting('hba_file'))),'hex')"""
+    require(docker("inspect","-f","{{.Name}}|{{.State.Running}}",cid)=="/spark-postgres|true","CONTAINER_CHANGED")
+    r=docker("exec","-e","PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=5000",
+             cid,"psql","-X","-w","-qAt","-v","ON_ERROR_STOP=1","-U","root","-d","lanveriq","-c",q)
+    require(re.fullmatch(r"180007\|35\|0\|1\|0\|0\|0\|0\|0\|0\|[a-f0-9]{64}",r),"V35_OR_HBA_BASELINE")
+    return r
+def connections():
+    result=set()
+    for path in ("/proc/net/tcp","/proc/net/tcp6"):
+        for line in docker("exec",cid,"cat",path).splitlines()[1:]:
+            f=line.split()
+            if len(f)<10 or f[3]!="01" or f[1].split(":")[1].upper()!="1538": continue
+            remote,port=f[2].split(":")
+            b=b"".join(struct.pack("=I",int(remote[i:i+8],16)) for i in range(0,len(remote),8))
+            ip=ipaddress.ip_address(b)
+            if isinstance(ip,ipaddress.IPv6Address) and ip.ipv4_mapped: ip=ip.ipv4_mapped
+            result.add((str(ip),int(port,16),f[9]))
+    return result
+try:
+    require(os.geteuid()==0 and int(os.environ.get("SUDO_UID","0"))>0,"TRUSTED_OPERATOR")
+    operator=pwd.getpwuid(int(os.environ["SUDO_UID"]))
+    os.chdir("/")
+    os.umask(0o077)
+    parent=P("/home").lstat()
+    require(stat.S_ISDIR(parent.st_mode) and parent.st_uid==0 and not parent.st_mode&0o022,"HOME_PARENT")
+    for tool in ("/usr/sbin/useradd","/usr/sbin/nologin","/usr/bin/passwd","/usr/bin/sudo","/usr/bin/setpriv","/usr/bin/docker"):
+        require(P(tool).is_file() and P(tool).stat().st_uid==0 and not P(tool).stat().st_mode&0o022,"SYSTEM_TOOL")
+    cid=docker("inspect","-f","{{.Id}}","spark-postgres")
+    require(re.fullmatch("[a-f0-9]{64}",cid) and docker("port",cid,"5432/tcp")=="127.0.0.1:5432","DATABASE_TARGET")
+    original_db=db()
+    old_passwd=local_rows("/etc/passwd")
+    old_group=local_rows("/etc/group")
+    old_home=P(operator.pw_dir)
+    protected=[old_home/x for x in (".config/lanveriq",".local/share/lanveriq",".local/state/lanveriq",
+        ".pgpass",".docker",".ssh",".config/lanveriq/agent/device-identity.pem",
+        ".local/share/lanveriq/pki/agent-identity.pem")]
+    protected += [P(x) for x in ("/etc/lanveriq-agent","/etc/lanveriq-server","/etc/lanveriq-web","/etc/caddy","/usr/bin/lanveriq-agent")]
+    baseline={str(p):metadata(p) for p in protected}
+    # All conflicts checked before first account creation.
+    stage="identity_conflict_review"
+    missing=[]
+    for name in names:
+        u=account(name)
+        if u is None:
+            require(group(name) is None and not exists(P("/home")/name),"NAME_OR_HOME_COLLISION")
+            missing.append(name)
+        else:
+            validate_account(name,u)
+    if missing:
+        defaults=run(["/usr/sbin/useradd","-D"]).stdout
+        require(re.search(r"(?m)^CREATE_MAIL_SPOOL=no$",defaults),"USERADD_MAIL_DEFAULT")
+        for hook in (P("/etc/shadow-maint/useradd-pre.d"),P("/etc/shadow-maint/useradd-post.d")):
+            require(not hook.exists() or not any(hook.iterdir()),"USERADD_HOOK_REVIEW")
+    emit("PASS: candidate names, unchanged V35 and no active candidate identity")
+    stage="account_creation"
+    for name,label in zip(names,labels):
+        if name in missing:
+            # Normal static UID; no skeleton, mail spool, sub-ID delegation,
+            # password/SSH login, extra groups or login log initialization.
+            run(["/usr/sbin/useradd","-M","-U","-l","-d","/home/"+name,"-s","/usr/sbin/nologin",
+                 "-p","!","-K","SUB_UID_COUNT=0","-K","SUB_GID_COUNT=0",name])
+            emit(label+"_ACCOUNT=CREATED_LOCKED")
+        else:
+            emit(label+"_ACCOUNT=REUSED_LOCKED")
+        u=validate_account(name,account(name))
+        home=P(u.pw_dir)
+        if not exists(home):
+            home.mkdir(mode=0o700)
+            os.chown(home,u.pw_uid,u.pw_gid)
+        require(private_dir(home,u),"HOME_METADATA")
+        # Create only absent generic directories under the unprivileged UID.
+        run(as_user(u,"import pathlib,sys,os; os.umask(0o077); h=pathlib.Path(sys.argv[1]); [(h/d).mkdir(mode=0o700,exist_ok=True) for d in sys.argv[2:]]",home,*dirs))
+        validate_account(name,u)
+        require(all(private_dir(home/d,u) for d in dirs),"XDG_METADATA")
+        emit("PRIVATE:"+label+"_UID_GID="+str(u.pw_uid)+":"+str(u.pw_gid))
+        emit(label+"_HOME_XDG=PASS")
+    stage="permission_screen"
+    # No privileged operations as the candidate; inspect effective access
+    # to existing management sockets and old identity locations only.
+    probe="""import os, pathlib, stat, sys
+s=dict(x.split(':',1) for x in pathlib.Path('/proc/self/status').read_text().splitlines() if ':' in x)
+if s['NoNewPrivs'].strip()!='1' or any(int(s[k].strip(),16) for k in ('CapInh','CapPrm','CapEff','CapAmb')): sys.exit(2)
+for p in sys.argv[1:]:
+    try: st=os.stat(p)
+    except (FileNotFoundError,PermissionError): continue
+    if stat.S_ISSOCK(st.st_mode):
+        if os.access(p,os.W_OK,effective_ids=True): sys.exit(3)
+    elif stat.S_ISDIR(st.st_mode):
+        if os.access(p,os.X_OK,effective_ids=True): sys.exit(4)
+    elif os.access(p,os.R_OK|os.W_OK,effective_ids=True) or os.access(p,os.R_OK,effective_ids=True) or os.access(p,os.W_OK,effective_ids=True): sys.exit(5)
+"""
+    targets=[str(p) for p in protected[:8]]+["/run/docker.sock","/var/run/docker.sock",
+        "/run/podman/podman.sock","/var/run/postgresql/.s.PGSQL.5432",
+        "/run/user/"+str(operator.pw_uid)+"/docker.sock",
+        "/run/user/"+str(operator.pw_uid)+"/podman/podman.sock"]
+    for name,label in zip(names,labels):
+        run(as_user(account(name),probe,*targets))
+        emit(label+"_PERMISSION_SCREEN=PASS_LIMITED")
+    stage="unchanged_baseline"
+    require(all(local_rows("/etc/passwd").get(k)==v for k,v in old_passwd.items()) and
+            all(local_rows("/etc/group").get(k)==v for k,v in old_group.items()),"OLD_ACCOUNTS_CHANGED")
+    require(all(metadata(P(k))==v for k,v in baseline.items()),"OLD_PATH_METADATA_CHANGED")
+    require(db()==original_db,"DATABASE_OR_HBA_CHANGED")
+    emit("PASS: old account/group entries, selected path metadata and V35/HBA unchanged")
+    emit("PF01_OS_ACCOUNT_DIRECTORY_PREPARATION=PASS_OWNER_RUN")
+    stage="peer_observation"
+    for name,label in ((names[0],labels[0]),(names[3],labels[3])):
+        before=connections()
+        p=subprocess.Popen(as_user(account(name),
+            "import socket,time; s=socket.create_connection(('127.0.0.1',5432),timeout=3); print('READY',flush=True); time.sleep(12); s.close()"),
+            env=env,cwd="/",stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+        try:
+            require(p.stdout.readline().strip()=="READY","TCP_HANDSHAKE")
+            added=connections()-before
+            require(len(added)==1,"PEER_NOT_UNIQUE")
+            ip=ipaddress.ip_address(next(iter(added))[0])
+            require(not ip.is_loopback and not ip.is_unspecified and not ip.is_multicast,"OLD_TRUST_OR_INVALID_PEER")
+            emit("PRIVATE:"+label+"_PEER_CIDR="+str(ip)+"/"+str(ip.max_prefixlen))
+            emit(label+"_PEER=OBSERVED_NON_LOOPBACK_NOT_AUTHENTICATED")
+        finally:
+            if p.poll() is None: p.terminate()
+            p.communicate(timeout=5)
+    require(db()==original_db,"DATABASE_OR_HBA_CHANGED")
+    emit("PF01_OS_TCP_PEER_OBSERVATION=PASS_LIMITED")
+    emit("STOP: HBA_NOT_RUN; independent custody, complete effective privilege and old trust reachability review still required")
+    sys.exit(2)
+except Exception as e:
+    reason=str(e) if isinstance(e,RuntimeError) else type(e).__name__
+    emit("STOP: stage="+stage+" reason="+reason+"; keep created locked identities and private evidence; no automatic rollback or HBA write")
+    sys.exit(1)
+PY
+# PF01_OS_PREPARE_END
+```
+
+**结果边界：** PF01_OS_ACCOUNT_DIRECTORY_PREPARATION=PASS_OWNER_RUN 只证明该次实际账户与通用目录、锁定、有限权限筛选、所选旧路径元数据、原账号组及V35/HBA基线通过；不能证明外部全部身份内容或实际审批独立。PF01_OS_TCP_PEER_OBSERVATION=PASS_LIMITED 只证明两个真实UID的TCP来源观测，不是 LOGIN/授权或TLS。最后 HBA_NOT_RUN 为设计性停止（exit2），不再重复运行账户准备块；若中途 STOP（exit1），先核实实际已创建身份及当前状态，不删除、不自动重试。实际独立人员/完整有效权限与旧trust、HBA管理路径和私有备份/加载/恢复仍按G1；后续真实DB LOGIN及权限另批。当前 LOCAL_INDEPENDENT_OS_PREPARATION_OWNER_EXECUTION；实际执行 NOT RUN，评分71/100、PF-01 BLOCKED、G-05 FROZEN、PF-02未开始、生产及发行 OFF。
