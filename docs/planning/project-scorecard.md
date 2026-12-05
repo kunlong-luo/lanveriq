@@ -1,40 +1,32 @@
 # Lanveriq 工程成熟度自评（非发布许可）
 
-**ACTIVE · 2026-12-05 · `main` · 工程 71/100 · 发布 Gate 0/10 已关闭 · v0.1 NOT RELEASE READY。** 维护者自定义刻度，不是行业基准、独立审计、安全认证或上市批准。只由[唯一 G-01～G-10 发布门禁](release-gap-register.md)决定正式发行。
+**ACTIVE · 2026-12-05 · main · 评分 V2：70/100 · PF 0/8（PF-01 检查点 1 PASS，2 实施中）· 发布 Gate 0/10 已关闭 · v0.1 NOT RELEASE READY。** 维护者自定义刻度，非行业基准、认证或发布许可。
 
-## 当前评分（100 分）
+## 评分 V2（100 分；2026-12-05 维护者批准）
 
-| 维度 | 满分 | 得分 | 已有事实 / 核心未完成项 |
+工程质量、PF 限定产品结项、[G-01～G-10 发布门禁](release-gap-register.md)独立记录。冻结 G-05 不限制其他工程维度得分；只有 Gate 决定发行。旧版 V1 **71/100**（15+12+19+13+9+3）保留于[固定基线 b12169c9](https://github.com/kunlong-luo/lanveriq/blob/b12169c9c5a0317a2a70269cf1fa964b1284d966/docs/planning/project-scorecard.md)；V1/V2 权重不同，70 不代表工程倒退，禁止直接比较差值。
+
+| 维度 | 满分 | 得分 | 子项得分（分子/上限）及证据、缺口 |
 | --- | ---: | ---: | --- |
-| 成熟技术栈复用 | 20 | **15** | Java25/Boot4.2/JPA/PG18.7、Rust/SQLx、Next16、GPUI Kit；[技术文档](../development/technology.md) |
-| 维护架构与单一入口 | 15 | **12** | 单 Next.js Web + Agent/Server/Desktop 分工；生产能力仍锁定 |
-| 实际 L1/L2 自动验收 | 20 | **19** | [Rust/mTLS/PG18/Next.js + 跨 GitHub runner PG18 原生恢复，三个 job SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45742025955)；非 L3 |
-| 安全默认拒绝 | 15 | **13** | mTLS、ACK、Polkit 拒绝；正式 MFA/CA、发行根、外部 WORM 缺失 |
-| 文档与目录治理 | 10 | **9** | [CURRENT_STATUS](../CURRENT_STATUS.md)、[发布门禁](release-gap-register.md)、目录清单、文档 CI |
-| 可实际安装与正式发行 | 20 | **3** | 真 Agent 仅在隔离测试容器临时安装；**无**获批签名安装包、可用 GUI 安装、受审最小权限 broker、COSMIC L3 |
-| **合计** | **100** | **71** | 15+12+19+13+9+3；**分数绝不是发布阈值** |
+| 架构设计与技术选型 | 15 | **13** | 成熟栈 5/5：四应用依赖；职责/数据边界 5/5：单 Web/Server、PG/SQLite；配置与部署 3/5：单持久库、Redis 默认 OFF；独立运行拓扑/故障隔离缺证。 |
+| 代码质量与可维护性 | 15 | **11** | 分层及复用 4/5：Spring 服务/JPA/Flyway、Rust 模块；依赖/契约/构建 4/5：Gradle、pnpm/Cargo locks、Orval；生命周期 3/5：单入口、受限工具；全仓复杂度、重复率、跨端生命周期仍待评。 |
+| 产品功能完整度 | 20 | **12** | 注册 4/5：六动作正式服务/PG18、Web 两步签发，独立四端未闭环；心跳/资产 3/5：本机 ACK 与合成库存；恢复/监控 3/5：断网重送/精确 ACK/Web 查询；管理/诊断/统一流程 2/5：本机 MVP，后续 PF 未结项。部分能力非 DONE。 |
+| 安全与权限体系 | 15 | **12** | 认证/传输 4/5：合成双 mTLS、会话/Origin/CSRF/RBAC；事务授权 5/5：六动作绑定、RLS/ACL、审批/撤回/过期/原子审计；身份/密钥/运行隔离 3/5：custody/拒绝证据，真实独立 OS/transport/审批发布未验。 |
+| 自动化测试与 CI/CD | 10 | **9** | L1 3/3：单测/构建/类型；L2 4/4：真实 PG18、TLS、Rust、Chromium；证据与回归治理 2/3：强制 JUnit、失败保留，独立四端回归未完成。 |
+| 性能与资源效率 | 10 | **2** | 查询预算 1/2、连接池基线 1/2（实测）；Agent CPU/RSS 0/2、GPUI 启动/RSS 0/2、API P95/持续负载 0/2：无足够可重复达标数据；目标与工具不计实测分。 |
+| 用户体验与操作流程 | 10 | **7** | Web 3/4：统一设计、Chromium 与两步签发；桌面 3/4：GPUI 唯一入口、KDE/X11 12/12 所有人报告；跨端操作 1/2：本机分层证据，普通完整注册/取消/恢复仍缺。 |
+| 文档与工程治理 | 5 | **4** | 权威/目录 2/2、证据/交接 2/2：单账本、路径 CI 与固定 SHA；评分可复核性 0/1：V2 首次建立，尚无后续同口径复评。 |
+| **合计** | **100** | **70** | 13+11+12+12+9+2+7+4=70；不是发布阈值。 |
 
-## 当前评分依据
+## 首次评分依据与复评规则
 
-2026-11-26 跨 runner PG18 恢复 L2 [#45742025955 三 job SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45742025955) 将自动验收 18→19，总分 70→71（同一 GitHub 管理域，非独立 L3）。实体机 DR 与签名 APT/安装准备均不加分；原始证据及历史失败见[修订前固定评分](https://github.com/kunlong-luo/lanveriq/blob/87c83ec02fa50510774e0a3caea30883ea915850/docs/planning/project-scorecard.md)及[发布门禁](release-gap-register.md)。
+评估基线 `b12169c9`：核对四应用树、依赖清单、application.yml（Flyway target=34）、规范及以下证据；非全仓独立代码审计。
+- [技术/配置规范](../development/standards.md)、[目录审计](../governance/repository-layout-audit-2026-11-24.md)、[本机 MVP 16/16 限定账本](local-mvp-tasks.md)；所有人报告非 L3。
+- [Server 0e3c4c75 PG18 #47473439024](https://github.com/kunlong-luo/lanveriq/actions/runs/47473439024) 与 [Batch A #47473439045](https://github.com/kunlong-luo/lanveriq/actions/runs/47473439045) 6/6；root/transport 观察为测试替换。[Web 95fdd568 TLS #47474129999](https://github.com/kunlong-luo/lanveriq/actions/runs/47474129999)、[Next #47474130038](https://github.com/kunlong-luo/lanveriq/actions/runs/47474130038) 最终 8/8，首轮 CSRF fixture FAIL 保留；非独立真实四端。
+- [断网重送 #45554279736](https://github.com/kunlong-luo/lanveriq/actions/runs/45554279736)、[跨 runner PG18 恢复 #45742025955](https://github.com/kunlong-luo/lanveriq/actions/runs/45742025955) SUCCESS；非物理机灾备。[查询/池 #47025500392](https://github.com/kunlong-luo/lanveriq/actions/runs/47025500392) SUCCESS；[性能规范](../testing/strategy.md#performance)目标未达标证明。
 
-**本机 16/16（限定本机），WEB-UI-01 DONE：** 见[本机任务账本](local-mvp-tasks.md)。PF-01 BLOCKED、G-05 FROZEN（Gate OPEN）；完整合成 TLS/Agent/Chromium、独立 history 交付/核验与原生交互证据、原失败和分层退出限制保留于[固定前版评分](https://github.com/kunlong-luo/lanveriq/blob/15c0289b83ca8ee1ba8e5259e7a38ad58e51300f/docs/planning/project-scorecard.md)及[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。完整隔离配对/导入/激活的本机观察、独立 L3 和发行许可未取得。
-
-**2026-12-03 基础治理复评：** 单库/Redis/日志/目录、Gradle、Next/Orval 与私有 health（15c0289b、bd44396）CI SUCCESS，详见[目录审计](../governance/repository-layout-audit-2026-11-24.md)。不重复加分；真实共享实例、可信依赖、生产拓扑和独立签收仍缺。
-
-**PF-01 复评（2026-12-05）：** 0e3c4c75 最终 6/6 SUCCESS（PG18 #47473439024、Batch A #47473439045）；64e50131 文档 4/4。检查点 1 Server 源码和必需 CI 出口通过，六动作真实 Spring/PG18 及安全负测已验；root/transport 观察仍为合成替换。进入检查点 2，635f66ae Web 两步签发及 verifier 校验源码首轮 4/8 SUCCESS、4 FAIL（新增 CSRF fixture 过短），95fdd568 修复待复验，真实 OS/WEB-CONTROL/四端信任、本机集中验收/收尾未完成。历史 FAIL/STOP 保留，详见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 与[固定前版](https://github.com/kunlong-luo/lanveriq/blob/64e50131b9482baaad2e44e946c269fa18d39883/docs/planning/project-scorecard.md)。默认 target=34，无宿主迁移/授权；71/100、Gate 0/10 不加分。
-
-**2026-12-02 优化规划：** 长期目标 90/100（18+14+20+14+10+14），非性能实测、非发行阈值；按 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[性能规范](../testing/strategy.md#performance)逐项取得证据。安装/安全需独立批准，当前仍 71/100。
+按表子项上限逐项复评：0=无有效证据，部分分=已实现且有界证据，满分=约定工程能力及必要验证成立。后续逐分说明新增/失效证据及缺口，禁止重复计分（各维度评价不同属性）。正式检查点退出或证据实质变化时复评，记录功能 SHA、CI/环境、旧→新、理由及未验证项；允许扣分，PENDING/NOT RUN 不计新分。无关任务不得为提分进入当前 PF。权重/口径调整须维护者批准并保存固定前版；90/100 仅长期愿景，不继承 V1 分项目标。
 
 ## 生产发布能力：NO-GO（0/10 已关闭）
 
-| Gate 集合 | 阻断条件 |
-| --- | --- |
-| **G-01/G-03/G-04** | 官方 FIDO 根及可信时间、真人 WebAuthn MFA、正式设备 CA/HSM/撤销均缺 |
-| **G-02/G-08** | 独立 WORM/KMS/高水位、实际不同物理机器恢复、真实 RPO/RTO、SRE/安全/法务签收未验 |
-| **G-05/G-09** | 签名发行件、获批逐次 Polkit broker、Pop!_OS 24.04 COSMIC 实机 L3 未完成 |
-| **G-06/G-07/G-10** | 合法真实设备业务链、隐私/许可审批及 Windows/RustDesk 首发范围决议未完成 |
-
-目前 [GitHub Releases](https://github.com/kunlong-luo/lanveriq/releases) 无正式发行件；`v0.1.0-dev.1` 只有**未发布源码预览候选**，不能提供给普通终端用户作为产品安装器。仅可在允许的隔离开发环境运行合成 CI 或断网界面预览。
-
-**下一次实质加分需要**经授权的真实 Pop!_OS 用户安装/升级/卸载 L3、受审签名与 Polkit 授权、外部 WORM/物理恢复与独立签收、正式 MFA/CA 和法务许可。未取得前，**G-01–G-10 全部 OPEN；生产联网、采集、自动恢复、远控、CA 签发和未经授权安装 OFF；v0.1 NOT RELEASE READY。**
+G-01～10 全部 OPEN，G-05 FROZEN；PF-01 BLOCKED、PF-02 未开始。真实 MFA/CA、独立 WORM/KMS/物理恢复、发行签名/Polkit broker、COSMIC L3、法务/隐私/许可仍由[唯一发布门禁](release-gap-register.md)约束。不因评分或开发结项改变；生产联网/采集/自动恢复/远控/CA 签发 OFF。无正式发行件，v0.1 NOT RELEASE READY。

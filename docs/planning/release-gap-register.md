@@ -35,7 +35,7 @@
 
 早期 [L2B-22](../development/desktop-tauri-l2b22-polkit-inert-action-review-2026-11-24.md)、[L2B-24](../development/desktop-tauri-l2b24-native-polkitd-rust-subject-authorization-l2-2026-11-24.md)、NXT/D4/FIDO/WORM 以及所有 CI **FAIL→修复**链保留在原 dated reports、[GitHub Actions](https://github.com/kunlong-luo/lanveriq/actions) 和 [历史验收账本](release-readiness-2026-11-13.md)；不能当成今天的生产许可。
 
-## 正式发行门禁退出顺序（非当前开发顺序；[71/100 工程评分、0/10 发布门禁](project-scorecard.md) · NO-GO）
+## 正式发行门禁退出顺序（非当前开发顺序；[现行工程评分（独立 V2）、0/10 发布门禁](project-scorecard.md) · NO-GO）
 
 2026-12-01 维护者批准先执行 [PF-01～08 产品任务](linux-v01-reuse-first-delivery-path-2026-11-24.md)，G-05 专项 FROZEN；以下为恢复发行专项后仍须满足的独立门禁退出条件，并非当前开发指令。PF 开发结项不关闭 Gate，不提前执行 G-05/G-09。
 

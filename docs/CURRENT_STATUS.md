@@ -28,11 +28,13 @@
 
 ## 下一项退出目标（不等于批准上线）
 
-**MVP-01～16 与 WEB-UI-01 限定结项**，完整功能 SHA、CI、所有人观察、历史失败及 NOT RUN 见[任务账本](planning/local-mvp-tasks.md)。实际宿主安装、新注册、连续流程及独立 L3 未验。G-01～10 OPEN；71/100，NO-GO。
+**MVP-01～16 与 WEB-UI-01 限定结项**，完整功能 SHA、CI、所有人观察、历史失败及 NOT RUN 见[任务账本](planning/local-mvp-tasks.md)。实际宿主安装、新注册、连续流程及独立 L3 未验。G-01～10 OPEN；NO-GO。
 
-**2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。71/100、Gate 0/10。
+**2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。Gate 0/10。
 
-**PF-01 当前交接（2026-12-05）：** [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 检查点 1 Server 源码及必需 CI 出口通过（0e3c4c75 6/6 SUCCESS，[PG18 #47473439024](https://github.com/kunlong-luo/lanveriq/actions/runs/47473439024)、Batch A #47473439045），64e50131 文档 4/4 SUCCESS；固定前版保留分层、六动作 RLS/ACL、独立批准、服务入口、错误绑定/撤回/回滚/过期及全部历史 FAIL/STOP。root/transport 观察为合成替换，不认定宿主独立信任通过。现进入检查点 2 四端整合。[635f66ae](https://github.com/kunlong-luo/lanveriq/commit/635f66aec95a639931c87028ddd13658457f16bf) 接通 Web 独立签发准备与显式签发确认，校验 descriptor 及返回令牌 verifier、限时清除；首轮 4/8 SUCCESS、4 FAIL（新增测试 CSRF fixture 不足 8 字符，真实 browser 联合未运行），[95fdd568](https://github.com/kunlong-luo/lanveriq/commit/95fdd568a2261a636e5a03987a2790702977f021) 修复测试数据，复验待定。继续既有独立 OS/WEB-CONTROL/HTTP/TLS/Agent/GPUI 真实连接及历史观察/关闭，详见[注册 SPEC](architecture/enrollment-bootstrap.md)与[固定前版](https://github.com/kunlong-luo/lanveriq/blob/64e50131b9482baaad2e44e946c269fa18d39883/docs/CURRENT_STATUS.md)。默认 target=34，PF-01 BLOCKED、71/100、Gate 0/10；实际迁移/授权/注册/收尾 NOT RUN。
+**PF-01 当前交接（2026-12-05）：** 检查点 1 Server PASS（0e3c4c75 6/6，[PG18 #47473439024](https://github.com/kunlong-luo/lanveriq/actions/runs/47473439024)）；检查点 2 Web 两步签发 635f66ae 首轮 4/8，CSRF fixture 修复 [95fdd568](https://github.com/kunlong-luo/lanveriq/commit/95fdd568a2261a636e5a03987a2790702977f021) 最终 8/8 SUCCESS（[browser TLS #47474129999](https://github.com/kunlong-luo/lanveriq/actions/runs/47474129999)），b12169c9 文档 4/4。真实独立 OS/WEB-CONTROL/四端信任及集中收尾未完成；root/transport 测试替换非真实宿主信任。继续[ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)检查点 2；历史失败与证据见[固定前版](https://github.com/kunlong-luo/lanveriq/blob/b12169c9c5a0317a2a70269cf1fa964b1284d966/docs/CURRENT_STATUS.md)。默认 target=34；实际迁移/授权/注册/收尾 NOT RUN。
+
+**工程评分（2026-12-05 维护者批准）：** [V2 八维评分](planning/project-scorecard.md) 70/100，旧 V1 71/100 固定留档，两版不可直接比较。PF 0/8（PF-01 检查点 1 PASS、2 实施中）；Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
 
 **工程配置维护（2026-12-03）：** dev/test/prod（prod 拒绝启动）、显式 mTLS profile；40f2f4ee 8/8 CI SUCCESS，45853ec2 配置元数据检查经同源码 b00450ce 单元 #47030501060 SUCCESS。Gradle、Actuator、HikariCP、查询预算及历史失败见[工程标准](development/standards.md)；生产容量/依赖独立审信未验。
 
