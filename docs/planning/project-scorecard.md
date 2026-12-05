@@ -22,12 +22,12 @@
 
 V2.1 评估基线 `6faf6d6a`，仅重核性能子项；其余沿用 V2.0 证据。非全仓审计或压测。
 - [技术/配置规范](../development/standards.md)、[目录审计](../governance/repository-layout-audit-2026-11-24.md)、[本机 MVP 16/16 限定账本](local-mvp-tasks.md)；所有人报告非 L3。
-- [Server 0e3c4c75 PG18 #47473439024](https://github.com/kunlong-luo/lanveriq/actions/runs/47473439024) 与 [Batch A #47473439045](https://github.com/kunlong-luo/lanveriq/actions/runs/47473439045) 6/6；root/transport 观察为测试替换。[Web 95fdd568 TLS #47474129999](https://github.com/kunlong-luo/lanveriq/actions/runs/47474129999)、[Next #47474130038](https://github.com/kunlong-luo/lanveriq/actions/runs/47474130038) 最终 8/8，首轮 CSRF fixture FAIL 保留；非独立真实四端。
-- [断网重送 #45554279736](https://github.com/kunlong-luo/lanveriq/actions/runs/45554279736)、[跨 runner PG18 恢复 #45742025955](https://github.com/kunlong-luo/lanveriq/actions/runs/45742025955) SUCCESS；非物理机灾备。[查询/池 #47025500392](https://github.com/kunlong-luo/lanveriq/actions/runs/47025500392) SUCCESS；[性能规范](../testing/strategy.md#performance)目标尚无达标证明。
+- [Server 0e3c4c75 PG18](https://github.com/kunlong-luo/lanveriq/actions/runs/47473439024) 6/6；root/transport 观察为测试替换。[Web 95fdd568 TLS](https://github.com/kunlong-luo/lanveriq/actions/runs/47474129999) 8/8，首轮失败见 ACTIVE PLAN；非独立真实四端。
+- [断网重送](https://github.com/kunlong-luo/lanveriq/actions/runs/45554279736)、[PG18 恢复](https://github.com/kunlong-luo/lanveriq/actions/runs/45742025955)、[查询/池](https://github.com/kunlong-luo/lanveriq/actions/runs/47025500392) SUCCESS；非物理灾备或性能达标证明。
 
 0=无证据，部分分=有界证据，满分=约定能力及必要验证成立。检查点退出或证据实质变化时复评，记录功能 SHA/CI/环境、旧→新、理由及缺口；允许扣分，PENDING/NOT RUN 不计新分，不重复计分，不为提分扩大 PF。口径调整须维护者批准、固定前版；90/100 仅愿景。
 
-**本轮：** 23e839c4 11/12 SUCCESS（GPUI compile #47479034160 在途），0a3243e6、4502c2a2 各4/4；42c69814 6/6 SUCCESS（实际 TLS #47479437939 job 145546615259 摘要独立交叉核验、拒绝及清理 PASS）。仍为既有合成隔离范围，未新增真实独立四端或性能测量证据。V2.1 71/100（性能3/10）不变。
+**本轮复评：** 23e839c4 12/12、42c69814 6/6（合成隔离），未新增独立四端或性能测量；71→71（性能3/10）。d99871c0 文档超限 FAIL，精简修复待验。详见[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。
 
 ## 生产发布能力：NO-GO（0/10 已关闭）
 
