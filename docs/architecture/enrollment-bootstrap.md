@@ -1161,6 +1161,51 @@ def process_ids(watch=None):
     return uids,gids,matched
 def no_processes(uid):
     return not process_ids(uid)[2]
+def sudo_list_result(name,rc,out,err):
+    # Root's list-other-user query can succeed (rc=0) even when the
+    # target has zero privileges: sudo 1.9.15p5 display_privs().
+    # A return code alone is never authorization/denial evidence.
+    denial=r"User "+re.escape(name)+r" is not allowed to run sudo on [A-Za-z0-9_.:-]+\."
+    if rc in (0,1) and not err.strip() and re.fullmatch(denial,out.strip()):
+        return "DENIED_EXPLICIT"
+    if rc==0 and re.search(r"(?m)^User "+re.escape(name)+r" may run the following commands on ",out):
+        return "PRIVILEGES_LISTED"
+    return "UNKNOWN_OR_POLICY_ERROR"
+def sudo_list_selftest():
+    n=names[0]
+    d="User "+n+" is not allowed to run sudo on example.local.\n"
+    a="User "+n+" may run the following commands on example.local:\n    (ALL) ALL\n"
+    cases=(
+        (0,d,"","DENIED_EXPLICIT"),
+        (1,d,"","DENIED_EXPLICIT"),
+        (0,a,"","PRIVILEGES_LISTED"),
+        (0,"","","UNKNOWN_OR_POLICY_ERROR"),
+        (1,"","sudo: a password is required\n","UNKNOWN_OR_POLICY_ERROR"),
+        (1,d,"sudo: policy plugin error\n","UNKNOWN_OR_POLICY_ERROR"),
+        (0,d+a,"","PRIVILEGES_LISTED"),
+        (0,d.replace(n,n+"-other"),"","UNKNOWN_OR_POLICY_ERROR"),
+        (2,d,"","UNKNOWN_OR_POLICY_ERROR"),
+        (1,"",d,"UNKNOWN_OR_POLICY_ERROR"),
+    )
+    for rc,out,err,expected in cases:
+        require(sudo_list_result(n,rc,out,err)==expected,"SUDO_CLASSIFIER_SELFTEST")
+    emit("PASS: sudo list classifier 10 synthetic cases")
+def verify_sudo_denial(name):
+    # Do not accept a missing external NSS policy source as a denial.
+    entries=[]
+    for line in P("/etc/nsswitch.conf").read_text().splitlines():
+        v=line.split("#",1)[0].strip()
+        if re.match(r"^sudoers\s*:",v):
+            entries.append(v.split(":",1)[1].split())
+    require(not entries or entries==[["files"]],"SUDO_POLICY_SOURCE_REVIEW_REQUIRED")
+    checked=run(["/usr/sbin/visudo","-c","-q"],check=False)
+    require(checked.returncode==0 and not checked.stderr.strip(),"SUDOERS_CONFIG_CHECK_FAILED")
+    result=run(["/usr/bin/sudo","-n","-l","-U",name],check=False)
+    category=sudo_list_result(name,result.returncode,result.stdout,result.stderr)
+    # Raw policy and host details stay on the machine. Do not print
+    # commands listed, host names, paths or parse-error details.
+    emit("SUDO_POLICY "+name+" EXIT="+str(result.returncode)+" RESULT="+category)
+    require(category=="DENIED_EXPLICIT","SUDO_POLICY_"+category)
 def validate_account(name,u,allow_active=False):
     require(name in local_rows("/etc/passwd") and name in local_rows("/etc/group"),"NONLOCAL_ACCOUNT")
     require(u.pw_uid!=0 and u.pw_uid!=operator.pw_uid and u.pw_gid!=0,"UID_GID")
@@ -1177,8 +1222,7 @@ def validate_account(name,u,allow_active=False):
     for f in ("/etc/subuid","/etc/subgid"):
         if P(f).exists():
             require(not any(x.split(":",1)[0] in (name,str(u.pw_uid)) for x in P(f).read_text().splitlines()),"SUBORDINATE_ID")
-    sudo=run(["/usr/bin/sudo","-n","-l","-U",name],check=False)
-    require(sudo.returncode==1 and re.search(r"User "+re.escape(name)+r" is not allowed to run sudo on ",sudo.stdout+sudo.stderr),"SUDO_POLICY_NOT_PROVEN_DENIED")
+    verify_sudo_denial(name)
     home=P(u.pw_dir)
     if exists(home):
         require(private_dir(home,u),"EXISTING_HOME_METADATA")
@@ -1314,13 +1358,14 @@ def connections():
             result.add((str(ip),int(port,16),f[9]))
     return result
 try:
+    sudo_list_selftest()
     require(os.geteuid()==0 and int(os.environ.get("SUDO_UID","0"))>0,"TRUSTED_OPERATOR")
     operator=pwd.getpwuid(int(os.environ["SUDO_UID"]))
     os.chdir("/")
     os.umask(0o077)
     parent=P("/home").lstat()
     require(stat.S_ISDIR(parent.st_mode) and parent.st_uid==0 and not parent.st_mode&0o022,"HOME_PARENT")
-    for tool in ("/usr/sbin/useradd","/usr/sbin/usermod","/usr/sbin/groupadd","/usr/sbin/nologin","/usr/bin/passwd","/usr/bin/sudo","/usr/bin/setpriv","/usr/bin/docker"):
+    for tool in ("/usr/sbin/useradd","/usr/sbin/usermod","/usr/sbin/visudo","/usr/sbin/groupadd","/usr/sbin/nologin","/usr/bin/passwd","/usr/bin/sudo","/usr/bin/setpriv","/usr/bin/docker"):
         require(P(tool).is_file() and P(tool).stat().st_uid==0 and not P(tool).stat().st_mode&0o022,"SYSTEM_TOOL")
     cid=docker("inspect","-f","{{.Id}}","spark-postgres")
     require(re.fullmatch("[a-f0-9]{64}",cid) and docker("port",cid,"5432/tcp")=="127.0.0.1:5432","DATABASE_TARGET")
@@ -1545,3 +1590,13 @@ PY
 ```
 
 **结果边界：** `OWNER_STATIC_AND_MAINTENANCE_REVIEW=REPORTED_PASS` 为现场维护者事实核对，非自动全文件审计；`SERVER_UID_REASSIGNMENT=PASS_LOCKED_GID_UNCHANGED` 与 `TARGET_RESTORED=PASS_OWNER_REPORTED`（若旧UID已自然空闲则无停机）分别记录修订/恢复。出现 STOP 不盲重跑，若停止请求已发出先保障原容器实际恢复，保持已修订UID/锁定账户和私有证据，不自动回迁或删账号。私有日志过滤 PRIVATE，不上传真实数字/地址。四账户与通用目录和有限权限/peer的 PASS 仍不替代完整独立保管、有效权限、旧trust/HBA实际认证。当前 LOCAL_OS_UID_MAINTENANCE_AUTHORIZED_OWNER_EXECUTION，实际维护/UID/完整OS/peer/HBA NOT RUN，71/100、PF-01 BLOCKED、G-05 FROZEN、PF-02未开始、生产/发行OFF。
+
+### O. 实际 sudo 列表误判修订（2026-12-05）
+
+8abedf9c 最终4/4 SUCCESS（docs #47515365121、RD-2 #47515365129、Next #47515365108、preview #47515365132）。维护者实际报告 `STOP: stage=static_identity_and_container_review reason=SUDO_POLICY_NOT_PROVEN_DENIED`，发生在 verify_unused_server → validate_account 的 sudo 列表检查，早于候选四ID审定、停止请求、UID修改与余三创建；本轮无维护/账户/HBA写入，不需要恢复容器或重做V35。
+
+**根因候选已由实际上游源码确认，不宣称已核实主机原始返回。** 上版固定 sudo -n -l -U 的 rc==1，未区分查询成功与目标权限列表为空。sudo 上游 [1.9.15p5 display_privs](https://github.com/sudo-project/sudo/blob/SUDO_1_9_15p5/plugins/sudoers/display.c) 在权限计数0时输出针对目标用户的否定列表，再返回true；[sudoers_policy_list](https://github.com/sudo-project/sudo/blob/SUDO_1_9_15p5/plugins/sudoers/sudoers.c) 返回该值，[CLI policy_list](https://github.com/sudo-project/sudo/blob/SUDO_1_9_15p5/src/sudo.c) 以 exit(ok != 1) 结束，故 root 查询其他用户无权限时确实可以 rc0。一般 [Ubuntu sudo 手册](https://manpages.ubuntu.com/manpages/noble/man8/sudo.8.html) 的退出码说明不能代替这一路径实际行为；rc1同样可能是认证/配置错误。当前用户仅提供旧 STOP，无实际 rc/stdout/stderr，不能断言已证明其无sudo权限。
+
+已在同一 N2 入口修订：在受控 C locale/root 查询下，仅允许 rc0/1、stderr无警告、stdout完整匹配具名目标的单行标准否定列表；显示命令权限列表则STOP，任何其他返回、额外输出/警告、空输出、其他用户名或未知结果均STOP。先核本机 sudoers NSS 为 files（缺省本地或显式 files）；其他来源/复杂规则需实审，不默认否定；visudo -c -q 仅校验、不编辑，错误/警告拒绝。实际 Server UID 修订前后及所有候选账户仍调用同一检查，不能因锁密码、nologin、无sudo组或单个命令拒绝断言无有效sudo。额外内置10项分类合成自测在写入前执行（含 rc0/1明确否定、实际权限列表、混合输出、其他用户、密码/插件错误、空/未知码、stderr否定等），并输出实际脱敏退出码/分类，不打印主机名、原sudoers规则或命令权限详情。若仍 UNKNOWN 或 SOURCE/CONFIG 检查失败，先针对实际 sudo 配置/来源审查，不绕过 guard、不修改 sudoers、不反复运行全部环境诊断。
+
+**续跑：** 由于此次实际 STOP 在所有变更前，当前状态仍符合原 N2 的唯一续跑起点（Server部分创建且锁定、其余未创建）。使用修订后固定 main 提交的同一 PF01_UID_MAINTENANCE_BEGIN/END 入口，不再使用8abedf9c历史版本；保持 N1 真实静态/持久ACL/依赖/恢复条件及现场审查、仅原容器正常TERM且无超时强杀、实际旧UID空闲才修订、优先恢复原容器。现有授权不重复申请。未确认实际 sudo 拒绝，尚未证明现场执行；合成分类自测与文档CI不能代替主机权限或恢复证据。当前 LOCAL_OS_UID_MAINTENANCE_SUDO_GUARD_FIXED_OWNER_EXECUTION，实际维护/UID/完整OS/peer/HBA NOT RUN；71/100、PF-01 BLOCKED、G-05 FROZEN、PF-02未开始、生产/发行OFF。
