@@ -78,7 +78,7 @@ Corrupt DB, incomplete backup, migration failure, missing volume, lost media fil
 
 维护者已明确批准备份并验证现有 Lanveriq PostgreSQL 数据库、Flyway V30→V34，保护原业务数据/设备身份/证书，生产及正式发行 OFF。仅适用于维护者当前自有本机，不是 G-08 或正式生产操作卡。维护者实际报告：V30/零失败；归档 SHA256/TOC、临时 pg_restore 与原 37 张 public 业务表摘要匹配，但恢复目标多出 spatial_ref_sys（38 张），严格恢复验收 FAIL；原库只有 plpgsql 1.0、无 spatial_ref_sys、归档 TOC 无 PostGIS，临时镜像初始化污染是已定位的环境差异。迁移 NOT RUN。使用实际原生 pg_dump/pg_restore 和项目现有 Spring Boot/Flyway，不新增依赖、运行工程、持久数据库或工具文件。原 `pg_backup_evidence.py` 只适用合成归档，不用于给本机真实归档贴合成标签。
 
-**执行前：** 在项目根目录，确认工作区干净（先将旧 `apps/web/scripts/` 保留到仓库外，不删除文件），同步已审查 main；保持所有 Lanveriq 写入端停止，确认没有其他进程连接或写入该数据库。不得在有其他写者或不能保护原身份时继续。需要现有 Java 25/Gradle、Docker socket 权限和一次原有数据库密码；不要输入到聊天或命令行参数。下列命令会创建私有备份目录，使用同一实际 PG18 镜像创建网络隔离、tmpfs 的临时恢复容器（小型个人开发库，数据库大小限 256 MiB；实际恢复数据受内存大小限制），保留原归档与私有日志，仅清理本次容器。执行过程中不得开启其他应用。归档包含敏感业务数据，不外传，不上传 CI。现有备份保管/角色 ACL 完整恢复/数据库之外 PKI 和 SQLite 独立恢复不在该检查证明内。行摘要仅覆盖 public 原有普通表数据，保留新增 nullable 字段的单独空值核对；不证明其他 schema、外部数据或权限配置无变更。启动使用 dev 配置且无 Web listener，实际 migration-only 使用原应用非 Web 启动模式而非额外工具；JPA validate 随后检查，启动失败或超时即停止，即使迁移可能已提交，也不得自动重试。**2026-12-05 修正（尚未本机复验）：** 初始化使用独立 pf01_bootstrap 数据库，随后仅在隔离容器中从 template0 建立干净 lanveriq；检查空库/扩展，保留严格全表摘要比较与阶段化 STOP。不得忽略额外表或修改现有实例扩展。默认执行新鲜完整备份、恢复及迁移；若仅复验已有归档，将下方首行 `bash <<'PF01'` 改成 `bash -s -- "$HOME/lanveriq-pf01-v30.<原目录后缀>" <<'PF01'`（使用自己的原私有目录）。复验模式不构建、不重新备份、不输入密码、不迁移，先核对当前 V30 与原表摘要、归档校验值；保留原目录不覆盖，新的证据另存。旧归档仅有行摘要基线，不能证明当前 schema/sequence/ACL 未变，故不直接用作后续写入的唯一回退保障；实际迁移仍用默认模式产生并验证新鲜归档。失败保留证据，不自动重试。
+**执行前：** 在项目根目录，确认工作区干净（先将旧 `apps/web/scripts/` 保留到仓库外，不删除文件），同步已审查 main；保持所有 Lanveriq 写入端停止，确认没有其他进程连接或写入该数据库。不得在有其他写者或不能保护原身份时继续。需要现有 Java 25/Gradle、Docker socket 权限和一次原有数据库密码；不要输入到聊天或命令行参数。下列命令会创建私有备份目录，使用同一实际 PG18 镜像创建网络隔离、tmpfs 的临时恢复容器（小型个人开发库，数据库大小限 256 MiB；实际恢复数据受内存大小限制），保留原归档与私有日志，仅清理本次容器。执行过程中不得开启其他应用。归档包含敏感业务数据，不外传，不上传 CI。现有备份保管/角色 ACL 完整恢复/数据库之外 PKI 和 SQLite 独立恢复不在该检查证明内。行摘要仅覆盖 public 原有普通表数据，保留新增 nullable 字段的单独空值核对；不证明其他 schema、外部数据或权限配置无变更。启动使用 dev 配置且无 Web listener，实际 migration-only 使用原应用非 Web 启动模式而非额外工具；JPA validate 随后检查，启动失败或超时即停止，即使迁移可能已提交，也不得自动重试。**2026-12-05 恢复修正（维护者本机 PASS）：** 初始化使用独立 pf01_bootstrap 数据库，随后仅在隔离容器中从 template0 建立干净 lanveriq；检查空库/扩展，保留严格全表摘要比较与阶段化 STOP。不得忽略额外表或修改现有实例扩展。默认执行新鲜完整备份、恢复及迁移；若仅复验已有归档，将下方首行 `bash <<'PF01'` 改成 `bash -s -- "$HOME/lanveriq-pf01-v30.<原目录后缀>" <<'PF01'`（使用自己的原私有目录）。复验模式不构建、不重新备份、不输入密码、不迁移，先核对当前 V30 与原表摘要、归档校验值；保留原目录不覆盖，新的证据另存。旧归档仅有行摘要基线，不能证明当前 schema/sequence/ACL 未变，故不直接用作后续写入的唯一回退保障；实际迁移默认产生并验证新鲜归档。维护者第二次实际执行：新鲜归档校验、template0、严格恢复比对及清理 PASS，迁移 stage STOP；日志 0 字节，后续只读 V30/零失败/无其他客户端，密码单独隐藏输入及 Java 可用 PASS，宿主无 psql（不必安装），实际认证与 Java/Flyway 失败原因未证实。**限定续跑（尚未本机验证）：** 将下方首行改为 `bash -s -- --resume "$HOME/lanveriq-pf01-v30.<本次已通过恢复的目录后缀>" <<'PF01'`。仅使用本次明确已实际恢复 PASS、迁移未开始且所有写者持续停止的归档；保留原私有目录，核验原/恢复/迁移前摘要完全一致、零字节迁移日志、当前 V30、归档 SHA256，并将当前只读 pg_dump 和旧归档分别经同一 pg_restore 转成 SQL 流后在内存管道计算 SHA256（固定 restrict key 仅用于比较、永不执行 SQL），要求逻辑输出逐字节一致，覆盖归档内 schema、数据、序列、对象 ACL；若有任何差异（包括无害顺序差异）停止，不放宽检查。不证明全局角色、外部文件或完整 ACL 恢复。使用既有 Gradle 增量构建校验 jar，不再创建恢复容器，不重复持久归档；仅通过全部前置才隐藏输入一次密码，记录读取/空值/启动及退出码，不输出私密日志。失败保留证据，不自动重试。
 
 ```bash
 bash <<'PF01'
@@ -97,8 +97,15 @@ cleanup() {
   exit "$rc"
 }
 trap cleanup EXIT
-[[ $# -le 1 ]]
-source_archive=${1:-}
+resume=false
+if [[ ${1:-} == --resume ]]; then
+  [[ $# == 2 && -n $2 ]]
+  resume=true
+  source_archive=$2
+else
+  [[ $# -le 1 ]]
+  source_archive=${1:-}
+fi
 [[ $(id -u) != 0 && ! -v CI && ! -v GITHUB_ACTIONS ]]
 [[ -z $(git --no-optional-locks status --porcelain=v1 --untracked-files=normal) ]] ||
   { echo 'STOP: 工作区不干净，先保留本地文件'; exit 1; }
@@ -162,7 +169,7 @@ SQL
   { echo 'STOP: 数据库超过本次临时内存恢复范围'; exit 1; }
 idle
 echo 'PASS: V30 baseline; no other client observed'
-# 旧归档只用于恢复复验；原证据不覆盖，不以旧 jar 的存在证明构建来源。
+# 既有归档默认只用于恢复复验；显式续跑须通过额外完整逻辑内容比较。
 if [[ -n $source_archive ]]; then
   stage=existing_archive
   [[ -d $source_archive && ! -L $source_archive && -O $source_archive ]]
@@ -177,6 +184,29 @@ if [[ -n $source_archive ]]; then
   snapshot "$cid" root >"$work/original.rows.sha256" 2>"$work/snapshot.log"
   cmp -s "$source_archive/original.rows.sha256" "$work/original.rows.sha256"
   echo 'PASS: existing archive checksum and current V30 public rows match original evidence'
+  if [[ $resume == true ]]; then
+    stage=resume_evidence
+    for f in restored.rows.sha256 pre-migration.rows.sha256 archive.toc; do
+      [[ -s "$source_archive/$f" && -f "$source_archive/$f" && ! -L "$source_archive/$f" && -O "$source_archive/$f" ]]
+      [[ $(stat -c %a "$source_archive/$f") == 600 ]]
+    done
+    [[ -f "$source_archive/migrate.log" && ! -L "$source_archive/migrate.log" && -O "$source_archive/migrate.log" && ! -s "$source_archive/migrate.log" ]]
+    cmp -s "$source_archive/original.rows.sha256" "$source_archive/restored.rows.sha256"
+    cmp -s "$source_archive/original.rows.sha256" "$source_archive/pre-migration.rows.sha256"
+    stage=resume_build
+    (cd apps/server && ./gradlew --no-daemon bootJar) >"$work/build.log" 2>&1
+    jar="$repo/apps/server/build/libs/lanveriq-server-0.1.0-SNAPSHOT.jar"
+    [[ -f $jar ]]
+    java_bin=$(command -v java)
+    [[ $("$java_bin" -version 2>&1) == *'version "25'* ]]
+    stage=resume_archive_equivalence
+    idle
+    # 仅比较、不执行 SQL。固定 restrict key 消除 pg_restore 随机输出差异。
+    old_hash=$(docker_local exec -i "$cid" pg_restore --restrict-key=PF01CompareOnly -f - <"$archive" 2>"$work/old-archive-compare.log" | sha256sum)
+    live_hash=$(docker_local exec -e 'PGOPTIONS=-c default_transaction_read_only=on -c lock_timeout=1000' "$cid" pg_dump -w -U root -d lanveriq --format=custom 2>"$work/live-dump-compare.log" | docker_local exec -i "$cid" pg_restore --restrict-key=PF01CompareOnly -f - 2>"$work/live-archive-compare.log" | sha256sum)
+    [[ $old_hash == "$live_hash" ]] || { echo 'STOP: verified archive differs from current logical dump; no migration'; exit 1; }
+    echo 'PASS: existing verified archive matches current full logical dump'
+  fi
 else
   stage=build
   (cd apps/server && ./gradlew --no-daemon bootJar) >"$work/build.log" 2>&1
@@ -199,6 +229,7 @@ docker_local exec -i "$cid" pg_restore --list <"$archive" >"$work/archive.toc" 2
 if grep -Eq ' EXTENSION - postgis([[:space:]]|$)' "$work/archive.toc"; then
   echo 'STOP: unexpected PostGIS archive extension'; exit 1
 fi
+if [[ $resume == false ]]; then
 stage=restore_container
 # 一次性无网络、无宿主 bind、PG18 数据全部在 tmpfs；不新建持久数据库。
 restore_id=$(docker_local create --pull=never --network none \
@@ -237,6 +268,7 @@ stage=restore_cleanup
 docker_local rm -f -v "$restore_id" >/dev/null
 restore_id=''
 echo 'PASS: actual temporary restore, V30 history and original public rows match; temporary container removed'
+fi
 # 数据恢复检查不等于 ACL/外部保管/G-08 验收。
 stage=pre_migration_recheck
 idle
@@ -245,26 +277,42 @@ cmp -s "$work/original.rows.sha256" "$work/pre-migration.rows.sha256"
 [[ $(history "$cid" root) == '30|0|0|f' ]]
 if [[ -n $source_archive ]]; then
   [[ $(cd "$source_archive" && sha256sum lanveriq-v30.dump) == "$(cat "$source_archive/lanveriq-v30.dump.sha256")" ]]
-  echo 'PF01_RESTORE_RECHECK=PASS; MIGRATION=NOT_RUN'
-  exit 0
+  if [[ $resume == false ]]; then
+    echo 'PF01_RESTORE_RECHECK=PASS; MIGRATION=NOT_RUN'
+    exit 0
+  fi
+else
+  (cd "$work" && sha256sum -c lanveriq-v30.dump.sha256)
 fi
-(cd "$work" && sha256sum -c lanveriq-v30.dump.sha256)
 stage=migration
 # 仅受审已构建 jar；净化继承环境，dev + 非 Web，业务保持关闭。
 # 只提示一次现有 schema owner 密码，隐藏输入、不写文件、不进 argv。
 echo 'Backup and isolated recovery verified. Applying V31-V34 only.'
-(
+if (
   cd "$work"
   env -i HOME="$HOME" PATH="$PATH" bash -c '
     printf "现有 lanveriq PostgreSQL 密码（隐藏）: " >/dev/tty
-    IFS= read -rs LANVERIQ_DB_PASSWORD </dev/tty
+    if ! IFS= read -rs LANVERIQ_DB_PASSWORD </dev/tty; then
+      printf "\n" >/dev/tty
+      echo "STOP: PASSWORD_READ_FAILED" >&2
+      echo "STOP: PASSWORD_READ_FAILED" >/dev/tty
+      exit 21
+    fi
     printf "\n" >/dev/tty
-    [[ -n $LANVERIQ_DB_PASSWORD ]] || exit 1
+    if [[ -z $LANVERIQ_DB_PASSWORD ]]; then
+      echo "STOP: PASSWORD_EMPTY" >&2
+      echo "STOP: PASSWORD_EMPTY" >/dev/tty
+      exit 22
+    fi
     export LANVERIQ_DB_PASSWORD
+    echo "PASS: PASSWORD_INPUT; JAVA_LAUNCH_ATTEMPT" >&2
+    echo "PASS: PASSWORD_INPUT; JAVA_LAUNCH_ATTEMPT" >/dev/tty
     exec timeout --signal=TERM --kill-after=15s 240s "$@"
   ' _ "$java_bin" -jar "$jar" \
     --spring.profiles.active=dev \
     --spring.config.location=classpath:/application.yml \
+    --spring.datasource.url=jdbc:postgresql://127.0.0.1:5432/lanveriq \
+    --spring.datasource.username=lanveriq \
     --spring.main.web-application-type=none \
     --spring.main.keep-alive=false \
     --spring.flyway.enabled=true \
@@ -286,7 +334,14 @@ echo 'Backup and isolated recovery verified. Applying V31-V34 only.'
     --lanveriq.console.auth.enabled=false \
     --lanveriq.redis.enabled=false \
     --lanveriq.remote.enabled=false
-) >"$work/migrate.log" 2>&1
+) >"$work/migrate.log" 2>&1; then
+  echo 'PASS: migration process exited successfully'
+else
+  rc=$?
+  echo "STOP: MIGRATION_EXIT_CODE=$rc"
+  echo "MIGRATION_LOG_BYTES=$(stat -c %s "$work/migrate.log")"
+  exit "$rc"
+fi
 stage=post_migration_verify
 idle
 [[ $(history "$cid" root) == '34|0|4|t' ]]
