@@ -44,6 +44,15 @@ fn explicit_status_is_redacted_read_only_and_does_not_accept_path_or_config() {
     }
     status(base, b"NOT_PREPARED\n");
     for args in [
+        &["enrollment-prepared-handoff"][..],
+        &["enrollment-prepared-handoff", "--bundle", "/tmp/other"][..],
+        &["--config", "/tmp/other", "enrollment-prepared-handoff"][..],
+    ] {
+        let out = cli(base, args);
+        assert!(!out.status.success() && out.stdout.is_empty());
+        assert!(!parent.join("agent").exists());
+    }
+    for args in [
         &["enrollment-prepare"][..],
         &["enrollment-prepare", "--confirm"][..],
         &["enrollment-prepare", "--confirm", "--bundle", "/tmp/other"][..],
@@ -102,6 +111,9 @@ fn explicit_status_is_redacted_read_only_and_does_not_accept_path_or_config() {
     create_offline_p256_csr(&bundle).unwrap();
     let key = bundle.join("device-p256-private.pem");
     let original = fs::read(&key).unwrap();
+    let out = cli(base, &["enrollment-prepared-handoff"]);
+    assert!(!out.status.success() && out.stdout.is_empty());
+    assert_eq!(fs::read(&key).unwrap(), original);
     status(base, b"RECONCILIATION_REQUIRED\n");
     let wire = serde_json::json!({
         "schema_version": 1,

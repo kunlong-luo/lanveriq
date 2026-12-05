@@ -54,6 +54,13 @@ jobs:
           cat > "$target/debug/pf01-pair-bridge.rs" <<'RS'
           use std::io::Read;
           fn main() {
+              if std::env::args().skip(1).eq(["--prepared-handoff"]) {
+                  match desktop_pair_bridge::runtime_metadata::observe_prepared_handoff() {
+                      Some(descriptor) => print!("{descriptor}"),
+                      None => println!("Unconfirmed"),
+                  }
+                  return;
+              }
               let mut frame = String::new();
               std::io::stdin().take(45).read_to_string(&mut frame).unwrap();
               let token = frame.strip_suffix('\n').unwrap_or("").to_owned();

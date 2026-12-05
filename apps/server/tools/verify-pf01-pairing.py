@@ -391,8 +391,22 @@ def deny_prepare(confirm=True):
     out = prepare(confirm)
     assert out.returncode != 0 and not out.stdout
     assert snapshot() == before
+def handoff(bridge=False):
+    args = (command[:-2]+['/mnt/bridge','--prepared-handoff'] if bridge
+            else command[:-1]+['enrollment-prepared-handoff'])
+    return subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, timeout=12)
+def deny_handoff(bridge=False):
+    before = snapshot()
+    out = handoff(bridge)
+    if bridge:
+        assert out.returncode == 0 and out.stdout == b'Unconfirmed\\n' and not out.stderr
+    else:
+        assert out.returncode != 0 and not out.stdout
+    assert snapshot() == before
 deny()
 deny_prepare()
+deny_handoff()
+deny_handoff(True)
 now = int(time.time())
 prepare_id = '018f0000-0000-7000-8000-000000000001'
 prep = {k:inputs[k] for k in ('uid','original_uid','bundle_path_sha256')}
@@ -421,11 +435,41 @@ pub = openssl(['req','-in',str(csr),'-pubkey','-noout'])
 spki_der = openssl(['pkey','-pubin','-outform','DER'],pub)
 assert hashlib.sha256(csr_der).hexdigest() == prepared['csr_sha256']
 assert hashlib.sha256(spki_der).hexdigest() == prepared['spki_sha256']
+# Observe exactly what the ordinary Desktop adapter delivers to an
+# independent approver. Fixture verification of original bytes remains
+# separate; the displayed descriptor itself never grants authority.
+status_pin = root / 'enrollment-status.sha256'
+digest = hashlib.sha256(pathlib.Path('/usr/bin/lanveriq-agent').read_bytes()).hexdigest()
+assert not status_pin.exists()
+deny_handoff(True)
+status_pin.write_text('0'*64+'\\n')
+status_pin.chmod(0o644)
+deny_handoff(True)
+status_pin.write_text(digest+'\\n')
+status_pin.chmod(0o666)
+deny_handoff(True)
+status_pin.chmod(0o644)
+before_handoff = snapshot()
+observed = handoff(True)
+direct = handoff()
+assert observed.returncode == direct.returncode == 0 and not observed.stderr and not direct.stderr
+expected = ('schema_version=1\\npurpose=prepared-enrollment-observation\\n'
+            + 'uid='+str(uid)+'\\noriginal_uid='+str(inputs['original_uid'])
+            + '\\nprepare_approval_id='+prepare_id
+            + '\\nbundle_path_sha256='+inputs['bundle_path_sha256']
+            + '\\ncsr_sha256='+hashlib.sha256(csr_der).hexdigest()
+            + '\\nspki_sha256='+hashlib.sha256(spki_der).hexdigest()+'\\n').encode('ascii')
+assert observed.stdout == direct.stdout == expected
+assert snapshot() == before_handoff
+public = dict(line.split('=',1) for line in observed.stdout.decode('ascii').splitlines())
+assert public['prepare_approval_id'] == prepared['approval_id']
+# Root synthetic reviewer approves only the already cross-checked public
+# observation. No token or private material is included in the descriptor.
 now = int(time.time())
 approved = dict(inputs, schema_version=2, purpose='development-pair',
     approval_id='018f0000-0000-7000-8000-000000000002',
-    prepare_approval_id=prepare_id, csr_sha256=prepared['csr_sha256'],
-    spki_sha256=prepared['spki_sha256'], not_before_unix=now-1, expires_unix=now+119)
+    prepare_approval_id=public['prepare_approval_id'], csr_sha256=public['csr_sha256'],
+    spki_sha256=public['spki_sha256'], not_before_unix=now-1, expires_unix=now+119)
 deny()
 provision(policy, approved)
 deny(confirm=False)
@@ -446,10 +490,6 @@ def desktop(body=frame):
     assert out.returncode == 0 and not out.stderr
     return out.stdout
 pin = root / 'enrollment-pair.sha256'
-status_pin = root / 'enrollment-status.sha256'
-digest = hashlib.sha256(pathlib.Path('/usr/bin/lanveriq-agent').read_bytes()).hexdigest()
-status_pin.write_text(digest+'\\n')
-status_pin.chmod(0o644)
 before = snapshot()
 assert desktop() == b'Unconfirmed\\n' and snapshot() == before
 pin.write_text('0'*64+'\\n')
@@ -468,6 +508,8 @@ original = snapshot()
 again = call(frame)
 assert again.returncode != 0 and not again.stdout
 assert desktop() == b'Unconfirmed\\n'
+deny_handoff()
+deny_handoff(True)
 assert snapshot() == original
 print('PASS: actual non-root Agent independent loopback pairing and replay refusal', flush=True)
 """
@@ -489,6 +531,7 @@ print('PASS: actual non-root Agent independent loopback pairing and replay refus
                 raise SystemExit("FAIL: actual independently approved Agent pairing fixture")
             print("PASS: actual non-root Agent independent loopback pairing and replay refusal")
             print("PASS: same-source desktop pairing bridge required separate executable pin and independent approval")
+            print("PASS: actual prepared handoff matched independent CSR/SPKI observations, denied missing/unsafe pins and post-attempt reads")
         finally:
             subprocess.run(["docker", "rm", "-f", name], stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL, check=False, timeout=15)
