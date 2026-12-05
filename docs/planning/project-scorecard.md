@@ -22,7 +22,7 @@
 
 **2026-12-03 基础治理复评：** 单库/Redis/日志/目录、Gradle、Next/Orval 与私有 health（15c0289b、bd44396）CI SUCCESS，详见[目录审计](../governance/repository-layout-audit-2026-11-24.md)。不重复加分；真实共享实例、可信依赖、生产拓扑和独立签收仍缺。
 
-**PF-01 复评（2026-12-05）：** 0e3c4c75 最终 6/6 SUCCESS（PG18 #47473439024、Batch A #47473439045）；64e50131 文档 4/4。检查点 1 Server 源码和必需 CI 出口通过，六动作真实 Spring/PG18 及安全负测已验；root/transport 观察仍为合成替换。进入检查点 2，635f66ae Web 两步签发及 verifier 校验源码待 CI，真实 OS/WEB-CONTROL/四端信任、本机集中验收/收尾未完成。历史 FAIL/STOP 保留，详见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 与[固定前版](https://github.com/kunlong-luo/lanveriq/blob/64e50131b9482baaad2e44e946c269fa18d39883/docs/planning/project-scorecard.md)。默认 target=34，无宿主迁移/授权；71/100、Gate 0/10 不加分。
+**PF-01 复评（2026-12-05）：** 0e3c4c75 最终 6/6 SUCCESS（PG18 #47473439024、Batch A #47473439045）；64e50131 文档 4/4。检查点 1 Server 源码和必需 CI 出口通过，六动作真实 Spring/PG18 及安全负测已验；root/transport 观察仍为合成替换。进入检查点 2，635f66ae Web 两步签发及 verifier 校验源码首轮 4/8 SUCCESS、4 FAIL（新增 CSRF fixture 过短），95fdd568 修复待复验，真实 OS/WEB-CONTROL/四端信任、本机集中验收/收尾未完成。历史 FAIL/STOP 保留，详见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 与[固定前版](https://github.com/kunlong-luo/lanveriq/blob/64e50131b9482baaad2e44e946c269fa18d39883/docs/planning/project-scorecard.md)。默认 target=34，无宿主迁移/授权；71/100、Gate 0/10 不加分。
 
 **2026-12-02 优化规划：** 长期目标 90/100（18+14+20+14+10+14），非性能实测、非发行阈值；按 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[性能规范](../testing/strategy.md#performance)逐项取得证据。安装/安全需独立批准，当前仍 71/100。
 
