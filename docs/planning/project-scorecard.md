@@ -22,7 +22,7 @@
 
 **2026-12-03 基础治理复评：** 单库/Redis/日志/目录、Gradle、Next/Orval 与私有 health（15c0289b、bd44396）CI SUCCESS，详见[目录审计](../governance/repository-layout-audit-2026-11-24.md)。不重复加分；真实共享实例、可信依赖、生产拓扑和独立签收仍缺。
 
-**PF-01 复评（2026-12-05）：** V31–V34、分层 DB-SCOPE、Agent/GPUI/离线关闭及限定本机 V34 PASS，历史 FAIL/STOP 保留。4a4dbe1a 同角色 RLS/ACL 六动作 6/6 SUCCESS；c64c96f2 正式 issue 仲裁、准备入口负测和旧角色 8/8 SUCCESS；32e55b99 固定发布/撤回接口 6/6 SUCCESS（PG18 #47471806045），9baa5433 文档 4/4。f1f89144 强化数据库 RLS 就绪并补剩余五动作错绑/撤回/回滚，PG18 #47472363581 待验。正式入口及操作员通道、剩余期限验收与四端/本机收尾未闭合；默认 target=34，无宿主迁移/授权。详见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 与[固定前版](https://github.com/kunlong-luo/lanveriq/blob/9baa54333700822e4250952bbe2ea1b6327db974/docs/planning/project-scorecard.md)；71/100、Gate 0/10 不加分。
+**PF-01 复评（2026-12-05）：** V31–V34、分层 DB-SCOPE、Agent/GPUI/离线关闭及限定本机 V34 PASS，历史 FAIL/STOP 保留。4a4dbe1a 6/6、c64c96f2 8/8、32e55b99 6/6、f1f89144 RLS 就绪/六动作错绑撤回回滚 6/6 SUCCESS（PG18 #47472363581）；95381e71 文档 4/4。b16692e1 新增强制六动作 Spring 服务入口/签发准备和过期 pair 负测，root/transport 观察为测试替换；PG18 #47473007120 待验。独立操作员及真实 TLS/其余时限、四端/本机收尾未闭合；默认 target=34，无宿主迁移/授权。详见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 与[固定前版](https://github.com/kunlong-luo/lanveriq/blob/95381e7116c9110759bfc446015523907163f824/docs/planning/project-scorecard.md)；71/100、Gate 0/10 不加分。
 
 **2026-12-02 优化规划：** 长期目标 90/100（18+14+20+14+10+14），非性能实测、非发行阈值；按 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[性能规范](../testing/strategy.md#performance)逐项取得证据。安装/安全需独立批准，当前仍 71/100。
 
