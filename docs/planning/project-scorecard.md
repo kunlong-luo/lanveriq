@@ -22,7 +22,7 @@
 
 **2026-12-03 基础治理复评：** 单库/Redis/日志/目录、Gradle、Next/Orval 与私有 health（15c0289b、bd44396）CI SUCCESS，详见[目录审计](../governance/repository-layout-audit-2026-11-24.md)。不重复加分；真实共享实例、可信依赖、生产拓扑和独立签收仍缺。
 
-**PF-01 复评（2026-12-05）：** Agent V2/GPUI bridge PASS；c99aa569 8/8 SUCCESS；8c399657 独立离线关闭核心 6/6 SUCCESS（[PG18 #47302067210](https://github.com/kunlong-luo/lanveriq/actions/runs/47302067210)，5631f2b0 TLS/browser PASS）。d3c519ff 本机只读报告工具 [#47303007834](https://github.com/kunlong-luo/lanveriq/actions/runs/47303007834) 43/43 PASS；同 SHA 7 项 SUCCESS、GPUI SUCCESS；维护者 3504d24c 本机报告 FAIL（PG18/监听 PASS；checkout/V34 FAIL），已定位未跟踪 scripts/、V30/零失败，V31–V34 限定授权；实报备份 SHA256 PASS、原 37 表恢复匹配但多一张 spatial_ref_sys，严格恢复 FAIL；template0 修订后新鲜备份/严格实际恢复/清理 PASS，迁移 STOP（空日志，V30/零失败）；限定续跑待验，实际角色/CA、真实四端、正向关闭及安全恢复 NOT RUN，见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。71/100、Gate 0/10 不变。
+**PF-01 复评（2026-12-05）：** Agent V2/GPUI bridge PASS；c99aa569 8/8 SUCCESS；8c399657 独立离线关闭核心 6/6 SUCCESS（[PG18 #47302067210](https://github.com/kunlong-luo/lanveriq/actions/runs/47302067210)，5631f2b0 TLS/browser PASS）。d3c519ff 本机只读报告工具 [#47303007834](https://github.com/kunlong-luo/lanveriq/actions/runs/47303007834) 43/43 PASS；同 SHA 7 项 SUCCESS、GPUI SUCCESS；维护者 3504d24c 本机报告 FAIL（PG18/监听 PASS；checkout/V34 FAIL），已定位未跟踪 scripts/、V30/零失败，V31–V34 限定迁移维护者实报 PASS：归档/恢复/完整逻辑流比对、零失败、新开发记录为空、原 public 业务行不变；原恢复 FAIL 与空日志 STOP 保留，实际角色/CA、真实四端、正向关闭及安全恢复 NOT RUN，见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。71/100、Gate 0/10 不变。
 
 **2026-12-02 优化规划：** 长期目标 90/100（18+14+20+14+10+14），非性能实测、非发行阈值；按 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[性能规范](../testing/strategy.md#performance)逐项取得证据。安装/安全需独立批准，当前仍 71/100。
 
