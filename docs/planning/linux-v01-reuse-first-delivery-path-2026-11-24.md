@@ -492,6 +492,8 @@ G-05 恢复须重新获得独立图形 VM 范围与信任交接、真实产品�
 
 **2026-12-05 V35 第二次 STOP：** 1db22639 最终 4/4 SUCCESS（docs #47483587442、Next #47483587643、preview #47483587536、RD-2 #47483587435）；维护者报告现有归档 checksum、原基线与当前完整逻辑内容、TOC PASS，isolated_restore STOP，未获得隔离恢复 PASS，V35 预演及宿主迁移 NOT RUN。精确失败子步骤未证实，保留原私有归档和第二次日志，按 backup.md 一次只读脱敏诊断定位，不新增工具、不直接重跑、不降低 ACL/RLS/owner 核验；V2.1 71/100、PF-01 BLOCKED、G-05 FROZEN、PF-02 未开始、生产/发行 OFF。
 
+**2026-12-05 V35 恢复诊断及结构比较修订：** 0350c246 最终 4/4 SUCCESS（docs #47483840284、Next #47483840242、preview #47483840293、RD-2 #47483840286）；维护者实际报告唯一恢复目录，role-restore.log 无错误、create/restore.log 空、ROLES/ACL/ROWS/HISTORY MATCH、SCHEMA DIFF、LIVE_VERSION=34/FAILED=0/AUTHORITY=false/TEMP_CONTAINERS=0。隔离恢复命令实际完成但完整结构门禁未通过，V35 预演/宿主迁移 NOT RUN。既有 backup.md 保留 raw schema hash，同集群严比；跨集群 raw hash 不同才用 PG18 完整 TOC 清单一一对齐与同顺序完整 SQL 字节比对，禁止删 SQL、忽略 owner/ACL 或按行排序；不匹配保留私有 diff/脱敏类别并 STOP。未证实差异只是顺序，修订待实际续跑，复用原 V34 归档，不新增工具、权限或信任，71/100 不变，PF-01 BLOCKED、G-05 FROZEN、PF-02 未开始、生产/发行 OFF。
+
 **阶段 3 集中验收执行顺序（除上述 V35 限定批准外，仍待独立授权）：**
 
 1. **集中验收前置（V35 迁移限定获批 / NOT RUN）：** 固定已全绿功能 SHA a168ccbe（后续仅文档），使用同一已批准备份窗口只读核对真实本机 PostgreSQL/Flyway V34、实际 DB owner/runtime ACL、普通 Spring/Caddy/Next listener 与配置摘要、原设备/Agent SQLite/PKI 及证书指纹。不得输出密码、令牌或私钥，不复制原身份；如 V34 未应用，必须另行审核和批准迁移与恢复方案。独立部署角色与独立管理员/组的建立必须经单独授权（现有测试 grants 非部署清单，需核对真实登录所需权限）。

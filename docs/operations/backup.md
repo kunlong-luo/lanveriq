@@ -514,6 +514,86 @@ SQL
 old_history() {
   sql "$1" "SELECT to_jsonb(t) FROM public.flyway_schema_history t WHERE version IS DISTINCT FROM '35' ORDER BY installed_rank"
 }
+# Compare cross-cluster schema definitions without treating TOC OIDs/order
+# as schema semantics. The original raw hashes remain retained and compared
+# strictly for same-cluster rechecks. Never execute the comparison SQL.
+compare_schema_pair() {
+  local left=$1 right=$2 tag=$3 side db stem
+  [[ $tag == v34_restore || $tag == v35_migrated ]]
+  [[ $restore_id =~ ^[a-f0-9]{64}$ && $restore_id != "$cid" ]]
+  [[ $(docker_local inspect -f '{{.Name}}|{{.HostConfig.NetworkMode}}|{{.State.Running}}' "$restore_id") == "/$restore_name|none|true" ]]
+  for side in left right; do
+    if [[ $side == left ]]; then db=$left; else db=$right; fi
+    stem="/var/lib/postgresql/pf01-schema-$tag-$side"
+    # Use identical pg_dump/pg_restore options for both sides. Preserve
+    # all object definitions, database metadata, owners and privileges.
+    docker_local exec -e 'PGOPTIONS=-c default_transaction_read_only=on -c lock_timeout=1000' "$db" \
+      pg_dump -w -U root -d lanveriq --schema-only -Fc |
+      docker_local exec -i "$restore_id" sh -c 'umask 077; cat >"$1"' _ "$stem.dump"
+    docker_local exec "$restore_id" pg_restore --schema-only --create --list "$stem.dump" >"$work/$tag.$side.toc"
+  done
+  # Map the complete TOC descriptor to the archive-local ID, rejecting
+  # duplicates or malformed rows. Ignore only the three archive/catalog
+  # numeric identifiers. Require an identical nonempty object inventory.
+  # Use the left archive's natural order for both script renders.
+  python3 - "$work" "$tag" <<'PY'
+import collections, pathlib, re, sys
+work, tag = pathlib.Path(sys.argv[1]), sys.argv[2]
+def inventory(side):
+    result = {}
+    for line in (work/f"{tag}.{side}.toc").read_text(encoding="utf-8").splitlines():
+        if not line.strip() or line.startswith(";"):
+            continue
+        m = re.fullmatch(r"([0-9]+); [0-9]+ [0-9]+ (.+)", line)
+        if not m or m[2] in result:
+            print("STOP: SCHEMA_TOC_AMBIGUOUS_OR_MALFORMED", flush=True)
+            raise SystemExit(1)
+        result[m[2]] = line
+    if not result or not any(k.startswith("DATABASE - lanveriq ") for k in result):
+        print("STOP: SCHEMA_TOC_DATABASE_MISSING", flush=True)
+        raise SystemExit(1)
+    return result
+left, right = inventory("left"), inventory("right")
+if left.keys() != right.keys():
+    print(f"STOP: SCHEMA_OBJECT_INVENTORY_DIFF left_only={len(left.keys()-right.keys())} right_only={len(right.keys()-left.keys())}", flush=True)
+    raise SystemExit(1)
+for side, items in (("left",left),("right",right)):
+    (work/f"{tag}.{side}.aligned.toc").write_text("".join(items[k]+"\n" for k in left),encoding="utf-8")
+print("PASS: complete schema TOC inventory matches", flush=True)
+PY
+  for side in left right; do
+    stem="/var/lib/postgresql/pf01-schema-$tag-$side"
+    docker_local exec -i "$restore_id" sh -c 'umask 077; cat >"$1"' _ "$stem.toc" <"$work/$tag.$side.aligned.toc"
+    # No -d/--dbname: pg_restore only renders SQL. The same restrict
+    # key is comparison-only; never replay or disclose these files.
+    docker_local exec "$restore_id" pg_restore --schema-only --create \
+      --restrict-key=PF01CompareOnly --use-list="$stem.toc" -f - "$stem.dump" >"$work/$tag.$side.sql"
+  done
+  if ! cmp -s "$work/$tag.left.sql" "$work/$tag.right.sql"; then
+    # Retain exact private SQL and a private diff, expose only categories
+    # and counts so the next decision is based on actual differences.
+    diff -u "$work/$tag.left.sql" "$work/$tag.right.sql" >"$work/$tag.private.diff" || [[ $? == 1 ]]
+    python3 - "$work/$tag.private.diff" <<'PY'
+import collections, pathlib, re, sys
+counts=collections.Counter()
+for line in pathlib.Path(sys.argv[1]).read_text(encoding="utf-8",errors="replace").splitlines():
+    if not line.startswith(("+","-")) or line.startswith(("+++","---")):
+        continue
+    body=line[1:].strip()
+    if not body: kind="WHITESPACE"
+    elif body.startswith("--"): kind="COMMENT"
+    elif re.match(r"(?:CREATE|ALTER|COMMENT ON|SECURITY LABEL ON) DATABASE\b",body,re.I): kind="DATABASE"
+    elif re.match(r"(?:GRANT|REVOKE|ALTER DEFAULT PRIVILEGES)\b",body,re.I): kind="ACL"
+    elif re.match(r"(?:CREATE|ALTER)\s+(?:TABLE|INDEX|SEQUENCE|FUNCTION|PROCEDURE|TRIGGER|TYPE|SCHEMA|EXTENSION|POLICY)\b",body,re.I): kind="DDL"
+    elif body.startswith(("SET ","\\connect","\\restrict","\\unrestrict")): kind="SESSION"
+    else: kind="OTHER_SQL"
+    counts[kind]+=1
+print("STOP: SCHEMA_ALIGNED_SQL_DIFF "+",".join(f"{k}={v}" for k,v in sorted(counts.items())))
+PY
+    return 1
+  fi
+  echo "PASS: complete schema SQL matches after TOC alignment ($tag)"
+}
 # Pre/post snapshot of original owners, ACLs, RLS flags and existing triggers.
 # Full schema hashes additionally compare all objects before/after rehearsal.
 acl_state() {
@@ -653,7 +733,17 @@ acl_state "$restore_id" >"$work/acl.restored"
 rows "$restore_id" >"$work/rows.restored"
 old_history "$restore_id" >"$work/history.restored"
 schema_hash "$restore_id" >"$work/schema.restored"
-for f in roles acl rows history schema; do cmp -s "$work/$f.before" "$work/$f.restored"; done
+for f in roles acl rows history; do
+  cmp -s "$work/$f.before" "$work/$f.restored" || { echo "STOP: RESTORE_BASELINE_DIFF $f"; exit 1; }
+done
+echo 'PASS: isolated V34 roles, ACL/RLS, rows, sequences and history match'
+stage=isolated_schema_compare
+if cmp -s "$work/schema.before" "$work/schema.restored"; then
+  echo 'PASS: raw V34 schema export matches'
+else
+  echo 'INFO: raw V34 schema export differs; checking complete aligned definitions'
+  compare_schema_pair "$cid" "$restore_id" v34_restore
+fi
 echo 'PASS: isolated V34 restore; rows, sequences, schema, owners, ACL/RLS, role attributes and history match'
 stage=isolated_migration
 pid=$(docker_local inspect -f '{{.State.Pid}}' "$restore_id")
@@ -750,7 +840,13 @@ stage=live_migration
 stage=live_verify
 idle
 verify_v35 "$cid" migrated
-cmp -s "$work/schema.rehearsed" "$work/schema.migrated"
+stage=live_schema_compare
+if cmp -s "$work/schema.rehearsed" "$work/schema.migrated"; then
+  echo 'PASS: raw V35 schema export matches'
+else
+  echo 'INFO: raw V35 schema export differs; checking complete aligned definitions'
+  compare_schema_pair "$restore_id" "$cid" v35_migrated
+fi
 echo 'PASS: V35 exactly once; zero failed migrations; original rows/ACL/roles/history match; authority empty'
 echo 'PASS: no Agent/SQLite/PKI paths operated on; business and release OFF'
 echo 'Do not restart writers yet; independent role/trust/registration NOT_AUTHORIZED'
@@ -831,5 +927,7 @@ PY
   --filter 'name=^/lanveriq-pf01-v35-' --format '{{.Status}}' |
   awk 'END{print "TEMP_CONTAINERS=" NR+0}'
 ```
+
+**2026-12-05 第二次恢复诊断及 Schema 比较修订：** 维护者报告唯一恢复目录，role-restore.log NONEMPTY_NO_ERROR、create.log/restore.log EMPTY、ROLES/ACL/ROWS/HISTORY MATCH、SCHEMA DIFF；宿主 LIVE_VERSION=34、FAILED=0、AUTHORITY=false、TEMP_CONTAINERS=0。实际隔离恢复命令已执行，数据/权限/角色/历史匹配，但完整 Schema 门禁未通过，真实结构差异还是导出顺序差异未确定。0350c246 文档 4/4 SUCCESS。保留原归档、二次失败与原始 hash；同集群前后比较继续严格不变。仅对跨集群原始 schema-only hash 不同，使用 PostgreSQL 18 原生 pg_dump custom、pg_restore --schema-only --create --list 与 --use-list 的完整 TOC 对齐：拒绝重复/异常条目，要求完整对象清单（含数据库）相等，以左侧自然顺序重新渲染两侧完整 SQL（不连接执行、不省略 owner/ACL、不删除 SQL 内容、不排序 SQL 行），逐字节相等才通过；真实差异保留私有 SQL/diff 并仅输出类型和数量。参见 [PG18 pg_restore](https://www.postgresql.org/docs/18/app-pgrestore.html)。此修订仅改本机手册，尚未实际执行，不能声称之前 Schema DIFF 已解决；不得降低验证要求。仍从原唯一备份阶段 STOP 目录以 --resume-backup 限定续跑，不生成新鲜备份，不复用第二次临时容器。若 V34 的完整结构不等即在任何迁移前 STOP。V35 宿主迁移仍 NOT RUN。
 
 **结果边界：** 只有最终 `PF01_V35_LOCAL_MIGRATION=PASS` 且本机所有者确认原身份/SQLite/PKI/服务边界未变，才记录本机 V35 迁移 PASS；若最后阶段 STOP，可能 V35 已提交，先只读核对 Flyway 状态，不降级、不 repair/clean、不覆盖原库。角色与独立 PKI/TLS、业务写入、共同撤回仍待分别批准。该本机逻辑备份不证明独立物理灾备，G-08 OPEN。
