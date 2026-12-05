@@ -701,3 +701,53 @@ echo 'PF01_ROLE_BOUNDARY_REPORT=COLLECTED_READ_ONLY_NOT_AUTHORIZED'
 | 回收 | 部署前错误事务 rollback；提交后只按另批 NOLOGIN/精确权限撤回，确认既有会话结束及 ready fail-closed，scope/OID/历史保留。若需 HBA 变更，原 HBA/包含文件私有基线、修改前后解析与加载证据、原连接兼容和仅候选 role 影响、受控回滚另审。不得破坏旧业务或移除原保护 |
 
 本轮不生成未经核实的可执行 GRANT/CREATE ROLE 脚本；最终具名清单需实际报告、必要列对照及保管/认证边界确认，之后一次明确授权再执行。已完成的 V35 迁移不重验。若已知 PUBLIC/HBA 不满足，先解决明确阻塞而非继续堆叠验收工具。
+
+### F. 维护者实际目录报告与最终授权候选（2026-12-05）
+
+维护者按 61f2b30b 提交完整 `PF01_ROLE_BOUNDARY_REPORT=COLLECTED_READ_ONLY_NOT_AUTHORIZED`。该提交 docs #47495663069、RD-2 #47495663047、Next #47495663059、preview #47495663052 最终 4/4 SUCCESS。报告收集 PASS，实际部署 NOT RUN。固定 V35 blob d8b42c7dd8d49cde33f2bc9d6a3b489f64d7ae9e、功能 a168ccbe；不重复迁移、备份恢复或 E 节报告。
+
+| 实际报告项 | 结论与剩余边界 |
+| --- | --- |
+| PG18.7、root 只读会话、lanveriq owner、V35唯一成功/失败0/其他客户端0、authority 四表0 | 部署基线 PASS（维护者报告） |
+| 3新角色/独立管理员/组候选无碰撞；owner_security_admin字典1 | 候选命名可提交审批，不是已创建 |
+| 其他非 pg_ LOGIN 5、NOLOGIN 4；root/lanveriq membership0、其他本库角色依赖0；owner无额外高权属性 | 不将9个未知集群角色自动加入 legacy；原 lanveriq 是16表 owner 且全表 SELECT/UPDATE，仍为受控可信 DBA，不是独立运行角色。其他角色当前有效登录/成员关系及预定义角色权限不能仅由依赖数排除 |
+| 16表全部 lanveriq owner；RLS/FORCE/策略均0；authority schema owner lanveriq、13函数/10 definer、8 public 触发器、无其他函数 owner | 符合一次性安装前置；实际策略尚未安装 |
+| 本库 PUBLIC CONNECT/TEMP/CREATE 全 false；public schema USAGE true/CREATE false；authority USAGE/CREATE false | 已有本库默认权限收敛，无需额外全局 REVOKE；未来只给两个具名登录角色本库 CONNECT，禁止 TEMP/CREATE |
+| 其他可连接库 PUBLIC CONNECT 3（非模板1），PUBLIC TEMP 5 | 本库以外的访问隔离未成立；只限制两个新登录角色的 HBA，不改其他 DB ACL |
+| PUBLIC 业务表/列/sequence ACL、definer EXECUTE、authority EXECUTE、显式默认 PUBLIC ACL均0；其他 user schema0 | 已有对象公开权限良好；56个用户函数 PUBLIC EXECUTE 中54为 trigger-returning、2为非触发器，实际签名仍需核对 |
+| HBA 文件7条、解析错误0：1 local all/all trust；2/3 loopback host all/all trust；4–6 replication trust；7 all/all/all SCRAM-SHA-256；ssl off | 明确认证阻塞；文件解析不等于加载态，不能在现态直接启用独立角色；宿主端口127.0.0.1不等于容器内实际 peer |
+
+V33 `public.pf01_lock_lifecycle_scope(uuid,uuid)` 与 V34 `public.pf01_lock_close_scope(uuid,uuid)` 是源码已核对的两个非 trigger-returning PUBLIC EXECUTE 候选（LANGUAGE plpgsql，SECURITY INVOKER 默认，使用已有行锁和受调用者 ACL/RLS 约束）。数量相符不是本机签名实证；部署事务前只读核对这两个签名及 invoker 属性、其他公开函数是否均 trigger-returning、无额外 callable PUBLIC 函数。不能为追求零 PUBLIC EXECUTE 全库撤销历史函数权限；若实际不符 STOP。实际登录角色仍需无多余执行权限，调用这两个锁函数的业务语义由既有 SQL/事务/审批约束验证。
+
+#### F1. 最小列权限部署候选（固定实际列集，不使用整表 SELECT）
+
+以下将 B 节已通过 fixture 的整表 S(*) 展开为维护者实测当前列集，是兼容当前实体映射的授权上限，并非逐列不可再缩减的证明。使用明确列列表，使未来新列不会自动获 SELECT；I/U 完全沿用 B 节，禁止给 runtime table-level INSERT/UPDATE、历史 U/D、CREATE/TEMP、额外 schema/table/sequence grant 或 role membership。提交前以同一实际目录验证未新增列，核对 JPA/SQL 实际依赖；必要时先在现有 disposable PG18 case 以明确列清单复验，不能在宿主试错放宽。owner/admin/group、命名、密码均未创建。
+
+| 表 | Runtime 固定 SELECT 列候选（I/U 见 B 节） |
+| --- | --- |
+| users | id, normalized_login, password_hash, disabled_at, session_version（created_at 仅既有锁 UPDATE；密码摘要只在 RLS 已安装后授予） |
+| roles | id, code |
+| device_groups | id, name, created_at |
+| user_data_grants | user_id, device_group_id, classification, granted_by, granted_at, revoked_at |
+| user_role_scopes | user_id, role_id, device_group_id, granted_at |
+| enrollment_tokens | id, token_sha256, group_id, policy_notice_version, expires_at, consumed_at, created_at, created_by, development_approval_id |
+| devices | id, group_id, enrollment_state, hostname, device_label, asset_tag, replaces_device_id, created_at, enrolled_at, last_seen_at, revoked_at, development_pair_approval_id |
+| device_credentials | id, device_id, client_cert_sha256_fingerprint, issuer_id, serial_number, csr_spki_digest, status, issued_at, expires_at, revoked_at, credential_epoch_id |
+| device_enrollment_csrs | device_id, csr_pem_public, csr_sha256_digest, csr_spki_digest, requested_at, pending_expires_at, reviewed_by, reviewed_at |
+| development_enrollment_approval_claims | approval_id, action |
+| development_enrollment_issue_receipts | approval_id, token_id, server_uid, admin_id, group_id, session_version, notice_version, lifetime_seconds, baseline_not_before, baseline_expires, action_not_before, action_expires, consumed_at |
+| development_enrollment_pair_receipts | approval_id, issue_approval_id, token_id, device_id, csr_sha256, spki_sha256, action_not_before, action_expires, consumed_at |
+| development_enrollment_lifecycle_receipts | approval_id, action, parent_approval_id, pair_approval_id, device_id, csr_sha256, spki_sha256, credential_id, fingerprint, issuer_id, serial_number, issued_at, expires_at, action_not_before, action_expires, consumed_at |
+| development_enrollment_close_receipts | approval_id, issue_approval_id, token_id, pair_approval_id, device_id, credential_id, fingerprint, action_not_before, action_expires, consumed_at |
+| admin_access_log | id |
+| admin_auth_log | 无 SELECT，仅 B 节 I(principal_id,action,outcome) |
+
+具体候选：pf01_runtime、pf01_approver、pf01_arbiter；pf01-independent-admin、pf01-independent-dev。初步 p_legacy 候选空数组：16表均旧 lanveriq owner、其他本库角色依赖0，不能把其他集群角色加到策略。此不证明所有旧普通角色均不可访问；提交前确认实际原应用连接身份仅受控旧 owner、有效 CONNECT/预定义角色成员关系及现有兼容边界。若有其他原必要角色则 STOP 后具体审查，不自动扩大 allowlist。原 owner 的固有 RLS bypass 不由本方案改变，业务写者保持停止，可信 DBA/宿主管理员不属于独立 runtime 威胁边界。
+
+#### F2. 认证阻塞最小修订（待独立批准，非可执行配置）
+
+优先保持旧七条 HBA 规则及全部其他库 ACL 原样，仅在其之前插入严格匹配两个具名候选 LOGIN 的有限规则：对 lanveriq、真实受控本机 TCP 来源允许 SCRAM-SHA-256；对两个候选角色其余 local/host IPv4/IPv6、其他数据库和不期望来源拒绝，复制连接另作显式拒绝或验证 NOREPLICATION 且不匹配物理复制允许路径。实际地址/CIDR 从受控客户端到 PostgreSQL 的服务端实际 peer 证据确定，不猜 Docker bridge 网段，不使用 0.0.0.0/0 或整个宽网段作为允许范围。两角色无 socket/Docker/容器 exec/sudo/其他提权权限，独立 OS 运行者不得访问可匹配原 root/lanveriq trust 的 socket、容器 loopback、网络命名空间或旧 owner 凭据；仅给新用户名加 reject 不阻止客户端冒充旧用户名，因此若无法证明这个 OS/transport 边界，必须停止启用，另行批准收紧相关 trust 或仅将该写动作移至隔离环境。原有 1–6 trust 并非独立身份认证，不能以相同口令登录结果当真实独立 proof。第7条 SCRAM 是密码认证而非 SQL/TLS 加密；当前 ssl off，仅可在已核实本机私有传输、无不可信同网段访问的有限开发范围内考虑使用，不能称数据库 TLS 已验；如果实际威胁边界不满足则需要另审安全传输，不签发 PKI/扩大网络或修改系统信任。
+
+**HBA 与数据库变更分批授权**：先批准仅具名新角色 HBA 前置规则及私有配置备份/原样恢复、parse/reload/旧连接兼容的计划；不启用新角色或业务。修改前核对实际配置路径、挂载/包含文件、宿主权限、原字节和安全回收；只在确认安全的已有管理路径变更，无重启或全局 ACL 改动。HBA reload 不属于 DB 事务，不能假称随 SQL rollback；修改失败恢复本次原文件、重新加载并核实旧规则/必要旧连接，保留私有证据。新角色尚未创建时只能验证配置文件/加载日志与旧路径兼容，不能证明新角色真实 LOGIN。具体连接来源、独立 OS/凭据保管者未给定，当前不执行。HBA 有效后再单独批准 D 节精确角色/账号/组/事务部署（必要时先用既有隔离 CI 验证固定列授权），真实两个独立 LOGIN 验证 SCRAM 正确密码/错误密码拒绝、旧 trust 入口不可达、其他 DB 拒绝、ready/权限与原数据不变；若任何失败，按 D 节回收封存，不启动业务。无真实凭据/证书在文档、聊天、命令参数、CI 或日志中传播。
+
+**下一步** LOCAL_INDEPENDENT_HBA_BOUNDARY_APPROVAL：维护者先批准只针对候选角色的认证修订范围（含真实 peer、可信原管理路径与独立 OS/保管者核对，必要最小元数据在同一操作窗口核实），实际文件变更前若无法核实则 STOP；其后具体角色部署另批。既有一次报告无需重跑。当前仅方案及列授权候选，实际 HBA/role/ACL/RLS/账号/组、四端及 PKI/TLS NOT RUN，评分71/100（性能3/10）、PF-01 BLOCKED、G-05 FROZEN、PF-02 未开始、生产/发行 OFF。
