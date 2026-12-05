@@ -1136,3 +1136,5 @@ PY
 **首次OS创建 STOP（2026-12-05）：** 维护者报告 63d3b0ca Server 账户已创建锁定，ACTIVE_OR_LINGER 停止于 HOME 前；不删除、不杀进程、不改现有 UID/GID、linger 或 HBA。按[数字身份冲突定位](../architecture/enrollment-bootstrap.md#j-首次-os-准备-stop-与数字身份冲突定位2026-12-05)仅窄只读查 UID/GID/linger/sub-ID，后续修订已创建身份须单独批准。V35 保持已验，不重复迁移；实际本机完整准备尚未完成。
 
 **数字 UID 冲突已证实（2026-12-05）：** 9b6a180d 4/4 SUCCESS；维护者报告 Server 锁定/HOME无/linger无/NSS唯一，1个container cgroup分类进程同UID，GID与sub-ID无碰撞，余三账户不存在。见[统一分配修订](../architecture/enrollment-bootstrap.md#k-已证实容器数字-uid-冲突与统一身份分配修订2026-12-05)。保持候选锁定，追加明确UID修订授权前不写账户；原UID仍有进程不强制usermod、不停容器、不直接改系统账号文件或广泛chown，若需维护窗口另批。后续四身份显式分配预审NSS/进程/subid/现有容器及持久文件权属，失败保留证据。HBA/DB权限均NOT RUN；V35不重跑。
+
+**数字身份修订已获限定批准（2026-12-05）：** 2d98b10d 4/4 SUCCESS；仅未使用Server UID修订，GID保持，余三沿用原准备授权。旧自动分配入口冻结（历史63d3b0ca）；[L节](../architecture/enrollment-bootstrap.md#l-数字身份修订授权与当前执行阻塞2026-12-05)只读明确具体冲突容器（若需安排维护），旧UID活动时不执行usermod、不停容器、不删账户、不改原owner；实际四身份静态分配未审定。未产生新备份或写本机配置，HBA/权限/PKI NOT RUN。若自然退出再按既定安全条件审定并继续，若需容器维护另批明确窗口；V35不重跑。

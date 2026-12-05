@@ -518,6 +518,8 @@ G-05 恢复须重新获得独立图形 VM 范围与信任交接、真实产品�
 
 **2026-12-05 实际数字UID冲突确认：** 9b6a180d 最终4/4 SUCCESS（docs #47512729415、RD-2 #47512729411、Next #47512729410、preview #47512729463）。维护者J节报告：Server已锁定、HOME/linger无、NSS UID/GID各1，PROC_UID1且CONTAINER_CGROUP_UID1，GID/宿主及其他分类0、sub-ID碰撞0、vanished/unresolved0，余三账户ABSENT。根因为自动UID与实际容器进程同号，具体容器归属/持久权属仍需受控窗口核实；不重复诊断/旧创建块。既有[架构K](../architecture/enrollment-bootstrap.md#k-已证实容器数字-uid-冲突与统一身份分配修订2026-12-05)明确四角色静态显式ID清单、NSS/proc所有身份/sub-ID/运行停止容器映射/持久owner与ACL及未来重启预审，Server优先仅修订UID，保持已锁定账户名。实际旧UID仍有进程不能强制usermod、直接编辑账号文件、停止现有容器、删除账号或改文件权属；若需原容器维护窗口另批。当前 LOCAL_OS_NUMERIC_ID_REASSIGNMENT_APPROVAL，追加仅Server未使用身份修订批准后再执行可行部分，余三沿用原授权；HBA仍待完整前置，DB/PKI/业务NOT RUN。71/100，PF-01 BLOCKED、G-05 FROZEN、PF-02未开始、生产/发行OFF。
 
+**2026-12-05 数字身份修订限定授权：** 2d98b10d 4/4 SUCCESS（docs #47513280995、RD-2 #47513281014、Next #47513280971、preview #47513280931）。维护者批准仅安全前置全通过后修改刚创建未使用Server UID（不含GID），余三原授权与HBA条件不变，不授权停止容器、删除账户、改原owner/绕过工具。当前最后实际证据1个container cgroup进程同UID，标准usermod安全条件未满足；[架构L](../architecture/enrollment-bootstrap.md#l-数字身份修订授权与当前执行阻塞2026-12-05)冻结I节自动分配入口（历史63d3b0ca留Git），只读可选精确匹配冲突进程cgroup+Docker top确认容器名/当前空闲状态，不重跑J/V35/ACL。四身份静态分配清单保留实际UID/GID待本机NSS/proc/subID/容器映射/持久权属/ACL与未来重启审定；当前不生成不安全写入命令。原UID活动时STOP，自然退出后继续已获批准范围，若需具体容器维护必须另批，当前不停止或重启任何服务。LOCAL_OS_UID_REASSIGNMENT_AUTHORIZED_BLOCKED_BY_ACTIVE_CONTAINER；实际UID修订/余三账户/目录/peer/HBA NOT RUN，71/100、PF-01 BLOCKED、G-05 FROZEN、PF-02未开始、生产/发行OFF。
+
 **阶段 3 集中验收执行顺序（V35 迁移限定 PASS；后续仍待独立授权）：**
 
 1. **集中验收前置（V35 本机迁移 PASS，独立部署待审）：** 固定功能 a168ccbe 与维护者报告 d04dcb50；保留私有归档/日志、同一已验 V35 数据库及原业务基线，不重复迁移/恢复或前置报告。实际独立 DB role/ACL/RLS、具名旧角色兼容、独立管理员/组、OS/PKI/TLS 与关闭恢复方案须单独批准，当前写者保持停止，不输出密码、令牌、私钥或原身份。
