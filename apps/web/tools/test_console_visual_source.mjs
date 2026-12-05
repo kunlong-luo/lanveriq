@@ -144,7 +144,16 @@ test('WEB-UI-01 shares visual tokens while retaining disabled login and authoriz
   assert.match(shell, /if \(localOwner && \(developmentEnrollment \? id !== 'enrollment' : id !== 'devices'\)\)/);
   const localPage=read('src/local-dev-page.tsx');
   assert.match(localPage,/independent&&!developmentEnrollment \|\| view==='enrollment'&&!developmentEnrollment \|\|\s*view==='devices'&&independent/);
-  assert.match(read('src/local-dev-proof.ts'),/acceptsDailyEdge\(supplied\) && process\.env\.LANVERIQ_LOCAL_DEV_ENROLLMENT === '1'/);
+  const liveProof=read('src/local-dev-proof.ts');
+  assert.match(liveProof,/if \(!acceptsDailyEdge\(supplied\) \|\| env\.LANVERIQ_LOCAL_DEV_ENROLLMENT !== '1' \|\|/);
+  assert.match(liveProof,/Date\.now\(\)>=expires\*1000/);
+  assert.match(liveProof,/String\(uid\)!==env\.LANVERIQ_LOCAL_DEV_WEB_UID \|\| String\(gid\)!==env\.LANVERIQ_LOCAL_DEV_WEB_GID/);
+  assert.match(liveProof,/return recordMatches\('enrollment-development-edge\.properties',1024,env\.LANVERIQ_LOCAL_DEV_EDGE_SHA256\) &&\s*recordMatches\('enrollment-development-launch\.properties',1024,env\.LANVERIQ_LOCAL_DEV_LAUNCH_SHA256,gid\) &&\s*recordMatches\('enrollment-development-console-ca\.crt',16384,env\.LANVERIQ_LOCAL_DEV_CA_SHA256\) &&\s*Date\.now\(\)<expires\*1000/);
+  assert.match(liveProof,/constants\.O_NOFOLLOW/);
+  assert.match(liveProof,/before\.uid !== 0n \|\| before\.nlink !== 1n/);
+  const proxy=read('src/proxy.owner.ts');
+  assert.match(proxy,/independent\?\['\/login','\/enrollment'\]:\['\/login','\/devices'\]/);
+  assert.match(proxy,/independent\?acceptsDevelopmentEnrollmentPage\(proof\):acceptsDailyEdge\(proof\)/);
   assert.match(table, /const rows = isReady \? state.rows : \[\]/);
   assert.match(table, /isCanonicalUuid\(row.id\) && allowDetailNavigation/);
 });
