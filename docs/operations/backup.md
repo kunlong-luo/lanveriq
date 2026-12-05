@@ -1126,3 +1126,5 @@ PY
 **后续权限前置（2026-12-05）：** [集中只读目录报告](../architecture/enrollment-bootstrap.md#e-本机实际有效权限集中只读核对2026-12-05)复用既有 V35、仅聚合实际 ACL/PUBLIC/HBA/候选冲突及已知产品列。无新归档、迁移、配置重载或权限操作；若 HBA/跨库需要修订须独立授权、私有基线及恢复方案，不能将文件视图当加载态证明。原 V35 迁移 PASS 保持。
 
 **实际 HBA 报告及恢复边界（2026-12-05）：** 61f2b30b 4/4 SUCCESS；维护者报告 V35/空 authority/停写与现有 ACL 基线正常，本库无 PUBLIC CONNECT/TEMP，其他库仍有公开连接，HBA 7 条前6 trust/末 SCRAM、ssl off。参见[认证修订候选](../architecture/enrollment-bootstrap.md#f2-认证阻塞最小修订待独立批准非可执行配置)。仅候选新角色规则的 HBA 独立批准、私有原文件/包含关系/权限及原字节恢复、解析/加载及旧连接兼容；不得在 SQL rollback 中假称 HBA 恢复。实际 HBA 修改/重载、角色创建、授权均 NOT RUN。已验 V35 不重复迁移或用 V34 归档覆盖。
+
+**2026-12-05 限定 HBA 授权（已获批，执行受前置阻塞）：** 维护者批准仅 pf01_runtime/pf01_approver 认证边界。详见[实际操作窗口及恢复顺序](../architecture/enrollment-bootstrap.md#g1-确定性认证规则模板与执行次序尚不可直接应用)。先核独立 OS/实际 TCP peer/旧 trust 不可达及真实 HBA 持久管理路径；缺任一即 STOP，不提前写配置或生成重复归档。全部前置通过才私有保存原文件/包含关系/owner/mode/挂载/SHA、精确前缀、原字节后缀、解析、加载观察及旧连接验证；失败只恢复本次可确认的原文件并重新加载、保留证据。实际备份/写入/reload NOT RUN；禁止修改其他库/旧规则、创建角色、GRANT、签发注册或用 V34 归档覆盖 V35。新角色真实 LOGIN 仍为另一批准批次。

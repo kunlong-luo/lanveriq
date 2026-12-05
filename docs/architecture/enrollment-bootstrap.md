@@ -751,3 +751,77 @@ V33 `public.pf01_lock_lifecycle_scope(uuid,uuid)` 与 V34 `public.pf01_lock_clos
 **HBA 与数据库变更分批授权**：先批准仅具名新角色 HBA 前置规则及私有配置备份/原样恢复、parse/reload/旧连接兼容的计划；不启用新角色或业务。修改前核对实际配置路径、挂载/包含文件、宿主权限、原字节和安全回收；只在确认安全的已有管理路径变更，无重启或全局 ACL 改动。HBA reload 不属于 DB 事务，不能假称随 SQL rollback；修改失败恢复本次原文件、重新加载并核实旧规则/必要旧连接，保留私有证据。新角色尚未创建时只能验证配置文件/加载日志与旧路径兼容，不能证明新角色真实 LOGIN。具体连接来源、独立 OS/凭据保管者未给定，当前不执行。HBA 有效后再单独批准 D 节精确角色/账号/组/事务部署（必要时先用既有隔离 CI 验证固定列授权），真实两个独立 LOGIN 验证 SCRAM 正确密码/错误密码拒绝、旧 trust 入口不可达、其他 DB 拒绝、ready/权限与原数据不变；若任何失败，按 D 节回收封存，不启动业务。无真实凭据/证书在文档、聊天、命令参数、CI 或日志中传播。
 
 **下一步** LOCAL_INDEPENDENT_HBA_BOUNDARY_APPROVAL：维护者先批准只针对候选角色的认证修订范围（含真实 peer、可信原管理路径与独立 OS/保管者核对，必要最小元数据在同一操作窗口核实），实际文件变更前若无法核实则 STOP；其后具体角色部署另批。既有一次报告无需重跑。当前仅方案及列授权候选，实际 HBA/role/ACL/RLS/账号/组、四端及 PKI/TLS NOT RUN，评分71/100（性能3/10）、PF-01 BLOCKED、G-05 FROZEN、PF-02 未开始、生产/发行 OFF。
+
+### G. 已获限定 HBA 修订授权与执行边界（2026-12-05）
+
+维护者已明确批准仅针对 pf01_runtime / pf01_approver 的 HBA 认证边界修订、实际来源/独立 OS/旧 trust 隔离核实、私有配置备份、加载核验与恢复。此授权**不含**创建数据库角色/管理员/组、GRANT/RLS、PKI签发、设备注册、旧规则全局变更或扩大监听。0a6fdd64 最终 4/4 SUCCESS（docs #47510759819、RD-2 #47510759884、Next #47510759810、preview #47510759792）；沿用 61f2b30b 的实际目录及 V35 PASS，不重复。当前独立 Server 与审批员实际 OS UID/保管主体、真实 TCP peer 及其不能触达旧 trust 的证据尚无，**不得猜地址或先修改 HBA**；用户本轮要求核实，不视为创建 OS 用户授权。
+
+**先确认身份这一唯一前置。** 建议现有 OS 候选命名 lanveriq-pf01-server、lanveriq-pf01-approver（不同于数据库角色名，不创建）；如已有专用身份可传入两个实际名称。不要用当前持 Docker 管理能力的普通开发用户、root、旧 Agent 用户或同一 UID 代替。以下是只读存在性/初步组筛选，不需 sudo/数据库密码，不列出其他账户，不启动连接、不写文件。若缺身份，直接 STOP 并在同一后续独立身份准备批次解决，不再循环重复目录检查。即使组筛选 PASS，也不是独立保管和有效提权权限证明；需由实际受控管理员核实 sudoers/ACL、Docker/容器 socket、namespace 权限、原凭据不可读、各自 UID/home 与保管主体。候选名称是本次设计决定，非已有事实。
+
+```bash
+# PF01_HBA_BOUNDARY_BEGIN
+set -Eeuo pipefail
+[[ $(id -u) != 0 && ! -v CI && ! -v GITHUB_ACTIONS ]]
+[[ $(git branch --show-current) == main ]]
+[[ -z $(git --no-optional-locks status --porcelain=v1 --untracked-files=normal) ]]
+[[ $(git hash-object apps/server/src/main/resources/db/migration/V35__bind_independent_development_authority.sql) == d8b42c7dd8d49cde33f2bc9d6a3b489f64d7ae9e ]]
+# Only existing, explicitly selected OS identities. Defaults are design names,
+# not a request to create them. No account list, no passwords.
+server_os=${1:-lanveriq-pf01-server}
+approver_os=${2:-lanveriq-pf01-approver}
+[[ $# -le 2 ]]
+python3 - "$server_os" "$approver_os" <<'PY'
+import grp, os, pwd, re, sys
+users = []
+for label, name in zip(("SERVER","APPROVER"),sys.argv[1:]):
+    if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,63}", name):
+        raise SystemExit("STOP: invalid candidate OS name")
+    try:
+        u=pwd.getpwnam(name)
+    except KeyError:
+        print(label+"_OS=NOT_FOUND",flush=True)
+        continue
+    gids=os.getgrouplist(u.pw_name,u.pw_gid)
+    groups={grp.getgrgid(g).gr_name for g in gids}
+    privileged=bool(groups & {"root","sudo","wheel","docker","lxd","incus-admin","libvirt","disk","adm","systemd-journal"}) or 0 in gids
+    ok=u.pw_uid not in (0,os.getuid()) and not privileged
+    print(label+"_OS="+("CANDIDATE" if ok else "UNSAFE"),flush=True)
+    if ok: users.append(u)
+if len(users)!=2 or users[0].pw_uid==users[1].pw_uid:
+    raise SystemExit("STOP: two distinct existing unprivileged OS identities required; HBA unchanged")
+print("OS_GROUP_SCREEN=PASS_NOT_FULL_PRIVILEGE_PROOF",flush=True)
+PY
+# This is deliberately a separate trusted OS-custody decision: a group list
+# does not prove no sudo rules, delegated sockets, credentials or other access.
+# No elevated action, TCP probe or file mutation if not independently confirmed.
+echo 'STOP: verify actual UID custody, effective sudo/socket/namespace access and transport at the approved operator window; HBA unchanged'
+exit 2
+# PF01_HBA_BOUNDARY_END
+```
+
+#### G1. 确定性认证规则模板与执行次序（尚不可直接应用）
+
+F2 的规则顺序收敛如下，尖括号仅占位，不是有效配置；实际两种来源可能相同，但必须分别观察，不因为同 IP 就认为同 UID 或独立审批。IPv4 用 /32、IPv6 用 /128，只接受实际受控来源；如果两者无法避开旧 trust 路径，STOP，保持既有七条不变。对复制使用独立 reject，避免 PostgreSQL 的 all 不匹配物理复制语义。
+
+```text
+# Proposed PF-01 prefix only; not executable before reviewed peer evidence.
+local replication pf01_runtime,pf01_approver reject
+host replication pf01_runtime,pf01_approver all reject
+local all pf01_runtime,pf01_approver reject
+host lanveriq pf01_runtime <observed-server-peer-host-CIDR> scram-sha-256
+host lanveriq pf01_approver <observed-approver-peer-host-CIDR> scram-sha-256
+host all pf01_runtime,pf01_approver all reject
+# Existing seven rules follow byte-for-byte.
+```
+
+host ... all 覆盖 IPv4/IPv6（含非 SSL），不使用 hostssl 假称 TLS 可用。旧 trust 仍是实际阻塞：必须证明新 OS 运行者只能经已核实的 host 127.0.0.1:5432 映射访问，无法触及 DB 容器 socket/loopback、Docker/容器控制、其他旧 trust 源或原 owner 密码。新增角色的 HBA reject 并不能阻止改用旧用户名冒充，不能据其验收通过。若实际 TCP 来源落入旧 trust 的 loopback 或无法确定，限定前置规则不足，STOP；如须收紧旧规则/更换传输，另行审批，不以本授权替代。ssl off、SCRAM 仅认证不加密，实际本机私有传输风险须受控；不开放 DB 端口或其他网络。
+
+**同一获批操作窗口中的最小步骤（无需重复批准已授 HBA 范围）：**
+
+1. 固定已审 checkout/V35 blob、现有 spark-postgres 容器 ID、loopback 端口、停写与空 authority；只核对发生变化的事实。由可信管理员明确实际独立 OS UID/保管人，确认无 sudo/有效高权、无 Docker/socket/namespace/旧凭据可达。用每个实际 UID 的短暂非认证 TCP 探针到既有 127.0.0.1:5432，在数据库容器网络命名空间由可信观察者对比连接前/中/后唯一新 5432 TCP peer（例如既有 ss 或 /proc/net/tcp{,6}；不安装工具）；同时检查真实路由/监听，排除代理、共享不可信来源或 loopback trust。只读网络握手不发密码、不冒充旧用户，不构成 LOGIN 证据。实际 peer CIDR 保留本机私有审查，报告仅匹配/不匹配及来源类别；无唯一可关联连接即 STOP，不猜桥地址。
+2. **配置私有备份与管理路径审查：** 从实际 PG18 `SHOW hba_file`、pg_hba_file_rules 的 file_name/order/error 取得当前路径、包含关系及七条规则，核对 Docker Mounts/持久路径、普通文件/无不明 symlink、owner/group/mode、同一容器及管理责任。以 umask077 在既有私有 XDG state 下新建 0700 目录保存原 HBA 字节、SHA256、文件元数据/挂载关系、解析规则快照；包括所有确实使用的 include 文件（未知包含或挂载语义 STOP，不自动编辑）。不保存其他 DB 业务数据/凭据，不把配置或地址上传；确认真实文件在变更前仍与保存字节一致。未到操作窗口不生成过早的快照。
+3. 仅在全部前置 PASS 后由受控原配置管理者生成上述精确前缀，以原始字节后缀保持原七条规则/其他内容不变。对实际文件和持久挂载方式确认支持安全原子替换及原 owner/mode（若 bind-mount 文件不能原子替换或会丢失配置持久性则 STOP 审查），不改 Docker 网络/容器权限、其他库、原配置文件、不重启。只写本次实际 HBA 文件，不写 SQL 角色/权限。先解析新增规则、数量/顺序/错误0，确认原规则后缀完全相等；只有解析 PASS 才调用现有受控 PostgreSQL `pg_reload_conf()`。不能只凭返回 true 或文件视图声称加载成功；核对服务实际重载观察/无错误、旧必需连接路径兼容和原规则未变，不输出日志原文。由于候选 DB 角色仍不存在，不进行真实登录或密码测试，不宣称新角色 HBA/独立认证完成；可记录 HBA_CONFIG_APPLIED_OWNER_REPORTED，最终实际 LOGIN 留下一批权限部署。
+4. **失败与回退：** 未修改即 STOP，无恢复动作。已修改但解析/加载/旧连接任何异常，且实际文件仍是本次受审候选（排除并发修改）时，由同一管理员以原路径/元数据安全恢复私有原字节，重新解析并加载，核实恢复后的 SHA/原规则/旧连接。若文件已变或无法安全恢复，停止进一步写入，保留私有证据和原连接管理通道，禁止自动覆盖不明修改或重启共享库。HBA 文件回退不属于 SQL 事务，不得用 V34 归档覆盖 V35。新 DB roles 仍为0，原业务入口继续 OFF。
+5. 新角色创建/GRANT/独立账号组必须另行批准；之后从真实两个 UID 以实际独立密码（不进 argv/Git/聊天/日志）验证 SCRAM 正向、错误密码、其他库/错误来源/旧 trust 入口拒绝、原连接兼容。该实测未完成前 PF-01 仍 BLOCKED，不启用注册或生产。所有后续身份/PKI/四端关闭仍独立批准。
+
+**当前结论：** HBA 限定范围 AUTHORIZED；身份/peer/旧 trust 的实际证据未取得，私有配置备份、HBA 写入、reload/回退 NOT RUN；本轮不创建 OS/DB 账号，不做实际配置修改。下一步 LOCAL_INDEPENDENT_OS_CUSTODY_AND_PEER_REVIEW；缺具名现有身份则先形成同一独立 OS 准备批准，不再要求重复 V35 或完整 ACL 报告。V2.1 71/100、G-05 FROZEN、PF-02 NOT STARTED、生产及正式发行 OFF。
