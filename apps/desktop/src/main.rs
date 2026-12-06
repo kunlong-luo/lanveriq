@@ -17,6 +17,7 @@ use lanveriq_desktop_gpui_candidate::review::{runtime_review_gates, Notice, runt
 use lanveriq_desktop_gpui_candidate::host_identity::HostIdentity;
 use lanveriq_desktop_gpui_candidate::runtime_metadata::{inspect_local_enrollment_recovery_detailed, inspect_runtime, import_local_reviewed_leaf, valid_public_handoff_input, prepare_local_enrollment, pair_local_enrollment, activate_local_enrollment, observe_prepared_handoff};
 use lanveriq_desktop_gpui_candidate::probe_channel::{ProbeState, SessionMode, session_mode, request_once, request_rehearsal_once, request_pairing_once, request_credential_once, request_lifecycle_once, request_recovery_once, request_input_pairing_once, valid_pairing_input};
+use lanveriq_desktop_gpui_candidate::probe_channel::{HeartbeatEvent, HeartbeatPhase, HeartbeatView, read_heartbeat_event, request_heartbeat_start, request_heartbeat_stop};
 use lanveriq_desktop_gpui_candidate::enrollment_recovery::{RecoveryStatus, RecoveryView};
 use lanveriq_desktop_gpui_candidate::enrollment_rehearsal::Rehearsal;
 use lanveriq_desktop_gpui_candidate::pairing_session::{CredentialAction, PairingState};
@@ -39,6 +40,7 @@ struct Desktop {
     plan_status: Option<ReviewStatus>,
     plan_unresolved: bool,
     local_probe: ProbeState,
+    heartbeat: HeartbeatView,
     enrollment_rehearsal: Rehearsal,
     pairing: PairingState,
     credential_action: CredentialAction,
@@ -93,6 +95,7 @@ impl Desktop {
             plan_status: None,
             plan_unresolved: false,
             local_probe: ProbeState::new(session == SessionMode::Probe),
+            heartbeat: HeartbeatView::new(session == SessionMode::Heartbeat),
             enrollment_rehearsal: Rehearsal::new(session == SessionMode::Rehearsal),
             pairing: PairingState::new(matches!(session, SessionMode::Offline | SessionMode::Pairing | SessionMode::Import | SessionMode::Activate | SessionMode::Lifecycle | SessionMode::InputLifecycle)),
             credential_lifecycle: matches!(session, SessionMode::Lifecycle | SessionMode::InputLifecycle),
@@ -346,6 +349,12 @@ impl Render for Desktop {
                     this.broker_status = None;
                     this.plan_status = None;
                     this.local_probe.invalidate();
+                    if this.workspace.page() == Page::Service {
+                        this.heartbeat.consent(false);
+                        if this.heartbeat.stop() && !request_heartbeat_stop() {
+                            this.heartbeat.apply(HeartbeatEvent::Refused);
+                        }
+                    }
                     this.enrollment_rehearsal.cancel();
                     if this.workspace.page() == Page::Enrollment {
                         this.clear_prepared_handoff();
@@ -1036,7 +1045,56 @@ impl Render for Desktop {
             content = content.child(panel(cx)
                 .child(section_title("代理服务状态"))
                 .child(hint("仅本机只读检查；未核验项不代表未安装或已停止。", cx))
-                .child(rows));
+                .child(rows))
+                .child(panel(cx)
+                    .child(section_title("受控健康心跳"))
+                    .child(hint("仅维护者明确授权的回环前台会话；固定 30 秒，最多 12 次。不会安装、启动系统服务或自启。", cx))
+                    .child(Checkbox::new("heartbeat-consent").label("同意本次心跳，其他写入者已停止")
+                        .checked(self.heartbeat.phase == HeartbeatPhase::Consented)
+                        .disabled(!matches!(self.heartbeat.phase, HeartbeatPhase::Ready | HeartbeatPhase::Consented))
+                        .on_change(cx.listener(|this, checked: &bool, _, cx| {
+                            this.heartbeat.consent(*checked);
+                            cx.notify();
+                        })))
+                    .child(Label::new(self.heartbeat.label()))
+                    .child(Label::new(format!("本次已持久确认 ACK：{}", self.heartbeat.accepted)))
+                    .child(div().flex().flex_wrap().gap_2()
+                        .child(Button::new("heartbeat-start").primary().label("开始心跳")
+                            .disabled(self.heartbeat.phase != HeartbeatPhase::Consented)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if !this.heartbeat.begin() { return; }
+                                if !request_heartbeat_start() {
+                                    this.heartbeat.apply(HeartbeatEvent::Refused);
+                                    cx.notify();
+                                    return;
+                                }
+                                cx.notify();
+                                cx.spawn(async move |this, cx| {
+                                    loop {
+                                        let event = cx.background_spawn(async { read_heartbeat_event() }).await;
+                                        let next = this.update(cx, |this, cx| {
+                                            let next = this.heartbeat.apply(event);
+                                            cx.notify();
+                                            next
+                                        }).unwrap_or(false);
+                                        if !next {
+                                            if event == HeartbeatEvent::Refused || event == HeartbeatEvent::Ack {
+                                                let _ = request_heartbeat_stop();
+                                            }
+                                            break;
+                                        }
+                                    }
+                                }).detach();
+                            })))
+                        .child(Button::new("heartbeat-stop").label("停止心跳")
+                            .disabled(self.heartbeat.phase != HeartbeatPhase::Running)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if this.heartbeat.stop() && !request_heartbeat_stop() {
+                                    this.heartbeat.apply(HeartbeatEvent::Refused);
+                                }
+                                cx.notify();
+                            }))))
+                    .child(hint("离页或退出停止本次会话；等待最终回执。不将历史 ACK 或已激活身份显示为当前在线；再次开始需新的终端批准。", cx)));
         }
         if matches!(page, Page::Setup | Page::Diagnostics) {
             content = content.child(panel(cx)

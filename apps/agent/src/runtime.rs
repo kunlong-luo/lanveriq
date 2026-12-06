@@ -73,12 +73,13 @@ mod tests {
 mod local_heartbeat {
     use crate::heartbeat_runtime::HeartbeatSessionEnd;
     use crate::store::OutboxStore;
-    use crate::transport::run_local_development_heartbeat_session;
+    use crate::transport::run_local_development_heartbeat_session_observed;
     use serde::Deserialize;
     use std::fs::{File, Metadata, symlink_metadata};
-    use std::io::{IsTerminal, Read};
+    use std::io::{IsTerminal, Read, Write};
     use std::os::unix::fs::MetadataExt;
     use std::path::{Path, PathBuf};
+    use std::time::Duration;
     use uuid::Uuid;
 
     const LIMIT: u64 = 256 * 1024;
@@ -155,13 +156,49 @@ mod local_heartbeat {
         (1..=LIMIT).contains(&(bytes.len() as u64)).then_some(bytes)
     }
 
-    pub async fn run(profile_path: &Path, approved: bool) -> Result<(), &'static str> {
+    fn owner_uid(approved: bool) -> Result<u32, &'static str> {
         let uid = std::fs::metadata("/proc/self")
             .map_err(|_| "OWNER_REQUIRED")?
             .uid();
         if uid == 0 || !approved || !std::io::stdin().is_terminal() {
             return Err("EXPLICIT_OWNER_TERMINAL_REQUIRED");
         }
+        Ok(uid)
+    }
+
+    pub async fn run(profile_path: &Path, approved: bool) -> Result<(), &'static str> {
+        let uid = owner_uid(approved)?;
+        let mut interrupt =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())
+                .map_err(|_| "STOP_SIGNAL_UNAVAILABLE")?;
+        let mut terminate =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+                .map_err(|_| "STOP_SIGNAL_UNAVAILABLE")?;
+        run_profile(
+            profile_path,
+            uid,
+            async {
+                tokio::select! {
+                    _ = interrupt.recv() => {},
+                    _ = terminate.recv() => {},
+                }
+            },
+            || {},
+        )
+        .await
+        .map(|_| ())
+    }
+
+    async fn run_profile<S, F>(
+        profile_path: &Path,
+        uid: u32,
+        stop: S,
+        observed: F,
+    ) -> Result<HeartbeatSessionEnd, &'static str>
+    where
+        S: std::future::Future<Output = ()>,
+        F: Fn(),
+    {
         let profile = parse(&read_file(profile_path, true, uid).ok_or("PROFILE_UNAVAILABLE")?)
             .ok_or("PROFILE_INVALID")?;
         private_path(&profile.state_file, uid).ok_or("STATE_CUSTODY_REJECTED")?;
@@ -180,9 +217,6 @@ mod local_heartbeat {
         if !crate::transport::local_probe_ca_matches(&ca, &profile.approved_ca_sha256) {
             return Err("CA_PIN_MISMATCH");
         }
-        let mut terminate =
-            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-                .map_err(|_| "STOP_SIGNAL_UNAVAILABLE")?;
         let store = OutboxStore::open_existing_heartbeat_store(&profile.state_file)
             .await
             .map_err(|_| "STATE_UNAVAILABLE")?;
@@ -195,19 +229,14 @@ mod local_heartbeat {
             return Err("STATE_SCHEMA_OR_OWNER_REJECTED");
         }
         println!("SESSION: foreground only; Ctrl+C stops after the current attempt");
-        let result = run_local_development_heartbeat_session(
+        let result = run_local_development_heartbeat_session_observed(
             &store,
             Some(&profile.approved_ca_sha256),
             &ca,
             &identity,
             profile.device_id,
             profile.policy_version,
-            async {
-                tokio::select! {
-                    _ = tokio::signal::ctrl_c() => {},
-                    _ = terminate.recv() => {},
-                }
-            },
+            (stop, observed),
         )
         .await;
         store.close().await;
@@ -218,12 +247,128 @@ mod local_heartbeat {
             HeartbeatSessionEnd::LimitReached => println!("SESSION_END=LIMIT_REACHED"),
             _ => return Err("SESSION_REFUSED_OR_UNCERTAIN"),
         }
-        Ok(())
+        Ok(report.end)
+    }
+
+    const START: &[u8] = b"LANVERIQ_HEARTBEAT_START_V1\n";
+    const STOP: &[u8] = b"LANVERIQ_HEARTBEAT_STOP_V1\n";
+
+    fn exact_frame(reader: &mut impl Read, expected: &[u8]) -> bool {
+        let mut frame = [0; 32];
+        let Some(target) = frame.get_mut(..expected.len()) else {
+            return false;
+        };
+        reader.read_exact(target).is_ok() && target == expected
+    }
+
+    /// Owner-approved source-build session, not an installed broker.
+    /// The GUI receives no profile, identity, address or privilege.
+    /// EOF, a second frame, signals and failed output stop further work.
+    pub async fn desktop(profile_path: &Path, approved: bool) -> Result<(), &'static str> {
+        use std::cell::RefCell;
+        use std::process::{Command, Stdio};
+
+        let uid = owner_uid(approved)?;
+        let mut interrupt =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())
+                .map_err(|_| "STOP_SIGNAL_UNAVAILABLE")?;
+        let mut terminate =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+                .map_err(|_| "STOP_SIGNAL_UNAVAILABLE")?;
+        let executable = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../desktop/target/debug/lanveriq-desktop-gpui-candidate");
+        let meta = symlink_metadata(&executable).map_err(|_| "DESKTOP_UNAVAILABLE")?;
+        if !meta.is_file() || meta.uid() != uid || meta.mode() & 0o022 != 0 {
+            return Err("DESKTOP_CUSTODY_REJECTED");
+        }
+        let mut child = Command::new(executable)
+            .arg("--local-heartbeat-session")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|_| "DESKTOP_UNAVAILABLE")?;
+        let mut reader = child.stdout.take().ok_or("DESKTOP_PIPE_UNAVAILABLE")?;
+        let writer = RefCell::new(child.stdin.take().ok_or("DESKTOP_PIPE_UNAVAILABLE")?);
+        let (start_tx, start_rx) = tokio::sync::oneshot::channel();
+        let (stop_tx, mut stop_rx) = tokio::sync::watch::channel(false);
+        let reader_stop = stop_tx.clone();
+        let reader_thread = std::thread::spawn(move || {
+            let started = exact_frame(&mut reader, START);
+            if start_tx.send(started).is_ok() && started {
+                // Malformed input or EOF also stops; no second start.
+                let _ = exact_frame(&mut reader, STOP);
+            }
+            let _ = reader_stop.send(true);
+        });
+        let shutdown = async {
+            tokio::select! {
+                _ = interrupt.recv() => {},
+                _ = terminate.recv() => {},
+            }
+        };
+        tokio::pin!(shutdown);
+        let started = tokio::select! {
+            biased;
+            _ = &mut shutdown => false,
+            result = tokio::time::timeout(Duration::from_secs(120), start_rx) => {
+                matches!(result, Ok(Ok(true)))
+            }
+        };
+        let send = |frame: &[u8]| {
+            let mut output = writer.borrow_mut();
+            output.write_all(frame).and_then(|()| output.flush()).is_ok()
+        };
+        if !started {
+            // Only this unprivileged child, never a host service.
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = reader_thread.join();
+            return Err("DESKTOP_START_NOT_CONFIRMED");
+        }
+        let result = run_profile(
+            profile_path,
+            uid,
+            async {
+                tokio::select! {
+                    _ = &mut shutdown => {},
+                    _ = stop_rx.wait_for(|stopped| *stopped) => {},
+                }
+            },
+            || {
+                if !send(b"ACK\n") {
+                    let _ = stop_tx.send(true);
+                }
+            },
+        )
+        .await;
+        let _ = send(match result {
+            Ok(HeartbeatSessionEnd::Stopped) => b"STOPPED\n",
+            Ok(HeartbeatSessionEnd::LimitReached) => b"LIMIT_REACHED\n",
+            _ => b"REFUSED\n",
+        });
+        drop(writer);
+        // SQLite is closed and no heartbeat remains active. Reap only the
+        // child we started when the operator closes its result window.
+        let _ = child.wait();
+        let _ = reader_thread.join();
+        result.map(|_| ())
     }
 
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        #[test]
+        fn desktop_frames_allow_only_exact_start_and_stop() {
+            assert!(exact_frame(&mut &START[..], START));
+            assert!(exact_frame(&mut &STOP[..], STOP));
+            assert!(!exact_frame(&mut &STOP[..], START));
+            assert!(!exact_frame(&mut &b""[..], START));
+            assert!(!exact_frame(
+                &mut &b"LANVERIQ_HEARTBEAT_START_V2\n"[..],
+                START
+            ));
+        }
 
         #[test]
         fn strict_profile_refuses_unknown_fields_missing_digest_and_relative_path() {
@@ -249,4 +394,6 @@ mod local_heartbeat {
 }
 
 #[cfg(target_os = "linux")]
-pub use local_heartbeat::run as run_local_heartbeat_session;
+pub use local_heartbeat::{
+    desktop as run_local_heartbeat_desktop, run as run_local_heartbeat_session,
+};

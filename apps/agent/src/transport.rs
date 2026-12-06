@@ -454,6 +454,33 @@ pub async fn run_local_development_heartbeat_session<S>(
 where
     S: std::future::Future<Output = ()>,
 {
+    run_local_development_heartbeat_session_observed(
+        store,
+        approved_ca_sha256,
+        ca_pem,
+        identity_pem,
+        device_id,
+        policy_version,
+        (stop, || {}),
+    )
+    .await
+}
+
+/// Observation follows the exact ACK and durable checkpoint commit.
+pub(crate) async fn run_local_development_heartbeat_session_observed<S, F>(
+    store: &OutboxStore,
+    approved_ca_sha256: Option<&str>,
+    ca_pem: &[u8],
+    identity_pem: &[u8],
+    device_id: Uuid,
+    policy_version: i64,
+    control: (S, F),
+) -> Result<HeartbeatSessionReport, HeartbeatDriverError>
+where
+    S: std::future::Future<Output = ()>,
+    F: Fn(),
+{
+    let (stop, observed) = control;
     let Some(ca_sha256) = approved_ca_sha256 else {
         return Ok(HeartbeatSessionReport {
             accepted: 0,
@@ -480,7 +507,7 @@ where
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_err(|_| HeartbeatDriverError::IdentityNotVerified)?
                 .as_secs();
-            run_local_development_once(
+            let outcome = run_local_development_once(
                 store,
                 device_id,
                 ca_sha256,
@@ -491,7 +518,11 @@ where
                     async move { client.send_heartbeat(&heartbeat).await }
                 },
             )
-            .await
+            .await?;
+            if outcome == HeartbeatAttemptOutcome::Accepted {
+                observed();
+            }
+            Ok(outcome)
         },
         async {
             tokio::select! {

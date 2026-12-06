@@ -45,6 +45,9 @@ enum AgentCommand {
         /// Existing owner-private Plan A profile; never created automatically.
         #[arg(long)]
         profile: PathBuf,
+        /// Open the fixed local source-build desktop for this approved session.
+        #[arg(long)]
+        desktop_session: bool,
     },
     /// Inspect the standard user-owned enrollment store, offline and read-only.
     EnrollmentStatus,
@@ -123,12 +126,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             AgentCommand::HeartbeatSession {
                 approve_local_session,
                 profile,
+                desktop_session,
             } => {
-                lanveriq_agent::runtime::run_local_heartbeat_session(
-                    &profile,
-                    approve_local_session,
-                )
-                .await?;
+                if desktop_session {
+                    lanveriq_agent::runtime::run_local_heartbeat_desktop(
+                        &profile,
+                        approve_local_session,
+                    )
+                    .await?;
+                } else {
+                    lanveriq_agent::runtime::run_local_heartbeat_session(
+                        &profile,
+                        approve_local_session,
+                    )
+                    .await?;
+                }
                 Ok(())
             }
             AgentCommand::EnrollmentStatus => {

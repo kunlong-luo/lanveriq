@@ -119,7 +119,17 @@ def validate(root=DESKTOP):
             assert "std::process" not in data and "Command::new" not in data
             assert data.count("std::env") == 2 and "std::env::args_os().skip(1)" in data
             assert 'std::env::var("LANVERIQ_SYNTHETIC_PF01_UI_INPUT")' in data
-            assert data.count("std::io::stdout()") == data.count("std::io::stdin()") == 3
+            assert data.count("std::io::stdout()") == data.count("std::io::stdin()") == 4
+            heartbeat = data.split("const HEARTBEAT_START:", 1)[1].split("#[cfg(test)]", 1)[0]
+            assert 'b"LANVERIQ_HEARTBEAT_START_V1\\n"' in heartbeat
+            assert 'b"LANVERIQ_HEARTBEAT_STOP_V1\\n"' in heartbeat
+            assert heartbeat.count("writer.write_all(frame)") == 1
+            assert heartbeat.count("send_heartbeat_frame(") == 3
+            assert heartbeat.count("session_mode() != SessionMode::Heartbeat") == 2
+            assert "read_reply_frame(std::io::stdin().lock())" in heartbeat
+            assert "self.accepted < 12" in heartbeat
+            assert "self.phase != HeartbeatPhase::Consented" in heartbeat
+            assert "self.phase != HeartbeatPhase::Running" in heartbeat
             assert "std::io::stdin().is_terminal()" in data and "std::io::stdout().is_terminal()" in data
             assert 'b"LANVERIQ_SYNTHETIC_INPUT_PAIRING_V1\\n"' in data
             assert "valid_pairing_input(&token)" in data and "SessionMode::InputLifecycle" in data
@@ -217,6 +227,12 @@ def validate(root=DESKTOP):
     assert 'if this.pairing_input_deadline == Some(deadline)' in main
     assert 'if !this.pairing_input_deadline.is_some_and(|deadline| std::time::Instant::now() < deadline)' in main
     assert '.disabled(true).tooltip("未获独立授权，当前不可操作")' in main
+    heartbeat_panel = main.split('Button::new("heartbeat-start")', 1)[1].split('if matches!(page, Page::Setup | Page::Diagnostics)', 1)[0]
+    assert "if !this.heartbeat.begin()" in heartbeat_panel
+    assert heartbeat_panel.index("if !this.heartbeat.begin()") < heartbeat_panel.index("request_heartbeat_start()")
+    assert "this.heartbeat.stop() && !request_heartbeat_stop()" in heartbeat_panel
+    assert "read_heartbeat_event()" in heartbeat_panel
+    assert 'this.heartbeat.consent(false);' in main
     return "PASS: GPUI read-only queries and fixed offline import, loopback pairing and activation source boundary (nonrelease)"
 
 

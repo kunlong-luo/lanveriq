@@ -93,6 +93,20 @@ class GPUIReadonlyTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             guard.validate(self.root)
 
+    def test_heartbeat_requires_fixed_frames_and_consent(self):
+        for path, old, new in (
+            ("src/probe_channel.rs", "LANVERIQ_HEARTBEAT_START_V1", "LANVERIQ_HEARTBEAT_START_V2"),
+            ("src/probe_channel.rs", "self.phase != HeartbeatPhase::Consented", "false"),
+            ("src/main.rs", "if !this.heartbeat.begin()", "if false"),
+        ):
+            with self.subTest(path=path, old=old):
+                target = self.root / path
+                original = target.read_text()
+                self.mutate(path, old, new)
+                with self.assertRaises(AssertionError):
+                    guard.validate(self.root)
+                target.write_text(original)
+
     def test_probe_channel_cannot_spawn_or_read_files(self):
         for source in ("use std::process::Command;", "use std::fs::File;", "use std::net::TcpStream;"):
             target = self.root / "src/probe_channel.rs"

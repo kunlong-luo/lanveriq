@@ -64,12 +64,13 @@ impl ProbeState {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum SessionMode { Offline, Probe, Rehearsal, Pairing, Import, Activate, Lifecycle, InputLifecycle, Recovery }
+pub enum SessionMode { Offline, Probe, Rehearsal, Pairing, Import, Activate, Lifecycle, InputLifecycle, Recovery, Heartbeat }
 
 fn parse_mode(first: Option<&str>, extra: bool) -> SessionMode {
     if extra { return SessionMode::Offline; }
     match first {
         Some("--local-probe-session") => SessionMode::Probe,
+        Some("--local-heartbeat-session") => SessionMode::Heartbeat,
         Some("--local-enrollment-rehearsal") => SessionMode::Rehearsal,
         Some("--local-synthetic-pairing") => SessionMode::Pairing,
         Some("--local-synthetic-import") => SessionMode::Import,
@@ -87,8 +88,9 @@ pub fn session_mode() -> SessionMode {
     let mode = parse_mode(first.as_deref().and_then(|arg| arg.to_str()), args.next().is_some());
     // Only the gated disposable parent enables secret-bearing UI. This is
     // fixture gating, not authentication of a hostile same-user process.
-    if mode == SessionMode::InputLifecycle && (std::env::var("LANVERIQ_SYNTHETIC_PF01_UI_INPUT").as_deref() != Ok("1")
-        || std::io::stdin().is_terminal() || std::io::stdout().is_terminal()) {
+    if matches!(mode, SessionMode::InputLifecycle | SessionMode::Heartbeat)
+        && (std::io::stdin().is_terminal() || std::io::stdout().is_terminal()
+            || (mode == SessionMode::InputLifecycle && std::env::var("LANVERIQ_SYNTHETIC_PF01_UI_INPUT").as_deref() != Ok("1"))) {
         return SessionMode::Offline;
     }
     // Ordinary launches never perform even the host-identity file check.
@@ -240,9 +242,125 @@ pub fn request_recovery_once() -> crate::enrollment_recovery::RecoveryStatus {
     crate::enrollment_recovery::RecoveryStatus::decode(&stdio_exchange(RECOVERY_REQUEST))
 }
 
+const HEARTBEAT_START: &[u8] = b"LANVERIQ_HEARTBEAT_START_V1\n";
+const HEARTBEAT_STOP: &[u8] = b"LANVERIQ_HEARTBEAT_STOP_V1\n";
+
+fn send_heartbeat_frame(frame: &'static [u8]) -> bool {
+    if session_mode() != SessionMode::Heartbeat { return false; }
+    let mut writer = std::io::stdout().lock();
+    writer.write_all(frame).and_then(|()| writer.flush()).is_ok()
+}
+
+pub fn request_heartbeat_start() -> bool { send_heartbeat_frame(HEARTBEAT_START) }
+pub fn request_heartbeat_stop() -> bool { send_heartbeat_frame(HEARTBEAT_STOP) }
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum HeartbeatEvent { Ack, Stopped, LimitReached, Refused }
+
+fn decode_heartbeat(reply: &[u8]) -> HeartbeatEvent {
+    match reply {
+        b"ACK\n" => HeartbeatEvent::Ack,
+        b"STOPPED\n" => HeartbeatEvent::Stopped,
+        b"LIMIT_REACHED\n" => HeartbeatEvent::LimitReached,
+        _ => HeartbeatEvent::Refused,
+    }
+}
+
+pub fn read_heartbeat_event() -> HeartbeatEvent {
+    if session_mode() != SessionMode::Heartbeat { return HeartbeatEvent::Refused; }
+    decode_heartbeat(&read_reply_frame(std::io::stdin().lock()))
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum HeartbeatPhase { Unavailable, Ready, Consented, Running, Stopping, Stopped, LimitReached, Refused }
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct HeartbeatView { pub phase: HeartbeatPhase, pub accepted: u8 }
+
+impl HeartbeatView {
+    pub fn new(available: bool) -> Self {
+        Self { phase: if available { HeartbeatPhase::Ready } else { HeartbeatPhase::Unavailable }, accepted: 0 }
+    }
+    pub fn consent(&mut self, checked: bool) {
+        if matches!(self.phase, HeartbeatPhase::Ready | HeartbeatPhase::Consented) {
+            self.phase = if checked { HeartbeatPhase::Consented } else { HeartbeatPhase::Ready };
+        }
+    }
+    pub fn begin(&mut self) -> bool {
+        if self.phase != HeartbeatPhase::Consented { return false; }
+        self.phase = HeartbeatPhase::Running;
+        true
+    }
+    pub fn stop(&mut self) -> bool {
+        if self.phase != HeartbeatPhase::Running { return false; }
+        self.phase = HeartbeatPhase::Stopping;
+        true
+    }
+    pub fn apply(&mut self, event: HeartbeatEvent) -> bool {
+        if !matches!(self.phase, HeartbeatPhase::Running | HeartbeatPhase::Stopping) { return false; }
+        match event {
+            HeartbeatEvent::Ack if self.accepted < 12 => { self.accepted += 1; return true; }
+            HeartbeatEvent::Stopped => self.phase = HeartbeatPhase::Stopped,
+            HeartbeatEvent::LimitReached if self.accepted == 12 => self.phase = HeartbeatPhase::LimitReached,
+            _ => self.phase = HeartbeatPhase::Refused,
+        }
+        false
+    }
+    pub fn label(self) -> &'static str {
+        match self.phase {
+            HeartbeatPhase::Unavailable => "普通启动 · 未授权运行",
+            HeartbeatPhase::Ready => "等待本次明确同意",
+            HeartbeatPhase::Consented => "已同意 · 尚未启动",
+            HeartbeatPhase::Running => "会话执行中 · ACK 不等于持续在线",
+            HeartbeatPhase::Stopping => "正在停止 · 等待当前尝试收尾",
+            HeartbeatPhase::Stopped => "本次会话已停止",
+            HeartbeatPhase::LimitReached => "本次会话达到次数上限",
+            HeartbeatPhase::Refused => "会话拒绝或结果未确认 · 不自动重试",
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn heartbeat_requires_consent_and_accepts_only_bounded_exact_receipts() {
+        assert_eq!(parse_mode(Some("--local-heartbeat-session"), false), SessionMode::Heartbeat);
+        assert_eq!(parse_mode(Some("--local-heartbeat-session"), true), SessionMode::Offline);
+        let mut unavailable = HeartbeatView::new(false);
+        unavailable.consent(true);
+        assert!(!unavailable.begin());
+        let mut view = HeartbeatView::new(true);
+        assert!(!view.begin());
+        view.consent(true);
+        view.consent(false);
+        assert!(!view.begin());
+        view.consent(true);
+        assert!(view.begin());
+        assert!(!view.begin());
+        assert!(view.apply(decode_heartbeat(b"ACK\n")));
+        assert!(view.stop());
+        assert!(!view.stop());
+        assert!(view.apply(HeartbeatEvent::Ack));
+        assert_eq!(view.phase, HeartbeatPhase::Stopping);
+        assert!(!view.apply(HeartbeatEvent::Stopped));
+        assert_eq!(view.accepted, 2);
+        assert!(!view.apply(HeartbeatEvent::Ack));
+        assert!(!view.begin());
+        let mut bad = HeartbeatView::new(true);
+        bad.consent(true);
+        assert!(bad.begin());
+        assert!(!bad.apply(decode_heartbeat(b"ACK\nEXTRA")));
+        assert_eq!(bad.phase, HeartbeatPhase::Refused);
+        assert_eq!(bad.accepted, 0);
+        let mut bounded = HeartbeatView::new(true);
+        bounded.consent(true);
+        assert!(bounded.begin());
+        for _ in 0..12 { assert!(bounded.apply(HeartbeatEvent::Ack)); }
+        assert!(!bounded.apply(HeartbeatEvent::LimitReached));
+        assert_eq!(bounded.phase, HeartbeatPhase::LimitReached);
+    }
 
     #[test]
     fn session_modes_are_mutually_exclusive_and_exact() {

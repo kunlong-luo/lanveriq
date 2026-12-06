@@ -22,9 +22,9 @@
 
 **新 L2B-23 Agent 包管理能力实测：** [功能 SHA 2af1cf34 / #45376989866 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45376989866) 不只是用 `dpkg -i`：当期真实 Rust Agent .deb 被放进 CI 临时签名、固定 Signed-By 的 file: APT 仓库，在 networkless Ubuntu24 OCI 内执行真正的 `apt-get install`、同版本 `--reinstall` 和 `remove`；八个错误签名、索引/归档篡改、日期、包名替换负例原生 APT 拒绝。**产品仍没有可分发的正式签名 Agent、受限 Polkit GUI 安装器或 Pop!_OS24 实机授权；跨版本升级 NOT RUN。** [详细隔离安装验收](../../docs/development/desktop-tauri-l2b23-real-agent-signed-apt-oci-2026-11-24.md)。
 
-## PF-02 受控运行入口（源码候选，CI 待验）
+## PF-02 受控运行入口（限定开发）
 
-正式 Linux Agent CLI 新增 `heartbeat-session --approve-local-session --profile <absolute>`，仅复用 MVP-15 既有获批 owner-private profile、非 root 真实终端、原 SQLite/CA/身份和固定回环 mTLS；不创建 profile、不签发证书、不启动 systemd、不授权生产。原 example 保持兼容并委托同一实现。每次明确批准且其他写入者停止；固定 30s、最多 12 次、600s 窗口，Ctrl+C/SIGTERM 等待当前尝试完成后停止；失败或未知结果保持 durable pending/拒绝，不自动重试。CA pin 在打开 SQLite 前核对。当前仅源码候选，未通过本次 CI/联合验收，不执行实际本机心跳；GPUI 开停及状态仍待实施。
+正式 Linux Agent CLI 新增 `heartbeat-session --approve-local-session --profile <absolute>`，仅复用 MVP-15 既有获批 owner-private profile、非 root 真实终端、原 SQLite/CA/身份和固定回环 mTLS；不创建 profile、不签发证书、不启动 systemd、不授权生产。原 example 保持兼容并委托同一实现。每次明确批准且其他写入者停止；固定 30s、最多 12 次、600s 窗口，Ctrl+C/SIGTERM 等待当前尝试完成后停止；失败或未知结果保持 durable pending/拒绝，不自动重试。CA pin 在打开 SQLite 前核对。正式 CLI 整合 d78e074a 11/11 CI SUCCESS。新增候选 `--desktop-session` 在同一明确批准的普通用户终端启动固定 debug GPUI；只传 START/STOP 与脱敏 ACK/终态帧，GUI 无密钥、路径或网络权限。120s 等待明确界面同意，离页/EOF/停止/信号终止后续心跳，当前尝试按原机制完成；不自动重连。只显示本次持久 ACK，非在线证明。会话完成后关闭结果窗口回收子进程。新联合 CI 未验，不作为本机授权。
 
 ## 维护者开发测试（不是普通用户操作）
 
