@@ -34,15 +34,15 @@
 ### 2026-12-03 维护者批准：PF-01 产品优先、分层结项
 停止像素/焦点自动化的逐轮阻塞，按完整业务模块集中实施。既有明确 SHA 的核心 TLS、PG18、Chromium、真实 Agent、同源桥接和原生合成窗口证据在相关代码未变范围内复用；新变更必须通过针对性 L1/L2 安全检查。昂贵的 PF-01 native visual joint 改为 milestone workflow_dispatch，保留代码/原始失败/人工触发能力；不取消在途运行，不关闭自动 core/browser/native compile/query boundary。普通窗口交互欠缺允许在最终一次获批的隔离开发环境所有人业务观察中补足（明确配对/审核/导入/取消/激活/重启，结果及清理），不是独立 L3，不代替权限/信任/执行负测。先实现普通流程和持久历史核验，再集中验收；PF-01 未满足退出条件仍 BLOCKED，生产及发行全部 OFF。
  
-### 2026-12-04 维护者批准：PF-01 剩余三阶段集中交付（现行退出策略）
+### 2026-12-04 维护者批准：PF-01 剩余三阶段集中交付（阶段划分保留，退出条件以最新分层结项为准）
 
-本节是 PF-01 剩余工作的唯一现行阶段划分，替代历史 VM 优先、逐轮预检/交接及过细的拆分提案；历史证据与失败原样保留。仍为同一个 PF-01，不新增任务编号、不降低安全标准。以源码和实际验收决定退出，不以文档提交或阶段数量计分。2026-12-05 维护者批准进一步冻结范围、集中交付：下列三个阶段不再拆成新的计划或 PF 编号；阶段 3 内明确区分集中验收与正式限定结项两个检查点。
+本节保留 PF-01 三阶段划分；2026-12-06 最新维护者批准的开发/独立安全分层退出规则（见本账本末节及任务行）覆盖此前必须同时完成独立部署验收的要求，替代历史 VM 优先、逐轮预检/交接及过细的拆分提案；历史证据与失败原样保留。仍为同一个 PF-01，不新增任务编号、不降低安全标准。以源码和实际验收决定退出，不以文档提交或阶段数量计分。2026-12-05 维护者批准进一步冻结范围、集中交付：下列三个阶段不再拆成新的计划或 PF 编号；阶段 3 内明确区分集中验收与正式限定结项两个检查点。
 
 | 阶段 | 集中实施与退出条件 | 当前状态 |
 | --- | --- | --- |
 | 1. Server 注册业务 | 复用现有 Spring/JPA/Flyway/PG18、审批与注册服务。实现逐业务写入的独立限时审批、持久唯一消费及重放拒绝；在受限角色与精确事务范围中原子化消费、业务写和审计，以 DB 实时时钟检查期限，确立可信计时器来源；绑定管理员/会话/组→token→CSR→设备→审核→公有证书登记→激活完整归属链，拒绝跨组、错绑、过期、撤权、并发重放和部分提交，验证回滚与原身份不变。不能将只读基线或锁前置当成写入许可。完成这一完整 Server 模块后再进入阶段 2。 | 检查点1 PASS：0e3c4c75 6/6，同角色 V35 六动作服务及负测；独立 OS/HTTP 归检查点2，宿主不迁移 |
-| 2. 四端业务集成 | 在现有 Web、Server、Agent、GPUI 普通产品入口接通同一合成身份的发起、同意配对/CSR、审核、公有证书登记/导入、激活、重启后独立历史核验与关闭。按动作批准、撤回、期限、失败恢复、准确状态及审计；独立运行身份/角色/PKI 与原环境分离；观察不授权写入。无权限默认拒绝。 | 实施中：23e839c4 12/12、42c69814 6/6、a168ccbe 6/6；独立真实四端及共同关闭未验；专项环境验收 NOT RUN |
-| 3. 集中验收与结项 | 固定功能 SHA，执行相关自动 L1/L2、普通四端观察、取消/拒绝/关闭与恢复；既有本机环境继续用于安全范围，不能安全建立的独立身份及信任和依赖事务仅在可销毁专项环境验收，保留原环境保护及独立信任证明。必要审批不变；实际失败/NOT RUN 如实记录，所有开发退出条件通过才限定 DONE。 | V35 本机迁移维护者报告 PASS；独立环境、联合、收尾 NOT RUN；不迁移项目 |
+| 2. 四端业务集成 | 在现有 Web、Server、Agent、GPUI 正式产品入口保留同一身份六动作、明确同意、审批/撤回/期限、失败恢复、准确状态及审计；观察不授权写入、无权限默认拒绝。真实独立运行部署证据与开发测试分层。 | 正式源码及既有分层证据保留，原生联合 #47607368206 FAIL；6d964ffa 修复版待里程碑复验 |
+| 3. 集中验收与结项 | 固定功能 SHA，复用未变 L1/L2 六动作与安全负测，完成相关自动回归及一次既有 native 合成四端联合 SUCCESS，验证其取消/拒绝/激活/重启/清理。独立部署、真实独立模式关闭/恢复证据单列在 release-gap register，不冒充已验。 | 6d964ffa 5/6；原生编译 RUNNING、联合复验 NOT RUN；通过后限定开发 DONE，安全/发行仍未通过 |
 
 **阶段 1 当前交接（2026-12-04）：** [def97d0d](https://github.com/kunlong-luo/lanveriq/commit/def97d0d835ceac6c1715b516c408d06df5d5ad9) 在既有 `EnrollmentTokenIssuer`/JPA 中实现专用 READ COMMITTED 写事务、零计时器来源检查、V31 双向 FK/全局 approval UUID 唯一消费、DB 实时签发/到期、令牌与 actor/session/group/notice/UID/窗口绑定、DB 生成审计与历史拒改；老令牌保持 NULL，新增开发令牌故意拒绝旧配对入口。无新 HTTP 入口、生产开关、权限授予或宿主迁移。新 PG18 四个必测方法覆盖确切绑定/跨组重放、旧配对拒绝、审计抑制回滚/同审批重试、删除/改绑/无收据提交拒绝、未知计时器及缺独立记录。def97d0d compile #47262067154、Server #47262067041、docs #47262066985、RD-2 #47262066994 SUCCESS；[PG18 #47262066950](https://github.com/kunlong-luo/lanveriq/actions/runs/47262066950) job 144803670596 原始日志 191 项、1 FAIL：新增审计抑制测试夹具的 PL/pgSQL `$$` 定界符被错误写成 `$`（SQLGrammarException，未到达所需故障点），不算整体 PG18 PASS。修复 [75bd3015](https://github.com/kunlong-luo/lanveriq/commit/75bd30151915fefdf1c30ef3129da7a9914a16ee) 仅修改测试夹具与加强实际 SQLSTATE 23514/精确抑制审计异常断言，未改运行源码/迁移/门禁；[PG18 复验 #47262355253](https://github.com/kunlong-luo/lanveriq/actions/runs/47262355253) PENDING，compile #47262355277、Server #47262355111、Batch A #47262355137 PENDING；docs #47262355392、RD-2 #47262355148 SUCCESS。def97d0d Batch A #47262067003 CANCELLED，TLS #47262067001、browser #47262067125 PENDING。下一完整 Server 模块：复用同一持久边界完成独立配对审批及 token→CSR→device、审核及公有证书登记、激活的逐动作原子链（拒绝旧路径旁路），核实撤权/重放/期限/受限角色；当前新功能未完成整体 L2，未证明独立信任/真实本机写入、数据库所有者防篡改或 L3。仍 PF-01 BLOCKED，不加分，G-05 FROZEN、PF-02 未开始、生产/发行 OFF。
 
@@ -64,7 +64,7 @@
 
 | ID | 完整用户功能 / 复用优先 | 依赖 | 开发退出标准（合成或获批本机，非 L3） | 状态 |
 | --- | --- | --- | --- | --- |
-| PF-01 | 安全设备注册工作流：Web 管理员发起、GPUI 配对/CSR、服务端审核/激活状态 | MVP-10/13/16 | 复用 PendingEnrollmentService、ReviewedDeviceCertificateRegistrationService、DeviceActivationService、原生 CSR；隔离一次性 token→CSR→测试签名→pending→activation；过期、重放、跨组、错证书/设备拒绝；无生产 CA、真实注册或宿主安装 | BLOCKED（同身份单窗口/重启联合、PG18 双组与过期撤权 PASS；原生输入/期限短值联合 PASS；普通可信入口已有源码、普通重启/分页隔离 PASS；独立 history 合成交付与撤权后核验 L2 PASS；普通配对/导入/激活连续交互未结项，仍为唯一下一项） |
+| PF-01 | 安全设备注册工作流：Web 管理员发起、GPUI 配对/CSR、服务端审核/激活状态 | MVP-10/13/16 | 正式四端入口及签发/配对/审核/登记/激活/关闭六动作可信约束不变；复用同范围 L1/L2 PG18 正负测、Web/Agent/GPUI 回归，现有 native 同身份合成联合里程碑实际 SUCCESS（取消、拒绝、导入、激活、重启、清理按工作流真实范围）。真实独立运行/审批/PKI/普通独立模式全链及关闭转既有 G-03/04/06/08/09 安全验收，仍为 NOT RUN；限定开发 DONE 非实际独立信任/发行批准 | BLOCKED（修复 6d964ffa 5/6 SUCCESS；原生编译 RUNNING，联合复验 NOT RUN；#47607368206 FAIL 保留） |
 | PF-02 | Agent 可控运行与健康心跳：配置、状态、显式开始/停止 | PF-01、MVP-15 | 复用 runtime、heartbeat_runtime/schedule、SQLite 与 epoch；隔离受控连续运行、重启、取消、过期/吊销 fail-closed；GUI 状态真实；安装与启动/自启/联网授权仍分离 | TODO |
 | PF-03 | 完整资产清单：OS/CPU/RAM/磁盘/网卡、时间与来源覆盖 | PF-02、MVP-14 | 逐字段比对 PRD 与实际支持，复用 inventory_platform/store/transport 与 JPA；合成字段采集/上传/详情、未知/不支持/拒绝态、修订去重；敏感标识默认关闭，不新开真实采集 | TODO |
 | PF-04 | 队列、断网、恢复及明确数据缺口 | PF-02/03 | 复用 durable outbox、严格 ACK、已有 WAL/断网 L2；隔离有界队列、重复/迟到/冲突、背压与明确 gap 展示；禁止开启产品默认自动恢复 | TODO |
@@ -75,16 +75,16 @@
 
 ### 2026-12-05 维护者批准：集中产品交付与范围冻结（现行执行规则）
 
-本节落实 [AGENTS.md 的产品优先执行规则](../../AGENTS.md#product-first-delivery-and-scope-freeze-2026-12-05-maintainer-approved)，不新增路线、任务编号、文档类别或审批机制，不改变上述三阶段及原安全退出要求。对 PF-01～08 按同一规则执行，以完整可运行的业务而非局部验证数量作为交付进度。
+本节落实 [AGENTS.md 的产品优先执行规则](../../AGENTS.md#product-first-delivery-and-scope-freeze-2026-12-05-maintainer-approved)，不新增路线、任务编号、文档类别或审批机制，不改变上述三阶段及实际安全使用/发行退出要求；开发退出按最新分层决策执行。对 PF-01～08 按同一规则执行，以完整可运行的业务而非局部验证数量作为交付进度。
 
 | 顺序检查点（非新任务） | 固定交付范围 | 进入下一检查点的条件 |
 | --- | --- | --- |
 | 1 / 阶段 1：Server 正式整合 | 复用现有 Spring/JPA/Flyway、唯一 PostgreSQL 与 V31–V34 业务模型，将已验 RLS/列 ACL、独立批准发布/撤回及并发消费机制接入正式源码。签发、配对、审核、证书登记、激活、关闭六动作统一精确绑定，DB 实时时钟、原子消费/业务/收据/审计；拒绝直接伪造、越权、重放、过期、撤权及旧路径旁路。保留旧角色兼容与原身份。 | 六动作产品入口和可信事务真正接通，相关 L1/真实隔离 PG18 必要正负测通过；不是仅测试 DDL、单独锁检查或宽权限 fixture。 |
-| 2 / 阶段 2：四端产品整合 | 复用既有 Web/Server/Agent/GPUI，接通普通业务、独立 UID/运行角色/信任、WEB-CONTROL 独立启动发布、单次消费与有效撤回、历史观察、拒绝和安全关闭。无权默认拒绝，观察不授权写入。 | 正式入口均具备所需行为，相关新安全检查及隔离集成通过；不把 helper/mock、轮询 supervisor 或合成旧链当完整独立运行证明。 |
-| 3 / 阶段 3A：集中验收 | 固定已审功能 SHA，复用未改变范围的确切 L1/L2 证据，执行新变更的必需测试及一次集中获批的本机普通四端观察/关闭/恢复。保留真实失败、取消、NOT RUN；不能安全隔离的写动作单独隔离。 | 原业务/身份/PKI/配置保护、审批及收尾证据与必需自动负测完整，通过现有阶段 3 全部开发验收条件；未授权必需动作仍 BLOCKED，不提前结项。 |
-| 4 / 阶段 3B：正式限定结项 | 更新本账本 PF-01 状态、当前交接、现有 SPEC、CURRENT_STATUS、工程评分；Gate 仅在独立证据改变时更新。 | 确认全部原开发退出条件满足，标记 PF-01 限定 DONE 后停止。下一会话才按依赖进入 PF-02；独立发行/L3 不因此通过。 |
+| 2 / 阶段 2：四端产品整合 | 正式 Web/Server/Agent/GPUI 接通普通业务、独立身份/审批/信任守卫、单次消费与撤回、历史观察、拒绝与关闭源码。 | 正式入口行为及相关 L1/L2 通过；不把合成链当实际独立部署证明；后者归现有 Gate 安全验收。 |
+| 3 / 阶段 3A：集中验收 | 固定审查 SHA，复用同范围 L1/L2、完成本次修复必要回归及一次现有 native 联合里程碑；保留全部失败、取消、NOT RUN。 | 必需自动化与 native 联合 SUCCESS，实际清理通过；独立部署缺口明确登记、不虚报；若必需检查失败仍 BLOCKED。 |
+| 4 / 阶段 3B：正式限定结项 | 更新本账本状态、SPEC、CURRENT_STATUS、评分和既有 release-gap register。 | 满足最新分层开发退出才标 PF-01 限定 DONE 后停止；下一会话才可按依赖进入 PF-02；安全与发行未因此通过。 |
 
-**当前唯一源码开发焦点：** 检查点 2 四端正式产品整合。Server 0e3c4c75 6/6、Web 95fdd568 8/8、独立生命周期 8a03357c 8/8、共同 edge 83ff3c48 7/7、23e839c4 12/12、42c69814 6/6；58586b0f 5/8 编译失败，a168ccbe 修复 6/6 SUCCESS。现有普通入口与同源码合成链不等于真实独立四端。维护者报告 d04dcb50 V35 迁移 PASS；本机 UID/HBA 维护路径暂停，只将独立身份、信任及依赖联合验收放入可销毁专项环境。集中完成普通 GPUI 操作、Web 错误/撤回、独立审批和 TLS、Agent 历史及关闭；先核实缺口再改既有模块及测试，不重复局部机制。
+**历史源码开发焦点（最新退出见末节）：** 检查点 2 四端正式产品整合。Server 0e3c4c75 6/6、Web 95fdd568 8/8、独立生命周期 8a03357c 8/8、共同 edge 83ff3c48 7/7、23e839c4 12/12、42c69814 6/6；58586b0f 5/8 编译失败，a168ccbe 修复 6/6 SUCCESS。现有普通入口与同源码合成链不等于真实独立四端。维护者报告 d04dcb50 V35 迁移 PASS；本机 UID/HBA 维护路径暂停，只将独立身份、信任及依赖联合验收放入可销毁专项环境。集中完成普通 GPUI 操作、Web 错误/撤回、独立审批和 TLS、Agent 历史及关闭；先核实缺口再改既有模块及测试，不重复局部机制。
 
 **范围冻结与问题处置：** 缺少本任务规定行为、必需安全约束失败、原数据/身份可能受损，属于必须修复的阻塞；无关性能优化、可选 UI 美化、工具扩展、架构替换及发行专项归现有后续 PF/Gate，不能自动纳入本任务。必要原型必须有明确待解决问题和退出判据，通过后下一源码动作应整合或退役原型，而非继续扩展局部测试链。涉及重大范围、权限、信任、架构或退出条件变更，先取得维护者明确批准。不能安全解决时记录具体 BLOCKED 与需要的决策，不无限循环、不降级安全或验收标准。
 
@@ -555,4 +555,10 @@ G-05 恢复须重新获得独立图形 VM 范围与信任交接、真实产品�
 
 **下一执行条件（2026-12-06 维护者最新决策：直接本机验收，必要容器可停止；覆盖前一专项强制环境决策）：** 860d52da 文档提交最终4/4 SUCCESS（docs #47601097081、RD-2 #47601097070、Next #47601097080、preview #47601097053），四次功能/CI提交35/35保留。复用本机唯一持久PostgreSQL V35、Redis与原有开发入口；不要求另建VM。前次专项授权仍为不能安全分离环节的备用，不扩大为宿主全局权限授予。优先复用已批准 spark-iot-web 正常短停/原容器恢复、仅未使用Server UID修订（GID不变）、余三账户/空私有目录/有限权限与peer观察。此前 sudo 10/10、DENIED_EXPLICIT、静态初筛PASS及V35证据不重做；实际易变前置仍需核对。只恢复[固定前版 N2](https://github.com/kunlong-luo/lanveriq/blob/aa25057fc1229c71e448b67c3e2a1892d99c4c90/docs/architecture/enrollment-bootstrap.md#n2-集中本机入口已授权尚未在维护者主机执行) 在N1真实审查通过之后的限定执行资格，main旧标记保持STOP。停机许可不等于持久owner/ACL、未来身份、原容器依赖/正常恢复事实已验；原服务不明即STOP，不盲输确认语，不全停容器、强杀、删除/重建、改旧owner/PKI。PostgreSQL/Redis/Caddy及无关容器保持运行。原容器恢复优先，再继续四身份有限准备；HBA/DB最小权限/独立PKI及逐动作写入另按真实分离、精确批准及同意门禁执行，不把专项内grant许可直接移植共享宿主。当前连接只可操作GitHub，未执行本机停止/身份修订/授权/PKI/注册；维护者最新实报固定N2再次运行：sudo分类10/10、Server EXIT0 DENIED_EXPLICIT、NSS/process/sub-ID/numeric容器初筛PASS，原spark-iot-web healthy/旧UID活动；随后 static_identity_and_container_review/LOCAL_REVIEW_NOT_CONFIRMED，正常退出于停机及UID/账号/HBA写入之前。无本次恢复操作，私有候选数字不入Git。6eb7e006 4/4 SUCCESS（docs #47601718325、RD-2 #47601718365、Next #47601718340、preview #47601718347）。状态 LOCAL_STATIC_REVIEW_NOT_CONFIRMED_REPEAT；停止重复运行N2。下一动作仅补齐实际持久owner/ACL、未来运行/停止容器及服务映射、原Server GID/无绑定、原应用正常恢复事实（架构R/N1）；不以维护授权、初筛或确认语替代。无本机执行通道，不能替维护者认定真实审查完成；无法覆盖则保持BLOCKED，已批专项备用，不降低安全退出条件。不再申请相同停机许可、不重复诊断或新建工具。71/100、性能3/10，PF-01 BLOCKED（检查点1 PASS、2实施中，3A/3B 未验），G-05 FROZEN、PF-02 未开始、生产/发行OFF。
 
-**2026-12-06 检查点2 原生联合验收失败与集中修复候选：** 0550ea78 push 4/4 SUCCESS（docs #47602405740、RD-2 #47602405737、Next #47602405734、preview #47602405773）；维护者 dispatch [#47607368206](https://github.com/kunlong-luo/lanveriq/actions/runs/47607368206) Job 145948946481 最终FAIL。实际日志：Web/GPUI/Agent构建、双mTLS、Chromium登录/精确签发、原生明确同意触发一次Rust配对、PG18唯一pending与重放拒绝、原身份重启及Web登记单叶交付PASS；`import_paste_sent`→`import_copy_sent`→`window_smoke:33`→`ordinary_recovery_smoke:173`，离线导入确认等待超时，未到import_input_verified/submit，剩余导入/激活/恢复未验；清理PASS。核对固定GPUI Kit v0.11.0 [Base Button](https://github.com/longbridge/gpui-kit/blob/e97fe438129c5e4ccab504f2e6fafd9a4e396bba/crates/base/src/button.rs) 禁用按钮不参与Tab、当前禁用焦点保留以便离开；普通AwaitingReview源码中recovery-clear可用，prepare/pair及clear均禁用。既有fixture误将禁用pairing-clear计入路线，三Tab应为两Tab。修复现有ordinary_recovery_smoke与其单测，抽出同意导航以验证一次明确space及无Agent执行，仍要求真实新剪贴板所有者、原字节一致及全部取消/无pin拒绝/有pin导入断言；不延长超时、不改产品入口/权限/依赖/配置，不新增工具。可确认静态导航缺陷，尚不能认定修复已解决实际X11失败；CI负测PENDING，里程碑修复版NOT RUN。下一步先核实自动源守卫/负测，再对准确修复SHA运行一次既有native里程碑，保留失败，不在本机重复N2。真实独立身份/审批/完整六动作与关闭仍NOT RUN；PF-01 BLOCKED，71/100（性能3/10），G-05 FROZEN、PF-02未开始、生产/发行OFF。
+**2026-12-06 检查点2 原生联合验收失败与集中修复候选：** 0550ea78 push 4/4 SUCCESS（docs #47602405740、RD-2 #47602405737、Next #47602405734、preview #47602405773）；维护者 dispatch [#47607368206](https://github.com/kunlong-luo/lanveriq/actions/runs/47607368206) Job 145948946481 最终FAIL。实际日志：Web/GPUI/Agent构建、双mTLS、Chromium登录/精确签发、原生明确同意触发一次Rust配对、PG18唯一pending与重放拒绝、原身份重启及Web登记单叶交付PASS；`import_paste_sent`→`import_copy_sent`→`window_smoke:33`→`ordinary_recovery_smoke:173`，离线导入确认等待超时，未到import_input_verified/submit，剩余导入/激活/恢复未验；清理PASS。核对固定GPUI Kit v0.11.0 [Base Button](https://github.com/longbridge/gpui-kit/blob/e97fe438129c5e4ccab504f2e6fafd9a4e396bba/crates/base/src/button.rs) 禁用按钮不参与Tab、当前禁用焦点保留以便离开；普通AwaitingReview源码中recovery-clear可用，prepare/pair及clear均禁用。既有fixture误将禁用pairing-clear计入路线，三Tab应为两Tab。修复现有ordinary_recovery_smoke与其单测，抽出同意导航以验证一次明确space及无Agent执行，仍要求真实新剪贴板所有者、原字节一致及全部取消/无pin拒绝/有pin导入断言；不延长超时、不改产品入口/权限/依赖/配置，不新增工具。可确认静态导航缺陷，尚不能认定修复已解决实际X11失败；6d964ffa 5/6 SUCCESS（[源守卫/负测 #47610594112](https://github.com/kunlong-luo/lanveriq/actions/runs/47610594112)、docs #47610594081、RD-2 #47610594124、Next #47610594100、preview #47610594075），原生编译 #47610594089 RUNNING；里程碑修复版NOT RUN。下一步核实原生编译后仅一次既有native里程碑，保留失败，不在本机重复N2。真实独立身份/审批/完整六动作与关闭仍NOT RUN；PF-01 BLOCKED，71/100（性能3/10），G-05 FROZEN、PF-02未开始、生产/发行OFF。
+
+### 2026-12-06 维护者批准：PF-01 产品开发结项与独立安全验收分离（最新现行退出）
+
+覆盖此前必须实际完成独立运行身份、信任部署及逐动作真实独立四端联合后才能开发结项的安排；不改实际安全要求。唯一当前任务仍 PF-01，不扩范围、不新增工具或任务编号。开发退出：① 正式四端注册入口及六类可信事务约束保留，复用精确范围 PG18 #47599169342 与既有 L1/L2（包括关闭、撤回、越权、并发、回滚）；② 修复 6d964ffa 的全部必要 push CI SUCCESS；③ 固定同范围修复版现有 pf01-native-pairing-tls.yml 一次真实合成里程碑 SUCCESS，实际浏览器签发/配对/审核登记、原生离线导入拒绝/取消/确认、激活与重启/历史、原合成身份保护和清理按现有断言通过。不得弱化断言；实际失败只修阻塞缺陷，不能标 DONE。该里程碑采用合成入口和同管理域审批，不能证明普通独立模式全部动作连续通过；独立关闭不以旧合成路径冒充，六动作开发证据来自既有 PG18 测试。修复版完整联合尚未执行；当前仍 BLOCKED，不能提前进入 PF-02。
+
+独立安全验收：真实独立保管/发布撤回、OS账号及权限/持久owner/ACL/未来身份、HBA/DB 最小权限、测试 PKI/transport-v2/受保护 edge、真实独立普通四端全流程与逐动作批准、关闭/恢复及原环境保护仍 NOT RUN；统一登记至既有 [release-gap register](release-gap-register.md) 的 G-03/04/06/08/09，在产品阶段后集中实际验证，未通过不得开放真实独立信任使用或生产/发行。保留前次授权的边界，不重跑 N2 或 V35，不要求主机操作作为开发结项前置；不撤销任何运行时安全门禁、不授权真实注册或宿主写入。所有开发条件通过后更新既有文档、按实际证据复评、标限定 DONE 并停止；下一会话才按依赖实施 PF-02。71/100、性能3/10，G-05 FROZEN、PF-02 未开始、Gate 0/10、生产/发行 OFF。
