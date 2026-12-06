@@ -1,6 +1,7 @@
 package com.lanveriq.server.devices;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
@@ -32,7 +33,10 @@ public final class DeviceDirectoryRestResponse {
             @JsonProperty("cpu_model") String cpuModel,
             @JsonProperty("memory_total_bytes") Long memoryTotalBytes,
             @JsonProperty("inventory_received_at") Instant inventoryReceivedAt,
-            @JsonProperty("connectivity_status") String connectivityStatus) {
+            @JsonProperty("connectivity_status") String connectivityStatus,
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(description = "Single-device detail only; operational fields require a current data grant")
+            @JsonProperty("inventory") DeviceDirectoryEntry.AssetDetail inventory) {
 
         public static DeviceItem from(DeviceDirectoryEntry source) {
             return new DeviceItem(
@@ -41,7 +45,7 @@ public final class DeviceDirectoryRestResponse {
                     source.heartbeatReceivedAt(), source.agentVersion(),
                     source.queueCount(), source.queueBytes(), source.osFamily(),
                     source.osName(), source.osVersion(), source.cpuModel(), source.memoryTotalBytes(),
-                    source.inventoryReceivedAt(), source.connectivityStatus());
+                    source.inventoryReceivedAt(), source.connectivityStatus(), source.inventory());
         }
     }
 

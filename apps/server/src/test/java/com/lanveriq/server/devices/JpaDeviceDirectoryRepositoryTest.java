@@ -84,12 +84,19 @@ class JpaDeviceDirectoryRepositoryTest {
         verify(query).setParameter("cursor", deviceId);
 
         Mockito.clearInvocations(manager, query);
+        when(query.getResultList()).thenReturn(List.<Object[]>of(java.util.Arrays.copyOf(sample(), 18)));
         assertEquals(deviceId, repo.find(adminId, deviceId).orElseThrow().deviceId());
         verify(manager).createNativeQuery(sql.capture());
         assertTrue(sql.getValue().contains("AND d.id=:device_id"));
         assertTrue(sql.getValue().contains("WHERE EXISTS"));
         verify(query).setParameter("admin_id", adminId);
         verify(query).setParameter("device_id", deviceId);
+        verify(query).setParameter("network_roles", AdminAction.VIEW_NETWORK.allowedRoleCodes());
+        assertTrue(sql.getValue().contains("ag.revoked_at IS NULL"));
+        assertTrue(sql.getValue().contains("ag.classification='internal_operational'"));
+        assertTrue(sql.getValue().contains("LIMIT 65"));
+        assertTrue(sql.getValue().contains("LIMIT 33"));
+        assertFalse(sql.getValue().contains("mac_address"));
     }
 
     @Test
@@ -132,7 +139,7 @@ class JpaDeviceDirectoryRepositoryTest {
         row[14] = null;
         row[15] = null;
         row[16] = "offline";
-        when(query.getResultList()).thenReturn(List.<Object[]>of(row));
+        when(query.getResultList()).thenReturn(List.<Object[]>of(java.util.Arrays.copyOf(row, 18)));
         var result = repo.find(adminId, deviceId).orElseThrow();
         assertNull(result.heartbeatReceivedAt());
         assertNull(result.agentVersion());

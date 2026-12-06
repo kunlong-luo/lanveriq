@@ -3,6 +3,7 @@ package com.lanveriq.server.devices;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
@@ -189,6 +190,51 @@ class PostgreSqlDeviceDirectoryIT {
         assertEquals(1, otherRows.size());
         assertEquals(outsider, otherRows.getFirst().deviceId());
         assertTrue(directory.find(first).isEmpty());
+    }
+
+    @Test
+    void detailKeepsAssetRevisionAndOperationalFieldsInsideLiveCategoryScope() {
+        assertEquals("agent_reported", directory.find(first).orElseThrow().inventory().source());
+        assertEquals("1", directory.find(first).orElseThrow().inventory().revision());
+        assertNull(directory.find(first).orElseThrow().inventory().operational());
+        assertNull(directory.find(second).orElseThrow().inventory());
+        assertTrue(directory.find(outsider).isEmpty());
+        assertTrue(directory.list(null, 100).items().stream().allMatch(row -> row.inventory() == null));
+
+        new TransactionTemplate(managerTx).executeWithoutResult(ignored -> {
+            manager.createNativeQuery("""
+                    UPDATE device_inventory_current SET capabilities_json=CAST(
+                      '{"mounted_volumes":"available","network_interfaces":"available"}' AS jsonb)
+                    WHERE device_id=:device
+                    """).setParameter("device", first).executeUpdate();
+            manager.createNativeQuery("""
+                    INSERT INTO device_inventory_volumes(
+                      device_id,volume_key,mount_point,filesystem,total_bytes,free_bytes,is_system)
+                    VALUES(:device,'root','/','ext4',500000000000,250000000000,true)
+                    """).setParameter("device", first).executeUpdate();
+            manager.createNativeQuery("""
+                    INSERT INTO user_data_grants(user_id,device_group_id,classification,granted_by)
+                    SELECT :actor,group_id,'internal_operational',:actor FROM devices WHERE id=:device
+                    """).setParameter("actor", scopedAdmin).setParameter("device", first)
+                    .executeUpdate();
+        });
+        var asset = directory.find(first).orElseThrow().inventory();
+        assertNotNull(asset.observedAt());
+        assertNotNull(asset.receivedAt());
+        assertEquals("available", asset.operational().volumeState());
+        assertEquals("500000000000", asset.operational().volumes().getFirst().totalBytes());
+        assertEquals("private-network", asset.operational().interfaces().getFirst().name());
+        assertEquals(1, asset.operational().interfaces().getFirst().addressCount());
+        assertFalse(asset.toString().contains("192.0.2.41"));
+        assertFalse(asset.toString().contains("02:00:00:00:00:01"));
+        assertTrue(directory.find(outsider).isEmpty());
+
+        new TransactionTemplate(managerTx).executeWithoutResult(ignored ->
+                manager.createNativeQuery("""
+                        UPDATE user_data_grants SET revoked_at=clock_timestamp()
+                        WHERE user_id=:actor
+                        """).setParameter("actor", scopedAdmin).executeUpdate());
+        assertNull(directory.find(first).orElseThrow().inventory().operational());
     }
 
     @Test

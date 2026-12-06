@@ -40,7 +40,16 @@ EXPECTED_FIELDS = {
     "device_id", "group_id", "group_name", "label", "enrollment_state",
     "last_seen_at", "heartbeat_received_at", "agent_version",
     "queue_count", "queue_bytes", "os_family", "os_name", "os_version", "cpu_model",
-    "memory_total_bytes", "inventory_received_at", "connectivity_status",
+    "memory_total_bytes", "inventory_received_at", "connectivity_status", "inventory",
+}
+ASSET_FIELDS = {
+    "DeviceAssetDetail": {"source", "revision", "observed_at", "received_at",
+        "manufacturer", "model", "cpu_arch", "physical_cores", "logical_cores",
+        "os_family", "os_build", "kernel_release", "os_arch", "hardware_state",
+        "manufacturer_state", "desktop_state", "operational"},
+    "DeviceOperationalAssetDetail": {"volume_state", "network_state", "volumes", "interfaces"},
+    "DeviceAssetVolume": {"key", "mount_point", "filesystem", "total_bytes", "free_bytes", "is_system"},
+    "DeviceAssetInterface": {"key", "name", "kind", "link_state", "is_virtual", "address_count"},
 }
 PAGE_FIELDS = {"items", "next_cursor"}
 SESSION_FIELDS = {"login"}
@@ -250,6 +259,11 @@ def validate(spec: object) -> list[str]:
                 overview["properties"]) != OVERVIEW_FIELDS:
         errors.append("Monitoring overview fields drifted or leaked sensitive data")
 
+    for name, expected in ASSET_FIELDS.items():
+        schema = schemas.get(name, {})
+        fields = schema.get("properties", {}) if isinstance(schema, dict) else {}
+        if not isinstance(fields, dict) or set(fields) != expected:
+            errors.append(f"Asset detail whitelist changed: {name}")
     for name, expected in ENROLLMENT_FIELDS.items():
         schema = schemas.get(name, {})
         fields = schema.get("properties", {}) if isinstance(schema, dict) else {}

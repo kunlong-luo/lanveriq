@@ -14,6 +14,32 @@ import { isCanonicalUuid } from '../lib/uuid';
  * storage; actual server-scoped rows may only arrive after separate NXT-03
  * adapter and PG18/HTTPS/browser/RBAC acceptance.
  */
+export type CollectionState = 'available' | 'not_collected' | 'unsupported' |
+  'unavailable' | 'permission_denied' | 'transient_error' | null;
+
+export type AssetVolume = Readonly<{
+  key: string; mount_point: string; filesystem: string | null;
+  total_bytes: string; free_bytes: string | null; is_system: boolean | null;
+}>;
+
+export type AssetInterface = Readonly<{
+  key: string; name: string; kind: string | null; link_state: 'up' | 'down' | 'unknown' | null;
+  is_virtual: boolean | null; address_count: number;
+}>;
+
+export type InventoryDetail = Readonly<{
+  source: 'agent_reported'; revision: string; observed_at: string; received_at: string;
+  manufacturer: string | null; model: string | null; cpu_arch: string | null;
+  physical_cores: number | null; logical_cores: number | null;
+  os_family: 'linux' | 'windows'; os_build: string | null; kernel_release: string | null;
+  os_arch: string | null; hardware_state: CollectionState; manufacturer_state: CollectionState;
+  desktop_state: CollectionState;
+  operational: Readonly<{
+    volume_state: CollectionState; network_state: CollectionState;
+    volumes: readonly AssetVolume[]; interfaces: readonly AssetInterface[];
+  }> | null;
+}>;
+
 export type DirectoryRow = Readonly<{
   id: string;
   label: string;
@@ -23,6 +49,8 @@ export type DirectoryRow = Readonly<{
   // background platform probing or client inference.
   cpu?: string | null;
   memoryBytes?: number | null;
+  // Detail-only data. The list validator never retains it.
+  inventory?: InventoryDetail | null;
   group: string;
   groupId?: string;
   enrollment: 'pending_certificate' | 'active' | 'revoked' | 'retired';

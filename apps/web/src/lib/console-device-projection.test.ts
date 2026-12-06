@@ -179,3 +179,43 @@ describe('MVP-14 scoped directory and detail projection', () => {
     }
   });
 });
+
+describe('PF-03 detail-only inventory whitelist', () => {
+  const snapshot = {
+    source:'agent_reported', revision:'9223372036854775806',
+    observed_at:'2026-12-06T08:00:00.123456Z', received_at:'2026-12-06T08:00:01.123456Z',
+    manufacturer:null,model:null,cpu_arch:'x86_64',physical_cores:4,logical_cores:8,
+    os_family:'linux',os_build:null,kernel_release:'synthetic-kernel',os_arch:'x86_64',
+    hardware_state:'available',manufacturer_state:'unsupported',desktop_state:'permission_denied',
+    operational:{volume_state:'available',network_state:'available',
+      volumes:[{key:'root',mount_point:'/',filesystem:'ext4',total_bytes:'9223372036854775807',
+        free_bytes:'0',is_system:true}],
+      interfaces:[{key:'nic-1',name:'eth0',kind:null,link_state:null,is_virtual:null,
+        address_count:0,mac_address:'SECRET-MAC',ip_address:'SECRET-IP'}]},
+  };
+  it('accepts bounded exact revision and capacity strings without retaining raw addresses', () => {
+    const data = {...device(),inventory:snapshot};
+    const result = projectConsoleDetail({kind:'ok',data},one);
+    expect(result).toMatchObject({kind:'ready',row:{inventory:{revision:snapshot.revision,
+      desktop_state:'permission_denied',operational:{volumes:[{free_bytes:'0'}],
+        interfaces:[{address_count:0}]}}}});
+    expect(JSON.stringify(result)).not.toMatch(/SECRET-MAC|SECRET-IP|SECRET-USER/);
+    expect(JSON.stringify(validateScopedDirectoryPage(page([data])))).not.toContain('inventory');
+    expect(projectConsoleDetail({kind:'ok',data:{...data,inventory:{...snapshot,operational:null}}},one))
+      .toMatchObject({kind:'ready',row:{inventory:{operational:null}}});
+  });
+  it('rejects invalid revisions, states, counts, capacities and duplicate children', () => {
+    for (const inventory of [
+      {...snapshot,revision:'9223372036854775808'},
+      {...snapshot,hardware_state:'healthy'},
+      {...snapshot,physical_cores:9},
+      {...snapshot,operational:{...snapshot.operational,
+        interfaces:[{...snapshot.operational.interfaces[0],address_count:17}]}},
+      {...snapshot,operational:{...snapshot.operational,
+        volumes:[{...snapshot.operational.volumes[0],total_bytes:'1',free_bytes:'2'}]}},
+      {...snapshot,operational:{...snapshot.operational,
+        volumes:[snapshot.operational.volumes[0],snapshot.operational.volumes[0]]}},
+    ]) expect(projectConsoleDetail({kind:'ok',data:{...device(),inventory}},one))
+      .toEqual({kind:'unavailable'});
+  });
+});

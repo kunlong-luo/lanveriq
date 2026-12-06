@@ -1,11 +1,14 @@
 package com.lanveriq.server.devices;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
- * Health-only V0.1 device projection for a future scoped console API.
- * Deliberately contains no MAC, IP, NIC, asset tag, event or credential data.
+ * Scoped V0.1 health projection with optional single-device asset detail.
+ * Deliberately contains no raw MAC/IP, asset tag, event or credential data.
  * Missing heartbeat/inventory is null, NEVER a fabricated zero or "online".
  */
 public record DeviceDirectoryEntry(
@@ -14,7 +17,19 @@ public record DeviceDirectoryEntry(
         Instant heartbeatReceivedAt, String agentVersion,
         Long queueCount, Long queueBytes,
         String osFamily, String osName, String osVersion, String cpuModel,
-        Long memoryTotalBytes, Instant inventoryReceivedAt, String connectivityStatus) {
+        Long memoryTotalBytes, Instant inventoryReceivedAt, String connectivityStatus,
+        AssetDetail inventory) {
+    public DeviceDirectoryEntry(UUID deviceId, UUID groupId, String groupName, String label,
+            String enrollmentState, Instant lastSeenAt, Instant heartbeatReceivedAt,
+            String agentVersion, Long queueCount, Long queueBytes, String osFamily,
+            String osName, String osVersion, String cpuModel, Long memoryTotalBytes,
+            Instant inventoryReceivedAt, String connectivityStatus) {
+        this(deviceId, groupId, groupName, label, enrollmentState, lastSeenAt,
+                heartbeatReceivedAt, agentVersion, queueCount, queueBytes, osFamily,
+                osName, osVersion, cpuModel, memoryTotalBytes, inventoryReceivedAt,
+                connectivityStatus, null);
+    }
+
     /** Older internal fixtures have no server-derived status evidence. */
     public DeviceDirectoryEntry(UUID deviceId, UUID groupId, String groupName, String label,
             String enrollmentState, Instant lastSeenAt, Instant heartbeatReceivedAt,
@@ -25,4 +40,50 @@ public record DeviceDirectoryEntry(
                 heartbeatReceivedAt, agentVersion, queueCount, queueBytes, osFamily,
                 osName, osVersion, cpuModel, memoryTotalBytes, inventoryReceivedAt, "unknown");
     }
+
+    /** Explicit wire whitelist; decimal strings preserve BIGINT precision in JS. */
+    @Schema(name = "DeviceAssetDetail")
+    public record AssetDetail(
+            String source, String revision,
+            @JsonProperty("observed_at") String observedAt,
+            @JsonProperty("received_at") String receivedAt,
+            String manufacturer, String model,
+            @JsonProperty("cpu_arch") String cpuArch,
+            @JsonProperty("physical_cores") Integer physicalCores,
+            @JsonProperty("logical_cores") Integer logicalCores,
+            @JsonProperty("os_family") String osFamily,
+            @JsonProperty("os_build") String osBuild,
+            @JsonProperty("kernel_release") String kernelRelease,
+            @JsonProperty("os_arch") String osArch,
+            @JsonProperty("hardware_state") String hardwareState,
+            @JsonProperty("manufacturer_state") String manufacturerState,
+            @JsonProperty("desktop_state") String desktopState,
+            OperationalAssetDetail operational) {}
+
+    @Schema(name = "DeviceOperationalAssetDetail")
+    public record OperationalAssetDetail(
+            @JsonProperty("volume_state") String volumeState,
+            @JsonProperty("network_state") String networkState,
+            List<VolumeDetail> volumes, List<InterfaceDetail> interfaces) {
+        public OperationalAssetDetail {
+            volumes = List.copyOf(volumes);
+            interfaces = List.copyOf(interfaces);
+            if (volumes.size() > 64 || interfaces.size() > 32) {
+                throw new IllegalArgumentException("Invalid inventory projection bounds");
+            }
+        }
+    }
+
+    @Schema(name = "DeviceAssetVolume")
+    public record VolumeDetail(String key,
+            @JsonProperty("mount_point") String mountPoint,
+            String filesystem, @JsonProperty("total_bytes") String totalBytes,
+            @JsonProperty("free_bytes") String freeBytes,
+            @JsonProperty("is_system") Boolean system) {}
+
+    @Schema(name = "DeviceAssetInterface")
+    public record InterfaceDetail(String key, String name, String kind,
+            @JsonProperty("link_state") String linkState,
+            @JsonProperty("is_virtual") Boolean virtual,
+            @JsonProperty("address_count") Integer addressCount) {}
 }

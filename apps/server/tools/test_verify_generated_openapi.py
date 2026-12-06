@@ -93,6 +93,11 @@ def fixture():
         "parameters": [header("Origin"), header("X-CSRF-TOKEN")],
         "responses": {"204": {"description": "Logout success"}},
     }}
+    for name, fields in module["ASSET_FIELDS"].items():
+        doc["components"]["schemas"][name] = {
+            "type": "object",
+            "properties": {field: {"type": "string"} for field in fields},
+        }
     for name, fields in module["ENROLLMENT_FIELDS"].items():
         doc["components"]["schemas"][name] = {
             "type": "object",
@@ -123,6 +128,13 @@ def fixture():
 class ContractGateTest(unittest.TestCase):
     def test_synthetic_complete_contract_accepts(self):
         self.assertEqual([], validate(fixture()))
+
+    def test_asset_detail_rejects_raw_network_field(self):
+        sample = fixture()
+        sample["components"]["schemas"]["DeviceAssetInterface"]["properties"]["mac_address"] = {
+            "type": "string",
+        }
+        self.assertTrue(validate(sample))
 
     def test_missing_required_wire_fields_blocks_even_if_properties_exist(self):
         for name in module["REQUIRED_FIELDS_BY_SCHEMA"]:

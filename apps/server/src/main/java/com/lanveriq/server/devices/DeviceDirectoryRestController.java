@@ -73,9 +73,9 @@ public class DeviceDirectoryRestController {
                 .body(DeviceDirectoryRestResponse.Page.from(page));
     }
 
-    @Operation(summary = "Read one group-authorized device health summary",
-            description = "Unknown and out-of-scope device identifiers are indistinguishable")
-    @ApiResponse(responseCode = "200", description = "Scoped health summary")
+    @Operation(summary = "Read one group-authorized device health and asset detail",
+            description = "Unknown and out-of-scope identifiers are indistinguishable; operational asset summaries require a live data-category grant")
+    @ApiResponse(responseCode = "200", description = "Scoped health and asset detail")
     @ApiResponse(responseCode = "404", description = "No visible device with this identifier")
     @GetMapping(path = "/api/v1/devices/{deviceId}",
             produces = MediaType.APPLICATION_JSON_VALUE)

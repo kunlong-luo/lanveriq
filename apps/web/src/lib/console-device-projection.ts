@@ -1,4 +1,4 @@
-import type { DirectoryRow, DirectoryState } from '../components/device-directory';
+import type { AssetInterface, AssetVolume, CollectionState, DirectoryRow, DirectoryState, InventoryDetail } from '../components/device-directory';
 import { isCanonicalUuid } from './uuid';
 
 /**
@@ -30,6 +30,85 @@ function receivedAt(value: unknown): value is string | null | undefined {
   return value === null || value === undefined ||
     (typeof value === 'string' && isoDateTime.test(value) &&
      Number.isFinite(Date.parse(value)));
+}
+
+const assetText = (value: unknown, max: number): value is string | null =>
+  value === null || (typeof value === 'string' && value.length <= max &&
+    !/[\u0000-\u001f\u007f-\u009f]/u.test(value));
+const assetKey = (value: unknown): value is string =>
+  typeof value === 'string' && /^[A-Za-z0-9._:-]{1,128}$/.test(value);
+const integer = (value: unknown, min: number, max: number): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max;
+const nullableInteger = (value: unknown, min: number, max: number): value is number | null =>
+  value === null || integer(value, min, max);
+const nullableBoolean = (value: unknown): value is boolean | null =>
+  value === null || typeof value === 'boolean';
+const decimal = (value: unknown): value is string =>
+  typeof value === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(value) &&
+  BigInt(value) <= 9223372036854775807n;
+const collectionStates = new Set<unknown>([
+  null, 'available', 'not_collected', 'unsupported', 'unavailable',
+  'permission_denied', 'transient_error',
+]);
+const collectionState = (value: unknown): value is CollectionState => collectionStates.has(value);
+
+/** Only explicit typed fields enter the view, never the server's raw JSON. */
+function parseAssetDetail(raw: unknown): InventoryDetail | null {
+  if (!isObject(raw) || raw.source !== 'agent_reported' ||
+      !decimal(raw.revision) || raw.revision === '0' ||
+      typeof raw.observed_at !== 'string' || !receivedAt(raw.observed_at) ||
+      typeof raw.received_at !== 'string' || !receivedAt(raw.received_at) ||
+      !assetText(raw.manufacturer, 256) || !assetText(raw.model, 256) ||
+      !assetText(raw.cpu_arch, 64) ||
+      !nullableInteger(raw.physical_cores, 1, 1024) ||
+      !nullableInteger(raw.logical_cores, 1, 2048) ||
+      (raw.physical_cores !== null && raw.logical_cores !== null &&
+        raw.physical_cores > raw.logical_cores) ||
+      (raw.os_family !== 'linux' && raw.os_family !== 'windows') ||
+      !assetText(raw.os_build, 128) || !assetText(raw.kernel_release, 128) ||
+      !assetText(raw.os_arch, 64) || !collectionState(raw.hardware_state) ||
+      !collectionState(raw.manufacturer_state) || !collectionState(raw.desktop_state)) return null;
+
+  let operational: InventoryDetail['operational'] = null;
+  if (raw.operational !== null) {
+    const op = raw.operational;
+    if (!isObject(op) || !collectionState(op.volume_state) ||
+        !collectionState(op.network_state) ||
+        !Array.isArray(op.volumes) || op.volumes.length > 64 ||
+        !Array.isArray(op.interfaces) || op.interfaces.length > 32) return null;
+    const volumes: AssetVolume[] = [];
+    const volumeKeys = new Set<string>();
+    for (const v of op.volumes) {
+      if (!isObject(v) || !assetKey(v.key) || volumeKeys.has(v.key) ||
+          !assetText(v.mount_point, 256) || !v.mount_point?.trim() ||
+          !assetText(v.filesystem, 64) || !decimal(v.total_bytes) ||
+          (v.free_bytes !== null && (!decimal(v.free_bytes) ||
+            BigInt(v.free_bytes) > BigInt(v.total_bytes))) ||
+          !nullableBoolean(v.is_system)) return null;
+      volumeKeys.add(v.key);
+      volumes.push({key:v.key, mount_point:v.mount_point, filesystem:v.filesystem,
+        total_bytes:v.total_bytes, free_bytes:v.free_bytes, is_system:v.is_system});
+    }
+    const interfaces: AssetInterface[] = [];
+    const interfaceKeys = new Set<string>();
+    for (const n of op.interfaces) {
+      if (!isObject(n) || !assetKey(n.key) || interfaceKeys.has(n.key) ||
+          !assetText(n.name, 128) || !n.name?.trim() || !assetText(n.kind, 32) ||
+          (n.link_state !== null && n.link_state !== 'up' &&
+            n.link_state !== 'down' && n.link_state !== 'unknown') ||
+          !nullableBoolean(n.is_virtual) || !integer(n.address_count, 0, 16)) return null;
+      interfaceKeys.add(n.key);
+      interfaces.push({key:n.key, name:n.name, kind:n.kind, link_state:n.link_state,
+        is_virtual:n.is_virtual, address_count:n.address_count});
+    }
+    operational = {volume_state:op.volume_state, network_state:op.network_state, volumes, interfaces};
+  }
+  return {source:raw.source, revision:raw.revision, observed_at:raw.observed_at,
+    received_at:raw.received_at, manufacturer:raw.manufacturer, model:raw.model,
+    cpu_arch:raw.cpu_arch, physical_cores:raw.physical_cores, logical_cores:raw.logical_cores,
+    os_family:raw.os_family, os_build:raw.os_build, kernel_release:raw.kernel_release,
+    os_arch:raw.os_arch, hardware_state:raw.hardware_state, manufacturer_state:raw.manufacturer_state,
+    desktop_state:raw.desktop_state, operational};
 }
 
 function parseRow(raw: unknown): DirectoryRow | null {
@@ -148,8 +227,12 @@ export function projectConsoleDetail(response: StagedConsoleResponse, expectedId
   if (!isCanonicalUuid(expectedId)) return { kind: 'unavailable' };
   if (response.kind !== 'ok') return { kind: response.kind };
   const row = parseRow(response.data);
-  return row && row.id.toLowerCase() === expectedId.toLowerCase()
-    ? { kind: 'ready', row } : { kind: 'unavailable' };
+  if (!row || row.id.toLowerCase() !== expectedId.toLowerCase() || !isObject(response.data)) {
+    return {kind:'unavailable'};
+  }
+  if (response.data.inventory == null) return {kind:'ready',row};
+  const inventory = parseAssetDetail(response.data.inventory);
+  return inventory ? {kind:'ready',row:{...row,inventory}} : {kind:'unavailable'};
 }
 
 /** Single-owner local MVP-07 only. Never retain raw detail or show a

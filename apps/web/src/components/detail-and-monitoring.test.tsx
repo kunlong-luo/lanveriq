@@ -37,6 +37,27 @@ describe('NXT-02 read-only monitoring and detail presentation', () => {
     expect(html).not.toContain('<svg class="recharts');
   });
 
+  it('renders scoped capacity and null fields without inventing values', () => {
+    const html = renderToStaticMarkup(<DeviceDetailTabs row={{
+      id:'00000000-0000-7000-8000-000000000001',label:'Synthetic',group:'Test',
+      os:'Linux',osVersion:'24.04',cpu:'Synthetic CPU',memoryBytes:8_000_000_000,
+      enrollment:'active',connectivity:'unknown',heartbeat:null,queue:null,
+      inventory:{source:'agent_reported',revision:'1',
+        observed_at:'2026-12-06T08:00:00Z',received_at:'2026-12-06T08:00:01Z',
+        manufacturer:null,model:null,cpu_arch:'x86_64',physical_cores:null,logical_cores:8,
+        os_family:'linux',os_build:null,kernel_release:null,os_arch:'x86_64',
+        hardware_state:'available',manufacturer_state:'unsupported',desktop_state:'not_collected',
+        operational:{volume_state:'available',network_state:'not_collected',interfaces:[],
+          volumes:[{key:'root',mount_point:'/',filesystem:'ext4',total_bytes:'500000000000',
+            free_bytes:'0',is_system:true}]}},
+    }}/>);
+    expect(html).toContain('挂载磁盘');
+    expect(html).toContain('500,000,000,000 B');
+    expect(html).toContain('0 B');
+    expect(html).toContain('物理核心：尚未核验');
+    expect(html).not.toContain('磁盘信息受限');
+  });
+
   it('provides accessible read-only hardware/network/health tabs', () => {
     const html = renderToStaticMarkup(<DeviceDetailTabs />);
     expect(html).toContain('role="tablist"');

@@ -3,7 +3,7 @@
 import { Tabs } from '@base-ui/react/tabs';
 import { Activity, Cpu, Network } from 'lucide-react';
 import { EvidenceNotice, EvidenceValue, type EvidenceStatus } from './ui/evidence-state';
-import { statusLabel, type DirectoryRow } from './device-directory';
+import { statusLabel, type CollectionState, type DirectoryRow } from './device-directory';
 import { Card, CardHeader, CardTitle, CardDescription } from './ui/card';
 
 const tabs = [
@@ -32,12 +32,32 @@ const descriptions: Record<TabId, { status: EvidenceStatus; title: string; messa
   },
 };
 
+const collectionLabels: Record<Exclude<CollectionState, null>, string> = {
+  available: '已报告可用', not_collected: '未采集', unsupported: '不支持',
+  unavailable: '不可用', permission_denied: '采集权限被拒绝', transient_error: '临时采集错误',
+};
+const collectionLabel = (state: CollectionState | undefined): string =>
+  state == null ? '未验证' : collectionLabels[state];
+
+const bytes = (value: string | null) => value === null ? null : `${BigInt(value).toLocaleString('zh-CN')} B`;
+const booleanLabel = (value: boolean | null) => value === null ? null : value ? '是' : '否';
+
+function DetailFields({fields}: {fields: readonly (readonly [string, string | number | null | undefined])[]}) {
+  return <dl className="detail-summary-grid">
+    {fields.map(([label,value]) => <div className="detail-summary-item" key={label}>
+      <dt>{label}</dt><dd>{value === '' || value == null ? <EvidenceValue status="unverified" context={label}/> : value}</dd>
+    </div>)}
+  </dl>;
+}
+
 /**
  * NXT-15: Base UI owns the WAI-ARIA tabs, roving focus and arrow-key
  * activation. Only visual classes and safe read-only messages live here.
  * No data fetch, browser storage or inferred device health.
  */
 export function DeviceDetailTabs({row}: Readonly<{row?: DirectoryRow}> = {}) {
+  const inventory = row?.inventory;
+  const operational = inventory?.operational;
   return <Card className="detail-tabs-card">
     <Tabs.Root defaultValue="hardware" className="bc-device-tabs">
       <CardHeader><CardTitle>设备资产与健康</CardTitle>
@@ -53,20 +73,51 @@ export function DeviceDetailTabs({row}: Readonly<{row?: DirectoryRow}> = {}) {
       {tabs.map(({ id }) => {
         const detail = descriptions[id];
         return <Tabs.Panel key={id} value={id} className="detail-tab-content">
-          {row && id === 'hardware' ? <dl className="detail-summary-grid">
-            {([
-              ['操作系统', row.os],
-              ['系统版本', row.osVersion],
-              ['CPU', row.cpu],
+          {row && id === 'hardware' ? <>
+            <DetailFields fields={[
+              ['操作系统', row.os], ['系统版本', row.osVersion],
+              ['系统类型', inventory?.os_family], ['系统架构', inventory?.os_arch],
+              ['系统构建', inventory?.os_build], ['内核版本', inventory?.kernel_release],
+              ['CPU', row.cpu], ['CPU 架构', inventory?.cpu_arch],
+              ['物理核心', inventory?.physical_cores], ['逻辑核心', inventory?.logical_cores],
               ['内存', row.memoryBytes == null ? null : `${(row.memoryBytes / 1_000_000_000).toLocaleString('zh-CN', {maximumFractionDigits:1})} GB`],
-            ] as const).map(([label,value]) => <div className="detail-summary-item" key={label}>
-              <dt>{label}</dt><dd>{value || <EvidenceValue status="unverified" context={label}/>}</dd>
-            </div>)}
-          </dl> : row && id === 'health' ? <dl className="detail-summary-grid">
-            <div className="detail-summary-item"><dt>连接状态（查询时）</dt><dd>{statusLabel[row.connectivity]}</dd></div>
-            <div className="detail-summary-item"><dt>服务器最近接收心跳（UTC）</dt><dd>{row.heartbeat ?? '尚无已接收心跳'}</dd></div>
-            <div className="detail-summary-item"><dt>采集覆盖</dt><dd>未验证</dd></div>
-          </dl> : <EvidenceNotice status={detail.status} title={detail.title}
+              ['制造商', inventory?.manufacturer], ['型号', inventory?.model],
+            ]}/>
+            <h3>挂载磁盘</h3>
+            {operational ? <>
+              <p>采集状态：{collectionLabel(operational.volume_state)}</p>
+              {operational.volumes.map(volume => <section key={volume.key} aria-label={volume.mount_point}>
+                <DetailFields fields={[
+                  ['挂载点', volume.mount_point], ['文件系统', volume.filesystem],
+                  ['总容量', bytes(volume.total_bytes)], ['可用容量（快照）', bytes(volume.free_bytes)],
+                  ['系统卷', booleanLabel(volume.is_system)],
+                ]}/>
+              </section>)}
+              {operational.volumes.length === 0 && <p>本次快照无已报告的磁盘条目。</p>}
+            </> : <EvidenceNotice status={inventory ? 'restricted' : 'unverified'}
+              title={inventory ? '磁盘信息受限' : '尚无磁盘快照'}
+              description="仅在当前设备组和数据类别授权后显示磁盘信息。"/>}
+          </> : row && id === 'network' && operational ? <>
+            <p>采集状态：{collectionLabel(operational.network_state)}</p>
+            <p>仅显示授权网卡概要；原始 IP/MAC 不在此健康接口公开。</p>
+            {operational.interfaces.map(nic => <section key={nic.key} aria-label={nic.name}>
+              <DetailFields fields={[
+                ['网卡名称', nic.name], ['类型', nic.kind], ['链路状态', nic.link_state],
+                ['虚拟网卡', booleanLabel(nic.is_virtual)], ['已报告地址数', nic.address_count],
+              ]}/>
+            </section>)}
+            {operational.interfaces.length === 0 && <p>本次快照无已报告的网卡条目。</p>}
+          </> : row && id === 'health' ? <DetailFields fields={[
+            ['连接状态（查询时）', statusLabel[row.connectivity]],
+            ['服务器最近接收心跳（UTC）', row.heartbeat ?? '尚无已接收心跳'],
+            ['资产数据来源', inventory ? 'Agent 报告（非独立硬件核验）' : null],
+            ['资产修订', inventory?.revision],
+            ['Agent 观察时间（UTC）', inventory?.observed_at],
+            ['服务器资产接收时间（UTC）', inventory?.received_at],
+            ['采集覆盖', collectionLabel(inventory?.hardware_state)],
+            ['制造商型号采集', collectionLabel(inventory?.manufacturer_state)],
+            ['桌面会话采集', collectionLabel(inventory?.desktop_state)],
+          ]}/> : <EvidenceNotice status={detail.status} title={detail.title}
             description={detail.message} />}
         </Tabs.Panel>;
       })}
