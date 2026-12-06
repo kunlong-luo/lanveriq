@@ -1,7 +1,8 @@
 name: PostgreSQL 18 integration (manual, synthetic-only)
 
-# A11 milestone-only main push paths run real disposable PG18 regression;
-# all other source/doc pushes remain manual. No real users, production secrets,
+# Security-critical main push paths run real disposable PG18 regression;
+# includes PF-01 trusted authority and six formal business entry points.
+# All other source/doc pushes remain manual. No real users, production secrets,
 # LAN endpoints, certificate issuers or monitored devices.
 on:
   workflow_dispatch:
@@ -29,6 +30,20 @@ on:
       - 'apps/server/src/main/resources/db/migration/V32__bind_development_pairing_to_pending_device.sql'
       - 'apps/server/src/main/resources/db/migration/V33__bind_development_review_registration_activation.sql'
       - 'apps/server/src/main/resources/db/migration/V34__close_development_enrollment_scope.sql'
+      - 'apps/server/src/main/resources/db/migration/V35__bind_independent_development_authority.sql'
+      - 'apps/server/src/main/java/com/lanveriq/server/enrollment/AuthenticatedEnrollmentTokenIssuer.java'
+      - 'apps/server/src/main/java/com/lanveriq/server/enrollment/ConsoleEnrollmentRestController.java'
+      - 'apps/server/src/main/java/com/lanveriq/server/enrollment/DevelopmentEnrollmentApproval.java'
+      - 'apps/server/src/main/java/com/lanveriq/server/enrollment/DevelopmentEnrollmentCloseRunner.java'
+      - 'apps/server/src/main/java/com/lanveriq/server/enrollment/DevelopmentEnrollmentHttpMode.java'
+      - 'apps/server/src/main/java/com/lanveriq/server/enrollment/EnrollmentSelectionService.java'
+      - 'apps/server/src/main/java/com/lanveriq/server/enrollment/EnrollmentTokenIssuer.java'
+      - 'apps/server/src/main/java/com/lanveriq/server/enrollment/PendingEnrollmentRestController.java'
+      - 'apps/server/src/main/java/com/lanveriq/server/enrollment/PendingEnrollmentService.java'
+      - 'apps/server/src/main/java/com/lanveriq/server/enrollment/ReviewedDeviceCertificateRegistrationService.java'
+      - 'apps/server/src/main/java/com/lanveriq/server/events/AgentActivationRestController.java'
+      - 'apps/server/src/main/java/com/lanveriq/server/events/DeviceActivationService.java'
+      - 'apps/server/src/main/java/com/lanveriq/server/LanveriqServerApplication.java'
       - 'apps/server/src/main/java/com/lanveriq/server/security/StagedFidoMdsAcquisitionReceiptLedger.java'
       - 'apps/server/src/main/java/com/lanveriq/server/security/StagedFidoMdsDetachedWitnessReader.java'
       - 'apps/server/src/main/java/com/lanveriq/server/security/StagedFidoMdsAnchoredWitnessHistoryReader.java'

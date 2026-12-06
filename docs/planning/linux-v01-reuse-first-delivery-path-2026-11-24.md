@@ -541,4 +541,16 @@ G-05 恢复须重新获得独立图形 VM 范围与信任交接、真实产品�
 
 **2026-12-06 检查点2 普通 GPUI 跨阶段取消一致性源码候选：** 复用既有 PairingState/RecoveryView，统一清除已核验或动作结束后的所有普通注册 UI 依赖、同意、摘要、输入及期限；迟到 worker 不能重新推进已消费动作，未提交准备/激活撤回保持原语义，旧合成生命周期不变。仅本地显示状态，不撤销已提交事务；需重新打开客户端独立只读核验，不自动重试。新增9状态遍历及现有源守卫负向变异；固定命令/Agent/Server/V35不变，O(1)状态、清理有界输入，无新网络/DB I/O；性能未测。c30aa29f 已核实12/13 SUCCESS（源守卫 #47598160145、APT #47598160128、Polkit #47598160134；原生编译 #47598160122 RUNNING），余10项见同SHA Actions。下一源码动作集中核对独立审批发布/撤回及 transport-v2 与同身份六动作关闭的正式接入；既有独立专项环境/联合/关闭/恢复 NOT RUN。不新增工具/配置/文档，71/100、PF-01 BLOCKED、G-05 FROZEN、PF-02 未开始、生产/发行 OFF。
 
-**2026-12-06 检查点2 transport-v2 / 离线关闭撤回一致性源码候选：** 核实 V35 blob d8b42c7dd8d49cde33f2bc9d6a3b489f64d7ae9e 未变，独立发布/撤回及原子消费由既有 SQL 管理。正式 HTTP mode 重观 transport 与共享 edge 两者的原字节/最终时窗，防止中途撤回或替换的旧 edge 被接受；新增同次观察负测及 close runner 取消/撤回/替换/精确调用测试。非文件系统原子快照，不承诺最后观察后的撤回即时取消事务；数据库唯一终止仲裁不变。O(1) 有界文件观察，额外至多1次1KiB读取与有界 digest，无额外网络/DB I/O、无缓存，性能未测。实际新功能 CI 待核。下一步集中准备现有隔离 L2 环境的具名角色、独立保管与完整同身份流程（实际 grant/签发/注册须另批），不再为每项局部校验拆新任务；真实独立批准发布/撤回、普通四端及关闭/恢复 NOT RUN。PF-01 BLOCKED、71/100、G-05 FROZEN、PF-02 未开始、生产/发行 OFF。
+**2026-12-06 检查点2 transport-v2 / 离线关闭撤回一致性源码候选：** 核实 V35 blob d8b42c7dd8d49cde33f2bc9d6a3b489f64d7ae9e 未变，独立发布/撤回及原子消费由既有 SQL 管理。正式 HTTP mode 重观 transport 与共享 edge 两者的原字节/最终时窗，防止中途撤回或替换的旧 edge 被接受；新增同次观察负测及 close runner 取消/撤回/替换/精确调用测试。非文件系统原子快照，不承诺最后观察后的撤回即时取消事务；数据库唯一终止仲裁不变。O(1) 有界文件观察，额外至多1次1KiB读取与有界 digest，无额外网络/DB I/O、无缓存，性能未测。be2f4b91 已核实6/9 SUCCESS（Server #47598777311、PG18编译 #47598777321、Next #47598777367、docs #47598777340、RD-2 #47598777470、preview #47598777312）；Batch A #47598777401、Agent TLS #47598777353、browser TLS #47598777352 RUNNING。下一步集中验收，不再为每项局部校验拆新任务；真实独立批准发布/撤回、普通四端及关闭/恢复 NOT RUN。PF-01 BLOCKED、71/100、G-05 FROZEN、PF-02 未开始、生产/发行 OFF。
+
+**2026-12-06 集中验收交接（现行执行边界；非新阶段）：** 复核 `server-postgres18-integration.yml` 原自动触发缺 V35 和正式六动作入口，虽然 `assert-postgres18-junit.py` 已强制要求 `approvedDevelopmentProductServiceEntrypointsUseIndependentRestrictedJpaLogin` 等实际 PG18 测试。本轮只补既有工作流14个精确路径（V35、Server 启动守卫、签发/配对/审核/登记/激活/关闭正式入口及信任检查），不改变应用源码、JUnit 门禁、权限、配置、迁移或依赖；自动触发合成数据库回归，docs-only 不触发。新 CI 待核；不另 dispatch 重复测试。
+
+| 集中验收 | 复用/真实执行边界 | 当前 |
+| --- | --- | --- |
+| L1/数据库事务 | a168ccbe PG18 #47481572362，真实受限数据库登录/六动作，root 与 transport 为测试替换；新 workflow 同源回归 | 既有 PASS；本轮 PENDING |
+| TLS/普通产品 | 7e04ebb6 8/8；be2f4b91 Server 单测/编译 PASS、三个联合 RUNNING；c30aa29f 12/13、原生编译 RUNNING | 分层，不等于独立四端 |
+| 专项环境及审批 | 单个可销毁环境，空合成 DB、独立测试 CA、具名 Server/Web/Agent+GPUI/approver 及独立保管者；以 V35 既有 publish/revoke、ACL/RLS 及受保护 edge/transport 文件为准，拒绝共享宿主数据/凭据/信任/Socket；先审隔离与恢复 | 独立环境/实际 grant/发布撤回 NOT RUN |
+| 完整同身份流程 | 普通 Web/GPUI、正式 Server/Agent：baseline→issue→prepare→pair→review→外部测试签署/register→import→activate→restart/history→offline close；逐动作限时批准与明确同意，收集脱敏同一 scope/receipt/audit，必要拒绝/撤回/过期/并发/失败回滚 | NOT RUN |
+| 收尾 | 撤回 edge/transport/launch、动作/观察批准，关闭后拒绝配对/激活，保留历史，销毁专项资源；原环境不变 | NOT RUN |
+
+**下一执行条件：** 等当前实际 CI 完成后集中实施专项联合验收；具名隔离环境/独立保管者及实际权限授予、合成 PKI 签署、业务注册仍须维护者明确批准，不将同一 CI 管理域模拟替代真实独立保管。先获一次明确的限定执行范围批准（仍分角色逐动作独立审批，不是批量业务授权），然后按同一身份完整路径执行；未获批准/无可用执行环境则保持 BLOCKED，不再追加无关功能/工具或重复本机诊断。不开放生产、不迁移原项目、不执行 G-05/PF-02。工程评分71/100、性能3/10；PF-01 检查点1 PASS、2 实施中，3A/3B 未验。
