@@ -141,10 +141,10 @@ async fn plan_a_exact_ack_then_epoch_mismatch_and_legacy_exclusion() {
         HeartbeatAttemptOutcome, HeartbeatSessionEnd, local_restart_delay,
         run_bounded_heartbeat_session_after, run_local_development_once,
     };
-    use std::time::Duration;
     use crate::transport::{
         CredentialEpochDisposition, CurrentCredentialEpoch, DeliveryDisposition,
     };
+    use std::time::Duration;
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("plan-a.sqlite");
     let device = Uuid::now_v7();
