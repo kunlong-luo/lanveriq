@@ -98,6 +98,21 @@ def fixture():
             "type": "object",
             "properties": {field: {"type": "string"} for field in fields},
         }
+    for name, fields in module["NETWORK_FIELDS"].items():
+        doc["components"]["schemas"][name] = {
+            "type": "object", "properties": {field: {"type": "string"} for field in fields},
+        }
+    for parent, field, child in (
+            ("RestrictedNetworkDetail", "interfaces", "RestrictedNetworkInterface"),
+            ("RestrictedNetworkInterface", "addresses", "RestrictedNetworkAddress")):
+        doc["components"]["schemas"][parent]["properties"][field] = {
+            "type": "array", "items": {"$ref": "#/components/schemas/" + child}}
+    network = doc["paths"][module["NETWORK_PATH"]]["get"]
+    network["responses"]["200"]["content"]["application/json"]["schema"] = {
+        "$ref": "#/components/schemas/RestrictedNetworkDetail"}
+    for code in ("400", "401", "403", "404"):
+        network["responses"][code] = {"description": "Denied"}
+    network["parameters"] = [header("X-Lanveriq-Asset-Read")]
     for name, fields in module["ENROLLMENT_FIELDS"].items():
         doc["components"]["schemas"][name] = {
             "type": "object",
@@ -128,6 +143,19 @@ def fixture():
 class ContractGateTest(unittest.TestCase):
     def test_synthetic_complete_contract_accepts(self):
         self.assertEqual([], validate(fixture()))
+
+    def test_restricted_network_cannot_leak_into_health_or_lose_explicit_header(self):
+        sample = fixture()
+        sample["paths"][module["NETWORK_PATH"]]["get"]["parameters"] = []
+        self.assertTrue(validate(sample))
+        sample = fixture()
+        sample["components"]["schemas"]["DeviceAssetDetail"]["properties"]["operational"] = {
+            "$ref": "#/components/schemas/RestrictedNetworkDetail"}
+        self.assertTrue(validate(sample))
+        sample = fixture()
+        sample["paths"]["/api/v1/devices/{deviceId}"]["get"]["responses"]["200"]["content"][
+            "application/json"]["schema"] = {"$ref": "#/components/schemas/RestrictedNetworkDetail"}
+        self.assertTrue(validate(sample))
 
     def test_asset_detail_rejects_raw_network_field(self):
         sample = fixture()

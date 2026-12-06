@@ -11,7 +11,15 @@ import sys
 from pathlib import Path
 
 
+NETWORK_PATH = "/api/v1/devices/{deviceId}/network"
+NETWORK_FIELDS = {
+    "RestrictedNetworkDetail": {"device_id", "revision", "source", "observed_at",
+        "received_at", "network_state", "interfaces"},
+    "RestrictedNetworkInterface": {"key", "name", "mac_address", "addresses"},
+    "RestrictedNetworkAddress": {"ip", "prefix_length", "family", "scope"},
+}
 GET_PATHS = {
+    NETWORK_PATH,
     "/api/v1/devices", "/api/v1/devices/{deviceId}",
     "/api/v1/monitoring/overview", "/api/v1/auth/session",
     "/api/v1/auth/csrf",
@@ -176,6 +184,20 @@ def validate(spec: object) -> list[str]:
                     errors.append("Selection requires exactly two optional UUID cursor headers")
             elif cursor_params:
                 errors.append(f"Cursor headers are selection-only: {path}")
+        elif path == NETWORK_PATH:
+            schema = response.get("content", {}).get("application/json", {}).get("schema")
+            if schema != {"$ref": "#/components/schemas/RestrictedNetworkDetail"}:
+                errors.append("Wrong restricted network response schema")
+            for code in ("400", "401", "403", "404"):
+                denial = op.get("responses", {}).get(code)
+                if not isinstance(denial, dict) or denial.get("content"):
+                    errors.append("Missing empty network denial " + code)
+            params = op.get("parameters", [])
+            headers = [p for p in params if isinstance(p, dict) and p.get("in") == "header"]
+            if (len(headers) != 1 or headers[0].get("name") != "X-Lanveriq-Asset-Read"
+                    or headers[0].get("required") is not True
+                    or any(isinstance(p, dict) and p.get("in") == "query" for p in params)):
+                errors.append("Restricted read requires exactly one explicit header and no query")
         elif verb == "get":
             schema = response.get("content", {}).get("application/json", {}).get("schema")
             if not isinstance(schema, dict):
@@ -259,6 +281,35 @@ def validate(spec: object) -> list[str]:
                 overview["properties"]) != OVERVIEW_FIELDS:
         errors.append("Monitoring overview fields drifted or leaked sensitive data")
 
+    # Restricted schemas must be unreachable from all other routes/models.
+    restricted_refs = {"#/components/schemas/" + name for name in NETWORK_FIELDS}
+    def references_restricted(value):
+        if isinstance(value, dict):
+            return any((key == "$ref" and isinstance(item, str) and item in restricted_refs)
+                       or references_restricted(item) for key, item in value.items())
+        if isinstance(value, list):
+            return any(references_restricted(item) for item in value)
+        return False
+    for path, operation in paths.items():
+        if path != NETWORK_PATH and references_restricted(operation):
+            errors.append("Restricted network reference leaked into another route")
+    for name, schema in schemas.items():
+        if name not in NETWORK_FIELDS and references_restricted(schema):
+            errors.append("Restricted network reference leaked into another model")
+        if name not in NETWORK_FIELDS and isinstance(schema, dict):
+            if {"mac_address", "ip", "ip_address"} & set(schema.get("properties", {})):
+                errors.append("Raw network field leaked outside restricted model")
+    for name, expected in NETWORK_FIELDS.items():
+        schema = schemas.get(name, {})
+        fields = schema.get("properties", {}) if isinstance(schema, dict) else {}
+        if not isinstance(fields, dict) or set(fields) != expected:
+            errors.append("Restricted network model whitelist changed: " + name)
+    for parent, field, child in (
+            ("RestrictedNetworkDetail", "interfaces", "RestrictedNetworkInterface"),
+            ("RestrictedNetworkInterface", "addresses", "RestrictedNetworkAddress")):
+        items = schemas.get(parent, {}).get("properties", {}).get(field, {}).get("items")
+        if items != {"$ref": "#/components/schemas/" + child}:
+            errors.append("Wrong restricted network child model: " + field)
     for name, expected in ASSET_FIELDS.items():
         schema = schemas.get(name, {})
         fields = schema.get("properties", {}) if isinstance(schema, dict) else {}
@@ -292,7 +343,7 @@ def main() -> int:
         print("OPENAPI CONTRACT BLOCKED: " + error, file=sys.stderr)
     if errors:
         return 1
-    print("Source-generated Springdoc console contract verified: seven GETs,"
+    print("Source-generated Springdoc console contract verified: eight GETs,"
           " four POSTs, CSRF/form security and strict enrollment wire schemas.")
     return 0
 

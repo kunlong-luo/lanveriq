@@ -119,6 +119,23 @@ class DeviceDirectorySecurityWebMvcTest {
     }
 
     @Test
+    void restrictedReadRejectsMissingSessionWrongOriginAndWriteMethods() throws Exception {
+        String url = "/api/v1/devices/" + UUID.randomUUID() + "/network";
+        mvc.perform(get(url).header("Host", "console.lanveriq.internal")
+                .header("Sec-Fetch-Site", "same-origin")
+                .header("X-Lanveriq-Asset-Read", "network"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get(url).header("Host", "console.lanveriq.internal")
+                .header("Origin", "https://attacker.example")
+                .header("X-Lanveriq-Asset-Read", "network"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(url).header("Host", "console.lanveriq.internal")
+                .header("Origin", "https://console.lanveriq.internal"))
+                .andExpect(status().isForbidden());
+        verify(directory, never()).findNetwork(Mockito.any());
+    }
+
+    @Test
     void sameOriginPostNeverBecomesAWriteRoute() throws Exception {
         mvc.perform(post("/api/v1/devices")
                 .header("Host", "console.lanveriq.internal")

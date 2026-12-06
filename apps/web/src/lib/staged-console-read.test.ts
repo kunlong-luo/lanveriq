@@ -86,6 +86,18 @@ describe('NXT-03 standalone staged browser GET transport, NOT mounted', () => {
     expect(sent).toHaveLength(0);
   });
 
+  it('uses dedicated no-store explicit header and rejects denied restricted reads', async () => {
+    const {fetcher,sent}=stub([new Response(null,{status:404})]);
+    const c=createStagedConsoleReader(host,host,fetcher);
+    const row = {id,inventory:{operational:{interfaces:[]}}} as unknown as import('../components/device-directory').DirectoryRow;
+    await expect(c.network(row)).resolves.toEqual({kind:'not_found'});
+    expect(sent[0].url).toBe(host+'/api/v1/devices/'+id+'/network');
+    expect(sent[0].init).toMatchObject({method:'GET',cache:'no-store',
+      headers:{Accept:'application/json','X-Lanveriq-Asset-Read':'network'}});
+    expect(()=>c.network({...row,inventory:undefined})).toThrow();
+    expect(sent).toHaveLength(1);
+  });
+
   it('rejects an unprojectable detail payload and preserves indistinguishable 404', async () => {
     const {fetcher}=stub([json({device_id:id}),new Response(null,{status:404})]);
     const c=createStagedConsoleReader(host,host,fetcher);

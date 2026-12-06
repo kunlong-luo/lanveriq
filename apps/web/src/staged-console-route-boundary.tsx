@@ -8,7 +8,7 @@ import { DeviceDirectory, statusLabel, type DirectoryState } from './components/
 import { DeviceDetailTabs } from './components/device-detail-tabs';
 import { Input } from './components/ui/input';
 import { ConsoleSelect } from './components/ui/console-select';
-import type { ScopedDirectoryOptions, ScopedDeviceDetail } from './lib/console-device-projection';
+import type { ScopedDirectoryOptions, ScopedDeviceDetail, RestrictedNetworkDetail } from './lib/console-device-projection';
 import { Card, CardHeader, CardDescription, CardTitle } from './components/ui/card';
 import { createStagedNextConsoleAuth } from './lib/staged-console-auth';
 import { StagedEnrollmentPanel } from './staged-enrollment-panel';
@@ -73,6 +73,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
   const [overview, setOverview] = useState<ScopedConsoleOverview | null>(null);
   const [ownerQuery, setOwnerQuery] = useState<OwnerQuery>(initialOwnerQuery);
   const [ownerDetail, setOwnerDetail] = useState<ScopedDeviceDetail | null>(null);
+  const [networkDetail,setNetworkDetail] = useState<RestrictedNetworkDetail|null>(null);
   const focusResult = useRef(false);
   const resultHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -93,6 +94,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
     setOverview(null);
     setOwnerQuery(initialOwnerQuery);
     setOwnerDetail(null);
+    setNetworkDetail(null);
     if (username.current) username.current.value = '';
     if (password.current) password.current.value = '';
   }
@@ -276,7 +278,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
     }
   }
 
-  async function ownerRead(requested: OwnerQuery, deviceId?: string) {
+  async function ownerRead(requested: OwnerQuery, deviceId?: string, revealNetwork = false) {
     if (!localOwner || view !== 'devices' || status !== 'ready') return;
     const previous = principal;
     focusResult.current = true;
@@ -295,12 +297,24 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
         await loadAuthorized(previous, token, controller, requested);
         return;
       }
-      const result = await reader.scopedDetail(deviceId);
+      let result = await reader.scopedDetail(deviceId);
       if (!current(token, controller)) return;
       if (result.kind !== 'ready' && result.kind !== 'not_found') {
         erase();
         setStatus(result.kind);
         return;
+      }
+      let restricted: RestrictedNetworkDetail|null = null;
+      if (revealNetwork && result.kind === 'ready') {
+        if (!result.row.inventory?.operational) {
+          result = {kind:'not_found'};
+        } else {
+          const network = await reader.network(result.row);
+          if (!current(token, controller)) return;
+          if (network.kind === 'ready') restricted = network.detail;
+          else if (network.kind === 'not_found') result = {kind:'not_found'};
+          else { erase(); setStatus(network.kind); return; }
+        }
       }
       const confirmed = await auth.session();
       if (!current(token, controller)) return;
@@ -312,6 +326,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
       setPrincipal(previous);
       setOwnerQuery(requested);
       setOwnerDetail(result);
+      setNetworkDetail(restricted);
       setStatus('ready');
     } catch {
       if (current(token, controller)) {erase(); setStatus('unavailable');}
@@ -427,7 +442,9 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
                 onClick={() => void ownerRead(ownerQuery, ownerDetail.row.id)}>重新读取详情</button>
               <Card><CardHeader><CardTitle>{ownerDetail.row.label}</CardTitle>
                 <CardDescription>设备组：{ownerDetail.row.group} · 连接状态：{statusLabel[ownerDetail.row.connectivity]}</CardDescription></CardHeader></Card>
-              <DeviceDetailTabs row={ownerDetail.row}/>
+              <DeviceDetailTabs row={ownerDetail.row} networkDetail={networkDetail}
+                onReadNetwork={() => void ownerRead(ownerQuery,ownerDetail.row.id,true)}
+                onHideNetwork={() => setNetworkDetail(null)}/>
             </> : <p role="status">设备不存在或当前账号无权访问。</p>}
           </> : <>
             <div className="bc-section-label"><div><span>01 / DEVICE DIRECTORY</span><h2 tabIndex={-1} ref={resultHeading}>设备清单</h2></div>

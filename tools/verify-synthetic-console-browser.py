@@ -1498,6 +1498,17 @@ $pf03_owner_asset$;
                 "pf03_formal_device_binding")
         require(fetch(b, "/api/v1/devices/" + target_id)["status"] == 404,
                 "pf03_formal_other_group_denied")
+        raw_path = "/api/v1/devices/" + target_id + "/network"
+        def restricted_fetch(page):
+            return page.evaluate("""async path => {
+                const r = await fetch(path,{method:'GET',credentials:'same-origin',
+                  cache:'no-store',redirect:'error',mode:'same-origin',
+                  headers:{Accept:'application/json','X-Lanveriq-Asset-Read':'network'}});
+                return {status:r.status,cache:r.headers.get('cache-control')||''};
+            }""", raw_path)
+        require(restricted_fetch(a)["status"] == 404 and restricted_fetch(b)["status"] == 404,
+                "pf03_raw_default_and_cross_group_denied")
+        require(fetch(a,raw_path)["status"] == 400,"pf03_raw_missing_explicit_header_denied")
         a.get_by_role("tab", name="硬件", exact=True).click()
         require(a.get_by_text("Synthetic PF03 CPU", exact=True).count() == 1 and
                 a.get_by_text("Synthetic PF03 Linux", exact=True).count() == 1 and
@@ -1548,6 +1559,40 @@ $pf03_owner_grant$;
                     not any(value in a.locator("main").inner_text()
                             for value in ("02:00:00:00:00:07","192.0.2.71","2001:db8::71")),
                     "pf03_formal_network_summary_no_raw_addresses")
+            with a.expect_response(lambda response: urlsplit(response.url).path == raw_path
+                                   and response.status == 200) as raw_response:
+                a.get_by_role("button",name="授权读取 IP/MAC（审计）",exact=True).click()
+            a.locator('[data-local-owner-state="ready"]').wait_for()
+            raw = raw_response.value.json()
+            require(raw["device_id"] == target_id and raw["revision"] == "7" and
+                    raw["interfaces"][0]["mac_address"] == "02:00:00:00:00:07" and
+                    {item["ip"] for item in raw["interfaces"][0]["addresses"]} ==
+                    {"192.0.2.71","2001:db8::71"} and
+                    "no-store" in raw_response.value.headers.get("cache-control","").lower(),
+                    "pf03_raw_exact_scoped_audited_http")
+            a.get_by_role("tab",name="网络",exact=True).click()
+            region = a.get_by_role("region",name="本次授权网络地址",exact=True)
+            require(region.get_by_text("02:00:00:00:00:07",exact=True).count()==1 and
+                    region.get_by_text("192.0.2.71/24",exact=True).count()==1 and
+                    region.get_by_text("2001:db8::71/64",exact=True).count()==1,
+                    "pf03_raw_explicit_dom")
+            a.get_by_role("button",name="隐藏 IP/MAC",exact=True).click()
+            require(a.get_by_role("region",name="本次授权网络地址",exact=True).count()==0,
+                    "pf03_raw_hide_clears_dom")
+            require(restricted_fetch(b)["status"] == 404,
+                    "pf03_raw_other_group_denied_after_grant")
+            private_synthetic_pg_sql(db_container, """
+DO $pf03_raw_audit$
+BEGIN
+    IF (SELECT count(*) FROM admin_access_log al
+        JOIN users u ON u.id=al.principal_id JOIN devices d ON d.id=al.resource_id
+        WHERE u.normalized_login='synthetic-browser-a'
+          AND d.device_label='SyntheticBrowserA-1' AND al.device_group_id=d.group_id
+          AND al.action='device.inventory.network.read' AND al.outcome='allowed') <> 1
+    THEN RAISE EXCEPTION 'expected exact metadata-only network audit'; END IF;
+END
+$pf03_raw_audit$;
+""")
             require(fetch(b, "/api/v1/devices/" + target_id)["status"] == 404,
                     "pf03_formal_grant_does_not_expand_other_group")
             private_synthetic_pg_sql(db_container, """
@@ -1562,6 +1607,8 @@ BEGIN
 END
 $pf03_owner_revoke$;
 """)
+            require(restricted_fetch(a)["status"] == 404,
+                    "pf03_raw_same_session_revoked_404")
             revoked = read_asset_action(
                 a.get_by_role("button", name="重新读取详情", exact=True).click)
             require(revoked["inventory"]["operational"] is None and

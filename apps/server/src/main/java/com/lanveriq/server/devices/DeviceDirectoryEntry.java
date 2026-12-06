@@ -92,6 +92,7 @@ public record DeviceDirectoryEntry(
      * No implicit serialization through the existing health controller.
      * Do not include sensitive values in generated record toString output.
      */
+    @Schema(name = "RestrictedNetworkDetail")
     public record NetworkDetail(
             @JsonProperty("device_id") UUID deviceId,
             String revision, String source,
@@ -112,6 +113,7 @@ public record DeviceDirectoryEntry(
         }
     }
 
+    @Schema(name = "RestrictedNetworkInterface")
     public record NetworkInterfaceDetail(
             String key, String name,
             @JsonProperty("mac_address") String macAddress,
@@ -129,6 +131,7 @@ public record DeviceDirectoryEntry(
         }
     }
 
+    @Schema(name = "RestrictedNetworkAddress")
     public record NetworkAddressDetail(String ip,
             @JsonProperty("prefix_length") int prefixLength,
             String family, String scope) {

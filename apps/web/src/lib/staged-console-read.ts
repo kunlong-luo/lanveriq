@@ -1,6 +1,6 @@
 import { isCanonicalUuid } from './uuid';
-import { projectConsoleList, projectConsoleDetail, type ScopedDirectoryOptions, type StagedConsoleResponse } from './console-device-projection';
-import type { DirectoryState } from '../components/device-directory';
+import { projectConsoleList, projectConsoleDetail, projectRestrictedNetwork, type ScopedDirectoryOptions, type StagedConsoleResponse } from './console-device-projection';
+import type { DirectoryRow, DirectoryState } from '../components/device-directory';
 
 /**
  * NXT-03 request construction only. This module is NOT imported by any
@@ -44,11 +44,11 @@ export function createStagedConsoleReader(
     throw new Error('Console browser origin mismatch');
   }
 
-  async function get(path: string, detail = false): Promise<StagedConsoleResponse> {
+  async function get(path: string, detail = false, network = false): Promise<StagedConsoleResponse> {
     try {
       const response = await fetcher(new URL(path, origin), {
         method: 'GET',
-        headers: { Accept: 'application/json' },
+        headers: network ? { Accept: 'application/json', 'X-Lanveriq-Asset-Read':'network' } : { Accept: 'application/json' },
         credentials: 'same-origin',
         mode: 'same-origin',
         cache: 'no-store',
@@ -114,5 +114,11 @@ export function createStagedConsoleReader(
     return detail(deviceId).then(response => projectConsoleDetail(response, deviceId));
   }
 
-  return { list, detail, scopedDetail, overview };
+  function network(row: DirectoryRow) {
+    if (!isCanonicalUuid(row.id) || !row.inventory?.operational) throw new TypeError('Restricted asset summary required');
+    return get(`/api/v1/devices/${row.id}/network`, true, true)
+      .then(response => projectRestrictedNetwork(response, row));
+  }
+
+  return { list, detail, scopedDetail, overview, network };
 }

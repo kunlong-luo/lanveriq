@@ -25,6 +25,7 @@ const required = [
   '/api/v1/enrollments/selection',
   '/enrollment-csr',
   '/client-certificates',
+  '/network',
   '@tanstack/react-query',
   'useQuery',
   'useMutation',
@@ -42,9 +43,22 @@ for (const header of ['X-Enrollment-Groups-After', 'X-Enrollment-Pending-After']
     throw new Error(`Orval generated client missing enrollment cursor header: ${header}`);
   }
 }
-for (const unsafe of ['mac_address', 'client_cert_sha256_fingerprint', 'employee_id']) {
+for (const unsafe of ['client_cert_sha256_fingerprint', 'employee_id']) {
   if (code.includes(unsafe)) {
     throw new Error('Sensitive field surfaced in generated health client');
   }
+}
+let rawMacModels = 0;
+for (const file of files) {
+  const source = await readFile(file, 'utf8');
+  if (source.includes('mac_address')) {
+    if (path.basename(file) !== 'restrictedNetworkInterface.ts') {
+      throw new Error('Raw MAC escaped its restricted generated model');
+    }
+    rawMacModels++;
+  }
+}
+if (rawMacModels !== 1 || !code.toLowerCase().includes('x-lanveriq-asset-read')) {
+  throw new Error('Missing separately restricted model or explicit-read header');
 }
 console.log('Orval 8 Fetch/TanStack Query client generated from Springdoc, including auth mutations and PF-01 enrollment cursor headers, and typechecked.');

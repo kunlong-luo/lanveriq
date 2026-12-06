@@ -4,6 +4,7 @@ import { Tabs } from '@base-ui/react/tabs';
 import { Activity, Cpu, Network } from 'lucide-react';
 import { EvidenceNotice, EvidenceValue, type EvidenceStatus } from './ui/evidence-state';
 import { statusLabel, type CollectionState, type DirectoryRow } from './device-directory';
+import type { RestrictedNetworkDetail } from '../lib/console-device-projection';
 import { Card, CardHeader, CardTitle, CardDescription } from './ui/card';
 
 const tabs = [
@@ -55,11 +56,15 @@ function DetailFields({fields}: {fields: readonly (readonly [string, string | nu
  * activation. Only visual classes and safe read-only messages live here.
  * No data fetch, browser storage or inferred device health.
  */
-export function DeviceDetailTabs({row}: Readonly<{row?: DirectoryRow}> = {}) {
+export function DeviceDetailTabs({row,networkDetail,onReadNetwork,onHideNetwork}: Readonly<{
+  row?: DirectoryRow; networkDetail?: RestrictedNetworkDetail|null;
+  onReadNetwork?: () => void; onHideNetwork?: () => void;
+}> = {}) {
   const inventory = row?.inventory;
   const operational = inventory?.operational;
   return <Card className="detail-tabs-card">
-    <Tabs.Root defaultValue="hardware" className="bc-device-tabs">
+    <Tabs.Root defaultValue={networkDetail ? "network" : "hardware"} className="bc-device-tabs"
+      onValueChange={value => { if (value !== "network") onHideNetwork?.(); }}>
       <CardHeader><CardTitle>设备资产与健康</CardTitle>
         <CardDescription>{row ? '仅展示本次服务端授权的白名单字段。' : '这些标签页仅提供正式只读详情页的布局。'}</CardDescription>
       </CardHeader>
@@ -107,6 +112,19 @@ export function DeviceDetailTabs({row}: Readonly<{row?: DirectoryRow}> = {}) {
               ]}/>
             </section>)}
             {operational.interfaces.length === 0 && <p>本次快照无已报告的网卡条目。</p>}
+            {onReadNetwork && <button type="button" className="secondary-action" onClick={onReadNetwork}>
+              {networkDetail ? '重新读取 IP/MAC' : '授权读取 IP/MAC（审计）'}</button>}
+            {networkDetail && <section aria-label="本次授权网络地址">
+              <p>已审计的 Agent 报告 · 修订 {networkDetail.revision} · 仅本次显示</p>
+              <button type="button" className="secondary-action" onClick={onHideNetwork}>隐藏 IP/MAC</button>
+              {networkDetail.interfaces.map(nic => <section key={nic.key} aria-label={nic.name+' 地址'}>
+                <DetailFields fields={[['MAC',nic.mac_address]]}/>
+                {nic.addresses.map(address => <DetailFields key={address.ip+'/'+address.prefix_length}
+                  fields={[[address.family==='ipv4'?'IPv4':'IPv6',address.ip+'/'+address.prefix_length],
+                    ['地址范围',address.scope]]}/>)}
+                {nic.addresses.length===0 && <p>本次快照无已报告地址。</p>}
+              </section>)}
+            </section>
           </> : row && id === 'health' ? <DetailFields fields={[
             ['连接状态（查询时）', statusLabel[row.connectivity]],
             ['服务器最近接收心跳（UTC）', row.heartbeat ?? '尚无已接收心跳'],

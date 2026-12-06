@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { projectConsoleDetail, projectConsoleList, projectLocalInventory, validateScopedDirectoryPage } from './console-device-projection';
+import { projectRestrictedNetwork, projectConsoleDetail, projectConsoleList, projectLocalInventory, validateScopedDirectoryPage } from './console-device-projection';
 
 const one = '00000000-0000-7000-8000-000000000001';
 const two = '00000000-0000-7000-8000-000000000002';
@@ -216,6 +216,32 @@ describe('PF-03 detail-only inventory whitelist', () => {
       {...snapshot,operational:{...snapshot.operational,
         volumes:[snapshot.operational.volumes[0],snapshot.operational.volumes[0]]}},
     ]) expect(projectConsoleDetail({kind:'ok',data:{...device(),inventory}},one))
+      .toEqual({kind:'unavailable'});
+  });
+});
+
+
+describe('PF-03 independently audited raw network projection',()=>{
+  const observed='2026-12-06T00:00:00Z', received='2026-12-06T00:00:01Z';
+  const row = {id:one,inventory:{revision:'7',observed_at:observed,received_at:received,
+    operational:{network_state:'available',interfaces:[{key:'eth0',name:'Synthetic NIC',address_count:2}]}}} as unknown as import('../components/device-directory').DirectoryRow;
+  const ipv4={ip:'192.0.2.41',prefix_length:24,family:'ipv4',scope:'global'};
+  const ipv6={ip:'2001:db8::41',prefix_length:64,family:'ipv6',scope:null};
+  const nic={key:'eth0',name:'Synthetic NIC',mac_address:'02:00:00:00:00:01',addresses:[ipv4,ipv6]};
+  const raw={device_id:one,source:'agent_reported',revision:'7',observed_at:observed,
+    received_at:received,network_state:'available',interfaces:[nic]};
+  it('accepts only same device, revision, times, summary and bounded typed addresses',()=>{
+    expect(projectRestrictedNetwork({kind:'ok',data:raw},row)).toMatchObject({
+      kind:'ready',detail:{revision:'7',interfaces:[nic]}});
+    for (const patch of [{device_id:two},{revision:'8'},{source:'invented'},{received_at:observed},
+      {interfaces:[]},{interfaces:[{...nic,mac_address:'secret'}]},
+      {interfaces:[{...nic,addresses:[ipv4,{...ipv6,ip:'not-ip'}]}]},
+      {interfaces:[{...nic,addresses:[ipv4,{...ipv6,prefix_length:129}]}]},
+      {interfaces:[{...nic,addresses:[ipv6,{...ipv6,ip:'2001:db8:0:0:0:0:0:41'}]}]}]) {
+      expect(projectRestrictedNetwork({kind:'ok',data:{...raw,...patch}},row)).toEqual({kind:'unavailable'});
+    }
+    expect(projectRestrictedNetwork({kind:'not_found'},row)).toEqual({kind:'not_found'});
+    expect(projectRestrictedNetwork({kind:'ok',data:raw},{...row,inventory:undefined}))
       .toEqual({kind:'unavailable'});
   });
 });

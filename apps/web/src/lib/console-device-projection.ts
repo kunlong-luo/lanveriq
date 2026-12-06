@@ -235,6 +235,69 @@ export function projectConsoleDetail(response: StagedConsoleResponse, expectedId
   return inventory ? {kind:'ready',row:{...row,inventory}} : {kind:'unavailable'};
 }
 
+/** Separate ephemeral restricted read, never retained in DirectoryRow or query cache. */
+export type RestrictedNetworkDetail = Readonly<{
+  revision: string;
+  interfaces: ReadonlyArray<Readonly<{key:string; name:string; mac_address:string|null;
+    addresses: ReadonlyArray<Readonly<{ip:string; prefix_length:number; family:'ipv4'|'ipv6'; scope:string|null}>>}>>;
+}>;
+export type RestrictedNetworkResult =
+  | Readonly<{kind:'ready'; detail:RestrictedNetworkDetail}>
+  | Readonly<{kind:'signed_out'|'forbidden'|'throttled'|'unavailable'|'not_found'}>;
+
+function validIp(value: unknown, family: 'ipv4'|'ipv6'): value is string {
+  if (typeof value !== 'string') return false;
+  if (family === 'ipv4') {
+    const parts = value.split('.');
+    return parts.length === 4 && parts.every(p => /^(0|[1-9][0-9]{0,2})$/.test(p) && Number(p)<=255);
+  }
+  if (!/^[0-9a-f:.]{2,45}$/.test(value) || !value.includes(':')) return false;
+  try { return new URL('http://['+value+']/').hostname.startsWith('['); }
+  catch { return false; }
+}
+
+export function projectRestrictedNetwork(response: StagedConsoleResponse, row: DirectoryRow): RestrictedNetworkResult {
+  if (response.kind !== 'ok') return {kind:response.kind};
+  const raw = response.data;
+  const asset = row.inventory;
+  const summary = asset?.operational;
+  if (!asset || !summary || !isObject(raw) ||
+      raw.device_id !== row.id || raw.source !== 'agent_reported' ||
+      raw.revision !== asset.revision || raw.observed_at !== asset.observed_at ||
+      raw.received_at !== asset.received_at || raw.network_state !== summary.network_state ||
+      !Array.isArray(raw.interfaces) || raw.interfaces.length !== summary.interfaces.length ||
+      raw.interfaces.length > 32) return {kind:'unavailable'};
+  const interfaces: RestrictedNetworkDetail['interfaces'][number][] = [];
+  for (const [index,nic] of raw.interfaces.entries()) {
+    const expected = summary.interfaces[index];
+    if (!isObject(nic) || nic.key !== expected.key || nic.name !== expected.name ||
+        !(nic.mac_address === null || typeof nic.mac_address === 'string' &&
+          /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(nic.mac_address)) ||
+        !Array.isArray(nic.addresses) || nic.addresses.length !== expected.address_count ||
+        nic.addresses.length > 16) return {kind:'unavailable'};
+    const addresses: RestrictedNetworkDetail['interfaces'][number]['addresses'][number][] = [];
+    const unique = new Set<string>();
+    for (const address of nic.addresses) {
+      if (!isObject(address) || (address.family !== 'ipv4' && address.family !== 'ipv6') ||
+          !validIp(address.ip,address.family) ||
+          !integer(address.prefix_length,0,address.family === 'ipv4' ? 32 : 128) ||
+          (address.scope !== null && (typeof address.scope !== 'string' ||
+            !['global','private','link_local','loopback','unknown'].includes(address.scope)))) {
+        return {kind:'unavailable'};
+      }
+      const normalizedIp = address.family === 'ipv6'
+        ? new URL('http://['+address.ip+']/').hostname : address.ip;
+      const key = normalizedIp+'/'+address.prefix_length;
+      if (unique.has(key)) return {kind:'unavailable'};
+      unique.add(key);
+      addresses.push({ip:address.ip,prefix_length:address.prefix_length,
+        family:address.family,scope:address.scope});
+    }
+    interfaces.push({key:expected.key,name:expected.name,mac_address:nic.mac_address,addresses});
+  }
+  return {kind:'ready',detail:{revision:asset.revision,interfaces}};
+}
+
 /** Single-owner local MVP-07 only. Never retain raw detail or show a
  * list/detail pair that disagrees on the authorized device or inventory.
  * Missing or inconsistent os_version must never be inferred. */

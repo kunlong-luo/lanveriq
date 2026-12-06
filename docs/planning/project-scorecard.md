@@ -10,7 +10,7 @@
 | --- | ---: | ---: | --- |
 | 架构设计与技术选型 | 15 | **13** | 成熟栈 5/5：四应用依赖；职责/数据边界 5/5：单 Web/Server、PG/SQLite；配置与部署 3/5：单持久库、Redis 默认 OFF；独立运行拓扑/故障隔离缺证。 |
 | 代码质量与可维护性 | 15 | **11** | 分层及复用 4/5：Spring 服务/JPA/Flyway、Rust 模块；依赖/契约/构建 4/5：Gradle、pnpm/Cargo locks、Orval；生命周期 3/5：单入口、受限工具；全仓复杂度、重复率、跨端生命周期仍待评。 |
-| 产品功能完整度 | 20 | **13** | 注册 4/5：PG18六动作与合成联合PASS，独立全链未验；心跳/资产 4/5：PF-02 四端心跳 PASS，完整资产待 PF-03；恢复/监控 3/5：断网重送/精确 ACK/Web 查询；管理/诊断/统一流程 2/5：本机 MVP，后续 PF 未结项。部分能力非 DONE。 |
+| 产品功能完整度 | 20 | **13** | 注册 4/5：PG18六动作与合成联合PASS，独立全链未验；心跳/资产 4/5：PF-02 心跳及 PF-03 c65389e9 合成概要/审计 PASS，受限 HTTP/Web 待验；恢复/监控 3/5：断网重送/精确 ACK/Web 查询；管理/诊断/统一流程 2/5：本机 MVP，后续 PF 未结项。部分能力非 DONE。 |
 | 安全与权限体系 | 15 | **12** | 认证/传输 4/5：合成双 mTLS、会话/Origin/CSRF/RBAC；事务授权 5/5：六动作绑定、RLS/ACL、审批/撤回/过期/原子审计；身份/密钥/运行隔离 3/5：custody/拒绝证据，真实独立 OS/transport/审批发布未验。 |
 | 自动化测试与 CI/CD | 10 | **9** | L1 3/3：单测/构建/类型；L2 4/4：真实 PG18、TLS、Rust、Chromium；证据与回归治理 2/3：强制 JUnit、联合PASS及失败保留，独立四端未验。 |
 | 性能与资源效率 | 10 | **3** | 算法/数据结构 1/1.5、并发/调度 1/1.5、查询/存储 1/2、CPU/RSS 0/2、API/吞吐 0/2、桌面/Web 渲染 0/1。前三项有界行为；后三项未达计分条件。详见[性能证据及计分](../testing/strategy.md#performance)。 |
@@ -20,9 +20,9 @@
 
 ## 首次评分依据与复评规则
 
-V2.1 评估基线 `6faf6d6a`，仅重核性能子项；其余沿用 V2.0 证据。非全仓审计或压测。
+V2.1 评估基线 `6faf6d6a`，仅重核性能子项；其余沿用 V2.0 证据。非全仓压测。
 - [技术/配置规范](../development/standards.md)、[目录审计](../governance/repository-layout-audit-2026-11-24.md)、[本机 MVP 16/16 限定账本](local-mvp-tasks.md)；所有人报告非 L3。
-- PF-01 及历史 L1/L2 证据见固定前版和 ACTIVE PLAN；合成不等于独立真实四端。
+- PF-01 及历史 L1/L2 见 ACTIVE PLAN；非独立四端。
 - [断网重送](https://github.com/kunlong-luo/lanveriq/actions/runs/45554279736)、[PG18 恢复](https://github.com/kunlong-luo/lanveriq/actions/runs/45742025955)、[查询/池](https://github.com/kunlong-luo/lanveriq/actions/runs/47025500392) SUCCESS；非物理灾备或性能达标证明。
 
 0=无证据，部分分=有界证据，满分=约定能力及必要验证成立。检查点退出或证据实质变化时复评，记录功能 SHA/CI/环境、旧→新、理由及缺口；允许扣分，PENDING/NOT RUN 不计新分，不重复计分，不为提分扩大 PF。口径调整须维护者批准、固定前版；90/100 仅愿景。

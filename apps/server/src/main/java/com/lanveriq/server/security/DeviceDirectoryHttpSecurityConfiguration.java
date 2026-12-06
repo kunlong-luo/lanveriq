@@ -41,13 +41,13 @@ public class DeviceDirectoryHttpSecurityConfiguration {
         var origin = new ConsoleOriginPolicy(
                 environment.getProperty("lanveriq.console.auth.origin"));
         return http
-                .securityMatcher("/api/v1/devices", "/api/v1/devices/*")
+                .securityMatcher("/api/v1/devices", "/api/v1/devices/*", "/api/v1/devices/*/network")
                 .addFilterBefore(new ConsoleRequestGuardFilter(origin), CsrfFilter.class)
                 .addFilterAfter(new ConsoleSessionRevalidationFilter(accounts),
                         SecurityContextHolderFilter.class)
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers(HttpMethod.GET,
-                                "/api/v1/devices", "/api/v1/devices/*").authenticated()
+                                "/api/v1/devices", "/api/v1/devices/*", "/api/v1/devices/*/network").authenticated()
                         .anyRequest().denyAll())
                 // This JSON API never redirects to a saved URL. The default
                 // HttpSessionRequestCache creates a session on anonymous 401,

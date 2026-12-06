@@ -8,6 +8,11 @@ import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeIn;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
 import java.util.UUID;
+import jakarta.servlet.http.HttpServletRequest;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.http.CacheControl;
@@ -89,7 +94,31 @@ public class DeviceDirectoryRestController {
                         .cacheControl(CacheControl.noStore()).build());
     }
 
-    @ExceptionHandler(IllegalArgumentException.class)
+    @Operation(summary = "Explicit audited network inventory read",
+            description = "Current same-group network role and live internal_operational grant; metadata audit commits before response")
+    @ApiResponse(responseCode = "200", description = "Restricted current network revision",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(implementation = DeviceDirectoryEntry.NetworkDetail.class)))
+    @ApiResponse(responseCode = "400", description = "Missing or invalid explicit read header", content = @Content)
+    @ApiResponse(responseCode = "401", description = "Authentication required", content = @Content)
+    @ApiResponse(responseCode = "403", description = "Console perimeter rejected", content = @Content)
+    @ApiResponse(responseCode = "404", description = "No authorized audited network detail", content = @Content)
+    @GetMapping(path = "/api/v1/devices/{deviceId}/network", produces = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<DeviceDirectoryEntry.NetworkDetail> findNetwork(
+            @PathVariable("deviceId") UUID deviceId,
+            @RequestHeader("X-Lanveriq-Asset-Read") String explicitRead,
+            HttpServletRequest request) {
+        if (!"network".equals(explicitRead) || request.getQueryString() != null
+                || java.util.Collections.list(request.getHeaders("X-Lanveriq-Asset-Read")).size() != 1) {
+            throw new IllegalArgumentException("Explicit network read required");
+        }
+        return directory.findNetwork(deviceId)
+                .map(value -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(value))
+                .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
+                        .cacheControl(CacheControl.noStore()).build());
+    }
+
+    @ExceptionHandler({IllegalArgumentException.class, MissingRequestHeaderException.class})
     ResponseEntity<Void> invalidQuery() {
         return ResponseEntity.badRequest().cacheControl(CacheControl.noStore()).build();
     }

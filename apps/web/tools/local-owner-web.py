@@ -218,6 +218,16 @@ def render(original, snippet, daily=False):
 {UPSTREAM}
         }}
     }}
+    @ownerNetwork {{
+        method GET
+        path_regexp ownerDeviceNetwork ^/api/v1/devices/[0-9a-fA-F]{{8}}-[0-9a-fA-F]{{4}}-[0-9a-fA-F]{{4}}-[0-9a-fA-F]{{4}}-[0-9a-fA-F]{{12}}/network$
+    }}
+    handle @ownerNetwork {{
+        header Cache-Control "no-store"
+        reverse_proxy https://127.0.0.1:8443 {{
+{UPSTREAM}
+        }}
+    }}
     @ownerPost {{
         method POST
         path /api/v1/auth/login /api/v1/auth/logout

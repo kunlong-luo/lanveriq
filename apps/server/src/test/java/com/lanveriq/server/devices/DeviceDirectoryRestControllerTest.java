@@ -134,6 +134,37 @@ class DeviceDirectoryRestControllerTest {
     }
 
     @Test
+    void restrictedNetworkNeedsExplicitHeaderAndSeparateAuditedService() throws Exception {
+        var mvc = MockMvcBuilders.standaloneSetup(controller).build();
+        var url = "/api/v1/devices/" + deviceId + "/network";
+        mvc.perform(get(url)).andExpect(status().isBadRequest())
+                .andExpect(header().string("Cache-Control", "no-store"));
+        mvc.perform(get(url).header("X-Lanveriq-Asset-Read", "other"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(url).header("X-Lanveriq-Asset-Read", "network", "network"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(url).queryParam("export", "true")
+                        .header("X-Lanveriq-Asset-Read", "network"))
+                .andExpect(status().isBadRequest());
+        verify(directory, Mockito.never()).findNetwork(Mockito.any());
+        var address = new DeviceDirectoryEntry.NetworkAddressDetail("192.0.2.41", 24, "ipv4", "global");
+        var nic = new DeviceDirectoryEntry.NetworkInterfaceDetail(
+                "eth0", "Synthetic NIC", "02:00:00:00:00:01", List.of(address));
+        when(directory.findNetwork(deviceId)).thenReturn(Optional.of(
+                new DeviceDirectoryEntry.NetworkDetail(deviceId, "7", "agent_reported",
+                        "2026-12-06T00:00:00Z", "2026-12-06T00:00:01Z", "available", List.of(nic))));
+        mvc.perform(get(url).header("X-Lanveriq-Asset-Read", "network"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.device_id").value(deviceId.toString()))
+                .andExpect(jsonPath("$.interfaces[0].mac_address").value("02:00:00:00:00:01"))
+                .andExpect(jsonPath("$.interfaces[0].addresses[0].ip").value("192.0.2.41"));
+        when(directory.findNetwork(deviceId)).thenReturn(Optional.empty());
+        mvc.perform(get(url).header("X-Lanveriq-Asset-Read", "network"))
+                .andExpect(status().isNotFound()).andExpect(header().string("Cache-Control", "no-store"));
+        verify(directory, Mockito.never()).find(Mockito.any());
+    }
+
+    @Test
     void threeIndependentFeatureFlagsGateTheControllerRegistration() {
         var annotation = DeviceDirectoryRestController.class.getAnnotation(
                 org.springframework.boot.autoconfigure.condition.ConditionalOnProperty.class);

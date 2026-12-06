@@ -374,6 +374,7 @@ class OwnerTests(unittest.TestCase):
         self.assertIn("method POST\n        path /api/v1/auth/login /api/v1/auth/logout", out)
         self.assertNotIn("/api/v1/*", out)
         self.assertIn("method GET\n        path_regexp ownerDeviceDetail ^/api/v1/devices/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", out)
+        self.assertIn("method GET\n        path_regexp ownerDeviceNetwork ^/api/v1/devices/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/network$", out)
         self.assertIn("handle @ownerDetail {", out)
         protected = out.split("handle /devices {")[1]
         self.assertLess(protected.index("forward_auth"), protected.index("import " + SNIPPET))

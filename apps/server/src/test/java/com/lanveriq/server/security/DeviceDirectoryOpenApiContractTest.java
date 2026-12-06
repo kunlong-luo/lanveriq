@@ -46,7 +46,7 @@ import org.springframework.test.web.servlet.MockMvc;
         properties = {
                 "springdoc.api-docs.enabled=true",
                 "springdoc.swagger-ui.enabled=false",
-                "springdoc.paths-to-match=/api/v1/devices,/api/v1/devices/*,/api/v1/monitoring/overview,/api/v1/auth/session,/api/v1/auth/csrf,/api/v1/enrollments,/api/v1/enrollments/selection,/api/v1/devices/*/enrollment-csr,/api/v1/devices/*/client-certificates",
+                "springdoc.paths-to-match=/api/v1/devices,/api/v1/devices/*,/api/v1/devices/*/network,/api/v1/monitoring/overview,/api/v1/auth/session,/api/v1/auth/csrf,/api/v1/enrollments,/api/v1/enrollments/selection,/api/v1/devices/*/enrollment-csr,/api/v1/devices/*/client-certificates",
                 "lanveriq.enrollment.console-http-enabled=true",
                 "lanveriq.client-cert-registration.enabled=true",
                 "lanveriq.enrollment.notice-version=1",
