@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use uuid::Uuid;
 
 /// The installed service stays idle. The Linux-only subcommands are explicit,
-/// single-shot developer operations, never invoked by systemd or a timer.
+/// bounded developer operations, never invoked by systemd or a timer.
 #[derive(Debug, Parser)]
 #[command(version, about)]
 struct Args {
@@ -37,6 +37,15 @@ struct Args {
 #[cfg(target_os = "linux")]
 #[derive(Debug, Subcommand)]
 enum AgentCommand {
+    /// Run one explicitly approved bounded Linux foreground heartbeat session.
+    HeartbeatSession {
+        /// Consent to this session and confirm all other writers stopped.
+        #[arg(long)]
+        approve_local_session: bool,
+        /// Existing owner-private Plan A profile; never created automatically.
+        #[arg(long)]
+        profile: PathBuf,
+    },
     /// Inspect the standard user-owned enrollment store, offline and read-only.
     EnrollmentStatus,
     /// Observe only the public digests of the exact prepared enrollment identity.
@@ -111,6 +120,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             return Err("--config is for the idle service, not one-shot operations".into());
         }
         return match command {
+            AgentCommand::HeartbeatSession {
+                approve_local_session,
+                profile,
+            } => {
+                lanveriq_agent::runtime::run_local_heartbeat_session(&profile, approve_local_session)
+                    .await?;
+                Ok(())
+            }
             AgentCommand::EnrollmentStatus => {
                 let data_home = std::env::var_os("XDG_DATA_HOME");
                 let home = std::env::var_os("HOME");

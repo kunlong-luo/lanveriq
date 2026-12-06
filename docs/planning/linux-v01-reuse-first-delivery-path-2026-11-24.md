@@ -65,7 +65,7 @@
 | ID | 完整用户功能 / 复用优先 | 依赖 | 开发退出标准（合成或获批本机，非 L3） | 状态 |
 | --- | --- | --- | --- | --- |
 | PF-01 | 安全设备注册工作流：Web 管理员发起、GPUI 配对/CSR、服务端审核/激活状态 | MVP-10/13/16 | 正式四端入口及签发/配对/审核/登记/激活/关闭六动作可信约束不变；复用同范围 L1/L2 PG18 正负测、Web/Agent/GPUI 回归，现有 native 同身份合成联合里程碑实际 SUCCESS（取消、拒绝、导入、激活、重启、清理按工作流真实范围）。真实独立运行/审批/PKI/普通独立模式全链及关闭转既有 G-03/04/06/08/09 安全验收，仍为 NOT RUN；限定开发 DONE 非实际独立信任/发行批准 | DONE（2026-12-06 限定开发；6d964ffa 6/6、7ad6fa3e #47611656722 SUCCESS；#47607368206 FAIL 保留；独立验收 NOT RUN） |
-| PF-02 | Agent 可控运行与健康心跳：配置、状态、显式开始/停止 | PF-01、MVP-15 | 复用 runtime、heartbeat_runtime/schedule、SQLite 与 epoch；隔离受控连续运行、重启、取消、过期/吊销 fail-closed；GUI 状态真实；安装与启动/自启/联网授权仍分离 | TODO |
+| PF-02 | Agent 可控运行与健康心跳：配置、状态、显式开始/停止 | PF-01、MVP-15 | 复用 runtime、heartbeat_runtime/schedule、SQLite 与 epoch；隔离受控连续运行、重启、取消、过期/吊销 fail-closed；GUI 状态真实；安装与启动/自启/联网授权仍分离 | IN PROGRESS（2026-12-06，正式 Agent 前台会话源码候选；CI 待验） |
 | PF-03 | 完整资产清单：OS/CPU/RAM/磁盘/网卡、时间与来源覆盖 | PF-02、MVP-14 | 逐字段比对 PRD 与实际支持，复用 inventory_platform/store/transport 与 JPA；合成字段采集/上传/详情、未知/不支持/拒绝态、修订去重；敏感标识默认关闭，不新开真实采集 | TODO |
 | PF-04 | 队列、断网、恢复及明确数据缺口 | PF-02/03 | 复用 durable outbox、严格 ACK、已有 WAL/断网 L2；隔离有界队列、重复/迟到/冲突、背压与明确 gap 展示；禁止开启产品默认自动恢复 | TODO |
 | PF-05 | Monitoring Center 和设备详情完整业务体验 | PF-02～04 | 复用 MonitoringOverview/Directory service、Web 设计系统；真实隔离 REST/WSS 授权、断开重连 REST 重同步、在线/过期/离线、队列和覆盖；跨组订阅/详情拒绝；不伪造推送或监控数据 | TODO |
@@ -563,4 +563,4 @@ G-05 恢复须重新获得独立图形 VM 范围与信任交接、真实产品�
 
 独立安全验收：真实独立保管/发布撤回、OS账号及权限/持久owner/ACL/未来身份、HBA/DB 最小权限、测试 PKI/transport-v2/受保护 edge、真实独立普通四端全流程与逐动作批准、关闭/恢复及原环境保护仍 NOT RUN；统一登记至既有 [release-gap register](release-gap-register.md) 的 G-03/04/06/08/09，在产品阶段后集中实际验证，未通过不得开放真实独立信任使用或生产/发行。保留前次授权的边界，不重跑 N2 或 V35，不要求主机操作作为开发结项前置；不撤销任何运行时安全门禁、不授权真实注册或宿主写入。本次完成既有文档、工程复评与限定DONE结项并停止。71→71（真实联合证据增强，但独立普通全链、独立回归治理和可比性能测量未达到原满分条件；不因策略变化加分）；性能3/10，PF 1/8，G-05 FROZEN、PF-02 TODO/未开始、Gate 0/10、生产/发行 OFF。
 
-**下一会话任务：PF-02 Agent 可控运行与健康心跳。** 只按既有PF-02任务行及AGENTS实施，核对MVP-15、现有runtime/heartbeat_runtime/schedule/SQLite/epoch与真实源码CI，复用现成生命周期、显式开始/停止、取消、重启、过期/吊销fail-closed及GUI状态。保持独立审批、生产运行/采集/自动恢复/自启/联网与安装权限分离，不更改原身份、库或PKI，不重开PF-01或G-05。此处仅交接，未开始PF-02。
+**当前任务 PF-02（2026-12-06 维护者授权开始）：** 前置 main 919598a0、PF-01 #47611656722 SUCCESS，MVP-15 限定 DONE；不重复 PF-01/N2/V35。冻结原 PF-02 行退出：仅隔离受控连续运行、重启、取消、过期/吊销 fail-closed 与真实 GUI 状态，安装/启动/自启/联网分别授权。首个源码候选将既有 owner-local foreground profile/文件 custody/停止信号及固定回环会话从 example 移至 runtime，共用正式 `heartbeat-session` CLI 与兼容 example；CA pin 提前核验，增加真实 CLI 无同意/非终端拒绝及零创建负测。保留 SQLite/epoch/严格 ACK/30s/12 次/600s、默认 idle、无自动恢复或采集。无新目录/依赖/权限/迁移。每轮 O(1) 状态及固定有界 I/O，未测性能；本机编译、当前功能 CI、连续 TLS 联合及 GPUI 开停/真实状态 NOT RUN/PENDING，不提前结项。下一源码动作：安全受控 GPUI 生命周期和真实状态、现有 epoch/SQLite/Server/Web 的集中正负测；不得把历史激活当作当前在线。工程评分 71→71（性能3/10），PF 1/8，G-05 FROZEN，Gate 0/10，生产及正式发行 OFF。

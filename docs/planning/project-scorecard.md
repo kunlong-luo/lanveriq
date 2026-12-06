@@ -1,6 +1,6 @@
 # Lanveriq 工程成熟度自评（非发布许可）
 
-**ACTIVE · 2026-12-06 · main · 评分 V2.1：71/100 · PF 1/8（PF-01 限定 DONE，PF-02 TODO）· 发布 Gate 0/10 已关闭 · v0.1 NOT RELEASE READY。** 维护者自定义刻度，非行业基准、认证或发布许可。
+**ACTIVE · 2026-12-06 · main · 评分 V2.1：71/100 · PF 1/8（PF-01 限定 DONE，PF-02 IN PROGRESS）· 发布 Gate 0/10 已关闭 · v0.1 NOT RELEASE READY。** 维护者自定义刻度，非行业基准、认证或发布许可。
 
 ## 评分 V2.1（100 分；2026-12-05 维护者批准）
 
@@ -27,8 +27,8 @@ V2.1 评估基线 `6faf6d6a`，仅重核性能子项；其余沿用 V2.0 证据�
 
 0=无证据，部分分=有界证据，满分=约定能力及必要验证成立。检查点退出或证据实质变化时复评，记录功能 SHA/CI/环境、旧→新、理由及缺口；允许扣分，PENDING/NOT RUN 不计新分，不重复计分，不为提分扩大 PF。口径调整须维护者批准、固定前版；90/100 仅愿景。
 
-**本轮复评：** a168ccbe 6/6、d04dcb50 V35 所有人PASS；7e04ebb6 8/8、c30aa29f 13/13、be2f4b91 9/9、cab54425 5/5（PG18 #47599169342）。#47607368206 FAIL→6d964ffa 6/6→7ad6fa3e [#47611656722](https://github.com/kunlong-luo/lanveriq/actions/runs/47611656722) SUCCESS（同身份合成四端、普通导入/取消/恢复、清理）；PF-01限定DONE。71→71：独立全链、回归及可比性能仍缺证；分层不加分。[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。
+**本轮复评：** PF-01 限定 DONE、最终 [#47611656722](https://github.com/kunlong-luo/lanveriq/actions/runs/47611656722) SUCCESS，完整前次复评见[固定 919598a0](https://github.com/kunlong-luo/lanveriq/blob/919598a030c45082b4e91d6b6727302d91cfbda7/docs/planning/project-scorecard.md)。PF-02 正式 Agent 会话源码候选，CI/联合/GUI/性能待验；71→71，不预增分。
 
 ## 生产发布能力：NO-GO（0/10 已关闭）
 
-G-01～10 全部 OPEN，G-05 FROZEN；PF-01 限定 DONE、PF-02 未开始。真实 MFA/CA、独立 WORM/KMS/物理恢复、发行签名/Polkit broker、COSMIC L3、法务/隐私/许可仍由[唯一发布门禁](release-gap-register.md)约束。不因评分或开发结项改变；生产联网/采集/自动恢复/远控/CA 签发 OFF。无正式发行件，v0.1 NOT RELEASE READY。
+G-01～10 全部 OPEN，G-05 FROZEN；PF-01 限定 DONE、PF-02 实施中。真实 MFA/CA、独立 WORM/KMS/物理恢复、发行签名/Polkit broker、COSMIC L3、法务/隐私/许可仍由[唯一发布门禁](release-gap-register.md)约束。不因评分或开发结项改变；生产联网/采集/自动恢复/远控/CA 签发 OFF。无正式发行件，v0.1 NOT RELEASE READY。

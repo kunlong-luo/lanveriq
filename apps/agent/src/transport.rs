@@ -278,7 +278,7 @@ pub enum LocalConnectionOutcome {
 
 /// Explicitly approved CA DER fingerprint, exactly one certificate. This is a
 /// consistency check against an independently reviewed pin, not CA approval.
-fn local_probe_ca_matches(ca_pem: &[u8], approved_ca_sha256: &str) -> bool {
+pub(crate) fn local_probe_ca_matches(ca_pem: &[u8], approved_ca_sha256: &str) -> bool {
     if approved_ca_sha256.len() != 64 || ca_pem.len() > 256 * 1024 {
         return false;
     }

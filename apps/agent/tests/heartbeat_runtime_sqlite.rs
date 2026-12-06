@@ -326,3 +326,29 @@ async fn failed_ack_checkpoint_update_leaves_durable_pending_and_never_claims_su
     assert_eq!(pending.generation, 1);
     assert!(pending.checkpoint.unwrap().pending_request_id.is_some());
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn foreground_cli_requires_explicit_owner_terminal_and_does_not_create_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let profile = dir.path().join("missing.toml");
+    let profile_arg = profile.to_str().unwrap();
+    for arguments in [
+        vec!["heartbeat-session", "--profile", profile_arg],
+        vec![
+            "heartbeat-session",
+            "--approve-local-session",
+            "--profile",
+            profile_arg,
+        ],
+    ] {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_lanveriq-agent"))
+            .args(arguments)
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        assert!(output.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("EXPLICIT_OWNER_TERMINAL_REQUIRED"));
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+}
