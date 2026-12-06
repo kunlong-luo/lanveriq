@@ -88,3 +88,12 @@ Use profiling before changing architecture: existing system perf/JFR, query plan
 **连接池饱和回归（2026-12-03）**：既有 PG18 查询预算与池基线 `b5d3cb83` #47025500392 SUCCESS。新增 `b0edbe95` 独立临时两连接池三轮超时/归还/恢复；1000ms 获取超时，接受 900–3500ms 实测区间，实际 SQLTransientConnectionException 及零活跃/等待连接断言；通过 JUnit gate 校验三条数字样本，普通应用池参数保持不变。此为有界行为回归，不代表生产 P95、吞吐或推荐池容量。CI 待复核；负载测试仍按可重复同配置实验与原安全边界进行，见[工程标准](../development/standards.md)。
 
 **事务局部超时（2026-12-03）**：前轮 `b0edbe95` PG18 #47026680444 三轮池饱和超时与恢复 SUCCESS（1002/1000/1000ms）。新增 `5d3ec798` 在真实隔离 PG18 事务中验证 SET LOCAL statement_timeout=500ms、SQLSTATE 57014、前序合成写入回滚及下一事务原设置/连接恢复；与 Hikari 获取连接超时、Spring 事务 timeout、HTTP/Caddy deadline 分别记录，不混称。新增真实 Hibernate 分页保护与 SQL init 配置断言。新 CI 待复核，不设置全局运行时 timeout 或生产容量阈值。参见[工程标准](../development/standards.md)。
+
+**2026-12-06 GPUI 初步基线（维护者批准贯穿 PF 优化）：** 功能 350113f4，[native CI #47626348049](https://github.com/kunlong-luo/lanveriq/actions/runs/47626348049) candidate job 146008566769 SUCCESS；现有 performance_baseline.py，同 hosted runner、X11 软件渲染、未控暖缓存，debug/release 各3次交替运行；首个非均匀像素后1s采集单进程 smaps_rollup。原始日志样本（ms/KiB，非交互/稳定/峰值/进程树）：
+
+| Profile | 首帧 ms（3次） | RSS KiB（3次） | PSS KiB（3次） |
+| --- | --- | --- | --- |
+| Debug | 965.053 / 949.783 / 950.057 | 310044 / 308536 / 308512 | 285635 / 284153 / 284074 |
+| Release | 503.227 / 508.367 / 502.888 | 208836 / 208400 / 208760 | 184548 / 184034 / 184353 |
+
+中位 debug 950.057ms / 308536KiB / 284153KiB；release 503.227ms / 208760KiB / 184353KiB。Release 首帧比 debug 低47.0%，RSS 约213.8MB，高于100MB目标；不同构建 profile 对比不是源码优化收益。缺 agreed stable/peak/process tree、可交互、实际 COSMIC/GPU、Agent CPU/RSS、API P95/吞吐、Web LCP/INP；不计新增性能分，3/10。后续复用既有 baseline/PG18 harness、固定 SHA/环境并重复测量，先定位 Agent 调度/SQLite、GPUI 内存/渲染、PG 查询/池，再优化 Spring/Web；关联 PF 内实施，不建重复工具或账本。目标6/10（总分85），不改 V2.1 权重或降低安全/验收标准。

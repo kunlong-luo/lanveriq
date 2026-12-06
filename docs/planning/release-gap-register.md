@@ -27,7 +27,7 @@
 
 **预览发布 ≠ 正式 Agent 发行：** `v0.1.0-dev.1` [源码预览候选](../operations/source-preview-v0.1.0-dev.1.md) 的 [L1 #45557337790 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45557337790) 只证明本地合约拒绝虚假批准和安装包附件，**未创建 Release/tag，不能视为 G-05/G-07 或任何 Gate 签收。**
 
-**PF-01 限定开发 DONE（#47611656722 SUCCESS），独立安全待验：** G-03 独立保管/逐动作审批撤回；G-04 PKI/transport；G-06 OS/DB最小权限、独立四端六动作/关闭；G-08 权属ACL/恢复及收尾；G-09 普通独立GPUI。均 NOT RUN，详见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 最新退出；开发结项不开放真实信任使用或发行，全部 Gate OPEN。
+**PF-01/02 限定开发 DONE：** PF-01 #47611656722、PF-02 1c7b7768 [#47628437515](https://github.com/kunlong-luo/lanveriq/actions/runs/47628437515) SUCCESS；隔离启停/重启/凭据拒绝/Web三态 PASS。G-03/04/05/06/08/09 独立保管/审批、PKI/transport、OS/DB/ACL、真实六动作/关闭、宿主安装/启停/自启/恢复、普通独立 GPUI/L3 均 NOT RUN。见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)，开发结项非真实信任/发行批准，全部 Gate OPEN。
 
 ## 最近实测 ≠ Gate 放行
 
@@ -35,7 +35,7 @@
 | --- | --- | --- |
 | **L2B-32/33** | [双 CI signer/gpgv 17/17](https://github.com/kunlong-luo/lanveriq/actions/runs/45566961126) · [空缓存双回放/分离 RO 锚点 20/20](https://github.com/kunlong-luo/lanveriq/actions/runs/45569177575) | APT 确实采用旧不同 Packages，同序列旧 witness 真签名也有效，分离 CI 批准摘要拒绝双回放与缺锚点。**非独立托管高水位**。[报告](../development/desktop-tauri-l2b33-cold-cache-double-replay-anchored-oci-2026-11-25.md) |
 
-早期 [L2B-22](../development/desktop-tauri-l2b22-polkit-inert-action-review-2026-11-24.md)、[L2B-24](../development/desktop-tauri-l2b24-native-polkitd-rust-subject-authorization-l2-2026-11-24.md)、NXT/D4/FIDO/WORM 以及所有 CI **FAIL→修复**链保留在原 dated reports、[GitHub Actions](https://github.com/kunlong-luo/lanveriq/actions) 和 [历史验收账本](release-readiness-2026-11-13.md)；不能当成今天的生产许可。
+早期 L2B-22/24、NXT/D4/FIDO/WORM 与 FAIL→修复链保留于[历史验收账本](release-readiness-2026-11-13.md)、原 dated reports 与 GitHub Actions；非生产许可。
 
 ## 正式发行门禁退出顺序（非当前开发顺序；[现行工程评分（独立 V2）、0/10 发布门禁](project-scorecard.md) · NO-GO）
 
