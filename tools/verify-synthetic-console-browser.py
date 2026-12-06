@@ -1373,9 +1373,20 @@ def verify_local_owner_web(browser, password, db_container):
                 "mvp14_authorized_detail_dom")
         a.get_by_role("tab", name="健康", exact=True).focus()
         a.get_by_role("tab", name="健康", exact=True).press("Enter")
-        require(a.get_by_text("连接状态（查询时）", exact=True).count() == 1 and
-                a.get_by_text("采集覆盖", exact=True).count() == 1 and
-                a.get_by_text("未验证", exact=True).count() == 1,
+        # The original seed has no inventory. Scope the assertion to each
+        # semantic field, not the count of identical unknown labels in the DOM.
+        # PF-03 adds independent capability states, none inferred from heartbeat.
+        health = a.get_by_role("tabpanel")
+        def health_value(label):
+            field = health.locator("dt").filter(has_text=re.compile("^" + re.escape(label) + "$"))
+            require(field.count() == 1, "pf03_unique_health_field")
+            return field.locator("xpath=following-sibling::dd").inner_text()
+        require(body.get("inventory") is None and
+                health_value("连接状态（查询时）") == labels[state] and
+                health_value("采集覆盖") == "未验证" and
+                health_value("制造商型号采集") == "未验证" and
+                health_value("桌面会话采集") == "未验证" and
+                health_value("资产修订") == "尚未核验",
                 "mvp15_health_is_not_collection_coverage")
         a.get_by_role("tab", name="网络", exact=True).focus()
         a.get_by_role("tab", name="网络", exact=True).press("Enter")

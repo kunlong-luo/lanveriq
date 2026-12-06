@@ -14,6 +14,8 @@ import java.util.UUID;
 final class DeviceInventoryPolicy {
     private static final Instant EARLIEST = Instant.parse("2020-01-01T00:00:00Z");
 
+    private record AddressKey(InetAddress address, int prefixLength) {}
+
     private DeviceInventoryPolicy() {
     }
 
@@ -86,16 +88,17 @@ final class DeviceInventoryPolicy {
                     && !nic.macAddress().matches("([0-9a-f]{2}:){5}[0-9a-f]{2}")) {
                 throw invalid();
             }
-            Set<String> addresses = new HashSet<>();
+            Set<AddressKey> addresses = new HashSet<>();
             for (var address : nic.addresses()) {
-                if (address == null || !ipLiteral(address.ip(), address.family())
+                InetAddress parsed = address == null ? null : ipLiteral(address.ip(), address.family());
+                if (parsed == null
                         || address.prefixLength() == null
                         || address.prefixLength() < 0
                         || address.prefixLength() > ("ipv4".equals(address.family()) ? 32 : 128)
                         || address.scope() != null
                         && !Set.of("global", "private", "link_local", "loopback", "unknown")
                         .contains(address.scope())
-                        || !addresses.add(address.ip() + "/" + address.prefixLength())) {
+                        || !addresses.add(new AddressKey(parsed, address.prefixLength()))) {
                     throw invalid();
                 }
             }
@@ -128,28 +131,29 @@ final class DeviceInventoryPolicy {
         return observed;
     }
 
-    private static boolean ipLiteral(String ip, String family) {
+    private static InetAddress ipLiteral(String ip, String family) {
         if (ip == null || ip.length() > 45 || !ip.matches("[0-9A-Fa-f:.]+")) {
-            return false;
+            return null;
         }
         // Numeric shape only: never let InetAddress resolve arbitrary names.
         if ("ipv4".equals(family)) {
             if (!ip.matches("([0-9]{1,3}\\.){3}[0-9]{1,3}")) {
-                return false;
+                return null;
             }
         } else if ("ipv6".equals(family)) {
             if (!ip.contains(":")) {
-                return false;
+                return null;
             }
         } else {
-            return false;
+            return null;
         }
         try {
-            InetAddress parsed = InetAddress.getByName(ip);
-            return "ipv4".equals(family)
+            InetAddress parsed = InetAddress.ofLiteral(ip);
+            boolean correctFamily = "ipv4".equals(family)
                     ? parsed instanceof Inet4Address : parsed instanceof Inet6Address;
-        } catch (java.net.UnknownHostException error) {
-            return false;
+            return correctFamily ? parsed : null;
+        } catch (IllegalArgumentException error) {
+            return null;
         }
     }
 

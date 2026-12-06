@@ -14,7 +14,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         HeartbeatAttemptOutcome, HeartbeatSessionEnd, run_explicit_heartbeat_once,
     };
     use lanveriq_agent::heartbeat_schedule::HeartbeatHalt;
-    use lanveriq_agent::inventory::{Cpu, Hardware, Memory, OperatingSystem, RawInventory};
+    use lanveriq_agent::inventory::{
+        Address, Cpu, Hardware, Memory, NetworkInterface, OperatingSystem, RawInventory, Volume,
+    };
     use lanveriq_agent::inventory_platform::collect_minimal_linux_inventory;
     use lanveriq_agent::store::{InventoryStage, OutboxStore};
     use lanveriq_agent::transport::{
@@ -43,6 +45,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "only explicit disposable Linux GitHub Actions can issue synthetic POSTs".into(),
         );
     }
+    let pf03_assets = match env::var("LANVERIQ_SYNTHETIC_PF03_ASSET_FIELDS").as_deref() {
+        Ok("1") => {
+            if env::var("RUNNER_ENVIRONMENT").as_deref() != Ok("github-hosted")
+                || env::var("LANVERIQ_SYNTHETIC_LINUX_READONLY_SAMPLE").as_deref() != Ok("1")
+                || env::var("LANVERIQ_SYNTHETIC_INVENTORY_CHAIN").as_deref() != Ok("1")
+                || env::var("LANVERIQ_SYNTHETIC_CHAIN_UI").as_deref() != Ok("1")
+            {
+                return Err("PF-03 fixed assets require hosted full-chain mode".into());
+            }
+            true
+        }
+        Ok("0") | Err(env::VarError::NotPresent) => false,
+        _ => return Err("invalid PF-03 fixture mode".into()),
+    };
     let args: Vec<String> = env::args().collect();
     if args.len() != 3
         || !matches!(
@@ -656,9 +672,66 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 new_raw
                     .capabilities
                     .insert("ci_only_retry_probe".into(), "not_collected".into());
+                // Fixed invented data only. Never call the live NIC/disk adapter
+                // in CI. The independent first-revision host whitelist stays intact.
+                if pf03_assets {
+                    new_raw.interfaces = vec![
+                        NetworkInterface {
+                            key: "pf03-nic-a".into(),
+                            name: "SyntheticEth0".into(),
+                            kind: Some("ethernet".into()),
+                            mac_address: Some("02:00:00:00:00:03".into()),
+                            link_state: Some("up".into()),
+                            is_virtual: Some(false),
+                            addresses: vec![
+                                Address {
+                                    ip: "192.0.2.31".into(),
+                                    prefix_length: 24,
+                                    family: "ipv4".into(),
+                                    scope: Some("global".into()),
+                                },
+                                Address {
+                                    ip: "2001:db8::31".into(),
+                                    prefix_length: 64,
+                                    family: "ipv6".into(),
+                                    scope: Some("global".into()),
+                                },
+                            ],
+                        },
+                        NetworkInterface {
+                            key: "pf03-nic-b".into(),
+                            name: "SyntheticVirtual1".into(),
+                            kind: None,
+                            mac_address: None,
+                            link_state: None,
+                            is_virtual: Some(true),
+                            addresses: vec![],
+                        },
+                    ];
+                    new_raw.volumes = vec![Volume {
+                        key: "pf03-root".into(),
+                        mount_point: "/".into(),
+                        filesystem: Some("ext4".into()),
+                        total_bytes: 500_000_000_000,
+                        free_bytes: Some(0),
+                        is_system: Some(true),
+                    }];
+                    new_raw
+                        .capabilities
+                        .insert("network_interfaces".into(), "available".into());
+                    new_raw
+                        .capabilities
+                        .insert("mounted_volumes".into(), "available".into());
+                    new_raw
+                        .capabilities
+                        .insert("manufacturer_model".into(), "unsupported".into());
+                    new_raw
+                        .capabilities
+                        .insert("desktop_session".into(), "permission_denied".into());
+                }
                 let retry_store = OutboxStore::open(&inventory_file).await?;
                 let pending = match retry_store
-                    .stage_inventory_snapshot(device, "2026-11-24T09:02:00Z", new_raw)
+                    .stage_inventory_snapshot(device, "2026-11-24T09:02:00Z", new_raw.clone())
                     .await?
                 {
                     InventoryStage::Staged(value) => value,
@@ -666,6 +739,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 };
                 if pending.revision != 2 {
                     return Err("rejected inventory revision must be 2".into());
+                }
+                if pf03_assets {
+                    new_raw.interfaces.reverse();
+                    for nic in &mut new_raw.interfaces {
+                        nic.addresses.reverse();
+                    }
+                    if retry_store
+                        .stage_inventory_snapshot(device, "2026-11-24T09:03:00Z", new_raw)
+                        .await?
+                        != InventoryStage::AlreadyPending(pending)
+                    {
+                        return Err("PF-03 permutation changed exact pending revision".into());
+                    }
+                    println!("PASS: fixed synthetic full asset permutation retains exact revision.");
                 }
                 retry_store.close().await;
                 // No timer or automatic retry is installed by this test.

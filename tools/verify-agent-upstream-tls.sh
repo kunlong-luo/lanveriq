@@ -28,6 +28,15 @@ INVENTORY_CHAIN_MODE="${LANVERIQ_SYNTHETIC_INVENTORY_CHAIN:-0}"
 # Independent opt-in: actual host OS/CPU/RAM only, disposable Linux runner.
 LINUX_SAMPLE_MODE="${LANVERIQ_SYNTHETIC_LINUX_READONLY_SAMPLE:-0}"
 PF02_RUNTIME_MODE="${LANVERIQ_SYNTHETIC_PF02_RUNTIME:-0}"
+PF03_ASSET_MODE="${LANVERIQ_SYNTHETIC_PF03_ASSET_FIELDS:-0}"
+[[ "$PF03_ASSET_MODE" == 0 || ( "$PF03_ASSET_MODE" == 1 &&
+    "$BRIDGE_MODE" == 1 && "$BUSINESS_MODE" == 1 && "$INVENTORY_CHAIN_MODE" == 1 &&
+    "$LINUX_SAMPLE_MODE" == 1 && "$CHAIN_UI_MODE" == 1 &&
+    "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux &&
+    "${RUNNER_ENVIRONMENT:-}" == github-hosted && "$(id -u)" != 0 ) ]] || {
+    echo "FAIL: PF-03 requires explicit disposable hosted Batch A mode" >&2
+    exit 1
+}
 [[ "$PF02_RUNTIME_MODE" == 0 || ( "$PF02_RUNTIME_MODE" == 1 &&
     "$BRIDGE_MODE" == 1 && "$BUSINESS_MODE" == 1 && "$INVENTORY_CHAIN_MODE" == 1 &&
     "$LINUX_SAMPLE_MODE" == 1 && "$CHAIN_UI_MODE" == 1 &&
@@ -1601,14 +1610,32 @@ PY
                     echo "FAIL: offline Rust did not export private exact pending JSON" >&2
                     exit 1
                 }
-                recovered_snapshot="$(python3 - "$TMP/synthetic-inventory-recovered.json" <<'PY'
+                recovered_snapshot="$(python3 - "$TMP/synthetic-inventory-recovered.json" "$PF03_ASSET_MODE" <<'PY'
 import json,sys,uuid
 from pathlib import Path
 doc=json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 assert doc["schema_version"]==1
 assert doc["device_id"]=="00000000-0000-7000-8000-000000000001"
 assert doc["inventory_revision"]==2
-assert doc["interfaces"]==[] and doc["volumes"]==[]
+if sys.argv[2] == "1":
+    assert doc["interfaces"] == [
+        {"key":"pf03-nic-a","name":"SyntheticEth0","kind":"ethernet",
+         "mac_address":"02:00:00:00:00:03","link_state":"up","is_virtual":False,
+         "addresses":[{"ip":"192.0.2.31","prefix_length":24,"family":"ipv4","scope":"global"},
+                      {"ip":"2001:db8::31","prefix_length":64,"family":"ipv6","scope":"global"}]},
+        {"key":"pf03-nic-b","name":"SyntheticVirtual1","kind":None,
+         "mac_address":None,"link_state":None,"is_virtual":True,"addresses":[]},
+    ]
+    assert doc["volumes"] == [
+        {"key":"pf03-root","mount_point":"/","filesystem":"ext4",
+         "total_bytes":500000000000,"free_bytes":0,"is_system":True},
+    ]
+    assert doc["capabilities"]["network_interfaces"] == "available"
+    assert doc["capabilities"]["mounted_volumes"] == "available"
+    assert doc["capabilities"]["manufacturer_model"] == "unsupported"
+    assert doc["capabilities"]["desktop_session"] == "permission_denied"
+else:
+    assert doc["interfaces"]==[] and doc["volumes"]==[]
 print(uuid.UUID(doc["snapshot_id"]))
 PY
 )"

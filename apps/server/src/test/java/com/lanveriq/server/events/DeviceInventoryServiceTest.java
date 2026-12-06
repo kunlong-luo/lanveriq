@@ -115,6 +115,23 @@ class DeviceInventoryServiceTest {
     }
 
     @Test
+    void equivalentNumericAddressesCannotBypassDuplicateValidation() {
+        var good = valid();
+        var addresses = List.of(
+                new DeviceInventorySnapshot.Address("2001:db8::1", 64, "ipv6", "global"),
+                new DeviceInventorySnapshot.Address("2001:0DB8:0:0:0:0:0:1", 64, "ipv6", "unknown"));
+        var nic = new DeviceInventorySnapshot.NetworkInterface(
+                "nic-01", "eth0", null, null, null, null, addresses);
+        var duplicate = new DeviceInventorySnapshot(1, good.snapshotId(), 17, deviceId,
+                good.observedAt(), good.hardware(), good.os(), List.of(nic),
+                good.volumes(), good.capabilities());
+        assertEquals(DeviceInventoryRejection.Reason.INVALID_REQUEST,
+                assertThrows(DeviceInventoryRejection.class,
+                        () -> service.ingest(identity, deviceId, duplicate)).reason());
+        verify(repository, never()).persist(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
     void duplicateNicKeysAndUnknownOrNullCapabilityAreRejected() {
         var good = valid();
         var repeat = new DeviceInventorySnapshot(1, good.snapshotId(), 17, deviceId,

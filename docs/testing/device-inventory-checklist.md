@@ -1,4 +1,6 @@
-# Device inventory test checklist — planned, not executed
+# Device inventory test checklist — scoped development evidence
+
+PF-03 (2026-12-06): b1db7497 Server L1, generated contract, Next L1 and Batch A PG18 job146026312197 passed; owner HTTPS #47631935856 failed on the old global unknown-state count. Follow-up candidates: per-field unknown verification, equivalent numeric-IP duplicate rejection before JPA, fixed synthetic complete snapshot revision/child/permission checks in existing Batch A. CI pending; this does not establish actual authorized host inventory, raw audited network reads, production capacity or physical L3. Existing checklist below remains planned where not explicitly evidenced in the ACTIVE PLAN.
 
 **Unit-only CI in early MVP; manual OS/LAN validation separately.** Synthetic fixtures only.
 

@@ -55,6 +55,11 @@ def main():
     require(sample_mode in ("0", "1") and
             (sample_mode == "0" or inventory_mode == "1"),
             "real_linux_inventory_sample_requires_explicit_chain")
+    pf03_assets = os.environ.get("LANVERIQ_SYNTHETIC_PF03_ASSET_FIELDS", "0")
+    require(pf03_assets in ("0", "1") and
+            (pf03_assets == "0" or
+             (sample_mode == "1" and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted")),
+            "pf03_hosted_fixed_asset_scope")
     inventory_source = None
     recovered_source = None
     recovery_snapshot_id = None
@@ -85,19 +90,30 @@ def main():
             recovered_source = json.loads(recovered_path.read_text(encoding="utf-8"))
             require(recovered_source.get("device_id") == DEVICE and
                     recovered_source.get("inventory_revision") == 2 and
-                    recovered_source.get("interfaces") == [] and
-                    recovered_source.get("volumes") == [] and
                     recovered_source.get("schema_version") == 1,
                     "bound_recovered_rust_inventory_wire_source")
+            if pf03_assets == "1":
+                require([nic["key"] for nic in recovered_source["interfaces"]] ==
+                        ["pf03-nic-a", "pf03-nic-b"] and
+                        [nic["name"] for nic in recovered_source["interfaces"]] ==
+                        ["SyntheticEth0", "SyntheticVirtual1"] and
+                        recovered_source["volumes"] == [
+                            {"key":"pf03-root","mount_point":"/","filesystem":"ext4",
+                             "total_bytes":500000000000,"free_bytes":0,"is_system":True}],
+                        "pf03_fixed_synthetic_child_source")
+            else:
+                require(recovered_source.get("interfaces") == [] and
+                        recovered_source.get("volumes") == [],
+                        "bound_recovered_minimal_inventory_source")
             try:
                 recovery_snapshot_id = str(uuid.UUID(recovered_source["snapshot_id"]))
             except (ValueError, KeyError, TypeError, AttributeError):
                 raise BrowserGateFailure("valid_recovered_snapshot_uuid") from None
             require(recovery_snapshot_id != inventory_source.get("snapshot_id"),
                     "recovered_inventory_has_new_snapshot")
-            # This is still the same actual CI Linux host. The release
-            # request only adds an explicitly CI-only capability probe; no
-            # sensitive NIC, disk, user, or process values may appear.
+            # The actual host OS/CPU/RAM must still match revision one.
+            # Optional NIC/volume children are fixed synthetic literals independently
+            # verified by the shell gate; no host NIC, disk or user data is read.
             for key in ("os",):
                 require(recovered_source.get(key) == inventory_source.get(key),
                         "recovered_os_source_matches_original_linux_host")
@@ -157,6 +173,26 @@ def main():
                 inventory_check.stdout.strip() == "1",
                 "rust_inventory_pg18_source_row")
         print("STAGE: exact Rust inventory PG18 source and latest revision verified", flush=True)
+    if pf03_assets == "1":
+        # Exact durable child values, not just the count or a mocked API body.
+        child_check = subprocess.run(
+            ["docker", "exec", container, "psql", "-U", "lanveriq", "-d", "lanveriq", "-XAtqc",
+             "SELECT (SELECT count(*) FROM device_inventory_interfaces WHERE device_id='"
+             + DEVICE + "' AND ((interface_key='pf03-nic-a' AND interface_name='SyntheticEth0'"
+             " AND mac_address='02:00:00:00:00:03' AND link_state='up') OR"
+             " (interface_key='pf03-nic-b' AND interface_name='SyntheticVirtual1'"
+             " AND mac_address IS NULL AND is_virtual)))=2 AND"
+             " (SELECT count(*) FROM device_inventory_interfaces WHERE device_id='" + DEVICE + "')=2 AND"
+             " (SELECT count(*) FROM device_inventory_addresses WHERE device_id='" + DEVICE + "'"
+             " AND interface_key='pf03-nic-a' AND ((host(ip)='192.0.2.31' AND prefix_length=24"
+             " AND family='ipv4') OR (host(ip)='2001:db8::31' AND prefix_length=64 AND family='ipv6')))=2 AND"
+             " (SELECT count(*) FROM device_inventory_addresses WHERE device_id='" + DEVICE + "')=2 AND"
+             " (SELECT count(*) FROM device_inventory_volumes WHERE device_id='" + DEVICE + "'"
+             " AND volume_key='pf03-root' AND mount_point='/' AND filesystem='ext4'"
+             " AND total_bytes=500000000000 AND free_bytes=0 AND is_system)=1 AND"
+             " (SELECT count(*) FROM device_inventory_volumes WHERE device_id='" + DEVICE + "')=1"],
+            capture_output=True, text=True, timeout=15, check=True)
+        require(child_check.stdout.strip() == "t", "pf03_exact_pg18_children")
 
     rejected = []
     api_responses = []
@@ -265,6 +301,76 @@ def main():
                         detail.get("cpu_model") == source_cpu and
                         detail.get("memory_total_bytes") == source_memory,
                         "spring_scoped_inventory_detail_consistency")
+            if pf03_assets == "1":
+                # Real browser session, one exact scoped disposable actor/group.
+                asset = snapshot["detail"]["body"].get("inventory")
+                require(isinstance(asset, dict) and asset.get("source") == "agent_reported" and
+                        asset.get("revision") == "2" and asset.get("observed_at") and
+                        asset.get("received_at") and asset.get("operational") is None and
+                        asset.get("manufacturer_state") == "unsupported" and
+                        asset.get("desktop_state") == "permission_denied" and
+                        "inventory" not in rows[0],
+                        "pf03_default_denied_operational_detail_and_provenance")
+                def grant_sql(sql):
+                    result = subprocess.run(
+                        ["docker", "exec", container, "psql", "-U", "lanveriq",
+                         "-d", "lanveriq", "-XAtqc", sql],
+                        capture_output=True, text=True, timeout=15, check=True)
+                    require(result.stdout.strip() == "1", "pf03_exact_disposable_grant_mutation")
+                actor_scope = (
+                    " FROM users u JOIN user_role_scopes s ON s.user_id=u.id"
+                    " JOIN roles r ON r.id=s.role_id JOIN devices d ON d.group_id=s.device_group_id"
+                    " WHERE u.normalized_login='synthetic-owner' AND u.disabled_at IS NULL"
+                    " AND r.code='owner_security_admin' AND d.id='" + DEVICE + "'")
+                def read_asset():
+                    response = page.evaluate("""async path => {
+                      const r = await fetch(path, {credentials:'same-origin', cache:'no-store',
+                        redirect:'error', mode:'same-origin'});
+                      return {status:r.status, cache:r.headers.get('cache-control') || '',
+                        body:r.status === 200 ? await r.json() : null};
+                    }""", "/api/v1/devices/" + DEVICE)
+                    require(response["status"] == 200 and "no-store" in response["cache"].lower(),
+                            "pf03_live_asset_no_store")
+                    return response["body"]["inventory"]
+                grant_sql("WITH inserted AS (INSERT INTO user_data_grants"
+                          "(user_id,device_group_id,classification,granted_by)"
+                          " SELECT u.id,s.device_group_id,'internal_operational',u.id" + actor_scope +
+                          " RETURNING user_id) SELECT count(*) FROM inserted")
+                try:
+                    visible = read_asset()
+                    operational = visible.get("operational")
+                    require(visible.get("revision") == asset["revision"] and
+                            visible.get("observed_at") == asset["observed_at"] and
+                            visible.get("received_at") == asset["received_at"] and
+                            isinstance(operational, dict) and
+                            operational.get("volume_state") == "available" and
+                            operational.get("network_state") == "available" and
+                            operational.get("volumes") == [
+                                {"key":"pf03-root","mount_point":"/","filesystem":"ext4",
+                                 "total_bytes":"500000000000","free_bytes":"0","is_system":True}] and
+                            operational.get("interfaces") == [
+                                {"key":"pf03-nic-a","name":"SyntheticEth0","kind":"ethernet",
+                                 "link_state":"up","is_virtual":False,"address_count":2},
+                                {"key":"pf03-nic-b","name":"SyntheticVirtual1","kind":None,
+                                 "link_state":None,"is_virtual":True,"address_count":0}] and
+                            "mac_address" not in json.dumps(operational) and
+                            "192.0.2.31" not in json.dumps(operational) and
+                            "2001:db8::31" not in json.dumps(operational),
+                            "pf03_authorized_children_exact_no_raw_network")
+                    grant_sql("WITH revoked AS (UPDATE user_data_grants g"
+                              " SET revoked_at=clock_timestamp() WHERE g.classification='internal_operational'"
+                              " AND (g.user_id,g.device_group_id) IN (SELECT u.id,s.device_group_id" +
+                              actor_scope + ") AND g.revoked_at IS NULL RETURNING g.user_id)"
+                              " SELECT count(*) FROM revoked")
+                    require(read_asset().get("operational") is None,
+                            "pf03_revoked_grant_same_session_denied")
+                finally:
+                    grant_sql("WITH removed AS (DELETE FROM user_data_grants g"
+                              " WHERE g.classification='internal_operational'"
+                              " AND (g.user_id,g.device_group_id) IN (SELECT u.id,s.device_group_id" +
+                              actor_scope + ") RETURNING g.user_id) SELECT count(*) FROM removed")
+                print("PASS: PF-03 real Rust child rows, same-revision authorized HTTPS summary, "
+                      "same-session category revocation and fixed synthetic grant cleanup.", flush=True)
             require(page.locator("main").get_attribute("data-candidate-principal") ==
                     "synthetic-owner", "real_session_principal")
             require(page.locator(".device-table tbody tr").count() == 1,
