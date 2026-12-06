@@ -27,7 +27,7 @@
 
 **预览发布 ≠ 正式 Agent 发行：** `v0.1.0-dev.1` [源码预览候选](../operations/source-preview-v0.1.0-dev.1.md) 的 [L1 #45557337790 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45557337790) 只证明本地合约拒绝虚假批准和安装包附件，**未创建 Release/tag，不能视为 G-05/G-07 或任何 Gate 签收。**
 
-**2026-12-06 PF-01 开发/独立安全分层（维护者批准）：** 开发限定结项以 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 最新退出为准，尚未通过完整合成native复验（#47607368206 FAIL，6d964ffa 修复待复验）。以下集中安全缺口保留 NOT RUN：G-03 实际独立保管者、逐动作批准发布/撤回与拒绝自审；G-04 独立测试PKI、受保护edge/transport及签发/撤回；G-06 实际具名OS/DB/HBA/ACL/RLS、完整普通独立四端六动作/关闭及负测；G-08 持久权属/ACL/未来身份、原服务恢复和信任/权限撤回、数据保护；G-09 实际独立普通GPUI与恢复。复用本机或已批专项边界，仍须真实分离、精确批准、无原身份/信任覆盖及安全收尾。不是新增Gate/任务，未通过不得开放真实独立信任使用或生产/发行；G-05仍FROZEN，全部Gate OPEN，任何合成CI或限定DONE不替代独立签收。
+**PF-01 独立安全待验（2026-12-06，维护者批准分层）：** G-03 独立保管/逐动作审批撤回；G-04 PKI/transport；G-06 OS/DB最小权限、独立四端六动作/关闭；G-08 权属ACL/恢复及收尾；G-09 普通独立GPUI。均 NOT RUN，详见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 最新退出；开发结项不开放真实信任使用或发行，全部 Gate OPEN。
 
 ## 最近实测 ≠ Gate 放行
 
