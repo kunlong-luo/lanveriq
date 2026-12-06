@@ -290,14 +290,49 @@ pub struct HeartbeatSessionReport {
     pub end: HeartbeatSessionEnd,
 }
 
+/// A fresh explicitly approved local session may wait out an ordinary
+/// cadence interval. Pending/halted checkpoints are still refused by the
+/// existing driver; a backwards clock must not create an unbounded wait.
+pub(crate) fn local_restart_delay(
+    checkpoint: Option<&HeartbeatCheckpoint>,
+    now: u64,
+) -> Result<std::time::Duration, HeartbeatDriverError> {
+    let Some(checkpoint) = checkpoint else {
+        return Ok(std::time::Duration::ZERO);
+    };
+    if let HeartbeatDecision::WaitUntil(until) = checkpoint.decide(true, now, 30)? {
+        let delay = until - now;
+        if delay > 30 {
+            return Err(HeartbeatScheduleError::InvalidCheckpoint.into());
+        }
+        return Ok(std::time::Duration::from_secs(delay));
+    }
+    Ok(std::time::Duration::ZERO)
+}
+
+pub(crate) async fn run_bounded_heartbeat_session<A, AFut, S>(
+    attempt: A,
+    stop: S,
+    spacing: std::time::Duration,
+    limit: u32,
+) -> Result<HeartbeatSessionReport, HeartbeatDriverError>
+where
+    A: FnMut() -> AFut,
+    AFut: Future<Output = Result<HeartbeatAttemptOutcome, HeartbeatDriverError>>,
+    S: Future<Output = ()>,
+{
+    run_bounded_heartbeat_session_after(attempt, stop, spacing, limit, std::time::Duration::ZERO)
+        .await
+}
+
 // Stop is checked before every attempt and while waiting between ACKs. Never
 // cancel an in-flight attempt: its exact ACK or uncertain state must persist.
-// A caller forcibly killing the process still leaves the durable pending UUID.
-pub(crate) async fn run_bounded_heartbeat_session<A, AFut, S>(
+pub(crate) async fn run_bounded_heartbeat_session_after<A, AFut, S>(
     mut attempt: A,
     stop: S,
     spacing: std::time::Duration,
     limit: u32,
+    initial_delay: std::time::Duration,
 ) -> Result<HeartbeatSessionReport, HeartbeatDriverError>
 where
     A: FnMut() -> AFut,
@@ -314,7 +349,7 @@ where
             });
         }
         let delay = if accepted == 0 {
-            std::time::Duration::ZERO
+            initial_delay
         } else {
             spacing
         };
@@ -342,6 +377,38 @@ mod session_tests {
     use super::*;
     use std::cell::Cell;
     use std::time::Duration;
+
+    #[tokio::test]
+    async fn initial_cadence_wait_is_cancellable_and_does_not_count_as_ack() {
+        let stopped = run_bounded_heartbeat_session_after(
+            || async { panic!("cancelled wait must not attempt") },
+            std::future::ready(()),
+            Duration::from_secs(30),
+            12,
+            Duration::from_secs(29),
+        )
+        .await
+        .unwrap();
+        assert_eq!(stopped.accepted, 0);
+        assert_eq!(stopped.end, HeartbeatSessionEnd::Stopped);
+
+        let started = tokio::time::Instant::now();
+        let delay = Duration::from_millis(20);
+        let report = run_bounded_heartbeat_session_after(
+            || async {
+                assert!(started.elapsed() >= delay);
+                Ok(HeartbeatAttemptOutcome::Accepted)
+            },
+            std::future::pending(),
+            Duration::from_secs(30),
+            1,
+            delay,
+        )
+        .await
+        .unwrap();
+        assert_eq!(report.accepted, 1);
+        assert_eq!(report.end, HeartbeatSessionEnd::LimitReached);
+    }
 
     #[tokio::test]
     async fn bounded_session_requires_exact_ack_and_never_retries_refusal() {

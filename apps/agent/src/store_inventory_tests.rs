@@ -137,7 +137,11 @@ async fn development_fixture(store: &OutboxStore, device: Uuid) {
 
 #[tokio::test]
 async fn plan_a_exact_ack_then_epoch_mismatch_and_legacy_exclusion() {
-    use crate::heartbeat_runtime::{HeartbeatAttemptOutcome, run_local_development_once};
+    use crate::heartbeat_runtime::{
+        HeartbeatAttemptOutcome, HeartbeatSessionEnd, local_restart_delay,
+        run_bounded_heartbeat_session_after, run_local_development_once,
+    };
+    use std::time::Duration;
     use crate::transport::{
         CredentialEpochDisposition, CurrentCredentialEpoch, DeliveryDisposition,
     };
@@ -186,6 +190,48 @@ async fn plan_a_exact_ack_then_epoch_mismatch_and_legacy_exclusion() {
     assert_eq!(generation, 2);
     assert!(checkpoint.pending_request_id.is_none());
     assert_eq!(checkpoint.last_acknowledged_at, Some(1_000));
+    assert_eq!(
+        local_restart_delay(Some(&checkpoint), 1_001).unwrap(),
+        Duration::from_secs(29)
+    );
+    assert_eq!(
+        local_restart_delay(Some(&checkpoint), 1_030).unwrap(),
+        Duration::ZERO
+    );
+    assert!(local_restart_delay(Some(&checkpoint), 999).is_err());
+    let stopped = run_bounded_heartbeat_session_after(
+        || async { panic!("stopped restart must not send") },
+        std::future::ready(()),
+        Duration::from_secs(30),
+        12,
+        local_restart_delay(Some(&checkpoint), 1_001).unwrap(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(stopped.end, HeartbeatSessionEnd::Stopped);
+    assert_eq!(stopped.accepted, 0);
+    assert_eq!(
+        store
+            .load_local_development_heartbeat(device, &ca)
+            .await
+            .unwrap()
+            .unwrap()
+            .2,
+        generation
+    );
+    assert_eq!(
+        run_local_development_once(
+            &store,
+            device,
+            &ca,
+            1_029,
+            |_| async { panic!("early restart must not look up epoch") },
+            |_| async { panic!("early restart must not send") },
+        )
+        .await
+        .unwrap(),
+        HeartbeatAttemptOutcome::WaitUntil(1_030)
+    );
     let mut wrong = epoch.clone();
     wrong.credential_epoch_id = Uuid::now_v7();
     assert!(
@@ -200,6 +246,25 @@ async fn plan_a_exact_ack_then_epoch_mismatch_and_legacy_exclusion() {
         .await
         .is_err()
     );
+    let resumed = run_local_development_once(
+        &store,
+        device,
+        &ca,
+        1_030,
+        |_| async { Ok(CredentialEpochDisposition::ObservedOnly(epoch.clone())) },
+        |_| async { Ok(DeliveryDisposition::Accepted) },
+    )
+    .await
+    .unwrap();
+    assert_eq!(resumed, HeartbeatAttemptOutcome::Accepted);
+    let (_, resumed_checkpoint, resumed_generation) = store
+        .load_local_development_heartbeat(device, &ca)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(resumed_generation, 4);
+    assert_eq!(resumed_checkpoint.last_acknowledged_at, Some(1_030));
+    assert!(resumed_checkpoint.pending_request_id.is_none());
     assert!(
         store
             .load_local_development_heartbeat(device, &"c".repeat(64))

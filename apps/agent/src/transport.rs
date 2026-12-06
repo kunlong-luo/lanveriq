@@ -5,7 +5,8 @@
 //! an active PostgreSQL device; this module cannot grant that trust.
 use crate::heartbeat_runtime::{
     HeartbeatAttemptOutcome, HeartbeatDriverError, HeartbeatSessionEnd, HeartbeatSessionReport,
-    run_bounded_heartbeat_session, run_local_development_once, run_reviewed_heartbeat_once,
+    local_restart_delay, run_bounded_heartbeat_session, run_bounded_heartbeat_session_after,
+    run_local_development_once, run_reviewed_heartbeat_once,
 };
 use crate::store::{OutboxStore, PendingEvent, PendingInventory, StoreError};
 use reqwest::header::{CONTENT_TYPE, RETRY_AFTER};
@@ -493,12 +494,18 @@ where
     {
         return Err(TransportError::InvalidTlsMaterial.into());
     }
-    store
+    let prior = store
         .load_local_development_heartbeat(device_id, ca_sha256)
         .await?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|_| HeartbeatDriverError::IdentityNotVerified)?
+        .as_secs();
+    let initial_delay =
+        local_restart_delay(prior.as_ref().map(|(_, checkpoint, _)| checkpoint), now)?;
     let transport = AgentTlsTransport::build(AGENT_ORIGIN, ca_pem, identity_pem, true)?;
     let client = &transport;
-    run_bounded_heartbeat_session(
+    run_bounded_heartbeat_session_after(
         || async {
             let mut heartbeat = store
                 .local_idle_heartbeat(device_id, policy_version)
@@ -532,6 +539,7 @@ where
         },
         Duration::from_secs(30),
         12,
+        initial_delay,
     )
     .await
 }
