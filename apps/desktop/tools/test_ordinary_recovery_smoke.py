@@ -125,6 +125,52 @@ class PublicHandoff(unittest.TestCase):
             stop.assert_called_once_with(process)
 
 
+class OrdinaryImportConsent(unittest.TestCase):
+    def test_skips_disabled_controls_and_consents_once(self):
+        # Model the pinned Base Button rule, not native X11. The disabled
+        # submit keeps current focus but disabled prepare/pair buttons
+        # cannot be reached by Tab. The old three-Tab route would leave
+        # import consent and wrap to the next eligible control.
+        order = ["recovery-submit", "recovery-clear", "import-consent", "other"]
+        focused = 0
+        activations = []
+
+        def key(*sequence):
+            nonlocal focused
+            for value in sequence:
+                if value == "Tab":
+                    focused += 1
+                elif value == "space":
+                    activations.append(order[focused])
+                else:
+                    self.fail("unexpected key")
+
+        unchanged = Mock()
+        before, after = object(), object()
+        with patch.object(fixture.time, "sleep"), \
+                patch.object(fixture, "distance", return_value=2.0):
+            self.assertIs(fixture.consent_ordinary_import(
+                key, Mock(return_value=before), Mock(return_value=after), unchanged), after)
+        self.assertEqual(activations, ["import-consent"])
+        self.assertEqual(unchanged.call_count, 2)
+
+    def test_no_visual_change_fails_closed(self):
+        key = Mock()
+        with patch.object(fixture.time, "sleep"), \
+                patch.object(fixture, "distance", return_value=0.0):
+            with self.assertRaises(AssertionError):
+                fixture.consent_ordinary_import(key, Mock(), Mock(), Mock())
+        self.assertEqual([c.args for c in key.call_args_list],
+                         [("Tab", "Tab"), ("space",)])
+
+    def test_unexpected_execution_blocks_consent(self):
+        key = Mock()
+        with self.assertRaises(AssertionError):
+            fixture.consent_ordinary_import(
+                key, Mock(), Mock(), Mock(side_effect=AssertionError))
+        key.assert_called_once_with("Tab", "Tab")
+
+
 class ExplicitCancel(unittest.TestCase):
     def test_clear_after_verified_editor_never_activates_submit(self):
         key = Mock()

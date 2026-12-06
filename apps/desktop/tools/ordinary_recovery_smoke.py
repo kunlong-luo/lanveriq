@@ -232,6 +232,25 @@ def clipboard_owner(env, payload):
         raise
 
 
+def consent_ordinary_import(key, view, read_consented_view, unchanged):
+    # GPUI Kit 0.11.0 Base Button retains the disabled recovery-submit
+    # focus binding, but disabled controls are no longer Tab stops.
+    # AWAITING_REVIEW: recovery-submit -> recovery-clear -> import consent.
+    # Prepare and pairing controls (including their clear buttons) are
+    # disabled. A third Tab leaves the consent control.
+    key("Tab", "Tab")
+    before = view()
+    unchanged()
+    stage("import_focus")
+    key("space")
+    time.sleep(0.35)
+    after = read_consented_view()
+    unchanged()
+    assert distance(before, after) > 0.1
+    stage("import_consent")
+    return after
+
+
 def paste_verified_public_handoff(env, key, unchanged, payload):
     # Keep the source owner available until explicit editor copy. Replacing
     # it immediately after key delivery can race the native clipboard read.
@@ -341,19 +360,11 @@ def exercise(app, wid, env, geometry, approved, importing=False, cancelling=Fals
         wait_for(lambda: geometry() == (900, 1120))
         tall = True
         view()
-        # Recovery clear, disabled pairing's clear, then import consent.
-        # No guessed pixel click or assumption that focus persists across
-        # multiple checkbox toggles. Verify the actual editor next.
-        key("Tab", "Tab", "Tab")
-        before_import_view = view()
-        unchanged(expected)
-        stage("import_focus")
-        key("space")
-        time.sleep(0.35)
-        consented_import = read_pixels(wid, env, "620x1080+260+20")
-        unchanged(expected)
-        assert distance(before_import_view, consented_import) > 0.1
-        stage("import_consent")
+        # Follow the enabled-control order of the ordinary AwaitingReview
+        # panel. Exact editor copy-back below remains mandatory.
+        consented_import = consent_ordinary_import(
+            key, view, lambda: read_pixels(wid, env, "620x1080+260+20"),
+            lambda: unchanged(expected))
         # Explicit consent now focuses the actual editor. Do not advance
         # focus again or require stable pixels from a blinking caret.
         public_leaf = Path("/mnt/public-leaf").read_text()
