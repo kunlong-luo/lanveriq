@@ -311,17 +311,20 @@ def main():
                         asset.get("desktop_state") == "permission_denied" and
                         "inventory" not in rows[0],
                         "pf03_default_denied_operational_detail_and_provenance")
-                def grant_sql(sql):
+                def grant_sql(sql, operation):
+                    # Fixed stage labels only; never print SQL or values.
                     result = subprocess.run(
                         ["docker", "exec", container, "psql", "-U", "lanveriq",
-                         "-d", "lanveriq", "-XAtqc", sql],
-                        capture_output=True, text=True, timeout=15, check=True)
-                    require(result.stdout.strip() == "1", "pf03_exact_disposable_grant_mutation")
+                         "-d", "lanveriq", "-XAtq", "-v", "ON_ERROR_STOP=1", "-c", sql],
+                        capture_output=True, text=True, timeout=15, check=False)
+                    require(result.returncode == 0 and result.stdout.strip() == "1",
+                            "pf03_exact_disposable_grant_" + operation)
                 actor_scope = (
                     " FROM users u JOIN user_role_scopes s ON s.user_id=u.id"
                     " JOIN roles r ON r.id=s.role_id JOIN devices d ON d.group_id=s.device_group_id"
                     " WHERE u.normalized_login='synthetic-owner' AND u.disabled_at IS NULL"
-                    " AND r.code='owner_security_admin' AND d.id='" + DEVICE + "'")
+                    " AND r.code='it_operator' AND d.id='" + DEVICE + "'"
+                    " AND d.device_label='RustToConsoleSynthetic'")
                 def read_asset():
                     response = page.evaluate("""async path => {
                       const r = await fetch(path, {credentials:'same-origin', cache:'no-store',
@@ -335,7 +338,7 @@ def main():
                 grant_sql("WITH inserted AS (INSERT INTO user_data_grants"
                           "(user_id,device_group_id,classification,granted_by)"
                           " SELECT u.id,s.device_group_id,'internal_operational',u.id" + actor_scope +
-                          " RETURNING user_id) SELECT count(*) FROM inserted")
+                          " RETURNING user_id) SELECT count(*) FROM inserted", "insert")
                 try:
                     visible = read_asset()
                     operational = visible.get("operational")
@@ -361,14 +364,14 @@ def main():
                               " SET revoked_at=clock_timestamp() WHERE g.classification='internal_operational'"
                               " AND (g.user_id,g.device_group_id) IN (SELECT u.id,s.device_group_id" +
                               actor_scope + ") AND g.revoked_at IS NULL RETURNING g.user_id)"
-                              " SELECT count(*) FROM revoked")
+                              " SELECT count(*) FROM revoked", "revoke")
                     require(read_asset().get("operational") is None,
                             "pf03_revoked_grant_same_session_denied")
                 finally:
                     grant_sql("WITH removed AS (DELETE FROM user_data_grants g"
                               " WHERE g.classification='internal_operational'"
                               " AND (g.user_id,g.device_group_id) IN (SELECT u.id,s.device_group_id" +
-                              actor_scope + ") RETURNING g.user_id) SELECT count(*) FROM removed")
+                              actor_scope + ") RETURNING g.user_id) SELECT count(*) FROM removed", "cleanup")
                 print("PASS: PF-03 real Rust child rows, same-revision authorized HTTPS summary, "
                       "same-session category revocation and fixed synthetic grant cleanup.", flush=True)
             require(page.locator("main").get_attribute("data-candidate-principal") ==

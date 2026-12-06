@@ -265,7 +265,21 @@ class PostgreSqlDeviceDirectoryIT {
                     VALUES(:device,'eth0',CAST('2001:db8::41' AS inet),64,'ipv6','global')
                     """).setParameter("device", first).executeUpdate();
         });
-        var detail = directory.findNetwork(first).orElseThrow();
+        // Measure the actual JDBC statement budget for the audited read.
+        // Enable Hibernate counters only for this disposable integration call.
+        var statistics = manager.getEntityManagerFactory()
+                .unwrap(org.hibernate.SessionFactory.class).getStatistics();
+        boolean wasEnabled = statistics.isStatisticsEnabled();
+        DeviceDirectoryEntry.NetworkDetail detail;
+        try {
+            statistics.setStatisticsEnabled(true);
+            long before = statistics.getPrepareStatementCount();
+            detail = directory.findNetwork(first).orElseThrow();
+            assertEquals(1L, statistics.getPrepareStatementCount() - before,
+                    "scope, metadata audit and restricted projection must use one statement");
+        } finally {
+            statistics.setStatisticsEnabled(wasEnabled);
+        }
         assertEquals(first, detail.deviceId());
         assertEquals("1", detail.revision());
         assertEquals("agent_reported", detail.source());
@@ -288,12 +302,12 @@ class PostgreSqlDeviceDirectoryIT {
         tx.executeWithoutResult(ignored -> {
             manager.createNativeQuery("""
                     CREATE FUNCTION synthetic_network_audit_suppress()
-                    RETURNS trigger LANGUAGE plpgsql AS $
+                    RETURNS trigger LANGUAGE plpgsql AS $network_audit$
                     BEGIN
                       IF NEW.action='device.inventory.network.read' THEN RETURN NULL; END IF;
                       RETURN NEW;
                     END
-                    $
+                    $network_audit$
                     """).executeUpdate();
             manager.createNativeQuery("""
                     CREATE TRIGGER synthetic_network_audit_suppress

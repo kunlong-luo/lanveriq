@@ -1442,6 +1442,152 @@ def verify_local_owner_web(browser, password, db_container):
         a.locator('[data-local-owner-state="ready"]').wait_for()
         require(a.get_by_text("SyntheticBrowserA-1", exact=True).count() == 1,
                 "owner_web_refresh_real_data")
+        stage = "pf03_asset_detail"
+        # The old blank-device coverage test above remains unchanged. Now
+        # seed one fixed invented snapshot on the existing active A-1 device
+        # in this isolated database, not a real Agent or host acquisition.
+        private_synthetic_pg_sql(db_container, """
+DO $pf03_owner_asset$
+DECLARE
+    target uuid;
+    actor uuid;
+    target_group uuid;
+BEGIN
+    SELECT d.id,d.group_id,u.id INTO STRICT target,target_group,actor
+    FROM devices d JOIN user_role_scopes s ON s.device_group_id=d.group_id
+    JOIN users u ON u.id=s.user_id JOIN roles r ON r.id=s.role_id
+    WHERE d.device_label='SyntheticBrowserA-1' AND d.enrollment_state='active'
+      AND u.normalized_login='synthetic-browser-a' AND r.code='it_operator';
+    INSERT INTO device_inventory_current(
+      device_id,schema_version,snapshot_id,inventory_revision,content_digest,
+      observed_at,cpu_model,cpu_arch,cpu_physical_cores,cpu_logical_cores,
+      memory_total_bytes,os_family,os_name,os_version,os_arch,capabilities_json)
+    VALUES(target,1,uuidv7(),7,repeat('a',64),clock_timestamp(),
+      'Synthetic PF03 CPU','x86_64',4,8,16000000000,
+      'linux','Synthetic PF03 Linux','24.04','x86_64',
+      '{"hardware_inventory":"available","manufacturer_model":"unsupported",
+        "desktop_session":"permission_denied","mounted_volumes":"available",
+        "network_interfaces":"available"}');
+    INSERT INTO device_inventory_volumes(
+      device_id,volume_key,mount_point,filesystem,total_bytes,free_bytes,is_system)
+    VALUES(target,'pf03-root','/','ext4',500000000000,0,true);
+    INSERT INTO device_inventory_interfaces(
+      device_id,interface_key,interface_name,kind,mac_address,link_state,is_virtual)
+    VALUES(target,'pf03-eth','SyntheticPF03Ethernet','ethernet','02:00:00:00:00:07','up',false);
+    INSERT INTO device_inventory_addresses(device_id,interface_key,ip,prefix_length,family,scope)
+    VALUES(target,'pf03-eth','192.0.2.71',24,'ipv4','global'),
+          (target,'pf03-eth','2001:db8::71',64,'ipv6','global');
+END
+$pf03_owner_asset$;
+""")
+        target_detail = a.get_by_role("button", name="查看SyntheticBrowserA-1的详情", exact=True)
+        def read_asset_action(action):
+            with a.expect_response(lambda response:
+                    re.fullmatch(r"/api/v1/devices/[0-9a-f-]{36}", urlsplit(response.url).path)
+                    and response.status == 200) as received:
+                action()
+            a.locator('[data-local-owner-state="ready"]').wait_for()
+            return received.value.json()
+
+        restricted = read_asset_action(target_detail.click)
+        asset = restricted.get("inventory")
+        require(isinstance(asset, dict) and asset.get("revision") == "7" and
+                asset.get("operational") is None, "pf03_formal_default_denied")
+        target_id = restricted["device_id"]
+        require(re.fullmatch(r"[0-9a-f-]{36}", target_id) is not None,
+                "pf03_formal_device_binding")
+        require(fetch(b, "/api/v1/devices/" + target_id)["status"] == 404,
+                "pf03_formal_other_group_denied")
+        a.get_by_role("tab", name="硬件", exact=True).click()
+        require(a.get_by_text("Synthetic PF03 CPU", exact=True).count() == 1 and
+                a.get_by_text("Synthetic PF03 Linux", exact=True).count() == 1 and
+                a.get_by_text("磁盘信息受限", exact=True).count() == 1,
+                "pf03_formal_hardware_without_category_grant")
+        a.get_by_role("tab", name="健康", exact=True).click()
+        require(health_value("资产修订") == "7" and
+                health_value("资产数据来源") == "Agent 报告（非独立硬件核验）" and
+                health_value("采集覆盖") == "已报告可用" and
+                health_value("制造商型号采集") == "不支持" and
+                health_value("桌面会话采集") == "采集权限被拒绝",
+                "pf03_formal_source_revision_and_coverage")
+
+        private_synthetic_pg_sql(db_container, """
+DO $pf03_owner_grant$
+DECLARE affected integer;
+BEGIN
+    INSERT INTO user_data_grants(user_id,device_group_id,classification,granted_by)
+    SELECT u.id,d.group_id,'internal_operational',u.id FROM users u
+    JOIN user_role_scopes s ON s.user_id=u.id JOIN roles r ON r.id=s.role_id
+    JOIN devices d ON d.group_id=s.device_group_id
+    WHERE u.normalized_login='synthetic-browser-a' AND r.code='it_operator'
+      AND d.device_label='SyntheticBrowserA-1';
+    GET DIAGNOSTICS affected = ROW_COUNT;
+    IF affected <> 1 THEN RAISE EXCEPTION 'unexpected synthetic asset grant'; END IF;
+END
+$pf03_owner_grant$;
+""")
+        try:
+            authorized = read_asset_action(
+                a.get_by_role("button", name="重新读取详情", exact=True).click)
+            require(authorized["device_id"] == target_id and
+                    authorized["inventory"]["revision"] == "7" and
+                    authorized["inventory"]["observed_at"] == asset["observed_at"] and
+                    authorized["inventory"]["received_at"] == asset["received_at"] and
+                    authorized["inventory"]["operational"]["volumes"][0]["free_bytes"] == "0",
+                    "pf03_formal_same_snapshot_after_category_grant")
+            a.get_by_role("tab", name="硬件", exact=True).click()
+            volume = a.get_by_role("region", name="/", exact=True)
+            require(volume.get_by_text("500,000,000,000 B", exact=True).count() == 1 and
+                    volume.get_by_text("0 B", exact=True).count() == 1 and
+                    volume.get_by_text("ext4", exact=True).count() == 1,
+                    "pf03_formal_disk_capacity_zero_is_known")
+            a.get_by_role("tab", name="网络", exact=True).click()
+            nic = a.get_by_role("region", name="SyntheticPF03Ethernet", exact=True)
+            require(nic.get_by_text("SyntheticPF03Ethernet", exact=True).count() == 1 and
+                    nic.get_by_text("2", exact=True).count() == 1 and
+                    not any(value in a.locator("main").inner_text()
+                            for value in ("02:00:00:00:00:07","192.0.2.71","2001:db8::71")),
+                    "pf03_formal_network_summary_no_raw_addresses")
+            require(fetch(b, "/api/v1/devices/" + target_id)["status"] == 404,
+                    "pf03_formal_grant_does_not_expand_other_group")
+            private_synthetic_pg_sql(db_container, """
+DO $pf03_owner_revoke$
+DECLARE affected integer;
+BEGIN
+    UPDATE user_data_grants SET revoked_at=clock_timestamp()
+    WHERE user_id=(SELECT id FROM users WHERE normalized_login='synthetic-browser-a')
+      AND classification='internal_operational' AND revoked_at IS NULL;
+    GET DIAGNOSTICS affected = ROW_COUNT;
+    IF affected <> 1 THEN RAISE EXCEPTION 'unexpected synthetic asset revoke'; END IF;
+END
+$pf03_owner_revoke$;
+""")
+            revoked = read_asset_action(
+                a.get_by_role("button", name="重新读取详情", exact=True).click)
+            require(revoked["inventory"]["operational"] is None and
+                    revoked["inventory"]["revision"] == "7",
+                    "pf03_formal_same_session_revocation")
+            a.get_by_role("tab", name="网络", exact=True).click()
+            require(a.get_by_text("网络信息受限", exact=True).count() == 1 and
+                    a.get_by_text("SyntheticPF03Ethernet", exact=True).count() == 0,
+                    "pf03_formal_reread_clears_revoked_network_summary")
+            a.get_by_role("tab", name="硬件", exact=True).click()
+            require(a.get_by_text("磁盘信息受限", exact=True).count() == 1 and
+                    a.get_by_text("500,000,000,000 B", exact=True).count() == 0,
+                    "pf03_formal_reread_clears_revoked_volume_summary")
+        finally:
+            private_synthetic_pg_sql(db_container, """
+DELETE FROM user_data_grants
+WHERE user_id=(SELECT id FROM users WHERE normalized_login='synthetic-browser-a')
+  AND classification='internal_operational';
+DELETE FROM device_inventory_current
+WHERE device_id=(SELECT id FROM devices WHERE device_label='SyntheticBrowserA-1');
+""")
+        a.get_by_role("button", name="返回设备清单", exact=True).click()
+        a.locator('[data-local-owner-state="ready"]').wait_for()
+        print("PASS: PF-03 formal owner Web synthetic detail, provenance, known zero disk, "
+              "scoped network summary and same-session explicit reread after revocation.")
+
         stage = "offline"
         contexts[0].set_offline(True)
         a.locator('[data-local-owner-state="locked"]').wait_for()
