@@ -353,6 +353,15 @@ class DevelopmentEnrollmentApprovalTest {
             root.when(()->DevelopmentEnrollmentApproval.readProtected(edgePath))
                     .thenReturn(java.util.Optional.of(bytes(edge.replace("web_gid=1002","web_gid=1003"))));
             assertThrows(org.springframework.security.access.AccessDeniedException.class,DevelopmentEnrollmentHttpMode::approvedRuntimeRole);
+            // Revoke or replace the edge between its initial observation
+            // and the transport recheck, with transport itself still unchanged.
+            root.when(()->DevelopmentEnrollmentApproval.readProtected(edgePath))
+                    .thenReturn(java.util.Optional.of(bytes(edge)),java.util.Optional.empty());
+            assertThrows(org.springframework.security.access.AccessDeniedException.class,DevelopmentEnrollmentHttpMode::approvedRuntimeRole);
+            root.when(()->DevelopmentEnrollmentApproval.readProtected(edgePath))
+                    .thenReturn(java.util.Optional.of(bytes(edge)),
+                            java.util.Optional.of(bytes(edge.replace("web_gid=1002","web_gid=1003"))));
+            assertThrows(org.springframework.security.access.AccessDeniedException.class,DevelopmentEnrollmentHttpMode::approvedRuntimeRole);
             root.when(()->DevelopmentEnrollmentApproval.readProtected(edgePath)).thenReturn(java.util.Optional.of(bytes(edge)));
             root.when(()->DevelopmentEnrollmentApproval.readProtected(transportPath))
                     .thenReturn(java.util.Optional.of(bytes(transport)),java.util.Optional.empty());

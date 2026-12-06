@@ -97,7 +97,12 @@ public final class DevelopmentEnrollmentHttpMode {
                             matchesEdge(t.get(),edge,Instant.now().getEpochSecond()))
                             .flatMap(edge -> DevelopmentEnrollmentApproval.readProtected(TRANSPORT)
                                     .filter(again -> MessageDigest.isEqual(bytes,again))
-                                    .filter(again -> t.get().end()>Instant.now().getEpochSecond())
+                                    // Both protected records are live authority observations.
+                                    // An edge withdrawn/replaced while transport was being
+                                    // reobserved must not admit the runtime role.
+                                    .flatMap(again -> DevelopmentEnrollmentApproval.readProtected(EDGE))
+                                    .filter(again -> MessageDigest.isEqual(edge,again))
+                                    .filter(again -> matchesEdge(t.get(),again,Instant.now().getEpochSecond()))
                                     .map(again -> t.get()));
                 }));
     }
