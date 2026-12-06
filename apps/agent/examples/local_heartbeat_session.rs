@@ -17,8 +17,11 @@ mod linux {
 
     pub async fn run() -> Result<(), &'static str> {
         let args = Args::parse();
-        lanveriq_agent::runtime::run_local_heartbeat_session(&args.profile, args.approve_local_session)
-            .await
+        lanveriq_agent::runtime::run_local_heartbeat_session(
+            &args.profile,
+            args.approve_local_session,
+        )
+        .await
     }
 
     #[cfg(test)]

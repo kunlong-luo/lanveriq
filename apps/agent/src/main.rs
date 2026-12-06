@@ -124,8 +124,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 approve_local_session,
                 profile,
             } => {
-                lanveriq_agent::runtime::run_local_heartbeat_session(&profile, approve_local_session)
-                    .await?;
+                lanveriq_agent::runtime::run_local_heartbeat_session(
+                    &profile,
+                    approve_local_session,
+                )
+                .await?;
                 Ok(())
             }
             AgentCommand::EnrollmentStatus => {

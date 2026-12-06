@@ -348,7 +348,9 @@ fn foreground_cli_requires_explicit_owner_terminal_and_does_not_create_state() {
             .unwrap();
         assert!(!output.status.success());
         assert!(output.stdout.is_empty());
-        assert!(String::from_utf8_lossy(&output.stderr).contains("EXPLICIT_OWNER_TERMINAL_REQUIRED"));
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("EXPLICIT_OWNER_TERMINAL_REQUIRED")
+        );
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 }
