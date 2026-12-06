@@ -1104,7 +1104,7 @@ exit 1
 # PF01_UID_MAINTENANCE_END
 ```
 
-历史已批范围不等于执行成功；维护者在静态审核前安全退出，无停机或 UID 修订，详见 P。当前规则以末节 Q 与 ACTIVE PLAN 为准。
+历史已批范围不等于执行成功；维护者在静态审核前安全退出，无停机或 UID 修订，详见 P。当前规则以末节 R 与 ACTIVE PLAN 为准；本标记仍为拒绝入口，不从历史脚本自动升权。
 
 
 ### O. 实际 sudo 列表误判修订（2026-12-05）
@@ -1135,9 +1135,9 @@ findmnt -rn -o TARGET,FSTYPE
 
 结合真实管理清单审运行/停止容器及服务的具名/数字身份、宿主映射与未来重启。仅在确认为本地、属于本次身份保护范围的实际持久根，使用 `sudo find <已核实本地根> -xdev \( -uid <候选UID> -o -gid <候选GID> \) -printf '%U:%G\n' | sort | uniq -c` 检查数字权属（对每个候选及保留GID，注意独立挂载根需另审）；使用既有 ACL 工具 `getfacl -n` 核实实际受保护对象的具名数字ACL与default ACL。示意占位符不是可直接执行的路径或数字。不要求扫描不明远程文件系统、读取旧密钥或递归改权限。结果仅证明实际覆盖范围，任何所有权/ACL/未来身份未知都不能视为安全。确认该容器真实业务允许短暂停止、无在途操作，已知原正常恢复与只读业务验证方式。只有上述现场事实完整确认才继续原已授权 N2，执行时重新检查易变前置；无需再次征求同一授权。若无法覆盖这些事实，不继续反复本机诊断；保持 Server 锁定且不运行，停止本机维护路径，按 ACTIVE PLAN 已有局部隔离原则提出一次明确的替代验收范围审批（仅冲突的独立部署/信任验收，不迁移整个项目，不重做 V35，不擅自更改原身份或将合成证据冒充真实独立 L3）。
 
-**历史停止点 LOCAL_OS_MAINTENANCE_LOCAL_REVIEW_NOT_CONFIRMED。** 实际 sudo/初筛 PASS，现场权属/ACL/容器维护事实未确认；UID修订、余三账户/目录、实际peer/HBA、DB角色/授权/PKI/注册 NOT RUN。以下 Q 覆盖现场续跑路径；不重跑 P 或 N2。
+**历史停止点 LOCAL_OS_MAINTENANCE_LOCAL_REVIEW_NOT_CONFIRMED。** 实际 sudo/初筛 PASS，现场权属/ACL/容器维护事实未确认；UID修订、余三账户/目录、实际peer/HBA、DB角色/授权/PKI/注册 NOT RUN。以下 Q 为历史替代路径；最新本机续跑规则见 R，不盲目重跑 P 或 N2。
 
-### Q. 维护者批准专项隔离验收替代（2026-12-05，当前）
+### Q. 维护者批准专项隔离验收替代（2026-12-05，历史；最新本机方案见 R）
 
 保留现有 PostgreSQL V35（d04dcb50 所有人报告 PASS，非独立 L3）、Redis、Agent 身份、PKI、私有归档及静态初筛证据；暂停本机 UID/HBA/容器维护，部分创建 Server 账户保持锁定未使用，不停 spark-iot-web、不改原权属、系统信任或数据。仅独立 OS/运行角色、审批发布/撤回、DB ACL/RLS、测试 PKI/实际双跳 TLS 和依赖的四端写入/关闭验收放入最小可销毁专项环境；复用现有真实隔离 PG18/TLS/native/Chromium 入口，不迁移整个项目、不创建第二持久数据库或 Redis。以固定功能 SHA、空合成数据、独立测试密钥及最小权限角色、限制网络、无宿主私有挂载/凭据/共享 socket 为边界，实际独立保管及身份须验证；普通产品入口不替换成 fixture。实际权限、签发、注册等仍需具体独立批准；本次策略不授权操作宿主或生产。统一验收顺序见 [ACTIVE PLAN](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。环境和真实联合验收 NOT RUN；检查点2正式产品整合继续，PF-01 BLOCKED、G-05 FROZEN、PF-02未开始、生产/发行OFF。
 
@@ -1148,3 +1148,9 @@ findmnt -rn -o TARGET,FSTYPE
 **PF-01 transport-v2 共享 edge 撤回一致性（2026-12-06，源码候选）：** Server 既有 current() 原来只在同次观察中重读 transport，未在 transport 重读后再次核对 edge。现依次有界读取 transport→edge→transport→edge，要求各自原字节一致、最终时间窗口和 digest 仍有效；任一次缺失/替换/超时拒绝。复用受保护文件读取与常量时间比较，额外至多一次1KiB文件读取及有界 SHA-256，不引入缓存、网络或DB调用。非原子文件系统快照，不能证明最终观察之后的撤回瞬间阻断已经提交事务；仍由 V35 独立数据库发布/撤回与唯一消费仲裁控制业务提交。新增原 mock 观察的中途撤回/替换负例，及离线 close 明确同意前后批准撤回/替换/取消/精确交接测试；be2f4b91 Server 单测 #47598777311、PG18 源编译 #47598777321 SUCCESS，三个 TLS/Batch A 联合工作流 #47598777353/#47598777352/#47598777401 SUCCESS，最终9/9；真实独立验收 NOT RUN。V35、配置、实际授权及关闭入口不变。
 
 **PF-01 集中验收执行边界（2026-12-06）：** 既有 `server-postgres18-integration.yml` 的真实 Testcontainers PG18/Redis 与强制 JUnit 门禁已含六动作、独立角色、发布/撤回及并发终止仲裁，`approvedDevelopmentProductServiceEntrypointsUseIndependentRestrictedJpaLogin` 使用真实受限数据库登录但替换 root/transport 观察；不能代替实际 OS 信任。原 push 路径缺 V35 及正式六动作入口/保护观察/启动守卫；补齐14个精确现存路径，保留 workflow_dispatch、取消重复旧 push、只读 Actions 权限、原 Gradle/强制 JUnit 规则与 hosted-only TLS/native 约束。无生产变更。真实验收以 ACTIVE PLAN 的单次交接矩阵为准：先复用同范围通过证据，再在单个可销毁环境核实独立保管、具名 OS/DB角色与限定 ACL/RLS、受保护 edge/transport、逐动作批准和普通产品入口；终态历史保留并撤回/清理。不在本机运行合成脚本、不搬迁原库或信任；2026-12-06 维护者已明确批准单一可销毁专项内合成权限授予、测试PKI签发、逐动作独立审批及注册联合验收（覆盖旧等待范围授权）。cab54425 #47599169342 真实 PG18/Redis ACL 与强制 JUnit 门禁 SUCCESS，最终5/5。当前仅缺可操作的合格隔离环境与独立保管/执行通道；实际动作 NOT RUN，不以同管理域模拟代替独立保管。具体执行及安全收尾以 ACTIVE PLAN 现行交接为准，禁止宿主或生产变更。
+
+### R. 维护者恢复本机优先验收及必要容器停止授权（2026-12-06，当前）
+
+维护者明确“直接在本机器验收，其他容器可以停止”。将环境策略恢复为本机优先，不再强制单独VM；旧Q及专项授权保留为无法安全完成环节的备用。复用现有本机V35/Redis/Agent/PKI、35/35分层CI及已验sudo/UID冲突归属。只在确需的范围正常停止原容器，已知冲突目标仅spark-iot-web；其他容器/DB/Redis/Caddy保持原样。授权允许正常维护，不证明实际停机条件、持久所有权/ACL、未来重启映射或独立保管。不得删除/重建容器、强杀、改旧文件owner/身份/系统信任，不重跑迁移。
+
+**本机集中续跑：** 复用[固定 aa25057f N1/N2 完整入口](https://github.com/kunlong-luo/lanveriq/blob/aa25057fc1229c71e448b67c3e2a1892d99c4c90/docs/architecture/enrollment-bootstrap.md#n-已批准-spark-iot-web-限定维护及集中身份续跑2026-12-05)，已含O修订的sudo否定分类。main N2标记仍STOP，不直接执行可变远程内容。先由现场管理员确认N1真实静态owner/ACL、候选身份与未来服务映射、未使用Server原GID、原容器依赖/正常恢复检查；仍未知则STOP。若确认通过、当前main干净且V35 blob未变，允许使用该固定历史入口原样进行一次维护：脚本内部按实际状态限定正常停止原容器、确认旧UID空闲、修订未使用Server UID并保留GID、优先恢复原容器、再准备余三账户/空目录及有限权限/peer。若状态已变化不盲重跑；只需返回脱敏最终PASS/STOP，禁止复制候选数字/地址/密钥。该入口最终停止于HBA NOT RUN，不能证明独立完整权限/PKI或四端联合。当前没有本机执行通道，不宣称已完成静态核验或停止容器。之后仅在独立保管、现有业务数据与合成测试域分离、实际角色/HBA/ACL/RLS及独立测试PKI边界均确认、精确写入批准满足时进入六动作与关闭；原有专项grant/签署/注册许可不视为宿主任意写入授权。保持关闭及恢复、负测要求，不降低退出条件。PF-01 BLOCKED，生产/发行OFF。
