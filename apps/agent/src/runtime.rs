@@ -183,7 +183,7 @@ mod local_heartbeat {
                     _ = terminate.recv() => {},
                 }
             },
-            || {},
+            || println!("ACKNOWLEDGED"),
         )
         .await
         .map(|_| ())

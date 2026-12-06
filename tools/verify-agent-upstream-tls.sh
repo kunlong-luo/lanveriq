@@ -27,6 +27,15 @@ CHAIN_UI_MODE="${LANVERIQ_SYNTHETIC_CHAIN_UI:-0}"
 INVENTORY_CHAIN_MODE="${LANVERIQ_SYNTHETIC_INVENTORY_CHAIN:-0}"
 # Independent opt-in: actual host OS/CPU/RAM only, disposable Linux runner.
 LINUX_SAMPLE_MODE="${LANVERIQ_SYNTHETIC_LINUX_READONLY_SAMPLE:-0}"
+PF02_RUNTIME_MODE="${LANVERIQ_SYNTHETIC_PF02_RUNTIME:-0}"
+[[ "$PF02_RUNTIME_MODE" == 0 || ( "$PF02_RUNTIME_MODE" == 1 &&
+    "$BRIDGE_MODE" == 1 && "$BUSINESS_MODE" == 1 && "$INVENTORY_CHAIN_MODE" == 1 &&
+    "$LINUX_SAMPLE_MODE" == 1 && "$CHAIN_UI_MODE" == 1 &&
+    "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux &&
+    "${RUNNER_ENVIRONMENT:-}" == github-hosted && "$(id -u)" != 0 ) ]] || {
+    echo "FAIL: PF-02 requires explicit disposable hosted Batch A mode" >&2
+    exit 1
+}
 INVENTORY_ENABLED=false
 if [[ "$INVENTORY_CHAIN_MODE" == 1 ]]; then INVENTORY_ENABLED=true; fi
 CONSOLE_MODE="${LANVERIQ_SYNTHETIC_CONSOLE_SESSION:-0}"
@@ -2296,6 +2305,135 @@ PY
             echo "FAIL: real Rust Agent did not commit the exact expected PG18 heartbeat set" >&2
             exit 1
         fi
+        # PF-02: reuse the same live TLS/PG18 fixture and the closed synthetic
+        # Plan A checkpoint. The real product binary requires a non-root TTY.
+        # Never run on a maintainer host or persist the disposable profile.
+        pf02_session() {
+            python3 - "$ROOT/apps/agent/target/debug/lanveriq-agent" "$TMP" "$1" <<'PY'
+import json
+import os
+import pathlib
+import pty
+import re
+import selectors
+import signal
+import sqlite3
+import subprocess
+import sys
+import time
+
+agent, root, phase = sys.argv[1:]
+root = pathlib.Path(root).resolve(strict=True)
+state = root / "pf02-heartbeat.sqlite"
+profile = root / "pf02-heartbeat.toml"
+assert state.is_file() and state.stat().st_uid == os.getuid()
+assert state.stat().st_mode & 0o077 == 0 and state.stat().st_nlink == 1
+
+def snapshot():
+    assert all(not pathlib.Path(str(state) + suffix).exists()
+               for suffix in ("-wal", "-shm", "-journal"))
+    with sqlite3.connect(state.as_uri() + "?mode=ro&immutable=1", uri=True) as db:
+        row = db.execute(
+            "SELECT device_id,credential_epoch_id,cert_sha256_fingerprint,"
+            "ca_sha256,state_json,generation FROM local_development_heartbeat "
+            "WHERE singleton=1"
+        ).fetchone()
+        assert row is not None
+        saved = json.loads(row[4])
+        assert saved["pending_request_id"] is None and saved["halted"] is None
+        assert saved["last_acknowledged_at"] is not None
+        return row
+
+def session(expected):
+    # Only the exact hosted fixture command, never shell interpolation.
+    master, slave = pty.openpty()
+    try:
+        child = subprocess.Popen(
+            [agent, "heartbeat-session", "--approve-local-session", "--profile", str(profile)],
+            stdin=slave, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        )
+    finally:
+        os.close(slave)
+    try:
+        if expected is None:
+            output = child.communicate(timeout=80)[0]
+            assert child.returncode != 0
+            assert b"SESSION_REFUSED_OR_UNCERTAIN" in output
+            assert b"ACKNOWLEDGED\n" not in output
+            return
+        marker = b"SESSION: foreground only;" if expected == 0 else b"ACKNOWLEDGED\n"
+        output = b""
+        deadline = time.monotonic() + 90
+        with selectors.DefaultSelector() as selector:
+            selector.register(child.stdout, selectors.EVENT_READ)
+            while output.count(marker) < max(expected, 1):
+                remaining = deadline - time.monotonic()
+                assert remaining > 0 and selector.select(remaining), "PF-02 session deadline"
+                chunk = os.read(child.stdout.fileno(), 4096)
+                assert chunk and len(output) + len(chunk) <= 65536, "PF-02 unexpected process exit"
+                output += chunk
+        child.send_signal(signal.SIGTERM)
+        output += child.communicate(timeout=25)[0]
+        assert child.returncode == 0
+        assert output.count(b"ACKNOWLEDGED\n") == expected
+        assert re.findall(rb"^ACKNOWLEDGED_COUNT=(\d+)$", output, re.M) == [str(expected).encode()]
+        assert b"SESSION_END=STOPPED\n" in output
+    finally:
+        if child.poll() is None:
+            child.terminate()
+            try:
+                child.wait(timeout=25)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait(timeout=5)
+        os.close(master)
+
+before = snapshot()
+if phase == "accepted":
+    ca = root / "public-caddy-root.crt"
+    identity = root / "pf02-heartbeat-identity.pem"
+    assert not profile.exists() and not identity.exists()
+    identity.write_bytes((root / "pki/agent.crt").read_bytes() + b"\n" +
+                         (root / "pki/agent.key").read_bytes())
+    identity.chmod(0o600)
+    # CA digest is already independently established in this synthetic
+    # checkpoint; the runtime must still verify the actual DER against it.
+    profile.write_text(
+        "schema_version=2\npolicy_version=2\n" +
+        "\n".join(f"{name}={json.dumps(str(value))}" for name, value in (
+            ("device_id", before[0]), ("state_file", state), ("ca_pem", ca),
+            ("approved_ca_sha256", before[3]), ("identity_pem", identity),
+        )) + "\n"
+    )
+    profile.chmod(0o600)
+    session(2)
+    first = snapshot()
+    assert first[:4] == before[:4] and first[5] == before[5] + 4
+    # Immediate explicit restart, then cancel during the persisted cadence
+    # wait: no new ACK, no durable checkpoint mutation.
+    session(0)
+    assert snapshot() == first
+    session(1)
+    resumed = snapshot()
+    assert resumed[:4] == first[:4] and resumed[5] == first[5] + 2
+    print("PASS: formal Agent TTY CLI continuous ACK, stop, cancelled restart, durable resume.")
+elif phase in ("expired", "revoked"):
+    session(None)
+    assert snapshot() == before
+    print(f"PASS: formal Agent session {phase} refusal preserves exact SQLite checkpoint.")
+else:
+    raise AssertionError("unknown PF-02 phase")
+PY
+        }
+        if [[ "$PF02_RUNTIME_MODE" == 1 ]]; then
+            pf02_session accepted
+            [[ "$(docker exec "$DB_CID" psql -U lanveriq -d lanveriq -XAtqc "
+                SELECT COUNT(*) FROM device_heartbeat_request_ids WHERE device_id='$DEVICE_ID'")" == "$((expected_heartbeat_count + 3))" ]] || {
+                echo "FAIL: formal session did not commit exactly three additional heartbeats" >&2
+                exit 1
+            }
+            DB_BEFORE="$(db_latest)"
+        fi
         # Actual TLS1.3 double-hop CURRENT-epoch read, after Rust activated
         # the exact reviewed certificate and committed the expected heartbeat set.
         epoch_ok="$(curl --silent --show-error --noproxy '*' --http2 \
@@ -2411,6 +2549,7 @@ PY
             echo "FAIL: expired client read server credential epoch" >&2
             exit 1
         }
+        if [[ "$PF02_RUNTIME_MODE" == 1 ]]; then pf02_session expired; fi
         "$RUST_AGENT_HTTP" expired "$DEVICE_ID" || {
             echo "FAIL: expired client credential accepted a heartbeat" >&2
             exit 1
@@ -2434,6 +2573,7 @@ PY
             echo "FAIL: revoked client read server credential epoch" >&2
             exit 1
         }
+        if [[ "$PF02_RUNTIME_MODE" == 1 ]]; then pf02_session revoked; fi
         "$RUST_AGENT_HTTP" revoked "$DEVICE_ID" || {
             echo "FAIL: revoked client credential accepted a heartbeat" >&2
             exit 1

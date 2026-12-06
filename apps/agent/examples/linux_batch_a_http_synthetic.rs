@@ -621,6 +621,31 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 0
             );
             reopened.close().await;
+            if env::var("LANVERIQ_SYNTHETIC_PF02_RUNTIME").as_deref() == Ok("1") {
+                if env::var("RUNNER_ENVIRONMENT").as_deref() != Ok("github-hosted") {
+                    return Err("PF-02 runtime fixture requires a hosted runner".into());
+                }
+                use std::os::unix::fs::PermissionsExt;
+                let fixture = pki
+                    .parent()
+                    .ok_or("missing disposable fixture parent")?
+                    .join("pf02-heartbeat.sqlite");
+                // Capture only the closed synthetic checkpoint, before the
+                // original inventory store stages its next pending revision.
+                // No subsequent heartbeat writer uses that original store.
+                for suffix in ["-wal", "-shm", "-journal"] {
+                    let mut sidecar = inventory_file.as_os_str().to_os_string();
+                    sidecar.push(suffix);
+                    if fs::symlink_metadata(sidecar).is_ok() {
+                        return Err("synthetic heartbeat snapshot still has a sidecar".into());
+                    }
+                }
+                if fixture.exists() {
+                    return Err("PF-02 fixture already exists".into());
+                }
+                fs::copy(&inventory_file, &fixture)?;
+                fs::set_permissions(&fixture, fs::Permissions::from_mode(0o600))?;
+            }
             println!("PASS: Plan A real loopback mTLS heartbeat, exact ACK, no formal trust.");
 
             if real_sample {

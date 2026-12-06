@@ -24,7 +24,7 @@
 
 ## PF-02 受控运行入口（限定开发）
 
-正式 Linux Agent CLI 新增 `heartbeat-session --approve-local-session --profile <absolute>`，仅复用 MVP-15 既有获批 owner-private profile、非 root 真实终端、原 SQLite/CA/身份和固定回环 mTLS；不创建 profile、不签发证书、不启动 systemd、不授权生产。原 example 保持兼容并委托同一实现。每次明确批准且其他写入者停止；固定 30s、最多 12 次、600s 窗口，Ctrl+C/SIGTERM 等待当前尝试完成后停止；失败或未知结果保持 durable pending/拒绝，不自动重试。CA pin 在打开 SQLite 前核对。正式 CLI 整合 d78e074a 11/11 CI SUCCESS。新增候选 `--desktop-session` 在同一明确批准的普通用户终端启动固定 debug GPUI；只传 START/STOP 与脱敏 ACK/终态帧，GUI 无密钥、路径或网络权限。120s 等待明确界面同意，离页/EOF/停止/信号终止后续心跳，当前尝试按原机制完成；不自动重连。只显示本次持久 ACK，非在线证明。会话完成后关闭结果窗口回收子进程。a4800f4f GPUI 原生编译/源守卫与 Batch A 回归、c6de2dc8 7/7 CI SUCCESS；不等于 PF-02 新入口联合验收。新候选修复正常停止后不足 30s 的显式重启：读既有 durable checkpoint，取消优先等待剩余间隔（最多 30s），不计 ACK，不发送网络请求；进入原 driver 前重新核验状态，时钟倒退超出界限、pending、halted 或 epoch 异常仍拒绝。新负测和联合验收待查，不作为本机授权。
+正式 Linux Agent CLI 新增 `heartbeat-session --approve-local-session --profile <absolute>`，仅复用 MVP-15 既有获批 owner-private profile、非 root 真实终端、原 SQLite/CA/身份和固定回环 mTLS；不创建 profile、不签发证书、不启动 systemd、不授权生产。原 example 保持兼容并委托同一实现。每次明确批准且其他写入者停止；固定 30s、最多 12 次、600s 窗口，Ctrl+C/SIGTERM 等待当前尝试完成后停止；失败或未知结果保持 durable pending/拒绝，不自动重试。CA pin 在打开 SQLite 前核对。正式 CLI 整合 d78e074a 11/11 CI SUCCESS。新增候选 `--desktop-session` 在同一明确批准的普通用户终端启动固定 debug GPUI；只传 START/STOP 与脱敏 ACK/终态帧，GUI 无密钥、路径或网络权限。120s 等待明确界面同意，离页/EOF/停止/信号终止后续心跳，当前尝试按原机制完成；不自动重连。只显示本次持久 ACK，非在线证明。会话完成后关闭结果窗口回收子进程。a4800f4f GPUI 原生编译/源守卫与 Batch A 回归、c6de2dc8 7/7 CI SUCCESS；不等于 PF-02 新入口联合验收。新候选修复正常停止后不足 30s 的显式重启：读既有 durable checkpoint，取消优先等待剩余间隔（最多 30s），不计 ACK，不发送网络请求；进入原 driver 前重新核验状态，时钟倒退超出界限、pending、halted 或 epoch 异常仍拒绝。重启 b3ed8ed5 Agent #47625124188 PASS。正式 CLI 每次持久 ACK 输出脱敏 ACKNOWLEDGED；现有 Batch A 增加 hosted-only 真实前台连续/停止/重启/过期/吊销验证候选，使用临时合成 SQLite 快照，CI 待验；不作为本机授权。
 
 ## 维护者开发测试（不是普通用户操作）
 

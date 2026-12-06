@@ -118,6 +118,9 @@ def main():
     # one Plan A ACK from the actual device-bound empty inventory outbox.
     # Require exact counts; duplicates and rejection must add none.
     heartbeat_count = 4 if inventory_mode == "1" else 3
+    if os.environ.get("LANVERIQ_SYNTHETIC_PF02_RUNTIME") == "1":
+        assert inventory_mode == "1"
+        heartbeat_count += 3
     heartbeat_status = "running" if inventory_mode == "1" else "degraded"
     heartbeat_integrity = "FALSE" if inventory_mode == "1" else "TRUE"
     sql = ("SELECT count(*) FROM device_heartbeat_latest h "
