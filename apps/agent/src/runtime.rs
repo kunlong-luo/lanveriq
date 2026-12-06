@@ -316,7 +316,10 @@ mod local_heartbeat {
         };
         let send = |frame: &[u8]| {
             let mut output = writer.borrow_mut();
-            output.write_all(frame).and_then(|()| output.flush()).is_ok()
+            output
+                .write_all(frame)
+                .and_then(|()| output.flush())
+                .is_ok()
         };
         if !started {
             // Only this unprivileged child, never a host service.
