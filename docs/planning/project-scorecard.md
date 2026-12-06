@@ -27,7 +27,7 @@ V2.1 评估基线 `6faf6d6a`，仅重核性能子项；其余沿用 V2.0 证据�
 
 0=无证据，部分分=有界证据，满分=约定能力及必要验证成立。检查点退出或证据实质变化时复评，记录功能 SHA/CI/环境、旧→新、理由及缺口；允许扣分，PENDING/NOT RUN 不计新分，不重复计分，不为提分扩大 PF。口径调整须维护者批准、固定前版；90/100 仅愿景。
 
-**本轮复评：** PF-01 限定 DONE、最终 [#47611656722](https://github.com/kunlong-luo/lanveriq/actions/runs/47611656722) SUCCESS，完整前次复评见[固定 919598a0](https://github.com/kunlong-luo/lanveriq/blob/919598a030c45082b4e91d6b6727302d91cfbda7/docs/planning/project-scorecard.md)。PF-02 CLI d78e074a 11/11、c6de2dc8 7/7；a4800f4f GPUI #47617579258 PASS。重启 b3ed8ed5 Agent #47625124188 PASS；正式 CLI 联合候选/性能待验；71→71。
+**本轮复评：** PF-01 限定 DONE、最终 [#47611656722](https://github.com/kunlong-luo/lanveriq/actions/runs/47611656722) SUCCESS，完整前次复评见[固定 919598a0](https://github.com/kunlong-luo/lanveriq/blob/919598a030c45082b4e91d6b6727302d91cfbda7/docs/planning/project-scorecard.md)。PF-02 CLI d78e074a 11/11、c6de2dc8 7/7；a4800f4f GPUI #47617579258 PASS。重启 b3ed8ed5 Agent #47625124188 PASS；CLI 53620f4d #47625540524 PASS；GPUI/时间状态待验；71→71。
 
 ## 生产发布能力：NO-GO（0/10 已关闭）
 

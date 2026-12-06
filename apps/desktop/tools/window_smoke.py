@@ -5,6 +5,8 @@ No Agent, install, network endpoint, real user data or product evidence.
 import os
 import json
 import pathlib
+import pty
+import signal
 import subprocess
 import tempfile
 import time
@@ -43,7 +45,7 @@ def stop(process):
 
 def main(binary=BINARY, evidence=True, measure=None, interaction=None, probe_fixture=False,
          rehearsal_fixture=False, pairing_fixture=False, credential_fixture=None,
-         ordinary_recovery_fixture=False):
+         ordinary_recovery_fixture=False, heartbeat_profile=None):
     assert os.getuid() != 0 and os.geteuid() != 0
     assert binary.is_file() and not binary.is_symlink()
     with tempfile.TemporaryDirectory(prefix="lanveriq-window-smoke-") as temp:
@@ -67,6 +69,16 @@ def main(binary=BINARY, evidence=True, measure=None, interaction=None, probe_fix
             assert pathlib.Path("/mnt/data/lanveriq/enrollment/agent").is_dir()
             env["XDG_DATA_HOME"] = "/mnt/data"
         app = wm = None
+        terminal_master = None
+        if heartbeat_profile is not None:
+            assert os.environ.get("GITHUB_ACTIONS") == "true"
+            assert os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+            assert os.environ.get("LANVERIQ_SYNTHETIC_PF02_RUNTIME") == "1"
+            assert not evidence and measure is None and interaction is not None
+            assert not any((probe_fixture, rehearsal_fixture, pairing_fixture, credential_fixture, ordinary_recovery_fixture))
+            assert heartbeat_profile == heartbeat_profile.resolve(strict=True)
+            assert heartbeat_profile.parent.parent == pathlib.Path("/tmp")
+            assert heartbeat_profile.name == "pf02-heartbeat.toml"
         with (home / "candidate.log").open("w+b") as log:
             try:
                 wm = subprocess.Popen(["/usr/bin/openbox"], env=env,
@@ -78,7 +90,19 @@ def main(binary=BINARY, evidence=True, measure=None, interaction=None, probe_fix
                 # No executable arguments or credentials from users.
                 assert credential_fixture in (None, "import", "activate", "lifecycle", "input-lifecycle", "status")
                 assert sum((probe_fixture, rehearsal_fixture, pairing_fixture, credential_fixture is not None)) <= 1
-                if probe_fixture or rehearsal_fixture or pairing_fixture or credential_fixture is not None:
+                if heartbeat_profile is not None:
+                    agent = ROOT.parent / "agent/target/debug/lanveriq-agent"
+                    assert agent.is_file() and not agent.is_symlink()
+                    terminal_master, slave = pty.openpty()
+                    try:
+                        app = subprocess.Popen(
+                            [str(agent), "heartbeat-session", "--approve-local-session",
+                             "--desktop-session", "--profile", str(heartbeat_profile)],
+                            cwd=home, env=env, stdin=slave, stdout=subprocess.PIPE,
+                            stderr=log, start_new_session=True)
+                    finally:
+                        os.close(slave)
+                elif probe_fixture or rehearsal_fixture or pairing_fixture or credential_fixture is not None:
                     assert not evidence and measure is None and interaction is not None
                     if credential_fixture == "input-lifecycle":
                         assert os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
@@ -149,8 +173,14 @@ def main(binary=BINARY, evidence=True, measure=None, interaction=None, probe_fix
                         json.dump(snapshot, out, indent=2, sort_keys=True)
                     print("PASS: bounded synthetic child library snapshot recorded", flush=True)
             except BaseException:
+                if heartbeat_profile is not None and app is not None:
+                    # Only the new isolated parent/GUI process group, never a host service.
+                    try:
+                        os.killpg(app.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
                 stop(app)
-                if credential_fixture in ("input-lifecycle", "status") or ordinary_recovery_fixture:
+                if heartbeat_profile is not None or credential_fixture in ("input-lifecycle", "status") or ordinary_recovery_fixture:
                     # Recovery and secret-bearing fixtures must not dump raw logs.
                     print("Synthetic credential candidate failed; raw log suppressed", flush=True)
                 else:
@@ -160,6 +190,8 @@ def main(binary=BINARY, evidence=True, measure=None, interaction=None, probe_fix
                 raise
             finally:
                 stop(app)
+                if terminal_master is not None:
+                    os.close(terminal_master)
                 stop(wm)
     print("PASS: disposable X11 smoke only; COSMIC/Wayland, IME and production release NOT APPROVED", flush=True)
     return metrics

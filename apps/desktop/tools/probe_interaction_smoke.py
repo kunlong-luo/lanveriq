@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Synthetic X11 click-to-pipe proof; no Agent, PKI, network or L3 claim."""
 import os
+import pathlib
 import select
+import sys
 import time
 
 from ui_interaction_smoke import stable_pixels, distance
@@ -78,5 +80,81 @@ def exercise(app, wid, env, geometry):
     print("PASS: no repeated request after synthetic reply and sidebar interaction", flush=True)
 
 
+def exercise_live_heartbeat(app, wid, env, geometry, leave=False):
+    """Real Agent parent and exact native GPUI, not injected replies."""
+    assert app.stdout is not None
+    pipe = app.stdout.fileno()
+    output = b""
+
+    def key(*keys):
+        assert app.poll() is None
+        command(["/usr/bin/xdotool", "key", "--clearmodifiers", "--delay", "160", *keys], env)
+
+    def read_until(marker, seconds):
+        nonlocal output
+        deadline = time.monotonic() + seconds
+        while marker not in output:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not select.select([pipe], [], [], remaining)[0]:
+                raise RuntimeError("real heartbeat session marker missing")
+            part = os.read(pipe, 4096)
+            if not part or len(output) + len(part) > 65536:
+                raise RuntimeError("real heartbeat parent exited or exceeded output bound")
+            output += part
+
+    def no_parent_output():
+        if select.select([pipe], [], [], 0.35)[0]:
+            raise RuntimeError("heartbeat parent started before consent")
+
+    def view():
+        return stable_pixels(wid, env, "820x780+260+20")
+
+    command(["/usr/bin/xdotool", "windowsize", wid, "1100", "900"], env)
+    wait_for(lambda: geometry() == (1100, 900))
+    command(["/usr/bin/xdotool", "windowactivate", "--sync", wid], env)
+    command(["/usr/bin/xdotool", "mousemove", "5", "5"], env)
+    no_parent_output()
+    # Fifth sidebar destination, then two remaining destinations, refresh,
+    # and consent. A separate start action is required.
+    key(*(["Tab", "Return"] * 5))
+    before = view()
+    key("Tab", "Tab", "Tab", "Tab", "space")
+    no_parent_output()
+    consented = view()
+    if distance(before, consented) <= 0.1:
+        raise RuntimeError("native heartbeat consent not observed")
+    key("space")
+    no_parent_output()
+    key("space")
+    no_parent_output()
+    key("Tab", "Return")
+    read_until(b"SESSION: foreground only;", 8)
+    read_until(b"ACKNOWLEDGED\n", 50)
+    acknowledged = view()
+    # The observed ACK event comes from the real parent after durable commit.
+    # A fast ACK may already be rendered before the first running capture.
+    if distance(consented, acknowledged) <= 0.1:
+        wait_for(lambda: distance(consented, view()) > 0.1, seconds=5)
+    if leave:
+        command(["/usr/bin/xdotool", "mousemove", "--window", wid,
+                 "90", "145", "click", "1"], env)
+    else:
+        key("Tab", "Return")
+    read_until(b"SESSION_END=STOPPED\n", 20)
+    if output.count(b"ACKNOWLEDGED\n") != 1 or b"ACKNOWLEDGED_COUNT=1\n" not in output:
+        raise RuntimeError("native session did not stop after one durable ACK")
+    stopped = view()
+    if distance(acknowledged, stopped) <= 0.1:
+        wait_for(lambda: distance(acknowledged, view()) > 0.1, seconds=5)
+    print("PASS: actual Agent/GPUI native consent, durable ACK and " +
+          ("leave-page stop" if leave else "explicit stop") + "; no injected reply", flush=True)
+
+
 if __name__ == "__main__":
-    smoke(evidence=False, interaction=exercise, probe_fixture=True)
+    if len(sys.argv) == 1:
+        smoke(evidence=False, interaction=exercise, probe_fixture=True)
+    elif len(sys.argv) == 4 and sys.argv[1] == "live-heartbeat" and sys.argv[3] in ("stop", "leave"):
+        smoke(evidence=False, heartbeat_profile=pathlib.Path(sys.argv[2]),
+              interaction=lambda *args: exercise_live_heartbeat(*args, leave=sys.argv[3] == "leave"))
+    else:
+        raise SystemExit("unexpected heartbeat smoke arguments")

@@ -2417,6 +2417,19 @@ if phase == "accepted":
     resumed = snapshot()
     assert resumed[:4] == first[:4] and resumed[5] == first[5] + 2
     print("PASS: formal Agent TTY CLI continuous ACK, stop, cancelled restart, durable resume.")
+elif phase == "native":
+    desktop_tool = pathlib.Path(agent).resolve().parents[3] / "desktop/tools/probe_interaction_smoke.py"
+    for scenario in ("stop", "leave"):
+        subprocess.run(
+            ["/usr/bin/xvfb-run", "-a", "-s", "-screen 0 1280x1024x24 -nolisten tcp",
+             "/usr/bin/dbus-run-session", "--", "/usr/bin/python3", str(desktop_tool),
+             "live-heartbeat", str(profile), scenario],
+            check=True, timeout=110,
+        )
+        after = snapshot()
+        assert after[:4] == before[:4] and after[5] == before[5] + 2
+        before = after
+    print("PASS: two actual Agent-parent GPUI sessions persist exact ACK and stop without extra writes.")
 elif phase in ("expired", "revoked"):
     session(None)
     assert snapshot() == before
@@ -2429,7 +2442,13 @@ PY
             pf02_session accepted
             [[ "$(docker exec "$DB_CID" psql -U lanveriq -d lanveriq -XAtqc "
                 SELECT COUNT(*) FROM device_heartbeat_request_ids WHERE device_id='$DEVICE_ID'")" == "$((expected_heartbeat_count + 3))" ]] || {
-                echo "FAIL: formal session did not commit exactly three additional heartbeats" >&2
+                echo "FAIL: formal CLI did not commit exactly three additional heartbeats" >&2
+                exit 1
+            }
+            pf02_session native
+            [[ "$(docker exec "$DB_CID" psql -U lanveriq -d lanveriq -XAtqc "
+                SELECT COUNT(*) FROM device_heartbeat_request_ids WHERE device_id='$DEVICE_ID'")" == "$((expected_heartbeat_count + 5))" ]] || {
+                echo "FAIL: two native sessions did not commit exactly two more heartbeats" >&2
                 exit 1
             }
             DB_BEFORE="$(db_latest)"

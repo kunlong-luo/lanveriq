@@ -341,6 +341,7 @@ mod local_heartbeat {
                 if !send(b"ACK\n") {
                     let _ = stop_tx.send(true);
                 }
+                println!("ACKNOWLEDGED");
             },
         )
         .await;
