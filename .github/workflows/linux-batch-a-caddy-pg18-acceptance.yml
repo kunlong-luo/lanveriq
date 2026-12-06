@@ -232,6 +232,7 @@ jobs:
             echo "- PASS: actual Rust/Reqwest + Caddy double TLS1.3 + PG18 durable ACK"
             echo "- PASS: formal Agent foreground TTY CLI, continuous ACK, cancelled restart, resume, expired/revoked refusal"
             echo "- PASS: actual GPUI parent, native consent, exact ACK, explicit stop and leave-page stop"
+            echo "- PASS: stopped device real server-time online/stale/offline scoped API and browser DOM"
             echo "- PASS: same UUID/database, Spring scoped list/detail/monitoring"
             echo "- PASS: actual Chromium/Next.js displays same authorized Rust device"
             echo "- PASS: CI-host OS/CPU/RAM real sysinfo+os_info sample independently checked against Linux kernel facts; no NIC/disk/process/user"

@@ -9,6 +9,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import uuid
 from pathlib import Path
 
@@ -310,6 +311,98 @@ def main():
                 require(not rejected, "no_external_after_manual_refresh")
                 print("STAGE: actual operator-triggered Next.js refresh reread PG18",
                       flush=True)
+
+            if os.environ.get("LANVERIQ_SYNTHETIC_PF02_RUNTIME") == "1":
+                require(os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted",
+                        "pf02_hosted_time_state_scope")
+                # Actual server receive time, not client clock or SQL timestamp
+                # mutation. Keep this exact scoped device/session, refresh only
+                # on explicit operator action, and let the stopped Agent age.
+                def receipt():
+                    result = subprocess.run(
+                        ["docker", "exec", container, "psql", "-U", "lanveriq",
+                         "-d", "lanveriq", "-XAtqc",
+                         "SELECT concat_ws('|', h.received_at::text, "
+                         "d.last_seen_at::text, "
+                         "(SELECT count(*) FROM device_heartbeat_request_ids r "
+                         "WHERE r.device_id=d.id), "
+                         "EXTRACT(EPOCH FROM clock_timestamp()-h.received_at)::bigint) "
+                         "FROM device_heartbeat_latest h JOIN devices d ON d.id=h.device_id "
+                         f"WHERE d.id='{DEVICE}'"],
+                        capture_output=True, text=True, timeout=15, check=True)
+                    fields = result.stdout.strip().split("|")
+                    require(len(fields) == 4 and fields[0] and fields[1] and
+                            fields[2] == str(heartbeat_count), "pf02_receipt_identity")
+                    return tuple(fields[:3]), int(fields[3])
+
+                original, initial_age = receipt()
+                require(0 <= initial_age < 80, "pf02_online_observation_window")
+                deadline = time.monotonic() + 330
+
+                def wait_for_age(minimum, maximum):
+                    while True:
+                        current, age = receipt()
+                        require(current == original, "pf02_stopped_receipt_unchanged")
+                        require(age <= maximum, "pf02_state_window_missed")
+                        if age >= minimum:
+                            return
+                        remaining = deadline - time.monotonic()
+                        require(remaining > 0, "pf02_real_time_deadline")
+                        time.sleep(min(max(1, minimum-age), 15, remaining))
+
+                def verify_health(state, label):
+                    with page.expect_response(
+                        lambda response: response.url.endswith("/api/v1/devices?limit=50")
+                        and response.status == 200, timeout=30000,
+                    ):
+                        page.get_by_role("button", name="手动刷新").click()
+                    page.locator("main[data-candidate-status='ready']").wait_for(timeout=30000)
+                    facts = page.evaluate("""async () => {
+                      const get = async path => {
+                        const r = await fetch(path, {credentials:'same-origin',
+                          cache:'no-store',redirect:'error',mode:'same-origin'});
+                        return {status:r.status, cache:r.headers.get('cache-control') || '',
+                          body:r.status === 200 ? await r.json() : null};
+                      };
+                      return [await get('/api/v1/devices?limit=50'),
+                        await get('/api/v1/devices/00000000-0000-7000-8000-000000000001'),
+                        await get('/api/v1/monitoring/overview')];
+                    }""")
+                    require(all(fact["status"] == 200 and
+                                "no-store" in fact["cache"].lower() for fact in facts),
+                            "pf02_health_authorized_no_store")
+                    items = facts[0]["body"]["items"]
+                    detail = facts[1]["body"]
+                    overview = facts[2]["body"]
+                    require(len(items) == 1 and items[0]["device_id"] == DEVICE and
+                            detail["device_id"] == DEVICE and
+                            items[0]["connectivity_status"] == detail["connectivity_status"] == state and
+                            items[0]["heartbeat_received_at"] == rows[0]["heartbeat_received_at"] and
+                            detail["heartbeat_received_at"] == rows[0]["heartbeat_received_at"],
+                            "pf02_health_same_device_and_receipt")
+                    require(overview["total"] == 1 and
+                            all(overview[key] == int(key == state) for key in
+                                ("online", "stale", "offline", "revoked", "pending", "retired")),
+                            "pf02_health_exact_scoped_counters")
+                    page.locator(f".device-table tbody .health-pill.health-{state}").wait_for(timeout=5000)
+                    require(page.locator(".device-table tbody .health-pill").all_text_contents() == [label],
+                            "pf02_health_visible_label")
+                    require(page.get_by_test_id("candidate-metric-在线设备").text_content() ==
+                            str(int(state == "online")) and
+                            page.get_by_test_id("candidate-metric-离线设备").text_content() ==
+                            str(int(state == "offline")), "pf02_health_visible_counters")
+                    require(receipt()[0] == original and not rejected,
+                            "pf02_health_no_new_receipt_or_external_network")
+                    print("PASS: PF-02 real server-time " + state +
+                          " in scoped list/detail/overview and native browser DOM", flush=True)
+
+                verify_health("online", "在线")
+                wait_for_age(95, 280)
+                verify_health("stale", "延迟")
+                wait_for_age(305, 330)
+                verify_health("offline", "离线")
+                print("PASS: PF-02 stopped device naturally ages online -> stale -> offline; "
+                      "same durable receipt and exact request count, no timestamp rewrite", flush=True)
 
             page.get_by_role("button", name="登出并清除数据").click()
             page.locator("main[data-candidate-status='signed_out']").wait_for(timeout=30000)
