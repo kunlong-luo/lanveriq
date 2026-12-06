@@ -27,7 +27,7 @@
 
 **预览发布 ≠ 正式 Agent 发行：** `v0.1.0-dev.1` [源码预览候选](../operations/source-preview-v0.1.0-dev.1.md) 的 [L1 #45557337790 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45557337790) 只证明本地合约拒绝虚假批准和安装包附件，**未创建 Release/tag，不能视为 G-05/G-07 或任何 Gate 签收。**
 
-**PF-01 独立安全待验（2026-12-06，维护者批准分层）：** G-03 独立保管/逐动作审批撤回；G-04 PKI/transport；G-06 OS/DB最小权限、独立四端六动作/关闭；G-08 权属ACL/恢复及收尾；G-09 普通独立GPUI。均 NOT RUN，详见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 最新退出；开发结项不开放真实信任使用或发行，全部 Gate OPEN。
+**PF-01 限定开发 DONE（#47611656722 SUCCESS），独立安全待验：** G-03 独立保管/逐动作审批撤回；G-04 PKI/transport；G-06 OS/DB最小权限、独立四端六动作/关闭；G-08 权属ACL/恢复及收尾；G-09 普通独立GPUI。均 NOT RUN，详见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md) 最新退出；开发结项不开放真实信任使用或发行，全部 Gate OPEN。
 
 ## 最近实测 ≠ Gate 放行
 
