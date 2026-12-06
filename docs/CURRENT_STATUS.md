@@ -30,11 +30,11 @@
 
 **MVP-01～16 与 WEB-UI-01 限定结项**，完整功能 SHA、CI、所有人观察、历史失败及 NOT RUN 见[任务账本](planning/local-mvp-tasks.md)。实际宿主安装、新注册、连续流程及独立 L3 未验。G-01～10 OPEN；NO-GO。
 
-**G-05 专项 FROZEN、A-03 BLOCKED；Gate OPEN。** [安装器证据](product/linux-desktop-installer-v01.md) 99d67a6a 8/8 CI，具名图形 VM/真实系统授权及生命周期 NOT RUN。**PF-01/02 限定开发 DONE，PF 2/8。** PF-02 350113f4 16/16；最终 1c7b7768 5/5、[联合 #47628437515](https://github.com/kunlong-luo/lanveriq/actions/runs/47628437515) 三 jobs SUCCESS：真实 CLI/GPUI 连续启停、重启/取消、精确 ACK、凭据过期/吊销、Web 在线/延迟/离线（真实服务端时间、原回执不变）及退出清除 PASS。真实独立宿主/安装/生产联网 NOT RUN。下一任务 PF-03 TODO，按[ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 独立授权后开始；不重开 PF-01/02。Gate 0/10。
+**G-05 专项 FROZEN、A-03 BLOCKED；Gate OPEN。** [安装器证据](product/linux-desktop-installer-v01.md) 99d67a6a 8/8 CI，具名图形 VM/真实系统授权及生命周期 NOT RUN。**PF-01/02 限定开发 DONE，PF 2/8。** PF-02 350113f4 16/16；最终 1c7b7768 5/5、[联合 #47628437515](https://github.com/kunlong-luo/lanveriq/actions/runs/47628437515) 三 jobs SUCCESS：真实 CLI/GPUI 连续启停、重启/取消、精确 ACK、凭据过期/吊销、Web 在线/延迟/离线（真实服务端时间、原回执不变）及退出清除 PASS。真实独立宿主/安装/生产联网 NOT RUN。PF-03 已获独立授权并 IN PROGRESS，按[ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 完成限定资产清单；首轮候选 CI PENDING，不重开 PF-01/02。Gate 0/10。
 
 **PF-01 限定开发结项（2026-12-06）：** 0e3c4c75 6/6、a168ccbe 6/6、cab54425 [PG18六动作/JUnit](https://github.com/kunlong-luo/lanveriq/actions/runs/47599169342) 5/5（root/transport替换）；维护者d04dcb50 V35迁移PASS。Web 7e04ebb6 8/8、GPUI c30aa29f 13/13、Server be2f4b91 9/9。6d964ffa 6/6（[原生完整CI](https://github.com/kunlong-luo/lanveriq/actions/runs/47610594089)）；修复版7ad6fa3e [联合#47611656722](https://github.com/kunlong-luo/lanveriq/actions/runs/47611656722) SUCCESS：同身份签发/配对/审核登记、普通GPUI导入拒绝/取消/批准、合成连续激活、重启历史及清理PASS。79102625文档4/4。首轮#47607368206 FAIL、固定N2安全STOP见[历史](https://github.com/kunlong-luo/lanveriq/blob/791026251cb33bc7f530e63b3e2ffc68db95eb1b/docs/CURRENT_STATUS.md)。按批准分层标准DONE，真实独立保管/OS/DB/PKI/transport/普通独立四端/关闭恢复NOT RUN，归[既有门禁](planning/release-gap-register.md)。原DB/Redis/Agent/PKI未改，不重跑N2/V35。PF-01 历史证据保留。
 
-**工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 73/100（性能 3/10），同口径 71→73；V1 71/100、V2.0 70/100 固定留档。PF 2/8（PF-01/02 限定 DONE），PF-03 TODO；阶段目标85/100、性能6/10，按实际证据复评；Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
+**工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 73/100（性能 3/10），同口径 71→73；V1 71/100、V2.0 70/100 固定留档。PF 2/8（PF-01/02 限定 DONE），PF-03 IN PROGRESS；阶段目标85/100、性能6/10，按实际证据复评；Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
 
 **工程配置维护（2026-12-03）：** dev/test/prod（prod 拒绝启动）、显式 mTLS profile；40f2f4ee 8/8 CI SUCCESS，45853ec2 配置元数据检查经同源码 b00450ce 单元 #47030501060 SUCCESS。Gradle、Actuator、HikariCP、查询预算及历史失败见[工程标准](development/standards.md)；生产容量/依赖独立审信未验。
 

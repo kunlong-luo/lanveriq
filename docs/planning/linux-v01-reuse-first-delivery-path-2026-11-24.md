@@ -66,7 +66,7 @@
 | --- | --- | --- | --- | --- |
 | PF-01 | 安全设备注册工作流：Web 管理员发起、GPUI 配对/CSR、服务端审核/激活状态 | MVP-10/13/16 | 正式四端入口及签发/配对/审核/登记/激活/关闭六动作可信约束不变；复用同范围 L1/L2 PG18 正负测、Web/Agent/GPUI 回归，现有 native 同身份合成联合里程碑实际 SUCCESS（取消、拒绝、导入、激活、重启、清理按工作流真实范围）。真实独立运行/审批/PKI/普通独立模式全链及关闭转既有 G-03/04/06/08/09 安全验收，仍为 NOT RUN；限定开发 DONE 非实际独立信任/发行批准 | DONE（2026-12-06 限定开发；6d964ffa 6/6、7ad6fa3e #47611656722 SUCCESS；#47607368206 FAIL 保留；独立验收 NOT RUN） |
 | PF-02 | Agent 可控运行与健康心跳：配置、状态、显式开始/停止 | PF-01、MVP-15 | 复用 runtime、heartbeat_runtime/schedule、SQLite 与 epoch；隔离受控连续运行、重启、取消、过期/吊销 fail-closed；GUI 状态真实；安装与启动/自启/联网授权仍分离 | DONE（2026-12-06 限定开发；350113f4 16/16、1c7b7768 5/5、#47628437515 三 jobs SUCCESS；真实独立宿主/发行 NOT RUN） |
-| PF-03 | 完整资产清单：OS/CPU/RAM/磁盘/网卡、时间与来源覆盖 | PF-02、MVP-14 | 逐字段比对 PRD 与实际支持，复用 inventory_platform/store/transport 与 JPA；合成字段采集/上传/详情、未知/不支持/拒绝态、修订去重；敏感标识默认关闭，不新开真实采集 | TODO |
+| PF-03 | 完整资产清单：OS/CPU/RAM/磁盘/网卡、时间与来源覆盖 | PF-02、MVP-14 | 逐字段比对 PRD 与实际支持，复用 inventory_platform/store/transport 与 JPA；合成字段采集/上传/详情、未知/不支持/拒绝态、修订去重；敏感标识默认关闭，不新开真实采集 | IN PROGRESS（2026-12-06；前置已核实，首轮源码候选 CI PENDING） |
 | PF-04 | 队列、断网、恢复及明确数据缺口 | PF-02/03 | 复用 durable outbox、严格 ACK、已有 WAL/断网 L2；隔离有界队列、重复/迟到/冲突、背压与明确 gap 展示；禁止开启产品默认自动恢复 | TODO |
 | PF-05 | Monitoring Center 和设备详情完整业务体验 | PF-02～04 | 复用 MonitoringOverview/Directory service、Web 设计系统；真实隔离 REST/WSS 授权、断开重连 REST 重同步、在线/过期/离线、队列和覆盖；跨组订阅/详情拒绝；不伪造推送或监控数据 | TODO |
 | PF-06 | 管理员日常设备管理、组/权限、撤销、诊断与审计 | PF-01/05 | 复用 AdminScope、DeviceRevocationService、session/audit；核对现有 UI/API 缺口，隔离有权操作、越权/CSRF/Origin/撤销后接入拒绝及事务审计；不赋生产 MFA/管理员权限 | TODO |
@@ -90,7 +90,7 @@
 
 **执行与证据纪律：** 一个检查点以实际产品模块的成组可审查提交和必要安全负测为目标，而不是每个小发现都重新规划、重新验收。测试复用以代码/依赖/配置/信任/范围未变为前提，任何相关变化都补测，必需失败必须修复；昂贵联合验收集中于里程碑，不禁用既有必需自动测试。每个有意义的功能交付及结项更新现有权威文档，事实变化及时同步；当前交接覆盖更新、用固定 SHA/CI 链接追溯历史，保留所有失败、审批与未运行项。不新增重复日志文档、任务账本、工具工程或路径；文档提交和原型通过不增加工程评分。
 
-**安全硬边界不变：** PF-01/02 限定开发 DONE，PF-03 TODO，G-05 FROZEN，生产/正式发行 OFF。保护本机唯一已迁移 V35 PostgreSQL、既有 Redis、设备身份及 PKI；不得重复迁移，任何新增迁移执行、实际权限授予、真实 CA 签发、设备注册、信任变更及写入验收仍须原独立批准。不得要求通过降低安全约束换取阶段 DONE。
+**安全硬边界不变：** PF-01/02 限定开发 DONE，PF-03 IN PROGRESS，G-05 FROZEN，生产/正式发行 OFF。保护本机唯一已迁移 V35 PostgreSQL、既有 Redis、设备身份及 PKI；不得重复迁移，任何新增迁移执行、实际权限授予、真实 CA 签发、设备注册、信任变更及写入验收仍须原独立批准。不得要求通过降低安全约束换取阶段 DONE。
 
 ### 单任务协议与范围
 
@@ -115,6 +115,9 @@
 **2026-12-05 维护者批准评分 V2：** [唯一评分权威](project-scorecard.md) 改为八维工程质量自评，首次证据基线 b12169c9、70/100；此前所有 71/100 记录均为历史 V1，保留原值及固定 SHA，不比较跨版差值。PF-01 检查点 1 已通过、2 实施中，PF 0/8、G-01～10 OPEN（Gate 0/10）。每个正式检查点退出及实质证据变化复评受影响子项，按固定权重记新增/失效证据、缺口及旧→新，不以通过数、文档/提交数或未测目标加分。性能缺口随现有 PF 分工处理，不增加检查点、不提前 PF-02、不恢复 G-05；评分不更改原 DoD、独立信任、真实本机授权或正式发行条件。
 
 ### 当前交接（覆盖更新，不累积日志）
+
+**2026-12-06 PF-03 当前交接（维护者本轮授权）：** [固定 PF-02 结项基线 869f1885](https://github.com/kunlong-luo/lanveriq/blob/869f1885f17196ecee1919fcf54eae2fe7461fb6/docs/planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。已通过 GitHub 实际 API 核实 1c7b7768 五项 push SUCCESS、#47628437515 三 jobs SUCCESS，不重复验收。FR-17/18 字段复核：typed inventory、SQLite 语义摘要/修订、V8 JPA、全量显式 adapter 已存在；正式 Web 白名单只展示 OS/CPU/RAM，磁盘/网卡/采集来源、时间与覆盖状态仍需补齐；不把既有最小采集当完整资产。首轮产品候选在 inventory.rs 限制原始 NIC/address 工作量、原地排序/冲突检查/去重及增加排列、IPv6 别名、冲突、边界负测；无新目录/依赖/迁移。源码复杂度 O(A log A) 排序 + O(A) 线性扫描，不再构建额外地址集合，实测未执行。当前无本机构建环境，精确 SHA CI PENDING，73/100、性能3/10 不变。下一步在通过 Agent CI 后继续完整授权合成采集/上传/服务端限定字段/详情，确保来源与时间、未知/不支持/拒绝、修订不变及敏感默认关闭；复用现有 L2 与性能方法，实际测量后复评；不进入 PF-04，不修改本机 PG18/Redis/身份/PKI，G-05 FROZEN、生产/发行 OFF。
+
 
 - 2026-12-02 PF-01：[上一版固定交接 82735f1e](https://github.com/kunlong-luo/lanveriq/blob/82735f1ef771f78f5b35b88ee94eec2670b80846/docs/planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 保留全部历史 SHA、失败、取消与 NOT RUN；3aff72a8/0ace43e3 native joint、26c0ff78 intent-only core、12988956 canonical token core、395becd7 core/custody SUCCESS。旧 Rustfmt、E0603、取消及 Polkit FAIL 不抹除。
 - [abd0566f actual returned joint #46839339224](https://github.com/kunlong-luo/lanveriq/actions/runs/46839339224) job 143317378765 SUCCESS，原日志核实实际 Chromium 登录、GPUI 连续三次显式动作、Rust 配对/审核导入/激活、原身份重启、exact ACK、重复拒绝与登出；该 SHA 实际回传字节经父端核验后供应 Rust stdin。browser #46839339271、core #46839339289、native #46839339183、Server/docs/Next/RD-2/preview SUCCESS。不是普通产品入口或 L3。

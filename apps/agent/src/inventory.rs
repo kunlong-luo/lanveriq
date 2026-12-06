@@ -3,13 +3,16 @@
 //! A later approved sysinfo/os_info/network-interface adapter may supply
 //! these types AFTER Cargo.lock is resolved and cross-platform CI passes.
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::net::IpAddr;
 use thiserror::Error;
 use uuid::Uuid;
 
 const MAX_INTERFACES: usize = 32;
 const MAX_ADDRESSES_PER_INTERFACE: usize = 16;
+// Bound provider rows and raw addresses before normalization or merging.
+const MAX_RAW_INTERFACE_ROWS: usize = MAX_INTERFACES * (MAX_ADDRESSES_PER_INTERFACE + 1);
+const MAX_RAW_ADDRESSES: usize = MAX_RAW_INTERFACE_ROWS * MAX_ADDRESSES_PER_INTERFACE;
 const MAX_VOLUMES: usize = 64;
 const MAX_CAPABILITIES: usize = 16;
 const MAX_SNAPSHOT_BYTES: usize = 128 * 1024;
@@ -176,7 +179,7 @@ impl InventorySnapshot {
         ] {
             optional(value, limit)?;
         }
-        if raw.interfaces.len() > MAX_INTERFACES * (MAX_ADDRESSES_PER_INTERFACE + 1)
+        if raw.interfaces.len() > MAX_RAW_INTERFACE_ROWS
             || raw.volumes.len() > MAX_VOLUMES
             || raw.capabilities.len() > MAX_CAPABILITIES
         {
@@ -186,7 +189,12 @@ impl InventorySnapshot {
         // network-interface APIs can return a separate row for every IP on a
         // NIC. Merge by stable provider-supplied key, not by mutable MAC/IP.
         let mut interfaces: BTreeMap<String, NetworkInterface> = BTreeMap::new();
+        let mut raw_address_count = 0usize;
         for mut nic in raw.interfaces {
+            raw_address_count = raw_address_count
+                .checked_add(nic.addresses.len())
+                .filter(|count| *count <= MAX_RAW_ADDRESSES)
+                .ok_or(InventoryError::TooLarge)?;
             key(&nic.key)?;
             required(&nic.name, 128)?;
             optional(&nic.kind, 32)?;
@@ -244,25 +252,21 @@ impl InventorySnapshot {
             return Err(InventoryError::TooLarge);
         }
         for nic in interfaces.values_mut() {
-            nic.addresses.sort_by(|a, b| {
+            // Canonical addresses have one validated family per IP. Equal
+            // keys are adjacent after sorting; reject differing scope before
+            // collapsing exact duplicates. No second tree or sort allocation.
+            nic.addresses.sort_unstable_by(|a, b| {
                 (&a.family, &a.ip, a.prefix_length).cmp(&(&b.family, &b.ip, b.prefix_length))
             });
-            let unique: BTreeSet<_> = nic
-                .addresses
-                .iter()
-                .map(|a| (a.ip.as_str(), a.prefix_length))
-                .collect();
-            if unique.len() != nic.addresses.len() {
-                if nic.addresses.windows(2).any(|items| {
-                    items[0].ip == items[1].ip
-                        && items[0].prefix_length == items[1].prefix_length
-                        && items[0].scope != items[1].scope
-                }) {
-                    return Err(InventoryError::Conflict);
-                }
-                nic.addresses
-                    .dedup_by(|a, b| a.ip == b.ip && a.prefix_length == b.prefix_length);
+            if nic.addresses.windows(2).any(|items| {
+                items[0].ip == items[1].ip
+                    && items[0].prefix_length == items[1].prefix_length
+                    && items[0].scope != items[1].scope
+            }) {
+                return Err(InventoryError::Conflict);
             }
+            nic.addresses
+                .dedup_by(|a, b| a.ip == b.ip && a.prefix_length == b.prefix_length);
             if nic.addresses.len() > MAX_ADDRESSES_PER_INTERFACE {
                 return Err(InventoryError::TooLarge);
             }
@@ -448,6 +452,39 @@ mod tests {
         assert!(json.get("user").is_none());
         assert!(json.get("machine_id").is_none());
         assert!(json.get("wifi_ssid").is_none());
+    }
+
+    #[test]
+    fn duplicate_canonical_addresses_are_order_independent_and_conflicts_fail_closed() {
+        let mut item = raw();
+        let mut duplicate = item.interfaces[1].addresses[0].clone();
+        duplicate.ip = "2001:0db8:0:0:0:0:0:1".into();
+        item.interfaces[0].addresses.push(duplicate.clone());
+        let expected = snapshot(item.clone()).unwrap().interfaces;
+        assert_eq!(expected[0].addresses.len(), 2);
+        item.interfaces.reverse();
+        for nic in &mut item.interfaces {
+            nic.addresses.reverse();
+        }
+        assert_eq!(snapshot(item.clone()).unwrap().interfaces, expected);
+
+        duplicate.scope = Some("unknown".into());
+        item.interfaces[0].addresses.push(duplicate);
+        assert_eq!(snapshot(item), Err(InventoryError::Conflict));
+    }
+
+    #[test]
+    fn raw_duplicate_addresses_are_bounded_before_normalization() {
+        let mut item = raw();
+        item.interfaces.truncate(1);
+        let address = item.interfaces[0].addresses[0].clone();
+        item.interfaces[0].addresses = vec![address.clone(); MAX_RAW_ADDRESSES];
+        assert_eq!(
+            snapshot(item.clone()).unwrap().interfaces[0].addresses.len(),
+            1
+        );
+        item.interfaces[0].addresses.push(address);
+        assert_eq!(snapshot(item), Err(InventoryError::TooLarge));
     }
 
     #[test]
