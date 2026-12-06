@@ -237,6 +237,105 @@ class PostgreSqlDeviceDirectoryIT {
         assertNull(directory.find(first).orElseThrow().inventory().operational());
     }
 
+    private long networkReadAuditCount() {
+        return ((Number) manager.createNativeQuery("""
+                SELECT count(*) FROM admin_access_log
+                WHERE principal_id=:actor AND resource_id=:device
+                  AND action='device.inventory.network.read' AND outcome='allowed'
+                """).setParameter("actor", scopedAdmin).setParameter("device", first)
+                .getSingleResult()).longValue();
+    }
+
+    @Test
+    void restrictedNetworkReadRequiresLiveGrantAndCommittedMetadataAudit() {
+        assertTrue(directory.findNetwork(first).isEmpty());
+        assertTrue(directory.findNetwork(outsider).isEmpty());
+        assertTrue(directory.findNetwork(second).isEmpty());
+        assertEquals(0L, networkReadAuditCount());
+
+        var tx = new TransactionTemplate(managerTx);
+        tx.executeWithoutResult(ignored -> {
+            manager.createNativeQuery("""
+                    INSERT INTO user_data_grants(user_id,device_group_id,classification,granted_by)
+                    SELECT :actor,group_id,'internal_operational',:actor FROM devices WHERE id=:device
+                    """).setParameter("actor", scopedAdmin).setParameter("device", first)
+                    .executeUpdate();
+            manager.createNativeQuery("""
+                    INSERT INTO device_inventory_addresses(device_id,interface_key,ip,prefix_length,family,scope)
+                    VALUES(:device,'eth0',CAST('2001:db8::41' AS inet),64,'ipv6','global')
+                    """).setParameter("device", first).executeUpdate();
+        });
+        var detail = directory.findNetwork(first).orElseThrow();
+        assertEquals(first, detail.deviceId());
+        assertEquals("1", detail.revision());
+        assertEquals("agent_reported", detail.source());
+        assertNotNull(detail.observedAt());
+        assertNotNull(detail.receivedAt());
+        var nic = detail.interfaces().getFirst();
+        assertEquals("eth0", nic.key());
+        assertEquals("02:00:00:00:00:01", nic.macAddress());
+        assertEquals(Set.of("192.0.2.41", "2001:db8::41"),
+                nic.addresses().stream().map(DeviceDirectoryEntry.NetworkAddressDetail::ip)
+                        .collect(java.util.stream.Collectors.toSet()));
+        assertFalse(detail.toString().contains("192.0.2.41"));
+        assertFalse(nic.toString().contains("02:00:00:00:00:01"));
+        assertEquals(1L, networkReadAuditCount());
+        assertTrue(directory.findNetwork(outsider).isEmpty());
+        assertTrue(directory.findNetwork(second).isEmpty());
+
+        // A BEFORE INSERT trigger that suppresses the audit must never yield
+        // raw data, even though the role and category grant are both valid.
+        tx.executeWithoutResult(ignored -> {
+            manager.createNativeQuery("""
+                    CREATE FUNCTION synthetic_network_audit_suppress()
+                    RETURNS trigger LANGUAGE plpgsql AS $
+                    BEGIN
+                      IF NEW.action='device.inventory.network.read' THEN RETURN NULL; END IF;
+                      RETURN NEW;
+                    END
+                    $
+                    """).executeUpdate();
+            manager.createNativeQuery("""
+                    CREATE TRIGGER synthetic_network_audit_suppress
+                    BEFORE INSERT ON admin_access_log FOR EACH ROW
+                    EXECUTE FUNCTION synthetic_network_audit_suppress()
+                    """).executeUpdate();
+        });
+        try {
+            assertTrue(directory.findNetwork(first).isEmpty());
+            assertEquals(1L, networkReadAuditCount());
+        } finally {
+            tx.executeWithoutResult(ignored -> {
+                manager.createNativeQuery("""
+                        DROP TRIGGER synthetic_network_audit_suppress ON admin_access_log
+                        """).executeUpdate();
+                manager.createNativeQuery("DROP FUNCTION synthetic_network_audit_suppress()")
+                        .executeUpdate();
+            });
+        }
+
+        tx.executeWithoutResult(ignored -> manager.createNativeQuery("""
+                DELETE FROM user_role_scopes
+                WHERE user_id=:actor AND role_id=(SELECT id FROM roles WHERE code='it_operator')
+                """).setParameter("actor", scopedAdmin).executeUpdate());
+        // The remaining health role plus category grant is insufficient.
+        assertTrue(directory.find(first).isPresent());
+        assertTrue(directory.findNetwork(first).isEmpty());
+        tx.executeWithoutResult(ignored -> {
+            manager.createNativeQuery("""
+                    INSERT INTO user_role_scopes(user_id,role_id,device_group_id)
+                    SELECT :actor,r.id,d.group_id FROM roles r CROSS JOIN devices d
+                    WHERE r.code='it_operator' AND d.id=:device
+                    """).setParameter("actor", scopedAdmin).setParameter("device", first)
+                    .executeUpdate();
+            manager.createNativeQuery("""
+                    UPDATE user_data_grants SET revoked_at=clock_timestamp() WHERE user_id=:actor
+                    """).setParameter("actor", scopedAdmin).executeUpdate();
+        });
+        assertTrue(directory.findNetwork(first).isEmpty());
+        assertEquals(1L, networkReadAuditCount());
+    }
+
     @Test
     @org.junit.jupiter.api.Timeout(20)
     void transactionLocalStatementTimeoutRollsBackAndDoesNotLeak() {

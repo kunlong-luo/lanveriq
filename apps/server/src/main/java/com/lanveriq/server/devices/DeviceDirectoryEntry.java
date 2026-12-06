@@ -86,4 +86,55 @@ public record DeviceDirectoryEntry(
             @JsonProperty("link_state") String linkState,
             @JsonProperty("is_virtual") Boolean virtual,
             @JsonProperty("address_count") Integer addressCount) {}
+
+    /**
+     * Separate restricted read model; never a field of DeviceDirectoryEntry.
+     * No implicit serialization through the existing health controller.
+     * Do not include sensitive values in generated record toString output.
+     */
+    public record NetworkDetail(
+            @JsonProperty("device_id") UUID deviceId,
+            String revision, String source,
+            @JsonProperty("observed_at") String observedAt,
+            @JsonProperty("received_at") String receivedAt,
+            @JsonProperty("network_state") String networkState,
+            List<NetworkInterfaceDetail> interfaces) {
+        public NetworkDetail {
+            interfaces = List.copyOf(interfaces);
+            if (interfaces.size() > 32) {
+                throw new IllegalArgumentException("Invalid network projection bounds");
+            }
+        }
+
+        @Override
+        public String toString() {
+            return "NetworkDetail[restricted]";
+        }
+    }
+
+    public record NetworkInterfaceDetail(
+            String key, String name,
+            @JsonProperty("mac_address") String macAddress,
+            List<NetworkAddressDetail> addresses) {
+        public NetworkInterfaceDetail {
+            addresses = List.copyOf(addresses);
+            if (addresses.size() > 16) {
+                throw new IllegalArgumentException("Invalid address projection bounds");
+            }
+        }
+
+        @Override
+        public String toString() {
+            return "NetworkInterfaceDetail[restricted]";
+        }
+    }
+
+    public record NetworkAddressDetail(String ip,
+            @JsonProperty("prefix_length") int prefixLength,
+            String family, String scope) {
+        @Override
+        public String toString() {
+            return "NetworkAddressDetail[restricted]";
+        }
+    }
 }

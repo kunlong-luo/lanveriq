@@ -16,7 +16,8 @@ import tools.jackson.databind.json.JsonMapper;
  * Single-statement scope-filtered projections. EXISTS avoids duplicates for
  * administrators with multiple roles in the same device group. List queries
  * never read network or volume tables. Detail uses a separate category check;
- * raw IP/MAC, credentials and source events are never selected.
+ * ordinary list/detail never select raw IP/MAC, credentials or source events.
+ * The separate explicit network read requires its own audit before returning.
  *
  * This is not a REST endpoint. Session/CSRF/Host/TLS gates remain separate.
  */
@@ -115,6 +116,67 @@ class JpaDeviceDirectoryRepository implements DeviceDirectoryRepository {
             ) AS text) END
             """;
 
+    // Materialize the exact visible revision and current authorization once.
+    // The data-modifying CTE and final SELECT share one PostgreSQL snapshot.
+    // No grant => no audit row and no restricted result. If a trigger
+    // suppresses the audit insert, the RETURNING join also returns no data.
+    // Failed JSON mapping/transaction commits must not release a response.
+    private static final String AUDITED_NETWORK_QUERY = """
+            WITH allowed AS MATERIALIZED (
+                SELECT d.id, d.group_id, i.inventory_revision, i.observed_at,
+                       i.received_at, i.capabilities_json
+                FROM devices d
+                JOIN device_inventory_current i ON i.device_id=d.id
+                WHERE d.id=:device_id AND EXISTS (
+                    SELECT 1 FROM users u
+                    JOIN user_role_scopes s ON s.user_id=u.id
+                    JOIN roles r ON r.id=s.role_id
+                    JOIN user_data_grants g ON g.user_id=u.id AND g.device_group_id=d.group_id
+                    WHERE u.id=:admin_id AND u.disabled_at IS NULL
+                      AND s.device_group_id=d.group_id AND r.code IN (:network_roles)
+                      AND g.classification='internal_operational' AND g.revoked_at IS NULL
+                )
+            ), audited AS (
+                INSERT INTO admin_access_log(principal_id,resource_id,device_group_id,action,outcome)
+                SELECT :admin_id,id,group_id,'device.inventory.network.read','allowed'
+                FROM allowed
+                RETURNING principal_id,resource_id,device_group_id,action,outcome
+            )
+            SELECT CAST(jsonb_build_object(
+                'device_id', a.id,
+                'revision', CAST(a.inventory_revision AS text),
+                'source', 'agent_reported',
+                'observed_at', to_char(a.observed_at AT TIME ZONE 'UTC',
+                    'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+                'received_at', to_char(a.received_at AT TIME ZONE 'UTC',
+                    'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+                'network_state', a.capabilities_json ->> 'network_interfaces',
+                'interfaces', COALESCE((
+                    SELECT jsonb_agg(jsonb_build_object(
+                        'key', n.interface_key, 'name', n.interface_name,
+                        'mac_address', n.mac_address,
+                        'addresses', COALESCE((
+                            SELECT jsonb_agg(jsonb_build_object(
+                                'ip', host(ip), 'prefix_length', prefix_length,
+                                'family', family, 'scope', scope
+                            ) ORDER BY ip,prefix_length)
+                            FROM (SELECT ip,prefix_length,family,scope
+                                FROM device_inventory_addresses
+                                WHERE device_id=a.id AND interface_key=n.interface_key
+                                ORDER BY ip,prefix_length LIMIT 17) AS addresses
+                        ), CAST('[]' AS jsonb))
+                    ) ORDER BY n.interface_key)
+                    FROM (SELECT interface_key,interface_name,mac_address
+                        FROM device_inventory_interfaces WHERE device_id=a.id
+                        ORDER BY interface_key LIMIT 33) AS n
+                ), CAST('[]' AS jsonb))
+            ) AS text)
+            FROM allowed a JOIN audited r
+              ON r.resource_id=a.id AND r.device_group_id=a.group_id
+            WHERE r.principal_id=:admin_id AND r.action='device.inventory.network.read'
+              AND r.outcome='allowed'
+            """;
+
     private final EntityManager manager;
 
     JpaDeviceDirectoryRepository(EntityManager manager) {
@@ -177,6 +239,26 @@ class JpaDeviceDirectoryRepository implements DeviceDirectoryRepository {
             throw new IllegalStateException("Non-unique canonical device");
         }
         return Optional.of(mapDetail((Object[]) rows.getFirst()));
+    }
+
+    @Override
+    public Optional<DeviceDirectoryEntry.NetworkDetail> findNetwork(
+            UUID authenticatedAdminId, UUID deviceId) {
+        Objects.requireNonNull(authenticatedAdminId);
+        Objects.requireNonNull(deviceId);
+        var rows = manager.createNativeQuery(AUDITED_NETWORK_QUERY)
+                .setParameter("admin_id", authenticatedAdminId)
+                .setParameter("device_id", deviceId)
+                .setParameter("network_roles", AdminAction.VIEW_NETWORK.allowedRoleCodes())
+                .getResultList();
+        if (rows.isEmpty()) {
+            return Optional.empty();
+        }
+        if (rows.size() != 1) {
+            throw new IllegalStateException("Non-unique audited network projection");
+        }
+        return Optional.of(ASSET_JSON.readValue((String) rows.getFirst(),
+                DeviceDirectoryEntry.NetworkDetail.class));
     }
 
     private static void scope(Query query, UUID actor) {

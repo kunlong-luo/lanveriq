@@ -117,6 +117,22 @@ class DeviceDirectoryServiceTest {
     }
 
     @Test
+    void restrictedNetworkReadRequiresEnabledPrincipalAndCanonicalDevice() {
+        assertThrows(AccessDeniedException.class, () -> service.findNetwork(device1));
+        login(false);
+        assertThrows(AccessDeniedException.class, () -> service.findNetwork(device1));
+        login(true);
+        assertThrows(IllegalArgumentException.class, () -> service.findNetwork(null));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.findNetwork(new UUID(0, 0)));
+        verify(repo, never()).findNetwork(Mockito.any(), Mockito.any());
+        when(repo.findNetwork(adminId, device1)).thenReturn(Optional.empty());
+        assertTrue(service.findNetwork(device1).isEmpty());
+        verify(repo).findNetwork(adminId, device1);
+        verify(repo, never()).find(Mockito.any(), Mockito.any());
+    }
+
+    @Test
     void limitsAndMalformedIdentifiersFailBeforeDatabase() {
         login(true);
         assertThrows(IllegalArgumentException.class, () -> service.list(null, 0));

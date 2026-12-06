@@ -17,4 +17,8 @@ interface DeviceDirectoryRepository {
     }
 
     Optional<DeviceDirectoryEntry> find(UUID authenticatedAdminId, UUID deviceId);
+
+    /** Explicit audited read only; not used by list or ordinary detail. */
+    Optional<DeviceDirectoryEntry.NetworkDetail> findNetwork(
+            UUID authenticatedAdminId, UUID deviceId);
 }

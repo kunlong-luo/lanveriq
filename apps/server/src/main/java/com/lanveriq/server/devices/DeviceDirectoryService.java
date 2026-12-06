@@ -57,6 +57,20 @@ public class DeviceDirectoryService {
         return repository.find(requireAdmin(), deviceId);
     }
 
+    /**
+     * Restricted network read. A successful result depends on the committed
+     * metadata-only audit in the same transaction. No HTTP route calls this yet.
+     * A separate transaction prevents a later caller rollback from erasing
+     * an audit after restricted data has already been returned.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public Optional<DeviceDirectoryEntry.NetworkDetail> findNetwork(UUID deviceId) {
+        if (deviceId == null || deviceId.equals(new UUID(0, 0))) {
+            throw new IllegalArgumentException("Canonical device ID required");
+        }
+        return repository.findNetwork(requireAdmin(), deviceId);
+    }
+
     static UUID requireAdmin() {
         var auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated()

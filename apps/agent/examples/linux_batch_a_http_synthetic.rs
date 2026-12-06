@@ -752,7 +752,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     {
                         return Err("PF-03 permutation changed exact pending revision".into());
                     }
-                    println!("PASS: fixed synthetic full asset permutation retains exact revision.");
+                    println!(
+                        "PASS: fixed synthetic full asset permutation retains exact revision."
+                    );
                 }
                 retry_store.close().await;
                 // No timer or automatic retry is installed by this test.
