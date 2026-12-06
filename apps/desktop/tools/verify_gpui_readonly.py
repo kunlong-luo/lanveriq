@@ -158,6 +158,20 @@ def validate(root=DESKTOP):
     main = (root / "src/main.rs").read_text()
     assert main.count("icon: Some(candidate_assets::window_icon()),") == 1
     assert 'if ordinary { inspect_local_enrollment_recovery_detailed() } else { (request_recovery_once(), None) }' in main
+    clear = main.split("fn clear_ordinary_enrollment(", 1)[1].split("fn start_pairing_input(", 1)[0]
+    for anchor in ("self.clear_prepared_handoff()", "self.recovery.invalidate()",
+                   "self.ordinary_prepare.invalidate()", "self.pairing.invalidate()",
+                   "self.ordinary_import.invalidate()", "self.ordinary_activation.invalidate()",
+                   "self.pairing_input.take()", "self.import_input.take()",
+                   "self.pairing_input_deadline = None", "self.import_deadline = None",
+                   "self.pairing_input_invalid = false"):
+        assert anchor in clear
+    assert clear.count('state.set_value("", window, cx)') == 2
+    assert "background_spawn" not in clear and ".begin()" not in clear
+    for button in ("recovery-clear", "prepare-cancel", "pairing-cancel",
+                   "ordinary-import-clear", "ordinary-activate-clear"):
+        callback = main.split('Button::new("' + button + '")', 1)[1].split("cx.notify();", 1)[0]
+        assert "this.clear_ordinary_enrollment(window, cx)" in callback, button
     assert main.count('this.recovery.prepare_blocked_recheck()') == 1
     recheck = main.split('Button::new("recovery-prepare-recheck")', 1)[1].split('.child(hint("处理阻塞后', 1)[0] if 'Button::new("recovery-prepare-recheck")' in main else ""
     for anchor in ('!this.ordinary_recovery', 'this.pairing != PairingState::Ready',

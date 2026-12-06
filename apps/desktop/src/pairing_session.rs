@@ -35,6 +35,11 @@ impl PairingState {
             _ => Self::Consumed,
         };
     }
+    /// Clear a dependent ordinary enrollment action without re-arming it.
+    /// A late worker result or stale consent must not revive the session.
+    pub fn invalidate(&mut self) {
+        if *self != Self::Unavailable { *self = Self::Consumed; }
+    }
     pub const fn label(self) -> &'static str {
         match self {
             Self::Unavailable => "普通启动 · 配对不可用",
@@ -145,6 +150,22 @@ mod tests {
         assert_eq!(Import.next_after(state), None);
     }
 
+    #[test]
+    fn invalidated_dependency_never_rearms_or_accepts_late_result() {
+        use PairingState::*;
+        for initial in [Unavailable, Ready, Consented, Running, Pending, Confirmed, Rejected, Unconfirmed, Consumed] {
+            let mut state = initial;
+            state.invalidate();
+            let expected = if initial == Unavailable { Unavailable } else { Consumed };
+            assert_eq!(state, expected);
+            state.consent(true);
+            assert!(!state.begin());
+            state.finish(Pending);
+            state.finish(Confirmed);
+            state.cancel();
+            assert_eq!(state, expected);
+        }
+    }
     #[test]
     fn ordinary_mode_and_withdrawn_consent_never_submit() {
         let mut offline = PairingState::new(false);

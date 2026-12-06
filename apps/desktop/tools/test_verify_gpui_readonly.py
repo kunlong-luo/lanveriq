@@ -35,6 +35,17 @@ class GPUIReadonlyTests(unittest.TestCase):
                 guard.validate(self.root)
             path.write_text(original)
 
+    def test_ordinary_cancellation_invalidates_dependent_actions_and_editors(self):
+        path = self.root / "src/main.rs"
+        original = path.read_text()
+        for old in ("self.ordinary_activation.invalidate();", "self.import_input.take()",
+                    "self.pairing_input_deadline = None;",
+                    "this.clear_ordinary_enrollment(window, cx);"):
+            self.mutate("src/main.rs", old, "/* cancellation removed */")
+            with self.assertRaises(AssertionError):
+                guard.validate(self.root)
+            path.write_text(original)
+
     def test_reviewed_source(self):
         self.assertIn("PASS", guard.validate(self.root))
 

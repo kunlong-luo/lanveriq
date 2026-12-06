@@ -130,6 +130,27 @@ impl Desktop {
         self.prepared_handoff = None;
     }
 
+    // Clear the entire ordinary UI workflow, not the Agent's durable state.
+    // A worker already dispatched may still finish; its consumed state rejects
+    // the late reply. A new observation requires a fresh desktop session.
+    fn clear_ordinary_enrollment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.clear_prepared_handoff();
+        self.recovery.invalidate();
+        self.ordinary_prepare.invalidate();
+        self.pairing.invalidate();
+        self.ordinary_import.invalidate();
+        self.ordinary_activation.invalidate();
+        if let Some(input) = self.pairing_input.take() {
+            input.update(cx, |state, cx| state.set_value("", window, cx));
+        }
+        if let Some(input) = self.import_input.take() {
+            input.update(cx, |state, cx| state.set_value("", window, cx));
+        }
+        self.pairing_input_deadline = None;
+        self.import_deadline = None;
+        self.pairing_input_invalid = false;
+    }
+
     // Start the bounded masked editor only when its session is eligible.
     // Ordinary pairing calls this after explicit consent; the isolated
     // input lifecycle retains its original page-entry test behavior.
@@ -454,9 +475,13 @@ impl Render for Desktop {
                         })))
                     .child(Button::new("recovery-clear").label("取消或清除结果")
                         .disabled(!recovery.can_cancel())
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.clear_prepared_handoff();
-                            this.recovery.cancel();
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            if this.ordinary_recovery && matches!(this.recovery, RecoveryView::Observed(_)) {
+                                this.clear_ordinary_enrollment(window, cx);
+                            } else {
+                                this.clear_prepared_handoff();
+                                this.recovery.cancel();
+                            }
                             cx.notify();
                         }))))
                 .when(self.ordinary_recovery && matches!(recovery, RecoveryView::Blocked(_)), |panel| {
@@ -480,6 +505,13 @@ impl Render for Desktop {
                         .child(hint("处理阻塞后可重新准备；必须再次勾选同意并点击核验，不会自动执行。", cx))
                 })
                 .child(hint("历史激活成功不是当前在线证明；未确认时保留原身份并请管理员核对。", cx))
+                .when(self.ordinary_recovery && recovery == RecoveryView::Consumed
+                    && self.ordinary_prepare == PairingState::Consumed
+                    && self.pairing == PairingState::Consumed
+                    && self.ordinary_import == PairingState::Consumed
+                    && self.ordinary_activation == PairingState::Consumed, |panel| {
+                        panel.child(hint("本次注册界面会话已结束。已提交的事务可能仍完成；请核对服务器与原身份，再重新打开客户端进行只读核验。不自动重试。", cx))
+                    })
                 .when(self.ordinary_recovery, |panel| panel.child(hint("仅独立批准回环开发配对；正式联网注册与激活仍未开放，不自动安装 Agent 或信任材料。", cx))));
         }
         if page == Page::Enrollment && self.ordinary_recovery {
@@ -527,12 +559,11 @@ impl Render for Desktop {
                         })))
                     .child(Button::new("prepare-cancel").label("取消或清除结果")
                         .disabled(!prepare.can_cancel())
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            let previous = this.ordinary_prepare;
+                        .on_click(cx.listener(|this, _, window, cx| {
                             this.clear_prepared_handoff();
                             this.ordinary_prepare.cancel();
-                            if matches!(previous, PairingState::Running | PairingState::Confirmed) {
-                                this.recovery.invalidate();
+                            if this.ordinary_prepare == PairingState::Consumed {
+                                this.clear_ordinary_enrollment(window, cx);
                             }
                             cx.notify();
                         })))));
@@ -704,6 +735,9 @@ impl Render for Desktop {
                             } else { this.pairing.cancel(); }
                             this.pairing_input_deadline = None;
                             this.pairing_input_invalid = false;
+                            if this.ordinary_recovery && this.pairing == PairingState::Consumed {
+                                this.clear_ordinary_enrollment(window, cx);
+                            }
                             cx.notify();
                         }))))
                 .child(hint("提交后取消只清除界面结果，不撤销服务器事务。未确认时保留原密钥并请管理员核对，不自动重试。待审不代表激活。", cx)));
@@ -836,15 +870,7 @@ impl Render for Desktop {
                     .child(Button::new("ordinary-import-clear").label("取消或清除")
                         .disabled(self.import_input.is_none() && !state.can_cancel())
                         .on_click(cx.listener(|this, _, window, cx| {
-                            if let Some(input) = this.import_input.take() {
-                                input.update(cx, |state, cx| state.set_value("", window, cx));
-                            }
-                            this.import_deadline = None;
-                            this.ordinary_import = PairingState::Consumed;
-                            if this.recovery == RecoveryView::Observed(RecoveryStatus::ReviewedLeaf) {
-                                this.recovery.invalidate();
-                                this.ordinary_activation = PairingState::Consumed;
-                            }
+                            this.clear_ordinary_enrollment(window, cx);
                             cx.notify();
                         }))))
                 .child(hint("同意导入后 120 秒内提交一次。提交后取消仅清除界面结果，执行端可能已导入；保留原身份并核对，不自动重试、不激活。", cx)));
@@ -887,10 +913,10 @@ impl Render for Desktop {
                         })))
                     .child(Button::new("ordinary-activate-clear").label("取消或清除结果")
                         .disabled(!state.can_cancel())
-                        .on_click(cx.listener(|this, _, _, cx| {
+                        .on_click(cx.listener(|this, _, window, cx| {
                             this.ordinary_activation.cancel();
-                            if this.recovery == RecoveryView::Observed(RecoveryStatus::HistoricalAcceptance) {
-                                this.recovery.invalidate();
+                            if this.ordinary_activation == PairingState::Consumed {
+                                this.clear_ordinary_enrollment(window, cx);
                             }
                             cx.notify();
                         }))))

@@ -1,6 +1,6 @@
 # Lanveriq 当前状态 / Current status
 
-**LIVE-FACT · 2026-12-05 · `main` · v0.1 NOT RELEASE READY。** 本页只保留**目前有效的项目事实与下一步决策**；每次 CI 的详细失败、修复、确切命令留在[有日期的验收报告](README.md)和 [GitHub Actions](https://github.com/kunlong-luo/lanveriq/actions)，不在此反复追加整段历史。
+**LIVE-FACT · 2026-12-06 · `main` · v0.1 NOT RELEASE READY。** 本页只保留**目前有效的项目事实与下一步决策**；每次 CI 的详细失败、修复、确切命令留在[有日期的验收报告](README.md)和 [GitHub Actions](https://github.com/kunlong-luo/lanveriq/actions)，不在此反复追加整段历史。
 
 > **未获批准的生产能力全部关闭：** 生产联网、设备/员工采集、自动恢复、远控、官方 FIDO 来源提升信任和 CA 证书签发均为 **OFF**。目前无正式签名的一键 Agent 安装包、有效的用户端 root 安装 broker、获许可 Pop!_OS 24.04 COSMIC 实机 L3、管理员 WebAuthn MFA、生产 CA、独立外部 WORM/可信时间与法务/SRE 签收。**G-01–G-10 OPEN。**
 
@@ -32,7 +32,7 @@
 
 **2026-12-01 维护者批准：G-05 专项 FROZEN、发行 Gate OPEN；A-03 BLOCKED。** [冻结点与证据](product/linux-desktop-installer-v01.md)：功能 99d67a6a 八项 CI SUCCESS，原生 APT 锁内 OCI、GPUI 构建通过；具名图形 VM、真实管理员授权/完整系统锁/GPUI 生命周期 NOT RUN。**当前唯一任务 PF-01 安全设备注册开发闭环（BLOCKED，部分源码提交，尚未结项）**，见[现行产品任务账本](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF 0/8；仅隔离开发，不授权真实注册或发行。Gate 0/10。
 
-**PF-01 当前交接（2026-12-05）：** 检查点1 0e3c4c75 6/6；[a168ccbe](https://github.com/kunlong-luo/lanveriq/commit/a168ccbea9171797566d354c38f7ff2e747185a2) 6/6（受限认证/六动作L2）。维护者d04dcb50本机V35迁移PASS，非独立L3；保留现有DB/Redis/Agent/PKI及私有证据，不重跑。维护者报告sudo否定、静态初筛PASS，现场权属/ACL未确认，未停容器或修订UID；[固定历史](https://github.com/kunlong-luo/lanveriq/blob/748b2b6cfa619532f927844bc865cd66b94c3645/docs/CURRENT_STATUS.md)。维护者新批准：暂停本机维护路径（Server保持锁定未使用），仅将独立身份/信任及依赖验收放入可销毁专项隔离环境，不迁移项目。当前检查点2正式四端整合；独立审批发布/撤回、实际OS/transport/普通四端/关闭与恢复NOT RUN，PF-01 BLOCKED。现有写入门禁不变，详见[现行验收策略](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)；生产/发行OFF。
+**PF-01 当前交接（2026-12-06）：** 检查点1 0e3c4c75 6/6、a168ccbe 6/6（受限认证/六动作L2）。维护者d04dcb50本机V35迁移PASS（非独立L3），保留原DB/Redis/Agent/PKI，不重跑。主机维护暂停，部分Server账号锁定未用；[固定历史](https://github.com/kunlong-luo/lanveriq/blob/a06fe511cc7854e4c364974f6d054b5102cc7e10/docs/CURRENT_STATUS.md)。Web 7e04ebb6 8/8 SUCCESS（[Next](https://github.com/kunlong-luo/lanveriq/actions/runs/47529125921)、[browser TLS](https://github.com/kunlong-luo/lanveriq/actions/runs/47529125757)），独立登记前单叶材料校验；非独立四端联合。检查点2实施中；独立审批发布/撤回、实际OS/transport/普通四端/关闭与恢复NOT RUN，仅专项隔离验收，不迁移项目。[现行交接](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)，PF-01 BLOCKED、生产/发行OFF。
 
 **工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 71/100（性能 3/10）；V1 71/100、V2.0 70/100 固定留档，跨版本差值非工程增减。PF 0/8（PF-01 检查点 1 PASS、2 实施中）；Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
 
