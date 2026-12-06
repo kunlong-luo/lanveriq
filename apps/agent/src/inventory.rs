@@ -480,7 +480,9 @@ mod tests {
         let address = item.interfaces[0].addresses[0].clone();
         item.interfaces[0].addresses = vec![address.clone(); MAX_RAW_ADDRESSES];
         assert_eq!(
-            snapshot(item.clone()).unwrap().interfaces[0].addresses.len(),
+            snapshot(item.clone()).unwrap().interfaces[0]
+                .addresses
+                .len(),
             1
         );
         item.interfaces[0].addresses.push(address);
