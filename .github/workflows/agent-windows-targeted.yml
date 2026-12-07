@@ -13,6 +13,8 @@ on:
       - 'apps/agent/src/main.rs'
       - 'apps/agent/src/config.rs'
       - 'apps/agent/src/runtime.rs'
+      - 'apps/agent/src/store.rs'
+      - 'apps/agent/src/store_inventory_tests.rs'
       - 'apps/agent/src/lib.rs'
       - 'apps/agent/Cargo.toml'
       - 'apps/agent/Cargo.lock'

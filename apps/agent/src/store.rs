@@ -663,6 +663,7 @@ impl OutboxStore {
 
     /// Local preflight, after explicit owner consent and file custody checks.
     /// The read does not relax the separate idle-only heartbeat guard.
+    #[cfg(any(target_os = "linux", test))]
     pub(crate) async fn owner_queue_status(
         &self,
         device_id: Uuid,
