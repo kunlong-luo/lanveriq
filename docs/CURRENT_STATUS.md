@@ -34,9 +34,9 @@
 
 **PF-03 限定 DONE（2026-12-07）。** f0f959be 13/13 SUCCESS，[Batch A #47743209889](https://github.com/kunlong-luo/lanveriq/actions/runs/47743209889) 三 jobs 全通过，完整合成资产、来源/状态/修订去重、正式 HTTPS 受限 IP/MAC 显式审计/撤权、同管理域恢复 PASS；两组 PG18 读取实测共1620样本，非 HTTP 容量，见[性能证据](testing/strategy.md#performance)。真实 NIC/磁盘采集、独立 L3、生产容量 NOT RUN，不授新权限。PF-04 已授权，IN PROGRESS；G-05 FROZEN、生产/发行 OFF。
 
-**PF-04 IN PROGRESS：** dd430017 6/6；f8c2be1b Agent119/outbox8/Windows85/Clippy、RustSec、APT、custody、Polkit PASS；660f1035 [Broker #47787448840](https://github.com/kunlong-luo/lanveriq/actions/runs/47787448840) SUCCESS，60155251 文档4/4。GPUI #47786667501、[Batch A #47786667705](https://github.com/kunlong-luo/lanveriq/actions/runs/47786667705) 在途，性能日志尚不可读。同源补证候选 02976d21（未合入、未执行）已准备，先保留在途联合，终结后审核候选再集中验收。非空 GPUI/同源 Web 风险、720 样本仍待实证；评分不变。
+**PF-04 IN PROGRESS：** f8c2be1b Agent119/outbox8、Windows85/Clippy、RustSec、APT/custody/Polkit PASS；[Batch A #47786667705](https://github.com/kunlong-luo/lanveriq/actions/runs/47786667705) 三 jobs SUCCESS（真实 Agent/GPUI ACK/停止、PG18/Chromium、跨 runner 恢复）；720 个暖查询样本，满2048条 P99 0.514–0.541ms，见[性能证据](testing/strategy.md#performance)。660f1035 4/4、d907b4eb 4/4 SUCCESS。1a16f8ee 同源压力 GPUI 拒绝/远端收据/Web 缺口补证已合入，[Batch A #47789444195](https://github.com/kunlong-luo/lanveriq/actions/runs/47789444195) 待验；旧 GPUI #47786667501 release 构建在途。保留 idle-only、默认自动恢复 OFF。
 
-**工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 74/100（性能 3/10），同口径 71→73→74；V1 71/100、V2.0 70/100 固定留档。PF 3/8（PF-01～03 限定 DONE），PF-04 IN PROGRESS；阶段目标85/100、性能6/10，按实际证据复评；Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
+**工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 74.5/100（性能 3.5/10），同口径 71→73→74→74.5；V1 71/100、V2.0 70/100 固定留档。PF 3/8（PF-01～03 限定 DONE），PF-04 IN PROGRESS；阶段目标85/100、性能6/10，按实际证据复评；Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
 
 **工程配置维护（2026-12-03）：** dev/test/prod（prod 拒绝启动）、显式 mTLS profile；40f2f4ee 8/8 CI SUCCESS，45853ec2 配置元数据检查经同源码 b00450ce 单元 #47030501060 SUCCESS。Gradle、Actuator、HikariCP、查询预算及历史失败见[工程标准](development/standards.md)；生产容量/依赖独立审信未验。
 

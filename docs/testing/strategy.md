@@ -55,7 +55,7 @@ Do not conflate unit CI green with end-to-end, platform or security certificatio
 
 | Subitem | Max | Baseline | Evidence and full-credit boundary |
 | --- | ---: | ---: | --- |
-| Algorithms/data structures | 1.5 | 1 | Actual [inventory scheduling](../../apps/agent/src/inventory_schedule.rs): bounded exponential retry/jitter, debounce, persisted identity; [batch conflict handling](../../apps/server/src/main/java/com/lanveriq/server/events/JpaEventIngestionRepository.java) and [reconnect exact ACK L2 #45554279736](https://github.com/kunlong-luo/lanveriq/actions/runs/45554279736) SUCCESS. Remaining 0.5 requires representative cardinality, worst-case complexity and bounded queue/replay behavior measurements. |
+| Algorithms/data structures | 1.5 | 1.5 | Actual [inventory scheduling](../../apps/agent/src/inventory_schedule.rs): bounded exponential retry/jitter, debounce, persisted identity; [batch conflict handling](../../apps/server/src/main/java/com/lanveriq/server/events/JpaEventIngestionRepository.java) and [reconnect exact ACK L2 #45554279736](https://github.com/kunlong-luo/lanveriq/actions/runs/45554279736) SUCCESS. PF-04 full credit now evidenced below: representative capped depth, explicit O(n) bound and exact replay/ACK and pressure/recovery tests. |
 | Concurrency/async scheduling | 1.5 | 1 | Actual [Tokio runtime](../../apps/agent/src/heartbeat_runtime.rs), cancellable delay, persisted schedule and existing Agent [unit #47238841940](https://github.com/kunlong-luo/lanveriq/actions/runs/47238841940) SUCCESS; actual reconnect L2 above. Remaining 0.5 requires representative burst/backpressure/concurrency/cancellation evidence. |
 | Query/storage efficiency | 2 | 1 | [PG18 query and pool #47025500392](https://github.com/kunlong-luo/lanveriq/actions/runs/47025500392) SUCCESS; scoped projection query budget and bounded pool observation, not full HTTP latency. Remaining 1 requires representative query plans/cardinality, write/queue/storage and pool saturation recovery evidence at comparable scales. |
 | CPU/memory resources | 2 | 0 | Agent and GPUI release process CPU/RSS/PSS/peak targets below: one point for each component with reproducible agreed measurements; no credit for language choice alone. |
@@ -96,6 +96,17 @@ All reported attempts below, in microseconds. Each cell is min / p50 / p95 / p99
 | 10000 | network_max_audited | 2974/3160/4139/4217 | 2972/3263/4777/9387 | 2932/3175/5688/15469 | 3428/3615/4925/11696 | 3286/3517/6930/9350 | 3193/3426/3982/5242 |
 
 At 10,000 devices median-of-three p95: A 1894/2174/4777 us and B 1830/2406/4925 us (list/detail/audited). Both runs reported 245760, 450560, 2449408 bytes for whole inventory relations plus indexes at the three scales, not per-device or full database/WAL/audit sizes. Observed bounded reads do not prove comparative improvement, full-device child cardinality, HTTP/TLS latency, sustained throughput, CPU/RSS or production capacity. Query/storage partial baseline remains 1/2 until representative plans and write/queue/pool recovery at comparable scales; no performance score increase. Earlier NOT RUN superseded only for this service baseline. No new infrastructure or release permission.
+
+**2026-12-07 PF-04 queue-read baseline (actual):** f8c2be1b, [Batch A #47786667705](https://github.com/kunlong-luo/lanveriq/actions/runs/47786667705), job 146518511396 SUCCESS; all three jobs SUCCESS. Existing Rust debug SQLite synthetic outbox, GitHub-hosted Linux, single sequential connection, five warmups per round, 60 timed reads, three rounds per depth, 720 samples total. Each cell is per-round p50/p95/p99 in microseconds, not pooled quantiles.
+
+| Rows | Round 1 | Round 2 | Round 3 |
+| ---: | --- | --- | --- |
+| 0 | 132/153/163 | 152/167/191 | 132/150/165 |
+| 100 | 143/162/179 | 148/168/171 | 149/167/178 |
+| 1000 | 309/349/356 | 307/319/323 | 303/321/345 |
+| 2048 | 494/511/514 | 490/501/533 | 500/538/541 |
+
+The single-statement queue scan is O(n), bounded at 2048 events/16 MiB payload and 256 gap rows; prepared selection bounded at 100, exact ACK membership/replay rejection and byte-backpressure/restart verified by Agent #47786668052 (119 core, 8 outbox) and Batch A. Full-depth observed p99 ≤541us in each round. The remaining 0.5 algorithm/data-structure credit is met for this bounded product scope (representative cardinality including maximum, worst-case complexity and bounded replay/queue evidence), performance 3→3.5; no O(1) counter migration justified by this baseline. Query/storage remains 1/2; no comparative gain, physical DB/WAL bound, concurrent burst, release CPU/RSS, HTTP/throughput or interactive rendering claim. Preserve historical GPUI/PG18 baseline scores as historical; no other point added.
 
 Capacity example (not capacity claim): N devices, heartbeat period T seconds; mean requests/s = N/T, per day = N×86400/T. For 10,000 devices at 60 s: ~166.7/s and 14.4 million/day; initial 3× mean stress scenario 500/s for 60 min after warm-up, in a disposable environment. Separately test representative 100/1,000/10,000-device dataset sizes and, only if justified by product demand, 100,000. Include inventory, admin reads and controlled reconnection separately and together; distinguish request volume from database row growth/retention. Record errors and p99 before claiming capacity; no load against unapproved hosts.
 
