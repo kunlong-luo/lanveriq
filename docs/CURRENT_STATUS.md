@@ -34,9 +34,11 @@
 
 **PF-03 限定 DONE（2026-12-07）。** f0f959be 13/13 SUCCESS，[Batch A #47743209889](https://github.com/kunlong-luo/lanveriq/actions/runs/47743209889) 三 jobs 全通过，完整合成资产、来源/状态/修订去重、正式 HTTPS 受限 IP/MAC 显式审计/撤权、同管理域恢复 PASS；两组 PG18 读取实测共1620样本，非 HTTP 容量，见[性能证据](testing/strategy.md#performance)。真实 NIC/磁盘采集、独立 L3、生产容量 NOT RUN，不授新权限。PF-04 已限定结项；G-05 FROZEN、生产/发行 OFF。
 
-**PF-04 限定 DONE（2026-12-07）：** [1a16f8ee](https://github.com/kunlong-luo/lanveriq/commit/1a16f8ee66adcb59dbced06038e64634ece26b6c) 14/14 SUCCESS；[Batch A #47789444195](https://github.com/kunlong-luo/lanveriq/actions/runs/47789444195) 三 jobs、[GPUI #47789444079](https://github.com/kunlong-luo/lanveriq/actions/runs/47789444079) 四 jobs PASS。同源满队列/背压、精确 ACK、原生 GPUI 拒绝且零 ACK/数据不变、PG18/授权 Web 风险 DOM、断网/WAL/跨 runner 恢复通过。两轮1440个暖查询样本，满2048条 P99 0.353–0.541ms；GPUI RSS仍超目标。真实采集、默认自动恢复、独立L3/DR NOT RUN，生产/发行 OFF。PF-05 TODO，需独立授权后启动。
+**PF-04 限定 DONE（2026-12-07）：** [1a16f8ee](https://github.com/kunlong-luo/lanveriq/commit/1a16f8ee66adcb59dbced06038e64634ece26b6c) 14/14 SUCCESS；[Batch A #47789444195](https://github.com/kunlong-luo/lanveriq/actions/runs/47789444195) 三 jobs、[GPUI #47789444079](https://github.com/kunlong-luo/lanveriq/actions/runs/47789444079) 四 jobs PASS。同源满队列/背压、精确 ACK、原生 GPUI 拒绝且零 ACK/数据不变、PG18/授权 Web 风险 DOM、断网/WAL/跨 runner 恢复通过。两轮1440个暖查询样本，满2048条 P99 0.353–0.541ms；GPUI RSS仍超目标。真实采集、默认自动恢复、独立L3/DR NOT RUN，生产/发行 OFF。PF-05 已获授权，IN PROGRESS。
 
-**工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 75.5/100（性能 3.5/10），同口径 71→73→74→74.5→75.5；V1 71/100、V2.0 70/100 固定留档。PF 4/8（PF-01～04 限定 DONE），PF-05 TODO；阶段目标85/100、性能6/10，按实际证据复评；Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
+**PF-05 当前检查点：** 基线 7b1ab773 已核实；复用既有 REST/JPA、分页、会话及详情，统一已授权统计组件（完整状态及快照时间），仅现有受控候选入口，CI PENDING；普通预览仍断开，WSS/重同步及完整产品入口 NOT RUN。见 [监控 SPEC](development/monitoring-center.md)。
+
+**工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 75.5/100（性能 3.5/10），同口径 71→73→74→74.5→75.5；V1 71/100、V2.0 70/100 固定留档。PF 4/8（PF-01～04 限定 DONE），PF-05 IN PROGRESS；阶段目标85/100、性能6/10，按实际证据复评；Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
 
 **工程配置维护（2026-12-03）：** dev/test/prod（prod 拒绝启动）、显式 mTLS profile；40f2f4ee 8/8 CI SUCCESS，45853ec2 配置元数据检查经同源码 b00450ce 单元 #47030501060 SUCCESS。Gradle、Actuator、HikariCP、查询预算及历史失败见[工程标准](development/standards.md)；生产容量/依赖独立审信未验。
 

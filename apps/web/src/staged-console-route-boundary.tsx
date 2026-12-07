@@ -6,6 +6,7 @@ import { LoginFrame } from './components/login-preview';
 import { ConsoleShell } from './components/console-shell';
 import { DeviceDirectory, statusLabel, type DirectoryState } from './components/device-directory';
 import { DeviceDetailTabs } from './components/device-detail-tabs';
+import { ScopedMonitoringMetrics } from './components/health-sections';
 import { Input } from './components/ui/input';
 import { ConsoleSelect } from './components/ui/console-select';
 import type { ScopedDirectoryOptions, ScopedDeviceDetail, RestrictedNetworkDetail } from './lib/console-device-projection';
@@ -511,15 +512,8 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
           className="secondary-action"
           aria-current={view === item.id ? 'page' : undefined}>{item.label}</a>)}
       </nav>
-      {view !== 'devices' && overview && <div className="metric-grid">
-        {([['已授权设备总数', overview.total], ['在线设备', overview.online],
-          ['离线设备', overview.offline], ['待注册设备', overview.pending]] as const)
-          .map(([label, value]) => <Card key={label} className="metric-card">
-            <CardHeader><CardDescription>{label}</CardDescription>
-              <CardTitle data-testid={'route-metric-' + label}>{value}</CardTitle>
-            </CardHeader>
-          </Card>)}
-      </div>}
+      {view !== 'devices' && overview && <ScopedMonitoringMetrics
+        overview={overview} testIdPrefix="route-metric-"/>}
       {view !== 'monitoring' && <DeviceDirectory
         state={directory} allowDetailNavigation={false}/>}
       <p className="freshness-note">仅显示本次 URL 访问后重新验证的授权数据；

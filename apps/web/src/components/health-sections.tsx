@@ -1,6 +1,7 @@
 import { Activity, Clock3, HardDrive, Monitor, ShieldCheck, WifiOff } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { EvidenceNotice, EvidenceValue } from './ui/evidence-state';
+import type { ScopedConsoleOverview } from '../lib/staged-console-overview';
 
 const metrics = [
   { name: '已授权设备总数', Icon: Monitor, description: '尚未获取授权设备列表' },
@@ -27,6 +28,35 @@ export function UnconnectedMetrics() {
       </CardContent>
     </Card>)}
   </div>;
+}
+
+/** A validated, scope-filtered REST snapshot; a socket is not implied by these counts. */
+export function ScopedMonitoringMetrics({overview, testIdPrefix}: Readonly<{
+  overview: ScopedConsoleOverview;
+  testIdPrefix: 'route-metric-' | 'candidate-metric-';
+}>) {
+  const counters = [
+    ['已授权设备总数', overview.total],
+    ['在线设备', overview.online],
+    ['心跳过期设备', overview.stale],
+    ['离线设备', overview.offline],
+    ['已撤销设备', overview.revoked],
+    ['待注册设备', overview.pending],
+    ['已退役设备', overview.retired],
+  ] as const;
+  return <section aria-label="已授权监控数据">
+    <p className="freshness-note">
+      服务端快照时间：<time dateTime={overview.asOf}>{overview.asOf}</time>
+      {' · 实时推送未连接，仅展示本次 REST 快照。'}
+    </p>
+    <div className="metric-grid">
+      {counters.map(([label, value]) => <Card key={label} className="metric-card">
+        <CardHeader><CardDescription>{label}</CardDescription>
+          <CardTitle data-testid={testIdPrefix + label}>{value}</CardTitle>
+        </CardHeader>
+      </Card>)}
+    </div>
+  </section>;
 }
 
 export function ConnectivityBreakdown() {

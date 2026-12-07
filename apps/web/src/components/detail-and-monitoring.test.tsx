@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { DeviceDetailTabs } from './device-detail-tabs';
-import { ActivityTrend, ConnectivityBreakdown, InventoryFreshness, UnconnectedMetrics } from './health-sections';
+import { ActivityTrend, ConnectivityBreakdown, InventoryFreshness, ScopedMonitoringMetrics, UnconnectedMetrics } from './health-sections';
 
 describe('NXT-02 read-only monitoring and detail presentation', () => {
   it('renders all metrics as unavailable rather than as fabricated zeros', () => {
@@ -12,6 +12,27 @@ describe('NXT-02 read-only monitoring and detail presentation', () => {
     expect(html).not.toContain('0 台');
     expect(html).not.toContain('演示设备 A');
   });
+  it('renders all scoped counters and server snapshot time without claiming live WSS', () => {
+    const asOf = '2026-12-07T09:00:00Z';
+    const overview = {asOf, total: 15, online: 1, stale: 2, offline: 3,
+      revoked: 4, pending: 5, retired: 0};
+    const html = renderToStaticMarkup(
+      <ScopedMonitoringMetrics overview={overview} testIdPrefix="route-metric-"/>);
+    for (const label of ['已授权设备总数', '在线设备', '心跳过期设备', '离线设备',
+      '已撤销设备', '待注册设备', '已退役设备']) {
+      expect(html).toContain('data-testid="route-metric-' + label + '"');
+    }
+    expect(html).toContain('datetime="' + asOf + '">' + asOf + '</time>');
+    expect(html).toContain('实时推送未连接');
+    expect(html).toContain('data-testid="route-metric-已退役设备">0</div>');
+    const zero = {asOf, total: 0, online: 0, stale: 0, offline: 0,
+      revoked: 0, pending: 0, retired: 0};
+    const empty = renderToStaticMarkup(
+      <ScopedMonitoringMetrics overview={zero} testIdPrefix="candidate-metric-"/>);
+    expect(empty).toContain('data-testid="candidate-metric-已授权设备总数">0</div>');
+    expect(empty).not.toContain('未连接设备指标');
+  });
+
   it('keeps server connectivity, inventory freshness and queue coverage distinct', () => {
     const connection = renderToStaticMarkup(<ConnectivityBreakdown />);
     const inventory = renderToStaticMarkup(<InventoryFreshness />);

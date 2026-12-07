@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Activity, ArrowRight, LockKeyhole, LogOut, RefreshCcw } from 'lucide-react';
 import { DeviceDirectory, type DirectoryState } from './components/device-directory';
-import { Card, CardHeader, CardDescription, CardTitle } from './components/ui/card';
+import { ScopedMonitoringMetrics } from './components/health-sections';
 import { StagedEnrollmentPanel } from './staged-enrollment-panel';
 import { createStagedNextConsoleAuth } from './lib/staged-console-auth';
 import { createStagedConsoleReader, type BrowserFetch } from './lib/staged-console-read';
@@ -302,19 +302,8 @@ export function StagedConsoleWorkspace({enrollment = false}: {enrollment?: boole
       <section id="candidate-active-panel" role="tabpanel"
         aria-labelledby={`candidate-tab-${activeView}`}
         data-candidate-view={activeView}>
-      {activeView !== 'devices' && overview && <div className="metric-grid" aria-label="已授权监控数据">
-        {([
-          ['已授权设备总数', overview.total],
-          ['在线设备', overview.online],
-          ['离线设备', overview.offline],
-          ['待注册设备', overview.pending],
-        ] as const).map(([name, value]) =>
-          <Card key={name} className="metric-card">
-            <CardHeader><CardDescription>{name}</CardDescription>
-              <CardTitle data-testid={'candidate-metric-' + name}>{value}</CardTitle>
-            </CardHeader>
-          </Card>)}
-      </div>}
+      {activeView !== 'devices' && overview && <ScopedMonitoringMetrics
+        overview={overview} testIdPrefix="candidate-metric-"/>}
       {activeView !== 'monitoring' && <DeviceDirectory
         key={principal} state={directory} allowDetailNavigation={false}/>}
       {enrollment && <StagedEnrollmentPanel key={principal} principal={principal}/>}
