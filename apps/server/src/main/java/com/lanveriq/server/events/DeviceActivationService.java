@@ -3,6 +3,7 @@ package com.lanveriq.server.events;
 import java.time.Clock;
 import java.util.Objects;
 import java.util.UUID;
+import com.lanveriq.server.security.MonitoringChangePublisher;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.ObjectProvider;
 import com.lanveriq.server.enrollment.ReviewedDeviceCertificateRegistrationService;
@@ -21,6 +22,14 @@ public class DeviceActivationService {
     private final DeviceActivationRepository repository;
     private final Clock clock;
     private final ObjectProvider<ReviewedDeviceCertificateRegistrationService> development;
+
+    // Optional, only present when the independent monitoring gate is enabled.
+    private MonitoringChangePublisher monitoring;
+
+    @Autowired(required = false)
+    void monitoringChanges(MonitoringChangePublisher publisher) {
+        this.monitoring = publisher;
+    }
 
     @Autowired
     DeviceActivationService(DeviceActivationRepository repository,
@@ -46,6 +55,7 @@ public class DeviceActivationService {
                                              DeviceActivationRequest request) {
         validate(verifiedPeer,pathDeviceId,request);
         repository.activate(verifiedPeer, pathDeviceId);
+        if (monitoring != null) monitoring.afterCommit(pathDeviceId);
         return new DeviceActivationReceipt(1, pathDeviceId, "active",
                 clock.instant(), request.requestId());
     }

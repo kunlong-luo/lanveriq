@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import com.lanveriq.server.security.MonitoringChangePublisher;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,6 +20,14 @@ public class DeviceHeartbeatService {
     private final DeviceHeartbeatRepository repository;
     private final DeviceHeartbeatPolicy policy;
     private final Clock clock;
+
+    // Optional, only present when the independent monitoring gate is enabled.
+    private MonitoringChangePublisher monitoring;
+
+    @Autowired(required = false)
+    void monitoringChanges(MonitoringChangePublisher publisher) {
+        this.monitoring = publisher;
+    }
 
     @Autowired
     DeviceHeartbeatService(DeviceHeartbeatRepository repository, JsonMapper mapper) {
@@ -72,6 +81,7 @@ public class DeviceHeartbeatService {
                                           UUID pathDeviceId, DeviceHeartbeat heartbeat) {
         var validated = policy.validate(identity, pathDeviceId, heartbeat);
         repository.record(identity, pathDeviceId, validated);
+        if (monitoring != null) monitoring.afterCommit(pathDeviceId);
         // Echo only the request ID validated with the accepted body; do not
         // generate an unrelated UUID that would allow stale ACK confusion.
         return new DeviceHeartbeatReceipt(clock.instant(), validated.requestId());

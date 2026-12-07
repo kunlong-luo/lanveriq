@@ -5,7 +5,11 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -16,7 +20,7 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
-/** Native subscription admission, not yet a live device notification feed.
+/** Native subscription admission and bounded after-commit REST refresh hints.
  * The existing HTTP session and fresh database grants are mandatory.
  */
 final class MonitoringSocketHandler extends TextWebSocketHandler implements AutoCloseable {
@@ -26,12 +30,19 @@ final class MonitoringSocketHandler extends TextWebSocketHandler implements Auto
     private final Map<String, Connection> connections = new ConcurrentHashMap<>();
     private final ScheduledExecutorService leases = Executors.newSingleThreadScheduledExecutor(
             Thread.ofPlatform().daemon().name("monitoring-ws-lease").factory());
+    // Fixed workers and one scheduled drain per connection; no unbounded
+    // executor queue and no network/DB work on the committing Agent thread.
+    private final ThreadPoolExecutor dispatch = new ThreadPoolExecutor(
+            4, 4, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(MAX_CONNECTIONS),
+            Thread.ofPlatform().daemon().name("monitoring-ws-dispatch-", 0).factory());
     private volatile boolean closed;
 
     private static final class Connection {
         final WebSocketSession socket;
         final MonitoringSocketSession identity;
         volatile Set<UUID> devices = Set.of();
+        final Set<UUID> pending = new HashSet<>();
+        final AtomicBoolean scheduled = new AtomicBoolean();
         long lastFrame;
         Connection(WebSocketSession socket, MonitoringSocketSession identity) {
             this.socket = new ConcurrentWebSocketSessionDecorator(socket, 2000, 8192);
@@ -42,6 +53,7 @@ final class MonitoringSocketHandler extends TextWebSocketHandler implements Auto
     MonitoringSocketHandler(MonitoringSocketAuthorization authorization) {
         this.authorization = authorization;
         leases.scheduleWithFixedDelay(this::revalidate, 15, 15, TimeUnit.SECONDS);
+        leases.scheduleWithFixedDelay(this::schedulePending, 250, 250, TimeUnit.MILLISECONDS);
     }
 
     @Override
@@ -114,6 +126,60 @@ final class MonitoringSocketHandler extends TextWebSocketHandler implements Auto
         }
     }
 
+    /** Called after a committed write: only coalesce bounded metadata in
+     * memory. Never hold the connection's network/authorization monitor. */
+    void committed(UUID deviceId) {
+        if (closed || deviceId == null) return;
+        for (Connection c : connections.values()) {
+            synchronized (c.pending) {
+                Set<UUID> current = c.devices;
+                c.pending.retainAll(current);
+                if (current.contains(deviceId)) c.pending.add(deviceId);
+            }
+        }
+    }
+
+    private void schedulePending() {
+        if (closed) return;
+        for (Connection c : connections.values()) {
+            synchronized (c.pending) {
+                if (c.pending.isEmpty() || !c.scheduled.compareAndSet(false, true)) continue;
+            }
+            try {
+                dispatch.execute(() -> {
+                    try { drain(c); }
+                    finally { c.scheduled.set(false); }
+                });
+            } catch (RejectedExecutionException busy) {
+                // Leave the bounded pending set for the next tick. No ACK
+                // waits, no queue growth and no unbounded retry tasks.
+                c.scheduled.set(false);
+            }
+        }
+    }
+
+    private void drain(Connection c) {
+        synchronized (c) {
+            boolean changed;
+            synchronized (c.pending) {
+                changed = c.pending.stream().anyMatch(c.devices::contains);
+                c.pending.clear();
+            }
+            if (!changed) return;
+            try {
+                if (!permitted(c, c.devices)) {
+                    terminate(c, CloseStatus.POLICY_VIOLATION);
+                    return;
+                }
+                // No device identifier or value is exposed in a hint. REST
+                // remains the authority even when hints are lost/reordered.
+                send(c, "system.resync_required", Map.of("reason", "committed_health_change"));
+            } catch (RuntimeException | IOException unavailable) {
+                terminate(c, CloseStatus.SERVER_ERROR);
+            }
+        }
+    }
+
     private boolean permitted(Connection c, Set<UUID> ids) {
         return !closed && connections.get(c.socket.getId()) == c && c.identity.current()
                 && ids.size() <= MonitoringSocketProtocol.MAX_DEVICES
@@ -173,6 +239,7 @@ final class MonitoringSocketHandler extends TextWebSocketHandler implements Auto
     public void close() {
         synchronized (connections) { closed = true; }
         leases.shutdownNow();
+        dispatch.shutdownNow();
         connections.values().forEach(c -> terminate(c, CloseStatus.GOING_AWAY));
     }
 }

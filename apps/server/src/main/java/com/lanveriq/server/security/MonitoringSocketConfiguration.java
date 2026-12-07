@@ -10,6 +10,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.event.EventListener;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
@@ -118,6 +119,11 @@ class MonitoringSocketConfiguration implements WebSocketConfigurer {
                     public void afterHandshake(ServerHttpRequest request, ServerHttpResponse response,
                             WebSocketHandler ignored, Exception failure) {}
                 });
+    }
+
+    @EventListener
+    void committed(MonitoringChangePublisher.Change change) {
+        handler.committed(change.deviceId());
     }
 
     @PreDestroy

@@ -3,7 +3,9 @@ package com.lanveriq.server.events;
 import com.lanveriq.server.security.AdminPrincipal;
 import java.util.Objects;
 import java.util.UUID;
+import com.lanveriq.server.security.MonitoringChangePublisher;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -20,6 +22,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class DeviceRevocationService {
     private final DeviceRevocationRepository repository;
 
+    // Optional, only present when the independent monitoring gate is enabled.
+    private MonitoringChangePublisher monitoring;
+
+    @Autowired(required = false)
+    void monitoringChanges(MonitoringChangePublisher publisher) {
+        this.monitoring = publisher;
+    }
+
     DeviceRevocationService(DeviceRevocationRepository repository) {
         this.repository = Objects.requireNonNull(repository);
     }
@@ -35,7 +45,9 @@ public class DeviceRevocationService {
                 || !admin.isEnabled()) {
             throw denied();
         }
-        return repository.revoke(admin.userId(), deviceId);
+        boolean changed = repository.revoke(admin.userId(), deviceId);
+        if (changed && monitoring != null) monitoring.afterCommit(deviceId);
+        return changed;
     }
 
     private static AccessDeniedException denied() {
