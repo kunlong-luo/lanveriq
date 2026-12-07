@@ -34,7 +34,7 @@
 
 **PF-03 限定 DONE（2026-12-07）。** f0f959be 13/13 SUCCESS，[Batch A #47743209889](https://github.com/kunlong-luo/lanveriq/actions/runs/47743209889) 三 jobs 全通过，完整合成资产、来源/状态/修订去重、正式 HTTPS 受限 IP/MAC 显式审计/撤权、同管理域恢复 PASS；两组 PG18 读取实测共1620样本，非 HTTP 容量，见[性能证据](testing/strategy.md#performance)。真实 NIC/磁盘采集、独立 L3、生产容量 NOT RUN，不授新权限。PF-04 已授权，IN PROGRESS；G-05 FROZEN、生产/发行 OFF。
 
-**PF-04 IN PROGRESS：** 首检查点 23038c2c 6/6 SUCCESS；协作治理 90407de3 4/4 SUCCESS。f94d1e5d 新增有界队列/缺口快照、Server 授权投影、Web 缺口提示；Server、契约、Next 等九项 SUCCESS，Agent/Polkit 格式检查 FAIL（未执行相关测试）。dd430017 已修复格式并接入真实合成 SQLite 压力心跳，[Agent #47781148702](https://github.com/kunlong-luo/lanveriq/actions/runs/47781148702)、[Batch A #47781148578](https://github.com/kunlong-luo/lanveriq/actions/runs/47781148578) 待验。GPUI、完整联合验收、性能仍待完成；详见 ACTIVE PLAN。无本机迁移/默认自动恢复。
+**PF-04 IN PROGRESS：** 首检查点 23038c2c 6/6；f94d1e5d 11 SUCCESS/2 FAIL/2 CANCELLED；修复 dd430017 6/6 SUCCESS（Agent 117 核心、outbox 8/8，[Batch A #47781148578](https://github.com/kunlong-luo/lanveriq/actions/runs/47781148578) 三 jobs 全通过，真实满队列 TLS 心跳/重启保留）。71cc96df、90553586 新增受控 GPUI 本机队列风险只读展示、精确 prepared ACK 事务复核及 720 样本读延迟方案；[Agent #47785764925](https://github.com/kunlong-luo/lanveriq/actions/runs/47785764925)、[Batch A #47785765006](https://github.com/kunlong-luo/lanveriq/actions/runs/47785765006)、[GPUI #47785764959](https://github.com/kunlong-luo/lanveriq/actions/runs/47785764959) 待最终证据。保留原 idle-only 心跳限制；性能未测，不加分。
 
 **工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 74/100（性能 3/10），同口径 71→73→74；V1 71/100、V2.0 70/100 固定留档。PF 3/8（PF-01～03 限定 DONE），PF-04 IN PROGRESS；阶段目标85/100、性能6/10，按实际证据复评；Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
 
