@@ -31,9 +31,9 @@ export function UnconnectedMetrics() {
 }
 
 /** A validated, scope-filtered REST snapshot; a socket is not implied by these counts. */
-export function ScopedMonitoringMetrics({overview, testIdPrefix}: Readonly<{
+export function ScopedMonitoringMetrics({overview, testIdPrefix, subscribed=false}: Readonly<{
   overview: ScopedConsoleOverview;
-  testIdPrefix: 'route-metric-' | 'candidate-metric-';
+  testIdPrefix: 'route-metric-' | 'candidate-metric-'; subscribed?:boolean;
 }>) {
   const counters = [
     ['已授权设备总数', overview.total],
@@ -47,7 +47,7 @@ export function ScopedMonitoringMetrics({overview, testIdPrefix}: Readonly<{
   return <section aria-label="已授权监控数据">
     <p className="freshness-note">
       服务端快照时间：<time dateTime={overview.asOf}>{overview.asOf}</time>
-      {' · 实时推送未连接，仅展示本次 REST 快照。'}
+      {subscribed?' · 实时通道已订阅；统计仍来自本次 REST 快照。':' · 实时推送未连接，仅展示本次 REST 快照。'}
     </p>
     <div className="metric-grid">
       {counters.map(([label, value]) => <Card key={label} className="metric-card">

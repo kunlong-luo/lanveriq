@@ -1,0 +1,115 @@
+'use client';
+
+import { useEffect, useState, useRef } from 'react';
+import { DeviceDirectory, statusLabel, type DirectoryState } from './components/device-directory';
+import { DeviceDetailTabs } from './components/device-detail-tabs';
+import { ScopedMonitoringMetrics } from './components/health-sections';
+import { createStagedNextConsoleAuth } from './lib/staged-console-auth';
+import { createStagedConsoleReader, type BrowserFetch } from './lib/staged-console-read';
+import { isConsistentScopedDirectoryPage, parseScopedConsoleOverview, type ScopedConsoleOverview } from './lib/staged-console-overview';
+import type { ScopedDeviceDetail } from './lib/console-device-projection';
+import { startMonitoringFeed, type FeedPhase, type FeedResult } from './lib/staged-monitoring-feed';
+
+type Snapshot={page:Extract<DirectoryState,{kind:'ready'}>; overview:ScopedConsoleOverview;
+  detail:ScopedDeviceDetail|null};
+const origin='https://console.lanveriq.internal';
+const messages:Record<FeedPhase,string>={
+  connecting:'正在验证会话并连接实时通道', subscribing:'正在授权设备订阅',
+  syncing:'正在读取权威 REST 快照', synchronized:'实时通道已订阅；数据来自最近 REST 快照',
+  reconnecting:'实时连接中断，正在重新验证并连接；旧数据已清除',
+  locked:'授权无法确认，实时通道已锁定', unavailable:'实时通道不可用，已停止自动重试',
+};
+
+/** Explicit isolated route candidate only. Parent locks on hide/offline/logout.
+ * Never import from ordinary app routes or shared components. */
+export function StagedRealtimeMonitoring({principal,onLocked}:Readonly<{principal:string;onLocked:()=>void}>){
+  const [phase,setPhase]=useState<FeedPhase>('connecting');
+  const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
+  const selected=useRef<string|null>(null);
+  const feed=useRef<ReturnType<typeof startMonitoringFeed<Snapshot>>|null>(null);
+  const lock=useRef(onLocked);
+  useEffect(()=>{lock.current=onLocked;},[onLocked]);
+  useEffect(()=>{
+    let active=true;
+    function clients(signal:AbortSignal){
+      const fetcher:BrowserFetch=(input,init)=>window.fetch(input,{...init,
+        signal:AbortSignal.any([signal,AbortSignal.timeout(10000)])});
+      return {auth:createStagedNextConsoleAuth(origin,window.location.origin,fetcher,async()=>{}),
+        reader:createStagedConsoleReader(origin,window.location.origin,fetcher)};
+    }
+    async function authenticate(signal:AbortSignal):Promise<FeedResult<null>>{
+      const s=await clients(signal).auth.session();
+      if(s.kind==='authenticated')return s.login===principal?{kind:'ok',value:null}:{kind:'forbidden'};
+      return {kind:s.kind==='invalid_credentials'?'signed_out':s.kind};
+    }
+    async function readPage(signal:AbortSignal):Promise<FeedResult<Snapshot['page']>>{
+      const s=await authenticate(signal);if(s.kind!=='ok')return s;
+      const page=await clients(signal).reader.list({limit:10});
+      if(page.kind==='ready')return {kind:'ok',value:page};
+      return {kind:page.kind==='loading'||page.kind==='unconnected'?'unavailable':page.kind};
+    }
+    function publish(p:FeedPhase,data:Snapshot|null){
+      if(!active)return;
+      setSnapshot(data);setPhase(p);
+      if(p==='locked')lock.current();
+    }
+    try{
+      feed.current=startMonitoringFeed<Snapshot>({
+        expectedOrigin:origin,browserOrigin:window.location.origin,open:url=>new WebSocket(url),
+        authenticate,
+        readIds:async signal=>{
+          const p=await readPage(signal);
+          return p.kind==='ok'?{kind:'ok',value:p.value.rows.map(row=>row.id)}:p;
+        },
+        snapshot:async signal=>{
+          const p=await readPage(signal);if(p.kind!=='ok')return p;
+          const {reader}=clients(signal);
+          const response=await reader.overview();
+          if(response.kind!=='ok')return {kind:response.kind==='not_found'?'unavailable':response.kind};
+          const overview=parseScopedConsoleOverview(response.data);
+          if(!overview||!isConsistentScopedDirectoryPage(p.value,overview))return {kind:'unavailable'};
+          let detail:ScopedDeviceDetail|null=null;
+          const id=selected.current;
+          if(id){
+            detail=p.value.rows.some(row=>row.id===id)?await reader.scopedDetail(id):{kind:'not_found'};
+            if(detail.kind!=='ready'&&detail.kind!=='not_found')return {kind:detail.kind};
+          }
+          const s=await authenticate(signal);if(s.kind!=='ok')return s;
+          // Selection is ephemeral; a later click must not restore old detail.
+          if(id!==selected.current)detail=null;
+          return {kind:'ok',value:{ids:p.value.rows.map(row=>row.id),data:{page:p.value,overview,detail}}};
+        },publish,
+      });
+    }catch{publish('locked',null);}
+    const stop=()=>{active=false;feed.current?.stop();feed.current=null;setSnapshot(null);};
+    const visibility=()=>{if(document.visibilityState==='hidden')stop();};
+    const focus=()=>{if(active&&document.visibilityState==='visible')feed.current?.refresh();};
+    document.addEventListener('visibilitychange',visibility);
+    window.addEventListener('pagehide',stop);window.addEventListener('offline',stop);
+    window.addEventListener('focus',focus);
+    return ()=>{active=false;feed.current?.stop();feed.current=null;
+      document.removeEventListener('visibilitychange',visibility);
+      window.removeEventListener('pagehide',stop);window.removeEventListener('offline',stop);
+      window.removeEventListener('focus',focus);};
+  },[principal]);
+  function detail(id:string|null){selected.current=id;setSnapshot(null);setPhase('syncing');feed.current?.refresh();}
+  return <section aria-label="隔离实时监控" data-monitoring-feed={phase}>
+    <p role="status" aria-live="polite">{messages[phase]}</p>
+    {snapshot&&phase==='synchronized'&&<>
+      <ScopedMonitoringMetrics overview={snapshot.overview} testIdPrefix="route-metric-" subscribed/>
+      <button type="button" className="secondary-action" onClick={()=>feed.current?.refresh()}>重新同步</button>
+      {snapshot.detail?<section aria-label="当前已授权设备详情">
+        <button type="button" className="secondary-action" onClick={()=>detail(null)}>返回监控列表</button>
+        {snapshot.detail.kind==='ready'?<>
+          <h2>{snapshot.detail.row.label}</h2>
+          <p>连接状态：{statusLabel[snapshot.detail.row.connectivity]}</p>
+          <DeviceDetailTabs row={snapshot.detail.row}/>
+        </>:<p>设备不存在或当前账号无权访问。</p>}
+      </section>:<>
+        <h2>终端健康列表</h2>
+        <p className="freshness-note">实时订阅仅限当前授权的前 10 台；统计覆盖全部当前授权设备。</p>
+        <DeviceDirectory state={snapshot.page} allowDetailNavigation={false} onOpenDetail={id=>detail(id)}/>
+      </>}
+    </>}
+  </section>;
+}

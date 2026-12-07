@@ -32,6 +32,8 @@ function protectedModule(rel) {
     path === 'src/local-dev-proof.ts' || path === 'src/proxy.owner.ts' ||
     path === 'src/lib/staged-console-auth.ts' ||
     path === 'src/lib/staged-console-read.ts' ||
+    path === 'src/lib/staged-monitoring-feed.ts' ||
+    path === 'src/staged-realtime-monitoring.tsx' ||
     path === 'src/lib/staged-enrollment.ts' ||
     path === 'src/staged-enrollment-panel.tsx' ||
     path === 'src/staged-console-workspace.tsx' ||

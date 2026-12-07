@@ -7,6 +7,7 @@ import { ConsoleShell } from './components/console-shell';
 import { DeviceDirectory, statusLabel, type DirectoryState } from './components/device-directory';
 import { DeviceDetailTabs } from './components/device-detail-tabs';
 import { ScopedMonitoringMetrics } from './components/health-sections';
+import { StagedRealtimeMonitoring } from './staged-realtime-monitoring';
 import { Input } from './components/ui/input';
 import { ConsoleSelect } from './components/ui/console-select';
 import type { ScopedDirectoryOptions, ScopedDeviceDetail, RestrictedNetworkDetail } from './lib/console-device-projection';
@@ -59,10 +60,10 @@ export function invalidateRouteSession(status: Status): Status {
   return status === 'signed_out' ? 'signed_out' : 'locked';
 }
 
-export function StagedConsoleRouteBoundary({view, localOwner = false, developmentEnrollment=false}: Readonly<{
-  view: SyntheticRouteView | 'login' | 'enrollment'; localOwner?: boolean; developmentEnrollment?:boolean;
+export function StagedConsoleRouteBoundary({view, localOwner = false, developmentEnrollment=false, monitoringRealtime=false}: Readonly<{
+  view: SyntheticRouteView | 'login' | 'enrollment'; localOwner?: boolean; developmentEnrollment?:boolean; monitoringRealtime?:boolean;
 }>) {
-  if (developmentEnrollment&&!localOwner ||
+  if (monitoringRealtime && (localOwner || view !== 'monitoring') || developmentEnrollment&&!localOwner ||
       (localOwner ? view !== 'login' && view !== 'devices' && !(view==='enrollment'&&developmentEnrollment)
         : view === 'login' || view==='enrollment')) {
     throw new Error('Invalid isolated Console route');
@@ -526,6 +527,9 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
           className="secondary-action"
           aria-current={view === item.id ? 'page' : undefined}>{item.label}</a>)}
       </nav>
+      {monitoringRealtime ? <StagedRealtimeMonitoring principal={principal} onLocked={()=>{
+        epoch.current+=1;requestController.current?.abort();erase();setStatus('locked');
+      }}/> : <>
       {view !== 'devices' && overview && <ScopedMonitoringMetrics
         overview={overview} testIdPrefix="route-metric-"/>}
       {view === 'monitoring' && ownerDetail ? <section aria-label="当前已授权设备详情">
@@ -543,6 +547,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
       </>}
       <p className="freshness-note">仅显示本次 URL 访问后重新验证的授权数据；
         全页跳转或会话失效会重新清空当前界面。</p>
+      </>}
     </section>}
   </main>;
 }
