@@ -32,7 +32,7 @@
 
 **G-05 FROZEN、A-03 BLOCKED；PF-01/02 限定 DONE，PF 2/8。** [安装器证据](product/linux-desktop-installer-v01.md) 与 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 保存完整分层记录。PF-01 原生联合 #47611656722 SUCCESS；PF-02 最终 1c7b7768、联合 #47628437515 SUCCESS。独立保管、真实宿主安装/生产联网 NOT RUN，不重开 PF-01/02。
 
-**PF-03 IN PROGRESS。** c65389e9 8/8 SUCCESS（[联合 #47637706519](https://github.com/kunlong-luo/lanveriq/actions/runs/47637706519) 三 jobs）：完整合成资产、修订去重、正式 HTTPS 概要/撤权、内部审计读与单语句预算及同管理域恢复 PASS。5e7cd795 Server/生成契约/PG18 PASS，Web JSX 缺闭合导致 8/16 SUCCESS，已修复；新增现有 PG18 代表性读取基线候选，联合及性能结果待 CI。详情见 ACTIVE PLAN。G-05 FROZEN、PF-04 未开始、生产/发行 OFF。
+**PF-03 IN PROGRESS。** f0f959be 已核实 12/13 SUCCESS，正式 HTTPS native/archive 与 PG18 PASS，独立 IP/MAC 审计读取/隐藏/撤权负测通过；[Batch A #47743209889](https://github.com/kunlong-luo/lanveriq/actions/runs/47743209889) PG18 job SUCCESS，真实链尚运行。两份实际 JUnit 100/1000/10000 台读取基线各810样本，单语句及审计预算通过，非 HTTP 容量；详见[性能证据](testing/strategy.md#performance)。仅文档提交，不打断联合。G-05 FROZEN、PF-04 未开始、生产/发行 OFF。
 
 **工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 73/100（性能 3/10），同口径 71→73；V1 71/100、V2.0 70/100 固定留档。PF 2/8（PF-01/02 限定 DONE），PF-03 IN PROGRESS；阶段目标85/100、性能6/10，按实际证据复评；Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
 
