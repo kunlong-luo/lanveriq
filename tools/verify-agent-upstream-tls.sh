@@ -76,6 +76,18 @@ if [[ "$PAIRING_BROWSER_MODE" == 1 ]]; then PAIRING_READ_ENABLED=true; fi
 AUTH_UI_MODE="${LANVERIQ_SYNTHETIC_AUTH_UI_PROBE:-0}"
 MULTI_ADMIN_MODE="${LANVERIQ_SYNTHETIC_MULTI_ADMIN_PROBE:-0}"
 OWNER_WEB_MODE="${LANVERIQ_SYNTHETIC_LOCAL_OWNER_WEB:-0}"
+PF05_WSS_MODE="${LANVERIQ_SYNTHETIC_PF05_WSS:-0}"
+PF05_WSS_ENABLED=false
+[[ "$PF05_WSS_MODE" == 0 || ( "$PF05_WSS_MODE" == 1 &&
+    "$CHAIN_UI_MODE" == 1 && "$CHAIN_READ_MODE" == 1 && "$BUSINESS_MODE" == 1 &&
+    "$BRIDGE_MODE" == 1 && "$CONSOLE_MODE" == 1 && "$BROWSER_MODE" == 1 &&
+    "$NEXTJS_MODE" == 1 && "$PAIRING_MODE" == 0 && "$OWNER_WEB_MODE" == 0 &&
+    "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux &&
+    "${RUNNER_ENVIRONMENT:-}" == github-hosted && "$(id -u)" != 0 ) ]] || {
+    echo "FAIL: PF-05 WSS requires explicit disposable hosted Batch A mode" >&2
+    exit 1
+}
+if [[ "$PF05_WSS_MODE" == 1 ]]; then PF05_WSS_ENABLED=true; fi
 [[ "${LANVERIQ_SYNTHETIC_OWNER_NATIVE:-0}" == 0 || (
     "${LANVERIQ_SYNTHETIC_OWNER_NATIVE:-0}" == 1 && "$OWNER_WEB_MODE" == 1 &&
     "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux ) ]] || exit 1
@@ -798,7 +810,7 @@ if [[ "$BRIDGE_MODE" == 1 ]]; then
         # Replace exactly one 503 response in the disposable config.
         # Caddy's checked-in deploy reference is NEVER touched; enrollment
         # and unknown Agent endpoints remain denied.
-        python3 - "$CADDY_REFERENCE" "$BROWSER_MODE" "$NEXTJS_MODE" "$OWNER_WEB_MODE" <<'PY'
+        python3 - "$CADDY_REFERENCE" "$BROWSER_MODE" "$NEXTJS_MODE" "$OWNER_WEB_MODE" "$PF05_WSS_MODE" <<'PY'
 from pathlib import Path
 import sys
 path = Path(sys.argv[1])
@@ -820,6 +832,11 @@ proxy = """    # TEST-ONLY canonical console host; never copy to deployed Caddyf
         # the public HTTPS origin is port 443 even though Tomcat binds 8443.
         header_up Host console.lanveriq.internal:443
     }"""
+ws_proxy = ""
+if sys.argv[5] == "1":
+    # Exact isolated /ws route; native upgrade over pinned upstream TLS.
+    ws_proxy = ("    handle /ws {\n" + proxy.replace("versions 1.1 2", "versions 1.1")
+                + "\n    }\n")
 if sys.argv[2] == "1":
     # Browser-only disposable same-origin HTML. No backend proxy, credentials,
     # login JS, Next.js activation, or persistent Caddyfile change.
@@ -920,7 +937,7 @@ if sys.argv[2] == "1":
                 proxy = proxy.replace("    handle /_next/static/* {",
                                       daily + "    handle /_next/static/* {", 1)
         else:
-            proxy = (probe + "    handle /api/v1/* {\n" + proxy
+            proxy = (probe + ws_proxy + "    handle /api/v1/* {\n" + proxy
                      + "\n    }\n" + protected_pages
                      + """    handle {
         reverse_proxy http://127.0.0.1:3100 {
@@ -1371,6 +1388,7 @@ SQL
             --lanveriq.device-directory.enabled="$CONSOLE_ENABLED" \
             --lanveriq.device-directory.http-enabled="$CONSOLE_ENABLED" \
             --lanveriq.monitoring.overview-http-enabled="$CONSOLE_ENABLED" \
+            --lanveriq.monitoring.websocket-enabled="$PF05_WSS_ENABLED" \
             >"$TMP/spring-business.log" 2>&1 &
         APP_PID=$!
         BUSINESS_READY=0

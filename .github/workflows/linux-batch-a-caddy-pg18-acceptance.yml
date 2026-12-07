@@ -24,6 +24,10 @@ on:
       - 'apps/server/tools/verify-linux-readonly-inventory-sample.py'
       - 'apps/web/tools/install-synthetic-rust-chain-fixture.mjs'
       - 'apps/web/src/staged-console-workspace.tsx'
+      - 'apps/web/src/staged-realtime-monitoring.tsx'
+      - 'apps/web/src/lib/staged-monitoring-feed*.ts'
+      - 'apps/server/src/main/java/com/lanveriq/server/security/MonitoringSocket*.java'
+      - 'apps/server/src/main/java/com/lanveriq/server/security/MonitoringChangePublisher.java'
       - 'apps/web/src/lib/staged-console-read.ts'
       - 'apps/web/src/lib/staged-console-overview.ts'
       - 'apps/web/src/lib/console-device-projection.ts'
@@ -169,6 +173,7 @@ jobs:
           LANVERIQ_SYNTHETIC_NEXTJS_PROBE: '1'
           LANVERIQ_SYNTHETIC_AUTH_UI_PROBE: '0'
           LANVERIQ_SYNTHETIC_MULTI_ADMIN_PROBE: '0'
+          LANVERIQ_SYNTHETIC_PF05_WSS: '1'
         run: |
           set -euo pipefail
           test "$(node --version)" = v24.22.3
@@ -194,6 +199,7 @@ jobs:
           LANVERIQ_SYNTHETIC_NEXTJS_PROBE: '1'
           LANVERIQ_SYNTHETIC_AUTH_UI_PROBE: '0'
           LANVERIQ_SYNTHETIC_MULTI_ADMIN_PROBE: '0'
+          LANVERIQ_SYNTHETIC_PF05_WSS: '1'
           LANVERIQ_BROWSER_PYTHON: ${{ runner.temp }}/lanveriq-playwright/bin/python
           NEXT_TELEMETRY_DISABLED: '1'
           LANVERIQ_SYNTHETIC_CROSS_RUNNER_HANDOFF: '1'

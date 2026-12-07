@@ -38,4 +38,45 @@ export default function SyntheticRustChainPage() {
   return <StagedConsoleWorkspace />;
 }
 `, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+// PF-05: generate only the existing protected monitoring URL in this slice.
+const wss = process.env.LANVERIQ_SYNTHETIC_PF05_WSS ?? '0';
+if (!['0','1'].includes(wss)) throw new Error('Invalid PF-05 fixture gate');
+if (wss === '1') {
+  if (process.env.RUNNER_ENVIRONMENT !== 'github-hosted' || process.getuid?.() === 0)
+    throw new Error('PF-05 requires disposable hosted Linux');
+  const proxy = join(root,'src/proxy.ts');
+  const routes = join(root,'src/app/synthetic-console-route');
+  if (existsSync(proxy) || existsSync(routes)) throw new Error('PF-05 route collision');
+  writeFileSync(proxy, `import { timingSafeEqual } from 'node:crypto';
+import { NextResponse, type NextRequest } from 'next/server';
+export const config = {matcher:['/synthetic-console-route/:path*']};
+export function proxy(request:NextRequest) {
+  const supplied=request.headers.get('x-lanveriq-synthetic-edge-token');
+  const expected=process.env.LANVERIQ_SYNTHETIC_EDGE_SECRET;
+  if (!supplied||!expected||!/^[0-9a-f]{64}$/.test(expected)||
+      !/^[0-9a-f]{64}$/.test(supplied)||
+      !timingSafeEqual(Buffer.from(supplied),Buffer.from(expected))) {
+    return new NextResponse('Not found',{status:404,headers:{'Cache-Control':'no-store'}});
+  }
+  return NextResponse.next();
+}
+`, {encoding:'utf8',mode:0o600,flag:'wx'});
+  mkdirSync(routes,{mode:0o700});
+  const monitoring=join(routes,'monitoring');
+  mkdirSync(monitoring,{mode:0o700});
+  writeFileSync(join(monitoring,'page.tsx'),`import { StagedConsoleRouteBoundary } from '@/staged-console-route-boundary';
+import { headers } from 'next/headers';
+import { notFound } from 'next/navigation';
+import { timingSafeEqual } from 'node:crypto';
+export const dynamic='force-dynamic';
+export default async function MonitoringPage(){
+  const supplied=(await headers()).get('x-lanveriq-synthetic-edge-token');
+  const expected=process.env.LANVERIQ_SYNTHETIC_EDGE_SECRET;
+  if(!supplied||!expected||!/^[0-9a-f]{64}$/.test(expected)||
+      !/^[0-9a-f]{64}$/.test(supplied)||
+      !timingSafeEqual(Buffer.from(supplied),Buffer.from(expected))) notFound();
+  return <StagedConsoleRouteBoundary view="monitoring" monitoringRealtime/>;
+}
+`,{encoding:'utf8',mode:0o600,flag:'wx'});
+}
 console.log('CI-only synthetic Rust-to-Next.js page installed; no product route changed');

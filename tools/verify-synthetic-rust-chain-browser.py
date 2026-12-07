@@ -29,6 +29,116 @@ def require(value, name):
         raise BrowserGateFailure(name)
 
 
+def verify_pf05_realtime(page, password):
+    """Real Chromium WebSocket and actual Spring frames; no fake API or socket."""
+    print("STAGE: PF-05 real TLS WSS admission and subscription", flush=True)
+    def probe(device_id):
+        return page.evaluate("""id => new Promise(resolve => {
+          const ws=new WebSocket('wss://console.lanveriq.internal/ws');
+          const result={opened:false,ready:false,accepted:false,rejected:false,code:0};
+          let done=false;
+          const finish=()=>{if(done)return;done=true;clearTimeout(timer);
+            try{ws.close();}catch{}resolve(result);};
+          const timer=setTimeout(finish,8000);
+          ws.onopen=()=>{result.opened=true;};
+          ws.onmessage=event=>{
+            const m=JSON.parse(event.data);
+            if(m.type==='system.ready'){result.ready=true;
+              if(id)ws.send(JSON.stringify({protocol_version:1,type:'subscribe',
+                request_id:'negative',device_ids:[id]}));else finish();}
+            if(m.type==='subscription.accepted'){result.accepted=true;finish();}
+            if(m.type==='subscription.rejected')result.rejected=true;
+          };
+          ws.onclose=event=>{result.code=event.code;finish();};
+          ws.onerror=()=>{};
+        })""", device_id)
+    anonymous = probe(None)
+    require(not anonymous["opened"] and not anonymous["ready"] and
+            anonymous["code"] != 0, "pf05_anonymous_upgrade_denied")
+    page.locator("#candidate-username").fill("synthetic-owner")
+    page.locator("#candidate-password").fill(password)
+    page.get_by_role("button", name="安全登录并获取授权设备").click()
+    page.locator("main[data-candidate-status='ready']").wait_for(timeout=30000)
+    denied = probe(UNSCOPED)
+    require(denied["opened"] and denied["ready"] and denied["rejected"] and
+            not denied["accepted"] and denied["code"] == 1008,
+            "pf05_real_cross_group_subscription_denied")
+    # Capture real native sockets solely to close one on demand.
+    page.add_init_script("""(() => {
+      const Native=window.WebSocket;
+      const sockets=[];
+      window.__pf05Sockets=sockets;
+      window.WebSocket=class extends Native{
+        constructor(...args){super(...args);sockets.push(this);}
+      };
+    })()""")
+    events=[]
+    def observe(ws):
+        def received(raw):
+            try:
+                frame=json.loads(raw)
+                if frame.get("type") in ("system.ready","subscription.accepted",
+                                           "system.resync_required"):
+                    events.append(frame["type"])
+            except (TypeError, ValueError):
+                pass
+        ws.on("framereceived", received)
+    page.on("websocket", observe)
+    page.on("request", lambda request: events.append("REST_LIST")
+            if request.url.endswith("/api/v1/devices?limit=10") else None)
+    response=page.goto(ORIGIN+"/synthetic-console-route/monitoring",
+                       wait_until="domcontentloaded", timeout=30000)
+    require(response is not None and response.status == 200,
+            "pf05_edge_authorized_monitoring")
+    feed=page.locator("[data-monitoring-feed='synchronized']")
+    feed.wait_for(timeout=30000)
+    require(page.locator(".device-table tbody th[scope='row'] strong").all_text_contents()
+            == ["RustToConsoleSynthetic"] and
+            page.get_by_test_id("route-metric-已授权设备总数").text_content()=="1",
+            "pf05_authoritative_scope_dom")
+    def check_order(sequence):
+        require("system.ready" in sequence and "subscription.accepted" in sequence,
+                "pf05_real_ready_and_ack")
+        a=sequence.index("system.ready")
+        b=sequence.index("subscription.accepted",a+1)
+        require("REST_LIST" in sequence[a+1:b] and "REST_LIST" in sequence[b+1:],
+                "pf05_post_subscription_rest_order")
+    check_order(events)
+    page.locator(".device-detail-link").first.click()
+    page.get_by_role("region",name="当前已授权设备详情").wait_for(timeout=30000)
+    require(page.get_by_role("region",name="当前已授权设备详情").get_by_text(
+            "RustToConsoleSynthetic",exact=True).count()==1,"pf05_scoped_detail")
+    page.get_by_role("button",name="返回监控列表").click()
+    feed.wait_for(timeout=30000)
+    require(page.locator(".device-table tbody tr").count()==1,"pf05_return_to_list")
+    before=len(events)
+    require(page.evaluate("""() => {
+      const s=window.__pf05Sockets.filter(x=>x.readyState===1);
+      if(s.length!==1)return false;s[0].close(4000,'synthetic reconnect');return true;
+    }"""),"pf05_close_one_live_socket")
+    page.locator("[data-monitoring-feed='reconnecting']").wait_for(timeout=10000)
+    require(page.locator(".device-table tbody tr").count()==0,"pf05_disconnect_clears_rows")
+    feed.wait_for(timeout=30000)
+    check_order(events[before:])
+    require(page.locator(".device-table tbody tr").count()==1,"pf05_reconnected_scope")
+    before=len(events)
+    deadline=time.monotonic()+85
+    while time.monotonic()<deadline:
+        page.wait_for_timeout(250)
+        tail=events[before:]
+        if "system.resync_required" in tail and "REST_LIST" in tail[tail.index("system.resync_required")+1:]:
+            break
+    else:
+        raise BrowserGateFailure("pf05_periodic_real_hint_and_rest")
+    feed.wait_for(timeout=30000)
+    page.get_by_role("button",name="安全登出").click()
+    page.locator("main[data-route-state='signed_out']").wait_for(timeout=30000)
+    require(page.locator(".device-table tbody tr").count()==0 and
+            page.locator("[data-monitoring-feed]").count()==0,"pf05_logout_clears_feed")
+    print("PASS: PF-05 native WSS anonymous/cross-group denial, exact real subscription, "
+          "post-ACK REST, scoped detail, actual reconnect, periodic hint and logout",flush=True)
+
+
 def main():
     required = [
         "LANVERIQ_SYNTHETIC_CADDY_BRIDGE",
@@ -226,6 +336,11 @@ def main():
             capture_output=True, text=True, timeout=15, check=True)
         require(child_check.stdout.strip() == "t", "pf03_exact_pg18_children")
 
+    pf05 = os.environ.get("LANVERIQ_SYNTHETIC_PF05_WSS", "0")
+    require(pf05 in ("0", "1") and (pf05 == "0" or
+            os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"),
+            "pf05_hosted_scope")
+    realtime_allowed = False
     rejected = []
     api_responses = []
     with sync_playwright() as playwright:
@@ -257,7 +372,9 @@ def main():
                 route.abort()
 
             context.route(outside_console, deny_external)
-            page.on("websocket", lambda _: rejected.append("websocket"))
+            page.on("websocket", lambda ws: rejected.append("websocket")
+                    if not realtime_allowed or ws.url != "wss://console.lanveriq.internal/ws"
+                    else None)
             page.on("response", lambda response: api_responses.append(
                 (response.url, response.status)) if
                 "/api/v1/devices" in response.url else None)
@@ -569,6 +686,10 @@ def main():
                     "no-store" in denied["cache"].lower(),
                     "logged_out_browser_api_denied")
             require(not rejected, "no_external_after_logout")
+            if pf05 == "1":
+                realtime_allowed = True
+                verify_pf05_realtime(page, password)
+                require(not rejected, "pf05_no_external_network")
             context.close()
         finally:
             browser.close()

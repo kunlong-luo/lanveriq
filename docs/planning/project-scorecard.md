@@ -29,7 +29,7 @@ V2.1 评估基线 `6faf6d6a`，仅重核性能子项；其余沿用 V2.0 证据�
 
 **复评 71→73：** [固定前版及 PF-02 证据](https://github.com/kunlong-luo/lanveriq/blob/d69fe309b5a03715e4836f56cccf84ca0f91fc01/docs/planning/project-scorecard.md)，心跳/资产+1、治理+1。
 
-**2026-12-07 复评：** 73→74→74.5→75.5，历史证据见[固定前版](https://github.com/kunlong-luo/lanveriq/blob/303465b9f0ea0a24e4de99c228c1845cd9132982/docs/planning/project-scorecard.md)。PF-05 b659f6db 11/11、6b7c5cce 6/6、f97d06db 7/7、a9bf8bd4 6/7；Web候选待验。[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。不增分。
+**2026-12-07 复评：** 73→74→74.5→75.5，历史证据见[固定前版](https://github.com/kunlong-luo/lanveriq/blob/303465b9f0ea0a24e4de99c228c1845cd9132982/docs/planning/project-scorecard.md)。PF-05 b659f6db 11/11、6b7c5cce 6/6、f97d06db 7/7、a9bf8bd4 7/7、03e5ea99 10/10；联合待验。[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。不增分。
 
 ## 生产发布能力：NO-GO（0/10 已关闭）
 
