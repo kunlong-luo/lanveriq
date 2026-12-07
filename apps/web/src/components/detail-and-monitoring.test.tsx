@@ -18,11 +18,18 @@ describe('NXT-02 read-only monitoring and detail presentation', () => {
       revoked: 4, pending: 5, retired: 0};
     const html = renderToStaticMarkup(
       <ScopedMonitoringMetrics overview={overview} testIdPrefix="route-metric-"/>);
-    for (const label of ['已授权设备总数', '在线设备', '心跳过期设备', '离线设备',
-      '已撤销设备', '待注册设备', '已退役设备']) {
-      expect(html).toContain('data-testid="route-metric-' + label + '"');
+    for (const [label, count] of [
+      ['已授权设备总数', overview.total], ['在线设备', overview.online],
+      ['心跳过期设备', overview.stale], ['离线设备', overview.offline],
+      ['已撤销设备', overview.revoked], ['待注册设备', overview.pending],
+      ['已退役设备', overview.retired],
+    ] as const) {
+      expect(html).toContain('data-testid="route-metric-' + label + '">' + count + '</div>');
     }
-    expect(html).toContain('datetime="' + asOf + '">' + asOf + '</time>');
+    // HTML attribute names are case-insensitive; React SSR may emit dateTime.
+    // Keep both the machine-readable timestamp and displayed timestamp exact.
+    const timeTag = html.match(/<time\s+datetime="([^"]+)">([^<]+)<\/time>/i);
+    expect(timeTag?.slice(1)).toEqual([asOf, asOf]);
     expect(html).toContain('实时推送未连接');
     expect(html).toContain('data-testid="route-metric-已退役设备">0</div>');
     const zero = {asOf, total: 0, online: 0, stale: 0, offline: 0,
