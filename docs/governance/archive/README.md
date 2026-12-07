@@ -21,4 +21,7 @@
 
 | `apps/server/contract-client-check/`（退休独立 Node 工程） | [原目录固定 SHA](https://github.com/kunlong-luo/lanveriq/tree/0927cf14648614d0297bc6c524aff36afa829205/apps/server/contract-client-check) | [Web 契约入口](../../../apps/web/README.md) |
 
+| `AGENTS.md`（2026-12-07 精简前） | [完整历史规则、限定审批与原 CI](https://github.com/kunlong-luo/lanveriq/blob/1c8c654ac9ac34b0d055e2eeb2ca5f89be690afd/AGENTS.md) | [现行 AGENTS](../../../AGENTS.md) |
+| `docs/planning/linux-v01-reuse-first-delivery-path-2026-11-24.md`（2026-12-07 精简前） | [完整 576 行历史计划、候选、失败、审批与交接](https://github.com/kunlong-luo/lanveriq/blob/1c8c654ac9ac34b0d055e2eeb2ca5f89be690afd/docs/planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) | [现行 ACTIVE PLAN](../../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) |
+
 保留唯一的独立测试、安全拒绝、旧 CI FAIL 和反例报告在 `docs/development/`、`docs/testing/`、`docs/security/`、[历史验收账本](../../planning/release-readiness-2026-11-13.md) 和 [GitHub Actions](https://github.com/kunlong-luo/lanveriq/actions)；未以标题相似为由删除证据。被移除的旧计划不再允许相对链接或复活为现行执行指南，文档 CI 全目录检查链接。**v0.1 NOT RELEASE READY。**

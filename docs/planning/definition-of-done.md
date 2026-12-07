@@ -2,6 +2,14 @@
 
 **ACTIVE · 2026-11-22 · v0.1 NOT RELEASE READY.** D0 technical sign-off authorizes source development, NOT production. Old unit-only CI rules have been superseded by [L1/L2/L3](../testing/strategy.md).
 
+## 任务级完成与停止条件（2026-12-07 维护者批准）
+
+- 当前 ACTIVE PLAN 的唯一任务 ID、依赖、冻结范围、非目标、有限检查点及验收标准明确；同一任务可以跨会话续作，不能为局部检查点新增编号或重复验收。
+- 正式产品源码、相关配置、契约及必要测试完整交付；普通失败在范围内修复，必须安全负测和真实 L1/L2 通过；必要本机观察、独立 L3 和生产授权按既有独立边界执行。
+- 性能记录真实基线/测量、不可比项和 NOT RUN；无测量不加分，未满足必需退出项不得结项。
+- 核实最终功能 SHA 和所有必要工作流结论、保留失败/取消/未运行，完成 Git 可回滚提交、相关 SPEC、任务账本、CURRENT_STATUS、评分与必要 Gate 更新。docs-only SHA 不替代功能 CI。
+- 仅满足已批准开发退出才标限定 DONE 后停止；未满足则 IN PROGRESS 或具体 BLOCKED，不自动开始下一 PF。单写入者交接必须记录最新 SHA、未提交工作归属、待验 CI 和下一动作。
+
 ## 每次功能提交
 - [ ] 查看真实 `main` SHA、代码与锁文件、相关 ADR/需求、[CURRENT_STATUS](../CURRENT_STATUS.md) 和 [release-gap register](release-gap-register.md)。
 - [ ] 明确功能范围、边界、不授权行为、完整性/认证/重放/回滚风险；优先成熟平台/SDK/库，禁止不必要自研。

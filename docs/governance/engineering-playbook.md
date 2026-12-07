@@ -10,6 +10,14 @@
 5. **云中立默认原则**：Lanveriq 的正常设备/管理/后端功能不要求 S3 或 AWS SDK。G-02 只规定独立不可回退见证的安全性质，不规定云厂商；供应商 SDK 不能未经具体部署批准进入默认后端依赖。自建对象存储的 API Object Lock **不等于**抵御同一物理/集群管理员的删除攻击；必须做跨行政域、底层特权攻击、密钥和可信时间的真实负向测试。[ADR-0012](../architecture/adrs/0012-independent-fido-witness-object-lock.md) · [独立介质选型矩阵](../security/independent-worm-provider-evaluation-d4-c18f-2026-11-22.md)。
 6. **技术栈以源码为准**：`apps/web` 唯一 Next.js16/React19/Tailwind4/Base UI；Java25 Gradle/Spring Boot4/JPA/Hibernate/Flyway/PG18；Rust/Tokio/SQLx SQLite/reqwest-rustls TLS1.3/mTLS/严格 ACK。无 Vite/`web-next`、Maven、裸 JDBC DAO、自造协议。
 
+## 多会话协作与单一写入（2026-12-07 维护者批准）
+
+一个 Lanveriq ChatGPT Project，按需保留项目总控、架构与技术、产品/UI、质量与发行四类长期分析会话；它们可并行只读，但不各自维护计划。Codex 或其他获授权实施工作区负责单一 PF 任务的源码、测试、必要文档与 Git 提交。Git main、源码/锁/迁移、现有权威文件与确切功能 SHA 的 CI 是确定事实来源，聊天只作讨论与交接入口。
+
+同一时刻只允许一个写入会话（含文档）。启动或续作须先确认写入权、最新 HEAD、任务状态及实际 CI；交接以已提交检查点、未提交工作归属、剩余退出项和下一具体动作为准，不能覆盖他人改动。当前 main-only 禁止擅建并行分支/worktree、强推或并发修改；团队化后另行审批分支策略。
+
+以完整用户业务而非端或微小测试为任务边界。当前任务在 ACTIVE PLAN 内记录基线、目标/依赖、范围与非目标、复用、安全负测、有限检查点、性能测量、退出标准和证据。优先集中源码、必要优化与测试，在稳定功能检查点提交，核实必要 CI 并覆盖更新交接；无需每个格式修复或普通失败征询继续。待 CI 可做本任务内不干扰在途验收的工作，但不得伪报 PASS、因频繁提交取消必要验收，或转做未授权下一 PF。实际授权、重大变更、不可自动代替的本机观察或无安全解法才请求维护者。满足 DoD 后限定 DONE 停止；必需证据未通过则保留 IN PROGRESS/BLOCKED，明确下一动作。
+
 ## 每次任务的固定工作流
 - **核对**：当下 `main`、[CURRENT_STATUS](../CURRENT_STATUS.md)、相关源码/测试、[ADR](../architecture/adrs/README.md)、[发布差距](../planning/release-gap-register.md)。
 - **定义**：功能范围、不可打开的生产能力、角色/设备/会话/数据边界和能自动断言的失败路径；新增路径必须先应用 [目录与文档准入](document-lifecycle.md#新增目录与文档准入)，能更新既有权威就不创建。
