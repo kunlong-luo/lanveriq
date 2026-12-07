@@ -124,7 +124,7 @@ export function DeviceDetailTabs({row,networkDetail,onReadNetwork,onHideNetwork}
                     ['地址范围',address.scope]]}/>)}
                 {nic.addresses.length===0 && <p>本次快照无已报告地址。</p>}
               </section>)}
-            </section>
+            </section>}
           </> : row && id === 'health' ? <DetailFields fields={[
             ['连接状态（查询时）', statusLabel[row.connectivity]],
             ['服务器最近接收心跳（UTC）', row.heartbeat ?? '尚无已接收心跳'],

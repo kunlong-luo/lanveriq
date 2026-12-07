@@ -431,6 +431,130 @@ class PostgreSqlDeviceDirectoryIT {
         }
     }
 
+    /**
+     * Hosted, isolated PG18 baseline, not HTTP latency or a production load
+     * test. One active caller, fixed warmed reads, exact 100/1000/10000
+     * visible devices and one maximum-size inventory. No latency assertions
+     * on shared runners; correctness and audit/statement budgets remain hard.
+     */
+    @Test
+    @org.junit.jupiter.api.Timeout(120)
+    void scopedInventoryReadBaselineAtRepresentativeCardinalities() {
+        var group = (UUID) manager.createNativeQuery(
+                "SELECT group_id FROM devices WHERE id=:id")
+                .setParameter("id", first).getSingleResult();
+        var tx = new TransactionTemplate(managerTx);
+        tx.executeWithoutResult(ignored -> {
+            assertEquals(1, manager.createNativeQuery("""
+                    INSERT INTO user_data_grants(user_id,device_group_id,classification,granted_by)
+                    VALUES(:actor,:group,'internal_operational',:actor)
+                    """).setParameter("actor", scopedAdmin).setParameter("group", group).executeUpdate());
+            assertEquals(31, manager.createNativeQuery("""
+                    INSERT INTO device_inventory_interfaces(device_id,interface_key,interface_name,kind,link_state)
+                    SELECT :device,'pf03-nic-' || n,'Synthetic NIC ' || n,'ethernet','up'
+                    FROM generate_series(1,31) n
+                    """).setParameter("device", first).executeUpdate());
+            assertEquals(511, manager.createNativeQuery("""
+                    INSERT INTO device_inventory_addresses(device_id,interface_key,ip,prefix_length,family)
+                    SELECT i.device_id,i.interface_key,CAST('192.0.2.0' AS inet)+CAST(n AS bigint),24,'ipv4'
+                    FROM device_inventory_interfaces i CROSS JOIN generate_series(1,16) n
+                    WHERE i.device_id=:device AND (i.interface_key<>'eth0' OR n<16)
+                    """).setParameter("device", first).executeUpdate());
+            assertEquals(64, manager.createNativeQuery("""
+                    INSERT INTO device_inventory_volumes(device_id,volume_key,mount_point,filesystem,total_bytes,free_bytes)
+                    SELECT :device,'pf03-vol-' || n,'/synthetic/' || n,'ext4',500000000000,0
+                    FROM generate_series(1,64) n
+                    """).setParameter("device", first).executeUpdate());
+        });
+        var statistics = manager.getEntityManagerFactory()
+                .unwrap(org.hibernate.SessionFactory.class).getStatistics();
+        boolean previousStatistics = statistics.isStatisticsEnabled();
+        int visible = 2;
+        long audited = 0;
+        try {
+            for (int cardinality : new int[]{100, 1000, 10000}) {
+                int additional = cardinality-visible;
+                tx.executeWithoutResult(ignored -> {
+                    assertEquals(additional, manager.createNativeQuery("""
+                            WITH added AS (
+                                INSERT INTO devices(group_id,device_label,enrollment_state)
+                                SELECT :group,'PF03 scale ' || n,'active'
+                                FROM generate_series(1,:additional) n RETURNING id
+                            )
+                            INSERT INTO device_inventory_current(device_id,schema_version,snapshot_id,
+                                inventory_revision,content_digest,observed_at,os_family,capabilities_json)
+                            SELECT id,1,uuidv7(),1,repeat('a',64),clock_timestamp(),'linux',CAST('{}' AS jsonb)
+                            FROM added
+                            """).setParameter("group", group).setParameter("additional", additional).executeUpdate());
+                });
+                visible=cardinality;
+                assertEquals((long) cardinality, ((Number) manager.createNativeQuery("""
+                        SELECT count(*) FROM devices WHERE group_id=:group
+                        """).setParameter("group", group).getSingleResult()).longValue());
+                // Explicit warm-up at every size. Counts are measured on the
+                // actual service methods (JPA + transaction + mapping).
+                statistics.setStatisticsEnabled(true);
+                for (int warmup=0;warmup<5;warmup++) {
+                    assertEquals(100,directory.list(null,100).items().size());
+                    assertEquals(64,directory.find(first).orElseThrow().inventory().operational().volumes().size());
+                    assertEquals(32,directory.findNetwork(first).orElseThrow().interfaces().size());
+                    audited++;
+                }
+                for (int repeat=1;repeat<=3;repeat++) {
+                    long[] listNanos = new long[30];
+                    long[] detailNanos = new long[30];
+                    long[] networkNanos = new long[30];
+                    long before = statistics.getPrepareStatementCount();
+                    for (int sample=0;sample<30;sample++) {
+                        long start = System.nanoTime();
+                        var page = directory.list(null,100);
+                        listNanos[sample] = System.nanoTime()-start;
+                        assertEquals(100,page.items().size());
+                        assertTrue(page.items().stream().noneMatch(row -> row.deviceId().equals(outsider)));
+                        start = System.nanoTime();
+                        var asset = directory.find(first).orElseThrow().inventory();
+                        detailNanos[sample] = System.nanoTime()-start;
+                        assertEquals("1",asset.revision());
+                        assertEquals(64,asset.operational().volumes().size());
+                        assertEquals(32,asset.operational().interfaces().size());
+                        start = System.nanoTime();
+                        var network = directory.findNetwork(first).orElseThrow();
+                        networkNanos[sample] = System.nanoTime()-start;
+                        assertEquals("1",network.revision());
+                        assertEquals(32,network.interfaces().size());
+                        assertEquals(512,network.interfaces().stream().mapToInt(nic -> nic.addresses().size()).sum());
+                        audited++;
+                    }
+                    assertEquals(90L, statistics.getPrepareStatementCount()-before);
+                    assertEquals(audited,networkReadAuditCount());
+                    reportInventoryBaseline(cardinality,repeat,"list100",listNanos);
+                    reportInventoryBaseline(cardinality,repeat,"detail_max",detailNanos);
+                    reportInventoryBaseline(cardinality,repeat,"network_max_audited",networkNanos);
+                }
+                long storageBytes = ((Number) manager.createNativeQuery("""
+                        SELECT pg_total_relation_size('device_inventory_current')
+                             + pg_total_relation_size('device_inventory_interfaces')
+                             + pg_total_relation_size('device_inventory_addresses')
+                             + pg_total_relation_size('device_inventory_volumes')
+                        """).getSingleResult()).longValue();
+                // Whole disposable database tables, not per-device bytes.
+                System.out.printf(java.util.Locale.ROOT,
+                        "PF03_STORAGE visible=%d wholeInventoryTablesBytes=%d%n",cardinality,storageBytes);
+            }
+        } finally {
+            statistics.setStatisticsEnabled(previousStatistics);
+        }
+    }
+
+    private static void reportInventoryBaseline(int cardinality,int repeat,String operation,long[] samples) {
+        java.util.Arrays.sort(samples);
+        // Nearest-rank quantiles; p99 at n=30 is the observed maximum.
+        System.out.printf(java.util.Locale.ROOT,
+                "PF03_BASELINE visible=%d repeat=%d operation=%s samples=%d p50Us=%d p95Us=%d p99Us=%d minUs=%d maxUs=%d%n",
+                cardinality,repeat,operation,samples.length,
+                samples[14]/1000,samples[28]/1000,samples[29]/1000,samples[0]/1000,samples[29]/1000);
+    }
+
     @Test
     void filteredUuidPagesIntersectLiveScopesAndEscapeLiteralWildcardPrefixes() {
         UUID ownGroup = (UUID) manager.createNativeQuery(

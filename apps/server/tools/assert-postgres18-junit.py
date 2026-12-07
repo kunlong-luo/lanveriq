@@ -149,6 +149,8 @@ REQUIRED_CASES = {
     "PostgreSqlDeviceDirectoryIT": {
         "groupScopedKeysetAndDetailDoNotLeakOtherGroupOrPrivateNetwork",
         "scopedDirectoryReadUsesOneSqlStatementAcrossPageSizes",
+        "restrictedNetworkReadRequiresLiveGrantAndCommittedMetadataAudit",
+        "scopedInventoryReadBaselineAtRepresentativeCardinalities",
         "transactionLocalStatementTimeoutRollsBackAndDoesNotLeak",
         "persistenceSafetyConfigurationIsEffective",
         "disabledAdministratorLosesAllHealthScopeDespiteStalePrincipal",
