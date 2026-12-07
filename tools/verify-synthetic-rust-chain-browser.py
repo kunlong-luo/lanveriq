@@ -29,7 +29,7 @@ def require(value, name):
         raise BrowserGateFailure(name)
 
 
-def verify_pf05_realtime(page, password):
+def verify_pf05_realtime(page, password, container):
     """Real Chromium WebSocket and actual Spring frames; no fake API or socket."""
     print("STAGE: PF-05 real TLS WSS admission and subscription", flush=True)
     def probe(device_id):
@@ -68,8 +68,10 @@ def verify_pf05_realtime(page, password):
       const Native=window.WebSocket;
       const sockets=[];
       window.__pf05Sockets=sockets;
+      window.__pf05CloseCodes=[];
       window.WebSocket=class extends Native{
-        constructor(...args){super(...args);sockets.push(this);}
+        constructor(...args){super(...args);sockets.push(this);
+          this.addEventListener('close',event=>window.__pf05CloseCodes.push(event.code));}
       };
     })()""")
     events=[]
@@ -137,6 +139,90 @@ def verify_pf05_realtime(page, password):
             page.locator("[data-monitoring-feed]").count()==0,"pf05_logout_clears_feed")
     print("PASS: PF-05 native WSS anonymous/cross-group denial, exact real subscription, "
           "post-ACK REST, scoped detail, actual reconnect, periodic hint and logout",flush=True)
+    verify_pf05_live_scope_revocation(page, password, container)
+
+def verify_pf05_live_scope_revocation(page, password, container):
+    """Remove exactly one disposable grant while a real browser is subscribed.
+    Restore the exact original grant only after the browser has logged out or
+    been closed. No real account, installed device, or certificate is modified.
+    """
+    require(os.environ.get("GITHUB_ACTIONS") == "true" and
+            os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted" and
+            os.environ.get("LANVERIQ_SYNTHETIC_PF05_WSS") == "1" and
+            re.fullmatch(r"[0-9a-f]{12,64}", container) is not None,
+            "pf05_live_revoke_disposable_scope")
+    def sql(statement):
+        result = subprocess.run(
+            ["docker", "exec", "-i", container, "psql", "-U", "lanveriq",
+             "-d", "lanveriq", "-XAtq", "-v", "ON_ERROR_STOP=1"],
+            input=statement, text=True, capture_output=True, timeout=20, check=False)
+        require(result.returncode == 0, "pf05_live_revoke_sql")
+        return result.stdout.strip()
+    scope = ("s.user_id=u.id AND s.role_id=r.id AND s.device_group_id=g.id "
+             "AND u.normalized_login='synthetic-owner' AND r.code='it_operator' "
+             "AND g.name='synthetic-batch-a-http'")
+    from_scope = " FROM user_role_scopes s, users u, roles r, device_groups g WHERE " + scope
+    require(sql("SELECT count(*)" + from_scope + ";") == "1",
+            "pf05_exact_original_grant")
+    original = sql("SELECT to_char(s.granted_at AT TIME ZONE 'UTC',"
+                   """'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')""" + from_scope + ";")
+    require(re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}Z",
+                         original) is not None, "pf05_original_grant_timestamp")
+    page.goto(ORIGIN+"/synthetic-rust-chain", wait_until="domcontentloaded", timeout=30000)
+    page.locator("main[data-candidate-status='signed_out']").wait_for(timeout=30000)
+    page.locator("#candidate-username").fill("synthetic-owner")
+    page.locator("#candidate-password").fill(password)
+    page.get_by_role("button", name="安全登录并获取授权设备").click()
+    page.locator("main[data-candidate-status='ready']").wait_for(timeout=30000)
+    page.goto(ORIGIN+"/synthetic-console-route/monitoring",
+              wait_until="domcontentloaded", timeout=30000)
+    page.locator("[data-monitoring-feed='synchronized']").wait_for(timeout=30000)
+    require(page.locator(".device-table tbody tr").count()==1,
+            "pf05_live_revoke_initial_scope")
+    count = page.evaluate("window.__pf05Sockets.length")
+    require(count == 1, "pf05_live_revoke_one_connection")
+    removed = False
+    logged_out = False
+    try:
+        affected = sql("WITH removed AS (DELETE FROM user_role_scopes s USING "
+                       "users u, roles r, device_groups g WHERE " + scope +
+                       " RETURNING s.user_id) SELECT count(*) FROM removed;")
+        removed = affected == "1"
+        require(removed, "pf05_live_revoke_exactly_one")
+        page.locator("main[data-route-state='locked']").wait_for(timeout=25000)
+        require(page.evaluate("window.__pf05CloseCodes.includes(1008)"),
+                "pf05_live_revoke_policy_close")
+        require(page.locator(".device-table tbody tr").count()==0 and
+                page.get_by_test_id("route-metric-已授权设备总数").count()==0 and
+                page.locator("[data-monitoring-feed]").count()==0,
+                "pf05_live_revoke_erases_data")
+        page.wait_for_timeout(2200)
+        require(page.evaluate("window.__pf05Sockets.length") == count,
+                "pf05_live_revoke_no_retry")
+        denied = page.evaluate("""async id=>{
+          const r=await fetch('/api/v1/devices/'+id,{credentials:'same-origin',
+            cache:'no-store',redirect:'error',mode:'same-origin'});
+          return r.status;
+        }""", DEVICE)
+        require(denied==404, "pf05_live_revoke_detail_denied")
+        page.get_by_role("button",name="验证安全登出").click()
+        page.locator("main[data-route-state='signed_out']").wait_for(timeout=30000)
+        logged_out = True
+    finally:
+        if not logged_out:
+            page.close()
+        if removed:
+            restored = sql("WITH restored AS (INSERT INTO user_role_scopes "
+                           "(user_id,role_id,device_group_id,granted_at) "
+                           "SELECT u.id,r.id,g.id,TIMESTAMPTZ '" + original + "' "
+                           "FROM users u,roles r,device_groups g "
+                           "WHERE u.normalized_login='synthetic-owner' "
+                           "AND r.code='it_operator' AND g.name='synthetic-batch-a-http' "
+                           "RETURNING user_id) SELECT count(*) FROM restored;")
+            require(restored=="1" and sql("SELECT count(*)"+from_scope+";")=="1",
+                    "pf05_restore_exact_synthetic_grant")
+    print("PASS: PF-05 real PG18 grant removal closes subscribed WSS with 1008, "
+          "clears DOM, denies detail and prevents automatic retry; exact fixture grant restored",flush=True)
 
 
 def main():
@@ -688,7 +774,7 @@ def main():
             require(not rejected, "no_external_after_logout")
             if pf05 == "1":
                 realtime_allowed = True
-                verify_pf05_realtime(page, password)
+                verify_pf05_realtime(page, password, container)
                 require(not rejected, "pf05_no_external_network")
             context.close()
         finally:
