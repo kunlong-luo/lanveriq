@@ -189,3 +189,28 @@ async fn prepared_selection_leaves_room_for_serialized_event_envelopes() {
     assert!(planned.events.len() < 100);
     assert!(serde_json::to_vec(&batch).unwrap().len() <= 512 * 1024);
 }
+
+#[tokio::test]
+async fn unrelated_sparse_ack_preserves_prepared_batch_identity() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("sparse-ack.sqlite");
+    let store = OutboxStore::open(&file).await.unwrap();
+    let first = Uuid::now_v7();
+    store.append_synthetic(&fixture(first, 1)).await.unwrap();
+    let prepared = store.prepare_synthetic_batch().await.unwrap().unwrap();
+    store
+        .append_synthetic(&fixture(Uuid::now_v7(), 2))
+        .await
+        .unwrap();
+    // Low-level sparse ACK API: deleting a later row must not retire the
+    // unrelated ambiguous batch. Network ACK validation remains all-or-none.
+    assert_eq!(store.acknowledge(&[2]).await.unwrap(), 1);
+    store.close().await;
+
+    let reopened = OutboxStore::open(&file).await.unwrap();
+    let retry = reopened.prepare_synthetic_batch().await.unwrap().unwrap();
+    assert_eq!(retry.batch_id, prepared.batch_id);
+    assert_eq!(retry.events, prepared.events);
+    assert_eq!(reopened.acknowledge(&[1]).await.unwrap(), 1);
+    assert!(reopened.prepare_synthetic_batch().await.unwrap().is_none());
+}

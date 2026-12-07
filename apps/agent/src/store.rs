@@ -36,6 +36,8 @@ pub enum StoreError {
     QueueFull,
     #[error("duplicate event identity")]
     Duplicate,
+    #[error("persisted outbox batch identity or membership is inconsistent")]
+    BatchConflict,
     #[error("SQLite statement failed")]
     Database(#[from] sqlx::Error),
     #[error("SQLite migration failed")]
@@ -345,6 +347,16 @@ impl OutboxStore {
         }
         let digest = format!("{:x}", Sha256::digest(payload.as_bytes()));
         let mut tx = self.pool.begin().await?;
+        // An already queued identity is not a new lost observation, even
+        // when the queue has reached its quota. Keep cursor and gap unchanged.
+        let duplicate: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM outbox_events WHERE event_id=?)")
+                .bind(event.event_id.to_string())
+                .fetch_one(&mut *tx)
+                .await?;
+        if duplicate {
+            return Err(StoreError::Duplicate);
+        }
         let (count, bytes): (i64, i64) =
             sqlx::query_as("SELECT COUNT(*), COALESCE(SUM(bytes),0) FROM outbox_events")
                 .fetch_one(&mut *tx)
@@ -457,11 +469,10 @@ impl OutboxStore {
                     events: selected,
                 }));
             }
-            // An explicit ACK or invalid/corrupt stale state invalidates this
-            // planned batch. Do not pretend its older fingerprint was sent.
-            sqlx::query("DELETE FROM upload_batches WHERE singleton=1")
-                .execute(&mut *tx)
-                .await?;
+            // A verified ACK retires its batch in the ACK transaction.
+            // Unexpected membership changes must not silently replace an
+            // ambiguous in-flight batch or hide a possible integrity gap.
+            return Err(StoreError::BatchConflict);
         }
 
         let rows = sqlx::query(
@@ -501,15 +512,22 @@ impl OutboxStore {
             return Err(StoreError::InvalidFixture);
         }
         let mut tx = self.pool.begin().await?;
+        let cutoff: Option<i64> =
+            sqlx::query_scalar("SELECT last_sequence FROM upload_batches WHERE singleton=1")
+                .fetch_optional(&mut *tx)
+                .await?;
         let mut count = 0_u64;
+        let mut touches_prepared = false;
         for seq in sequences {
-            count += sqlx::query("DELETE FROM outbox_events WHERE device_sequence=?")
+            let deleted = sqlx::query("DELETE FROM outbox_events WHERE device_sequence=?")
                 .bind(seq)
                 .execute(&mut *tx)
                 .await?
                 .rows_affected();
+            count += deleted;
+            touches_prepared |= deleted > 0 && cutoff.is_some_and(|end| *seq <= end);
         }
-        if count > 0 {
+        if touches_prepared {
             sqlx::query("DELETE FROM upload_batches WHERE singleton=1")
                 .execute(&mut *tx)
                 .await?;
@@ -1844,8 +1862,54 @@ mod tests {
             ));
         }
         assert_eq!(store.gap_count().await.unwrap(), 3);
+        // A duplicate identity at quota is not an additional queue-full gap.
+        sqlx::query("UPDATE outbox_events SET event_id=? WHERE device_sequence=1")
+            .bind(event.event_id.to_string())
+            .execute(&store.pool)
+            .await
+            .unwrap();
+        assert!(matches!(
+            store.append_synthetic(&event).await,
+            Err(StoreError::Duplicate)
+        ));
+        assert_eq!(store.gap_count().await.unwrap(), 3);
         assert!(store.cursor().await.unwrap().is_none());
         assert_eq!(store.next_sequence().await.unwrap(), 1);
+    }
+
+    #[tokio::test]
+    async fn inconsistent_prepared_batch_is_not_replaced_after_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("batch-conflict.sqlite");
+        let store = OutboxStore::open(&path).await.unwrap();
+        let event = SyntheticEvent {
+            event_id: Uuid::now_v7(),
+            occurred_at_utc: "2026-10-31T00:00:00Z".into(),
+            policy_version: 1,
+            payload: serde_json::json!({"synthetic": true}),
+            cursor: vec![1],
+        };
+        store.append_synthetic(&event).await.unwrap();
+        let prepared = store.prepare_synthetic_batch().await.unwrap().unwrap();
+        sqlx::query("UPDATE upload_batches SET content_fingerprint=lower(hex(zeroblob(32)))")
+            .execute(&store.pool)
+            .await
+            .unwrap();
+        store.close().await;
+
+        let reopened = OutboxStore::open(&path).await.unwrap();
+        assert!(matches!(
+            reopened.prepare_synthetic_batch().await,
+            Err(StoreError::BatchConflict)
+        ));
+        let retained: String = sqlx::query_scalar("SELECT batch_id FROM upload_batches")
+            .fetch_one(&reopened.pool)
+            .await
+            .unwrap();
+        assert_eq!(retained, prepared.batch_id.to_string());
+        assert_eq!(reopened.pending_batch().await.unwrap(), prepared.events);
+        assert_eq!(reopened.next_sequence().await.unwrap(), 2);
+        assert_eq!(reopened.cursor().await.unwrap(), Some((vec![1], 1)));
     }
 
     #[test]
