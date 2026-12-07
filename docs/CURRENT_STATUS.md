@@ -36,7 +36,7 @@
 
 **PF-04 限定 DONE（2026-12-07）：** 1a16f8ee 14/14 SUCCESS，Batch A 3/3、GPUI 4/4 PASS；背压、精确 ACK、明确缺口、断网/WAL 恢复通过；GPUI RSS 未达目标。完整证据见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。真实采集、独立 L3/DR NOT RUN；默认自动恢复、生产/发行 OFF。
 
-**PF-05 当前检查点：** b659f6db 11/11、6b7c5cce 6/6、f97d06db 7/7、a9bf8bd4 7/7、03e5ea99 10/10 SUCCESS；新增仅托管 Batch A 显式 WSS/Chromium 联合入口及回归，CI PENDING；生产/普通入口不变。见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 与 [监控 SPEC](development/monitoring-center.md)。
+**PF-05 当前检查点：** 前置源码检查点均全绿；ac29b373 9 PASS/1 FAIL/3运行（Caddy模板旧4参数断言失配，Batch A继续）。修复五参数测试并加强WSS默认OFF/精确mTLS/空闲撤权与连接限额负测，CI PENDING。见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 与 [监控 SPEC](development/monitoring-center.md)。
 
 **工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 75.5/100（性能 3.5/10），同口径 71→73→74→74.5→75.5；V1 71/100、V2.0 70/100 固定留档。PF 4/8（PF-01～04 限定 DONE），PF-05 IN PROGRESS；阶段目标85/100、性能6/10，按实际证据复评；Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
 

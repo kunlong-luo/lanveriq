@@ -567,7 +567,7 @@ class SyntheticChromiumGateTest(unittest.TestCase):
         # of the checked-in reference; no Caddy, Docker, browser or listener.
         source = HARNESS.read_text(encoding="utf-8")
         match = re.search(
-            r'''python3 - "\$CADDY_REFERENCE" "\$BROWSER_MODE" "\$NEXTJS_MODE" "\$OWNER_WEB_MODE" <<'PY'\n(.*?)\nPY''',
+            r'''python3 - "\$CADDY_REFERENCE" "\$BROWSER_MODE" "\$NEXTJS_MODE" "\$OWNER_WEB_MODE" "\$PF05_WSS_MODE" <<'PY'\n(.*?)\nPY''',
             source, re.DOTALL,
         )
         self.assertIsNotNone(match)
@@ -578,20 +578,37 @@ class SyntheticChromiumGateTest(unittest.TestCase):
         self.assertEqual(original.count(marker), 1)
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "Caddyfile.synthetic"
-            for browser_mode, nextjs_mode, owner_mode in (
-                ("0", "0", "0"), ("1", "0", "0"), ("1", "1", "0"), ("1", "1", "1")
+            for browser_mode, nextjs_mode, owner_mode, wss_mode in (
+                ("0", "0", "0", "0"), ("1", "0", "0", "0"),
+                ("1", "1", "0", "0"), ("1", "1", "1", "0"),
+                ("1", "1", "0", "1"),
             ):
-                with self.subTest(browser=browser_mode, nextjs=nextjs_mode, owner=owner_mode):
+                with self.subTest(browser=browser_mode, nextjs=nextjs_mode,
+                                  owner=owner_mode, wss=wss_mode):
                     path.write_text(original, encoding="utf-8")
                     subprocess.run(
                         [sys.executable, "-c", renderer, str(path),
-                         browser_mode, nextjs_mode, owner_mode],
+                         browser_mode, nextjs_mode, owner_mode, wss_mode],
                         check=True, capture_output=True, text=True,
                     )
                     result = path.read_text(encoding="utf-8")
                     self.assertNotIn(marker, result)
                     self.assertEqual(result.count(
-                        "reverse_proxy https://127.0.0.1:8443"), 2)
+                        "reverse_proxy https://127.0.0.1:8443"), 2 + int(wss_mode))
+                    self.assertEqual(result.count("handle /ws {"), int(wss_mode))
+                    self.assertNotIn("handle /ws/*", result)
+                    if wss_mode == "1":
+                        ws = result.split("handle /ws {", 1)[1].split("handle /api/v1/* {", 1)[0]
+                        self.assertEqual(ws.count("reverse_proxy https://127.0.0.1:8443"), 1)
+                        self.assertIn("versions 1.1\n", ws)
+                        self.assertNotIn("versions 1.1 2", ws)
+                        self.assertIn("tls_client_auth /etc/lanveriq/pki/caddy-upstream-client.crt /etc/lanveriq/pki/caddy-upstream-client.key", ws)
+                        self.assertIn("tls_trust_pool file /etc/lanveriq/pki/backend-server-ca.pem", ws)
+                        self.assertIn("tls_server_name spring-backend.lanveriq.internal", ws)
+                        self.assertIn("header_up Host console.lanveriq.internal:443", ws)
+                        self.assertIn("header_up -X-Lanveriq-Verified-Client-*", ws)
+                        self.assertNotIn("reverse_proxy http://127.0.0.1:3100", ws)
+                        self.assertNotIn("tls_insecure_skip_verify", ws)
                     self.assertEqual(
                         "handle /__synthetic_browser_probe" in result,
                         browser_mode == "1",

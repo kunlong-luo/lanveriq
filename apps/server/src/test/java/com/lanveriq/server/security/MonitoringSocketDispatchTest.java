@@ -109,6 +109,77 @@ class MonitoringSocketDispatchTest {
         }
     }
 
+    @Test
+    void idleLeaseRevokesWholeSubscriptionWithoutAnyCommittedHint() throws Exception {
+        var authorization = mock(MonitoringSocketAuthorization.class);
+        var admin = new AdminPrincipal(UUID.randomUUID(), "synthetic", "hash", true, 1);
+        var device = UUID.randomUUID();
+        var session = new MockHttpSession();
+        session.setMaxInactiveInterval(900);
+        session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+                new SecurityContextImpl(UsernamePasswordAuthenticationToken.authenticated(admin, null, List.of())));
+        var socket = mock(WebSocketSession.class);
+        when(socket.getId()).thenReturn("synthetic-idle-lease");
+        when(socket.isOpen()).thenReturn(true);
+        when(socket.getAttributes()).thenReturn(Map.of(MonitoringSocketSession.ATTRIBUTE,
+                new MonitoringSocketSession(session, session.getId(), admin)));
+        when(authorization.allowed(admin, Set.of())).thenReturn(true);
+        when(authorization.allowed(admin, Set.of(device))).thenReturn(true);
+        var messages = new CopyOnWriteArrayList<String>();
+        doAnswer(invocation -> {
+            if (invocation.getArgument(0) instanceof TextMessage text) messages.add(text.getPayload());
+            return null;
+        }).when(socket).sendMessage(any());
+        var clock = new AtomicLong(TimeUnit.SECONDS.toNanos(1));
+        try (var handler = new MonitoringSocketHandler(authorization, clock::get)) {
+            handler.afterConnectionEstablished(socket);
+            handler.handleTextMessage(socket, new TextMessage(
+                    "{\"protocol_version\":1,\"type\":\"subscribe\",\"request_id\":\"r1\",\"device_ids\":[\""
+                    + device + "\"]}"));
+            assertEquals(2, messages.size());
+            // No publish/heartbeat is needed to discover lost scope.
+            when(authorization.allowed(admin, Set.of(device))).thenReturn(false);
+            clock.addAndGet(TimeUnit.SECONDS.toNanos(15));
+            await(() -> mockingDetails(socket).getInvocations().stream()
+                    .anyMatch(call -> call.getMethod().getName().equals("close")));
+            verify(socket, atLeastOnce()).close(CloseStatus.POLICY_VIOLATION);
+            assertEquals(2, messages.size());
+            verify(authorization, atLeast(2)).allowed(admin, Set.of(device));
+        }
+    }
+
+    @Test
+    void sixthConnectionForSameAdministratorDeniedAndClosedSlotReusable() throws Exception {
+        var authorization = mock(MonitoringSocketAuthorization.class);
+        var admin = new AdminPrincipal(UUID.randomUUID(), "synthetic", "hash", true, 1);
+        var session = new MockHttpSession();
+        session.setMaxInactiveInterval(900);
+        session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+                new SecurityContextImpl(UsernamePasswordAuthenticationToken.authenticated(admin, null, List.of())));
+        var identity = new MonitoringSocketSession(session, session.getId(), admin);
+        when(authorization.allowed(admin, Set.of())).thenReturn(true);
+        var sockets = new java.util.ArrayList<WebSocketSession>();
+        for (int i = 0; i < 7; i++) {
+            var socket = mock(WebSocketSession.class);
+            when(socket.getId()).thenReturn("synthetic-cap-" + i);
+            when(socket.isOpen()).thenReturn(true);
+            when(socket.getAttributes()).thenReturn(Map.of(MonitoringSocketSession.ATTRIBUTE, identity));
+            sockets.add(socket);
+        }
+        try (var handler = new MonitoringSocketHandler(authorization, () -> 1L)) {
+            for (int i = 0; i < 5; i++) {
+                handler.afterConnectionEstablished(sockets.get(i));
+                verify(sockets.get(i)).sendMessage(any(TextMessage.class));
+            }
+            handler.afterConnectionEstablished(sockets.get(5));
+            verify(sockets.get(5)).close(CloseStatus.POLICY_VIOLATION);
+            verify(sockets.get(5), never()).sendMessage(any());
+            handler.afterConnectionClosed(sockets.getFirst(), CloseStatus.NORMAL);
+            handler.afterConnectionEstablished(sockets.get(6));
+            verify(sockets.get(6)).sendMessage(any(TextMessage.class));
+        }
+    }
+
     private static void await(java.util.function.BooleanSupplier condition) throws InterruptedException {
         long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
         while (!condition.getAsBoolean() && System.nanoTime() < deadline) Thread.sleep(20);

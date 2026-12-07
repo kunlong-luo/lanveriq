@@ -91,6 +91,27 @@ class SyntheticConsoleBooleanFlagsTest(unittest.TestCase):
         self.assertIn('"$DEVICE_ID"', script)
         self.assertNotIn("LANVERIQ_SYNTHETIC_CHAIN_READ", (ROOT / "apps/server/src/main/resources/application.yml").read_text())
 
+    def test_pf05_websocket_is_hosted_only_and_default_off(self):
+        script = HARNESS.read_text(encoding="utf-8")
+        gate = script.split('PF05_WSS_MODE="', 1)[1].split(
+            'if [[ "$PF05_WSS_MODE" == 1 ]]; then PF05_WSS_ENABLED=true; fi', 1)[0]
+        for required in ('LANVERIQ_SYNTHETIC_PF05_WSS:-0', 'PF05_WSS_ENABLED=false',
+                         '"$PF05_WSS_MODE" == 0 ||', '"$PF05_WSS_MODE" == 1',
+                         '"$CHAIN_UI_MODE" == 1', '"$CHAIN_READ_MODE" == 1',
+                         '"$BUSINESS_MODE" == 1', '"$BRIDGE_MODE" == 1',
+                         '"$CONSOLE_MODE" == 1', '"$BROWSER_MODE" == 1',
+                         '"$NEXTJS_MODE" == 1', '"$PAIRING_MODE" == 0',
+                         '"$OWNER_WEB_MODE" == 0', '"${GITHUB_ACTIONS:-}" == true',
+                         '"${RUNNER_OS:-}" == Linux', '"${RUNNER_ENVIRONMENT:-}" == github-hosted',
+                         '"$(id -u)" != 0'):
+            self.assertIn(required, gate)
+        self.assertEqual(script.count('--lanveriq.monitoring.websocket-enabled="$PF05_WSS_ENABLED"'), 1)
+        self.assertNotIn('--lanveriq.monitoring.websocket-enabled=true', script)
+        self.assertNotIn('--lanveriq.monitoring.websocket-enabled="$PF05_WSS_MODE"', script)
+        self.assertNotIn('handle /ws {', (ROOT / "deploy/caddy/Caddyfile.reference").read_text())
+        self.assertNotIn('websocket-enabled: true',
+                         (ROOT / "apps/server/src/main/resources/application.yml").read_text())
+
     def test_live_console_direct_tls_diagnostics_fail_closed(self):
         script = HARNESS.read_text(encoding="utf-8")
         self.assertIn('direct_console_status() {', script)
