@@ -88,6 +88,31 @@ PF05_WSS_ENABLED=false
     exit 1
 }
 if [[ "$PF05_WSS_MODE" == 1 ]]; then PF05_WSS_ENABLED=true; fi
+# Reuse the one private trust store in the early commit probe and late
+# browser acceptance. Do not recreate or accept a preexisting external DB.
+prepare_browser_trust() {
+    if [[ -n "${BROWSER_HOME:-}" ]]; then
+        [[ "$BROWSER_HOME" == "$TMP/chromium-private-home" && -d "$BROWSER_HOME/.pki/nssdb" ]] || exit 1
+        return
+    fi
+    # Chromium must trust this ephemeral Caddy CA through an isolated
+    # NSS certificate DB. Never set ignoreHTTPSErrors or -k.
+    command -v certutil >/dev/null || {
+        echo "FAIL: Chromium NSS certutil prerequisite missing" >&2
+        exit 1
+    }
+    [[ -x "${LANVERIQ_BROWSER_PYTHON:-}" ]] || {
+        echo "FAIL: pinned isolated Playwright interpreter missing" >&2
+        exit 1
+    }
+    BROWSER_HOME="$TMP/chromium-private-home"
+    mkdir -p "$BROWSER_HOME/.pki/nssdb"
+    chmod 700 "$BROWSER_HOME" "$BROWSER_HOME/.pki" "$BROWSER_HOME/.pki/nssdb"
+    certutil -d "sql:$BROWSER_HOME/.pki/nssdb" -N --empty-password
+    certutil -d "sql:$BROWSER_HOME/.pki/nssdb" -A \
+        -n "Lanveriq disposable Caddy root" -t "C,," -i "$ROOT_CA"
+}
+BROWSER_HOME=""
 [[ "${LANVERIQ_SYNTHETIC_OWNER_NATIVE:-0}" == 0 || (
     "${LANVERIQ_SYNTHETIC_OWNER_NATIVE:-0}" == 1 && "$OWNER_WEB_MODE" == 1 &&
     "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux ) ]] || exit 1
@@ -2650,6 +2675,17 @@ PY
             echo "FAIL: trusted-CA but unregistered client leaf bypassed PG18 identity" >&2
             exit 1
         }
+        # PF-05 must observe a genuine commit while the same Agent leaf is
+        # still valid. Preserve all previously accepted telemetry values;
+        # the new unique receipt is explicitly counted by the late browser.
+        if [[ "$PF05_WSS_MODE" == 1 ]]; then
+            prepare_browser_trust
+            HOME="$BROWSER_HOME" \
+                LANVERIQ_SYNTHETIC_CHAIN_DB_CID="$DB_CID" \
+                "$LANVERIQ_BROWSER_PYTHON" "$ROOT/tools/verify-synthetic-rust-chain-browser.py" \
+                --pf05-commit "$TMP" 3<<< "$SYNTHETIC_PASSWORD"
+            DB_BEFORE="$(db_latest)"
+        fi
         # Expire the otherwise matching registered leaf; JPA validates
         # clock_timestamp() while holding the canonical credential lock.
         docker exec "$DB_CID" psql -U lanveriq -d lanveriq -Xq -v ON_ERROR_STOP=1 \
@@ -2832,22 +2868,7 @@ PY
                 3<<< "$SYNTHETIC_PASSWORD"
         fi
         if [[ "$BROWSER_MODE" == 1 ]]; then
-            # Chromium must trust this ephemeral Caddy CA through an isolated
-            # NSS certificate DB. Never set ignoreHTTPSErrors or -k.
-            command -v certutil >/dev/null || {
-                echo "FAIL: Chromium NSS certutil prerequisite missing" >&2
-                exit 1
-            }
-            [[ -x "${LANVERIQ_BROWSER_PYTHON:-}" ]] || {
-                echo "FAIL: pinned isolated Playwright interpreter missing" >&2
-                exit 1
-            }
-            BROWSER_HOME="$TMP/chromium-private-home"
-            mkdir -p "$BROWSER_HOME/.pki/nssdb"
-            chmod 700 "$BROWSER_HOME" "$BROWSER_HOME/.pki" "$BROWSER_HOME/.pki/nssdb"
-            certutil -d "sql:$BROWSER_HOME/.pki/nssdb" -N --empty-password
-            certutil -d "sql:$BROWSER_HOME/.pki/nssdb" -A \
-                -n "Lanveriq disposable Caddy root" -t "C,," -i "$ROOT_CA"
+            prepare_browser_trust
             if [[ "$CHAIN_UI_MODE" == 1 ]]; then
                 # Full-chain browser mode cannot borrow the separate seeded
                 # multi-admin fixture: it must render THIS Rust/PG18 device.

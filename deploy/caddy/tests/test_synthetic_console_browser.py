@@ -638,6 +638,29 @@ class SyntheticChromiumGateTest(unittest.TestCase):
                         result)
         self.assertEqual(REFERENCE.read_text(encoding="utf-8"), original)
 
+    def test_pf05_early_commit_probe_precedes_credential_expiry(self):
+        script = HARNESS.read_text(encoding="utf-8")
+        browser = (ROOT / "tools/verify-synthetic-rust-chain-browser.py").read_text(encoding="utf-8")
+        ast.parse(browser)
+        early = script.index('--pf05-commit "$TMP"')
+        self.assertLess(early, script.index("SET issued_at=clock_timestamp() - INTERVAL '2 hours'"))
+        self.assertIn('DB_BEFORE="$(db_latest)"', script[early:early+240])
+        trust = script.split("prepare_browser_trust() {", 1)[1].split("\n}\n", 1)[0]
+        self.assertEqual(trust.count('certutil -d "sql:$BROWSER_HOME/.pki/nssdb" -N'), 1)
+        self.assertIn('[[ -n "${BROWSER_HOME:-}" ]]', trust)
+        self.assertIn('return', trust)
+        self.assertIn('BROWSER_HOME="$TMP/chromium-private-home"', trust)
+        # PF-01 intentionally owns a different private trust store; do not
+        # count its initialization as a duplicate PF-05 initialization.
+        self.assertEqual(script.count('certutil -d "sql:$BROWSER_HOME/.pki/nssdb" -N'), 2)
+        self.assertIn('BROWSER_HOME="$TMP/pf01-browser-home"', script)
+        self.assertIn('3<<< "$SYNTHETIC_PASSWORD"', script[early:early+120])
+        for required in ("pf05_commit_exact_ack", "pf05_commit_exact_pg18_receipt",
+                         "pf05_commit_hint_then_rest", "pf05_commit_new_authoritative_dom",
+                         "pf05_replay_no_mutation", "pf05_replay_no_hint_or_external_origin"):
+            self.assertIn(required, browser)
+        self.assertNotIn("ignore_https_errors=True", browser)
+
     def test_browser_assertions_import_without_playwright_or_network(self):
         spec = importlib.util.spec_from_file_location("synthetic_browser_gate", BROWSER)
         module = importlib.util.module_from_spec(spec)

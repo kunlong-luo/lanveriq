@@ -12,6 +12,7 @@ import sys
 import time
 import uuid
 from pathlib import Path
+from datetime import datetime, timezone
 
 from playwright.sync_api import sync_playwright
 
@@ -225,6 +226,179 @@ def verify_pf05_live_scope_revocation(page, password, container):
           "clears DOM, denies detail and prevents automatic retry; exact fixture grant restored",flush=True)
 
 
+def verify_pf05_committed_heartbeat(root_arg):
+    """Actual hosted PG18 -> committed WSS hint -> Chromium REST/DOM.
+    The synthetic sender reuses durable telemetry values, not the Rust
+    runtime: only this additional single-attempt request ID/time are new.
+    Run BEFORE expiry/revocation, never reactivate a credential.
+    """
+    required = ("LANVERIQ_SYNTHETIC_CADDY_BRIDGE", "LANVERIQ_SYNTHETIC_LINUX_CSR",
+                "LANVERIQ_SYNTHETIC_AGENT_BUSINESS_LOOP", "LANVERIQ_SYNTHETIC_CHAIN_READ",
+                "LANVERIQ_SYNTHETIC_CHAIN_UI", "LANVERIQ_SYNTHETIC_CONSOLE_SESSION",
+                "LANVERIQ_SYNTHETIC_BROWSER_PROBE", "LANVERIQ_SYNTHETIC_NEXTJS_PROBE",
+                "LANVERIQ_SYNTHETIC_PF05_WSS")
+    require(os.environ.get("GITHUB_ACTIONS") == "true" and
+            os.environ.get("RUNNER_OS") == "Linux" and
+            os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted" and
+            os.getuid() != 0 and all(os.environ.get(key) == "1" for key in required),
+            "pf05_commit_hosted_scope")
+    root = Path(root_arg)
+    require(root.is_absolute() and root.parent == Path("/tmp") and
+            root.name.startswith("tmp.") and root.is_dir() and not root.is_symlink() and
+            root.stat().st_uid == os.getuid() and root.stat().st_mode & 0o077 == 0,
+            "pf05_commit_private_root")
+    ca, cert, key = (root/"public-caddy-root.crt", root/"pki/agent.crt", root/"pki/agent.key")
+    require(all(path.is_file() and not path.is_symlink() for path in (ca, cert, key))
+            and key.stat().st_mode & 0o077 == 0 and
+            Path(os.environ.get("HOME", "")) == root/"chromium-private-home",
+            "pf05_commit_private_trust")
+    container = os.environ.get("LANVERIQ_SYNTHETIC_CHAIN_DB_CID", "")
+    require(re.fullmatch(r"[0-9a-f]{12,64}", container) is not None,
+            "pf05_commit_database_id")
+    with os.fdopen(3, "r", encoding="utf-8") as secret:
+        password = secret.readline().rstrip("\r\n")
+    require(re.fullmatch(r"[0-9a-f]{48}", password) is not None, "pf05_commit_secret")
+
+    def sql(statement):
+        result = subprocess.run(
+            ["docker", "exec", "-i", container, "psql", "-U", "lanveriq", "-d",
+             "lanveriq", "-XAtq", "-v", "ON_ERROR_STOP=1"],
+            input=statement, text=True, capture_output=True, timeout=15, check=False)
+        require(result.returncode == 0, "pf05_commit_sql")
+        return result.stdout.strip()
+
+    # Read the current accepted telemetry unchanged; bind it to the already
+    # registered device and valid disposable leaf. No SQL business write.
+    projection = ("SELECT json_build_object('schema_version',1,'device_id',device_id,"
+                  "'agent_version',agent_version,'policy_version',policy_version,"
+                  "'status',agent_status,'capabilities',capabilities_json,"
+                  "'queue_count',queue_count,'queue_bytes',queue_bytes,"
+                  "'oldest_pending_at',CASE WHEN oldest_pending_at IS NULL THEN NULL "
+                  """ELSE to_char(oldest_pending_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') END,"""
+                  "'last_successful_upload_at',CASE WHEN last_successful_upload_at IS NULL THEN NULL "
+                  """ELSE to_char(last_successful_upload_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') END,"""
+                  "'dropped_count',dropped_count,'integrity_degraded',integrity_degraded,"
+                  "'collection_errors',collection_errors_json) FROM device_heartbeat_latest "
+                  f"WHERE device_id='{DEVICE}';")
+    payload = json.loads(sql(projection))
+    require(payload["device_id"] == DEVICE and payload["schema_version"] == 1,
+            "pf05_commit_existing_telemetry")
+    def receipt():
+        return json.loads(sql(
+            """SELECT json_build_object('time',to_char(h.received_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),"""
+            "'count',(SELECT count(*) FROM device_heartbeat_request_ids r WHERE r.device_id=h.device_id)) "
+            f"FROM device_heartbeat_latest h WHERE h.device_id='{DEVICE}';"))
+    before = receipt()
+    request_id = str(uuid.uuid4())
+    wire = None
+
+    def submit():
+        nonlocal wire
+        # Construct immediately before first POST; the replay must send
+        # byte-for-byte the same body and retain the same request ID.
+        if wire is None:
+            body = dict(payload, request_id=request_id,
+                        sent_at=datetime.now(timezone.utc).isoformat().replace("+00:00","Z"))
+            wire = json.dumps(body, separators=(",",":"))
+        response = subprocess.run(
+            ["curl","--disable","--silent","--show-error","--noproxy","*","--http2",
+             "--tlsv1.3","--tls-max","1.3","--max-time","12","--cacert",str(ca),
+             "--resolve","agent.lanveriq.internal:443:127.0.0.1",
+             "--cert",str(cert),"--key",str(key),"-H","Content-Type: application/json",
+             "--data-binary","@-","--write-out","\n%{http_code}",
+             f"https://agent.lanveriq.internal/api/v1/devices/{DEVICE}/heartbeats"],
+            input=wire,text=True,capture_output=True,timeout=15,check=False)
+        require(response.returncode == 0, "pf05_commit_real_mtls")
+        content, sep, status = response.stdout.rpartition("\n")
+        require(bool(sep) and status in ("200","409"), "pf05_commit_http_status")
+        return status, content
+
+    events = []
+    rejected = []
+    def observe(ws):
+        if ws.url != "wss://console.lanveriq.internal/ws":
+            rejected.append("external_socket")
+            return
+        def frame(raw):
+            try:
+                m = json.loads(raw)
+                if m.get("type") == "system.resync_required":
+                    if m.get("payload") == {"reason":"committed_health_change"}:
+                        events.append("COMMITTED")
+                    elif m.get("payload") != {"reason":"periodic_reconciliation"}:
+                        rejected.append("unexpected_hint_payload")
+            except (TypeError, ValueError):
+                rejected.append("malformed_frame")
+        ws.on("framereceived", frame)
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True, args=[
+            "--host-resolver-rules=MAP console.lanveriq.internal 127.0.0.1",
+            "--no-proxy-server"])
+        try:
+            context = browser.new_context(ignore_https_errors=False, accept_downloads=False,
+                                          service_workers="block")
+            outside = re.compile(r"^(?!https://console\.lanveriq\.internal(?::443)?(?:/(?!/)|$)[^#]*$).+")
+            def deny(route):
+                rejected.append("outbound_origin")
+                route.abort()
+            context.route(outside, deny)
+            page = context.new_page()
+            page.on("websocket", observe)
+            page.on("request", lambda r: events.append("REST_LIST")
+                    if r.url.endswith("/api/v1/devices?limit=10") else None)
+            page.goto(ORIGIN+"/synthetic-rust-chain",wait_until="domcontentloaded",timeout=30000)
+            page.locator("main[data-candidate-status='signed_out']").wait_for(timeout=30000)
+            page.locator("#candidate-username").fill("synthetic-owner")
+            page.locator("#candidate-password").fill(password)
+            page.get_by_role("button",name="安全登录并获取授权设备").click()
+            page.locator("main[data-candidate-status='ready']").wait_for(timeout=30000)
+            page.goto(ORIGIN+"/synthetic-console-route/monitoring",
+                      wait_until="domcontentloaded",timeout=30000)
+            feed = page.locator("[data-monitoring-feed='synchronized']")
+            feed.wait_for(timeout=30000)
+            row = page.locator(".device-table tbody tr")
+            require(row.count()==1 and row.get_by_text(before["time"],exact=True).count()==1,
+                    "pf05_commit_initial_receipt_dom")
+            require(receipt()==before and "COMMITTED" not in events,
+                    "pf05_commit_stable_baseline")
+            start = time.monotonic()
+            status, content = submit()
+            require(status=="200", "pf05_commit_exact_ack_status")
+            ack = json.loads(content)
+            require(set(ack)=={"request_id","server_time"} and ack["request_id"]==request_id
+                    and isinstance(ack["server_time"], str) and ack["server_time"].endswith("Z"),
+                    "pf05_commit_exact_ack")
+            after = receipt()
+            require(after["count"]==before["count"]+1 and after["time"]>before["time"]
+                    and json.loads(sql(projection))==payload and sql(
+                        f"SELECT count(*) FROM device_heartbeat_request_ids WHERE device_id='{DEVICE}' "
+                        f"AND request_id='{request_id}';")=="1", "pf05_commit_exact_pg18_receipt")
+            row.get_by_text(after["time"],exact=True).wait_for(timeout=10000)
+            feed.wait_for(timeout=10000)
+            require("COMMITTED" in events and "REST_LIST" in events[events.index("COMMITTED")+1:],
+                    "pf05_commit_hint_then_rest")
+            require(row.count()==1 and row.get_by_text(before["time"],exact=True).count()==0,
+                    "pf05_commit_new_authoritative_dom")
+            # A single synthetic sample, not a p95/p99 or production SLO.
+            print("PF05_COMMIT_TO_DOM_SAMPLE_MS=" + str(round((time.monotonic()-start)*1000)),
+                  flush=True)
+            seen = events.count("COMMITTED")
+            require(seen==1, "pf05_commit_one_hint")
+            status, content = submit()
+            require(status=="409" and not content and receipt()==after,
+                    "pf05_replay_no_mutation")
+            page.wait_for_timeout(1200)
+            require(events.count("COMMITTED")==seen and not rejected,
+                    "pf05_replay_no_hint_or_external_origin")
+            page.get_by_role("button",name="安全登出").click()
+            page.locator("main[data-route-state='signed_out']").wait_for(timeout=30000)
+            context.close()
+        finally:
+            browser.close()
+    print("PASS: PF-05 valid synthetic Agent mTLS commit, exact PG18 receipt, real committed "
+          "WSS hint -> REST -> new DOM timestamp; replay 409 without mutation/hint",flush=True)
+
+
 def main():
     required = [
         "LANVERIQ_SYNTHETIC_CADDY_BRIDGE",
@@ -331,6 +505,10 @@ def main():
     # one Plan A ACK from the actual device-bound empty inventory outbox.
     # Require exact counts; duplicates and rejection must add none.
     heartbeat_count = 4 if inventory_mode == "1" else 3
+    if os.environ.get("LANVERIQ_SYNTHETIC_PF05_WSS") == "1":
+        # The early, exact mTLS commit probe already asserted one additional
+        # durable request. All legacy queue/coverage values remain unchanged.
+        heartbeat_count += 1
     pressure = None
     if os.environ.get("LANVERIQ_SYNTHETIC_PF02_RUNTIME") == "1":
         require(inventory_mode == "1", "pf02_inventory_source_mode")
@@ -799,7 +977,11 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        if len(sys.argv) == 3 and sys.argv[1] == "--pf05-commit":
+            verify_pf05_committed_heartbeat(sys.argv[2])
+        else:
+            require(len(sys.argv) == 1, "unexpected_browser_arguments")
+            main()
     except BrowserGateFailure as exc:
         # require() failures have fixed, source-authored nonsecret gate names.
         # Never print raw browser exceptions, HTTP bodies or database values.
