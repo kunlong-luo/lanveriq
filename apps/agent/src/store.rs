@@ -137,7 +137,9 @@ impl SyntheticQueueStatus {
             heartbeat.collection_errors.push("queue_full".into());
         }
         if self.gap_details_saturated {
-            heartbeat.collection_errors.push("gap_details_saturated".into());
+            heartbeat
+                .collection_errors
+                .push("gap_details_saturated".into());
         }
     }
 }

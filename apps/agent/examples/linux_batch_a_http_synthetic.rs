@@ -18,7 +18,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Address, Cpu, Hardware, Memory, NetworkInterface, OperatingSystem, RawInventory, Volume,
     };
     use lanveriq_agent::inventory_platform::collect_minimal_linux_inventory;
-    use lanveriq_agent::store::{InventoryStage, OutboxStore};
+    use lanveriq_agent::store::{InventoryStage, OutboxStore, StoreError, SyntheticEvent};
     use lanveriq_agent::transport::{
         ActivationRequest, AgentTlsTransport, CredentialEpochDisposition, DeliveryDisposition,
         Heartbeat, HeartbeatLookupDisposition, LocalConnectionOutcome, LocalHeartbeatApproval,
@@ -367,10 +367,32 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // never real owner authorization. Test the concrete loopback path
         // with no callback-injected TLS evidence or success response.
         let reviewer_digest = format!("{:x}", sha2::Sha256::digest(reviewer.public_key().as_ref()));
+        // PF-04: derive queue pressure from actual disposable SQLite rows,
+        // not manually injected healthy/degraded values. No collector,
+        // background uploader or automatic recovery is started.
+        let mut event = SyntheticEvent {
+            event_id: Uuid::now_v7(),
+            occurred_at_utc: "2026-11-12T09:02:00Z".into(),
+            policy_version: 2,
+            payload: serde_json::json!({"synthetic":true}),
+            cursor: vec![1],
+        };
+        for _ in 0..2048 {
+            event.event_id = Uuid::now_v7();
+            clean.append_synthetic(&event).await?;
+        }
+        event.event_id = Uuid::now_v7();
+        assert!(matches!(
+            clean.append_synthetic(&event).await,
+            Err(StoreError::QueueFull)
+        ));
+        let pressure = clean.synthetic_queue_status().await?;
+        assert_eq!(pressure.event_count, 2048);
+        assert_eq!(pressure.recorded_quota_rejections, 1);
+        assert!(!pressure.can_admit(1));
         let mut reviewed_heartbeat = Heartbeat::synthetic(device, "2026-11-12T09:02:00Z".into());
-        reviewed_heartbeat.status = "degraded";
         reviewed_heartbeat.policy_version = 2;
-        reviewed_heartbeat.integrity_degraded = true;
+        pressure.apply_to_synthetic_heartbeat(&mut reviewed_heartbeat);
         let (stop_tx, stop_rx) = tokio::sync::oneshot::channel();
         let mut stop_tx = Some(stop_tx);
         let mut fields = Some(reviewed_heartbeat);
@@ -404,7 +426,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         assert!(saved.pending_request_id.is_none());
         assert!(saved.last_acknowledged_at.is_some());
         assert!(saved.halted.is_none());
+        assert_eq!(clean.synthetic_queue_status().await?, pressure);
         clean.close().await;
+        println!(
+            "PASS: PF-04 bounded SQLite pressure reported via exact heartbeat ACK; queue retained after restart."
+        );
         println!("PASS: reviewed loopback Rust heartbeat exact ACK and durable SQLite restart.");
         println!("PASS: foreground session stop after exact ACK; no second attempt.");
         let missing = Uuid::now_v7();
