@@ -1,6 +1,6 @@
 # Lanveriq 当前状态 / Current status
 
-**LIVE-FACT · 2026-12-06 · `main` · v0.1 NOT RELEASE READY。** 本页只保留**目前有效的项目事实与下一步决策**；每次 CI 的详细失败、修复、确切命令留在[有日期的验收报告](README.md)和 [GitHub Actions](https://github.com/kunlong-luo/lanveriq/actions)，不在此反复追加整段历史。
+**LIVE-FACT · 2026-12-07 · `main` · v0.1 NOT RELEASE READY。** 本页只保留**目前有效的项目事实与下一步决策**；每次 CI 的详细失败、修复、确切命令留在[有日期的验收报告](README.md)和 [GitHub Actions](https://github.com/kunlong-luo/lanveriq/actions)，不在此反复追加整段历史。
 
 > **未获批准的生产能力全部关闭：** 生产联网、设备/员工采集、自动恢复、远控、官方 FIDO 来源提升信任和 CA 证书签发均为 **OFF**。目前无正式签名的一键 Agent 安装包、有效的用户端 root 安装 broker、获许可 Pop!_OS 24.04 COSMIC 实机 L3、管理员 WebAuthn MFA、生产 CA、独立外部 WORM/可信时间与法务/SRE 签收。**G-01–G-10 OPEN。**
 
@@ -30,11 +30,11 @@
 
 **MVP-01～16 与 WEB-UI-01 限定结项**，完整功能 SHA、CI、所有人观察、历史失败及 NOT RUN 见[任务账本](planning/local-mvp-tasks.md)。实际宿主安装、新注册、连续流程及独立 L3 未验。G-01～10 OPEN；NO-GO。
 
-**G-05 FROZEN、A-03 BLOCKED；PF-01/02 限定 DONE，PF 2/8。** [安装器证据](product/linux-desktop-installer-v01.md) 与 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 保存完整分层记录。PF-01 原生联合 #47611656722 SUCCESS；PF-02 最终 1c7b7768、联合 #47628437515 SUCCESS。独立保管、真实宿主安装/生产联网 NOT RUN，不重开 PF-01/02。
+**G-05 FROZEN、A-03 BLOCKED；PF-01～03 限定 DONE，PF 3/8。** [安装器证据](product/linux-desktop-installer-v01.md) 与 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 保存完整分层记录。PF-01 原生联合 #47611656722 SUCCESS；PF-02 最终 1c7b7768、联合 #47628437515 SUCCESS。独立保管、真实宿主安装/生产联网 NOT RUN，不重开 PF-01～03。
 
-**PF-03 IN PROGRESS。** f0f959be 已核实 12/13 SUCCESS，正式 HTTPS native/archive 与 PG18 PASS，独立 IP/MAC 审计读取/隐藏/撤权负测通过；[Batch A #47743209889](https://github.com/kunlong-luo/lanveriq/actions/runs/47743209889) PG18 job SUCCESS，真实链尚运行。两份实际 JUnit 100/1000/10000 台读取基线各810样本，单语句及审计预算通过，非 HTTP 容量；详见[性能证据](testing/strategy.md#performance)。仅文档提交，不打断联合。G-05 FROZEN、PF-04 未开始、生产/发行 OFF。
+**PF-03 限定 DONE（2026-12-07）。** f0f959be 13/13 SUCCESS，[Batch A #47743209889](https://github.com/kunlong-luo/lanveriq/actions/runs/47743209889) 三 jobs 全通过，完整合成资产、来源/状态/修订去重、正式 HTTPS 受限 IP/MAC 显式审计/撤权、同管理域恢复 PASS；两组 PG18 读取实测共1620样本，非 HTTP 容量，见[性能证据](testing/strategy.md#performance)。真实 NIC/磁盘采集、独立 L3、生产容量 NOT RUN，不授新权限。PF-04 TODO，须下一轮单独授权；G-05 FROZEN、生产/发行 OFF。
 
-**工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 73/100（性能 3/10），同口径 71→73；V1 71/100、V2.0 70/100 固定留档。PF 2/8（PF-01/02 限定 DONE），PF-03 IN PROGRESS；阶段目标85/100、性能6/10，按实际证据复评；Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
+**工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 74/100（性能 3/10），同口径 71→73→74；V1 71/100、V2.0 70/100 固定留档。PF 3/8（PF-01～03 限定 DONE），PF-04 TODO；阶段目标85/100、性能6/10，按实际证据复评；Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
 
 **工程配置维护（2026-12-03）：** dev/test/prod（prod 拒绝启动）、显式 mTLS profile；40f2f4ee 8/8 CI SUCCESS，45853ec2 配置元数据检查经同源码 b00450ce 单元 #47030501060 SUCCESS。Gradle、Actuator、HikariCP、查询预算及历史失败见[工程标准](development/standards.md)；生产容量/依赖独立审信未验。
 
