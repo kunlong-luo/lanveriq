@@ -14,6 +14,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -177,6 +183,103 @@ class MonitoringSocketDispatchTest {
             handler.afterConnectionClosed(sockets.getFirst(), CloseStatus.NORMAL);
             handler.afterConnectionEstablished(sockets.get(6));
             verify(sockets.get(6)).sendMessage(any(TextMessage.class));
+        }
+    }
+
+    @Test
+    void blockedTransportDoesNotBlockCommitCallbackOrHealthyConnectionAndHintsCoalesce() throws Exception {
+        var authorization = mock(MonitoringSocketAuthorization.class);
+        var admin = new AdminPrincipal(UUID.randomUUID(), "synthetic", "hash", true, 1);
+        var device = UUID.randomUUID();
+        var session = new MockHttpSession();
+        session.setMaxInactiveInterval(900);
+        session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+                new SecurityContextImpl(UsernamePasswordAuthenticationToken.authenticated(admin, null, List.of())));
+        var identity = new MonitoringSocketSession(session, session.getId(), admin);
+        when(authorization.allowed(admin, Set.of())).thenReturn(true);
+        when(authorization.allowed(admin, Set.of(device))).thenReturn(true);
+        var slow = mock(WebSocketSession.class);
+        var fast = mock(WebSocketSession.class);
+        when(slow.getId()).thenReturn("synthetic-slow");
+        when(fast.getId()).thenReturn("synthetic-fast");
+        for (var socket : List.of(slow, fast)) {
+            when(socket.isOpen()).thenReturn(true);
+            when(socket.getAttributes()).thenReturn(Map.of(MonitoringSocketSession.ATTRIBUTE, identity));
+        }
+        var sending = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var slowHints = new AtomicInteger();
+        var fastHints = new AtomicInteger();
+        doAnswer(invocation -> {
+            if (invocation.getArgument(0) instanceof TextMessage text
+                    && text.getPayload().contains("committed_health_change")) {
+                if (slowHints.incrementAndGet() == 1) {
+                    sending.countDown();
+                    if (!release.await(15, TimeUnit.SECONDS)) {
+                        throw new java.io.IOException("synthetic blocked transport");
+                    }
+                }
+            }
+            return null;
+        }).when(slow).sendMessage(any());
+        doAnswer(invocation -> {
+            if (invocation.getArgument(0) instanceof TextMessage text
+                    && text.getPayload().contains("committed_health_change")) {
+                fastHints.incrementAndGet();
+            }
+            return null;
+        }).when(fast).sendMessage(any());
+        var handler = new MonitoringSocketHandler(authorization, () -> 1L);
+        var producer = Executors.newSingleThreadExecutor();
+        try {
+            for (var socket : List.of(slow, fast)) {
+                handler.afterConnectionEstablished(socket);
+                handler.handleTextMessage(socket, new TextMessage(
+                        "{\"protocol_version\":1,\"type\":\"subscribe\",\"request_id\":\"r1\",\"device_ids\":[\""
+                        + device + "\"]}"));
+            }
+            // Exercise the existing publisher's real afterCommit callback
+            // wired to the real bounded dispatch handler. Transaction and
+            // transports are synthetic, not an actual PG18 or TLS benchmark.
+            ApplicationEventPublisher eventBus = event -> {
+                if (event instanceof MonitoringChangePublisher.Change change)
+                    handler.committed(change.deviceId());
+            };
+            var publisher = new MonitoringChangePublisher(eventBus);
+            java.util.concurrent.Callable<Void> committed = () -> {
+                TransactionSynchronizationManager.setActualTransactionActive(true);
+                TransactionSynchronizationManager.initSynchronization();
+                try {
+                    publisher.afterCommit(device);
+                    TransactionSynchronizationManager.getSynchronizations()
+                            .forEach(TransactionSynchronization::afterCommit);
+                    return null;
+                } finally {
+                    TransactionSynchronizationManager.clearSynchronization();
+                    TransactionSynchronizationManager.setActualTransactionActive(false);
+                }
+            };
+            producer.submit(committed).get(5, TimeUnit.SECONDS);
+            assertTrue(sending.await(5, TimeUnit.SECONDS));
+            await(() -> fastHints.get() == 1);
+            // Even while the slow worker is blocked, actual afterCommit
+            // callbacks complete, and a different connection progresses.
+            producer.submit(() -> {
+                for (int i = 0; i < 1000; i++) committed.call();
+                return null;
+            }).get(5, TimeUnit.SECONDS);
+            await(() -> fastHints.get() >= 2);
+            assertEquals(1, slowHints.get());
+            release.countDown();
+            await(() -> slowHints.get() == 2);
+            // The thousand events received during the blocked first send
+            // reduce to one follow-up drain, not a thousand queued frames.
+            Thread.sleep(550);
+            assertEquals(2, slowHints.get());
+        } finally {
+            release.countDown();
+            producer.shutdownNow();
+            handler.close();
         }
     }
 
