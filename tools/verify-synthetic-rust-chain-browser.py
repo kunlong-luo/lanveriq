@@ -135,11 +135,30 @@ def main():
     # one Plan A ACK from the actual device-bound empty inventory outbox.
     # Require exact counts; duplicates and rejection must add none.
     heartbeat_count = 4 if inventory_mode == "1" else 3
+    pressure = None
     if os.environ.get("LANVERIQ_SYNTHETIC_PF02_RUNTIME") == "1":
-        assert inventory_mode == "1"
+        require(inventory_mode == "1", "pf02_inventory_source_mode")
         heartbeat_count += 5
-    heartbeat_status = "running" if inventory_mode == "1" else "degraded"
-    heartbeat_integrity = "FALSE" if inventory_mode == "1" else "TRUE"
+    if os.environ.get("LANVERIQ_SYNTHETIC_PF02_RUNTIME") == "1" and pf03_assets == "1":
+        heartbeat_count += 1
+        pressure_file = inventory_path.parent / "pf04-pressure.json"
+        require(pressure_file.is_file() and not pressure_file.is_symlink() and
+                pressure_file.stat().st_size <= 4096, "pf04_bounded_pressure_wire")
+        pressure = json.loads(pressure_file.read_text(encoding="utf-8"))
+        require(pressure.get("device_id") == DEVICE and
+                pressure.get("queue_count") == 2048 and
+                type(pressure.get("queue_bytes")) is int and
+                0 < pressure["queue_bytes"] <= 16 * 1024 * 1024 and
+                pressure.get("integrity_degraded") is True and
+                pressure.get("dropped_count") == 0 and
+                pressure.get("collection_errors") == ["queue_full"] and
+                pressure.get("status") == "degraded", "pf04_source_queue_semantics")
+        try:
+            request_id = str(uuid.UUID(pressure["request_id"]))
+        except (ValueError, KeyError, TypeError, AttributeError):
+            raise BrowserGateFailure("pf04_pressure_request_uuid") from None
+    heartbeat_status = "running" if inventory_mode == "1" and pressure is None else "degraded"
+    heartbeat_integrity = "FALSE" if heartbeat_status == "running" else "TRUE"
     sql = ("SELECT count(*) FROM device_heartbeat_latest h "
            "JOIN devices d ON d.id=h.device_id "
            f"WHERE d.id='{DEVICE}' AND d.enrollment_state='active' "
@@ -154,6 +173,19 @@ def main():
         capture_output=True, text=True, timeout=15, check=False)
     require(check.returncode == 0 and check.stdout.strip() == "1",
             "rust_postgres_committed_identity")
+    if pressure is not None:
+        pressure_sql = (
+            "SELECT count(*) FROM device_heartbeat_latest h "
+            f"WHERE device_id='{DEVICE}' AND queue_count=2048 "
+            f"AND queue_bytes={pressure['queue_bytes']} AND integrity_degraded "
+            "AND dropped_count=0 AND collection_errors_json=CAST('[\"queue_full\"]' AS jsonb) "
+            "AND EXISTS (SELECT 1 FROM device_heartbeat_request_ids r "
+            f"WHERE r.device_id=h.device_id AND r.request_id='{request_id}')")
+        check = subprocess.run(
+            ["docker", "exec", container, "psql", "-U", "lanveriq", "-d", "lanveriq",
+             "-XAtqc", pressure_sql], capture_output=True, text=True, timeout=15, check=False)
+        require(check.returncode == 0 and check.stdout.strip() == "1",
+                "pf04_exact_pressure_receipt")
     print("STAGE: fixed-source PG18 receipt confirmed", flush=True)
     if inventory_mode == "1":
         inventory_sql = (
@@ -282,6 +314,16 @@ def main():
             require(snapshot["other"]["status"] == 404, "cross_group_detail_denied")
             require(snapshot["overview"]["body"].get("total") == 1,
                     "overview_server_scope_count")
+            if pressure is not None:
+                for row in (rows[0], snapshot["detail"]["body"]):
+                    require(row.get("queue_count") == pressure["queue_count"] and
+                            row.get("queue_bytes") == pressure["queue_bytes"] and
+                            row.get("data_gap_status") == "reported_risk",
+                            "pf04_scoped_projection_matches_pressure")
+                require(page.locator(".device-table tbody").get_by_text(
+                    "已报告缺口风险", exact=True).count() == 1,
+                    "pf04_visible_risk_dom")
+                print("PASS: PF-04 same Rust SQLite pressure -> exact PG18 receipt -> scoped JSON and native Chromium risk DOM", flush=True)
             if inventory_mode == "1":
                 require(inventory_source is not None, "missing_rust_inventory_source")
                 source_os = inventory_source["os"]["name"]

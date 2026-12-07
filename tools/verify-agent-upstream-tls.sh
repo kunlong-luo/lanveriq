@@ -2289,6 +2289,7 @@ PY
             docker exec "$DB_CID" psql -U lanveriq -d lanveriq -XAtqc "
                 SELECT concat_ws('|', h.agent_status, h.policy_version,
                     h.integrity_degraded, h.received_at, d.last_seen_at,
+                    h.queue_count, h.queue_bytes, h.dropped_count, h.collection_errors_json,
                     (SELECT COUNT(*) FROM device_heartbeat_request_ids r
                         WHERE r.device_id=d.id))
                 FROM device_heartbeat_latest h
@@ -2457,6 +2458,40 @@ elif phase == "native":
         assert after[:4] == before[:4] and after[5] == before[5] + 2
         before = after
     print("PASS: two actual Agent-parent GPUI sessions persist exact ACK and stop without extra writes.")
+elif phase == "pressure":
+    import hashlib
+    import tomllib
+    pressure = root / "pf04-pressure.sqlite"
+    pressure_profile = root / "pf04-heartbeat.toml"
+    assert pressure.is_file() and pressure.stat().st_uid == os.getuid()
+    assert pressure.stat().st_mode & 0o077 == 0 and pressure.stat().st_nlink == 1
+    assert not pressure_profile.exists()
+    source_text = profile.read_text(encoding="utf-8")
+    exact = json.dumps(str(state))
+    assert source_text.count(exact) == 1
+    pressure_text = source_text.replace(exact, json.dumps(str(pressure)))
+    assert tomllib.loads(pressure_text)["state_file"] == str(pressure)
+    pressure_profile.write_text(pressure_text, encoding="utf-8")
+    pressure_profile.chmod(0o600)
+
+    def pressure_digest():
+        assert all(not pathlib.Path(str(pressure) + suffix).exists()
+                   for suffix in ("-wal", "-shm", "-journal"))
+        with sqlite3.connect(pressure.as_uri() + "?mode=ro&immutable=1", uri=True) as db:
+            assert db.execute("SELECT count(*) FROM outbox_events").fetchone() == (2048,)
+            assert db.execute("SELECT count(*) FROM collection_gaps").fetchone() == (1,)
+            return hashlib.sha256("\n".join(db.iterdump()).encode()).digest()
+
+    original_pressure = pressure_digest()
+    desktop_tool = pathlib.Path(agent).resolve().parents[3] / "desktop/tools/probe_interaction_smoke.py"
+    subprocess.run(
+        ["/usr/bin/xvfb-run", "-a", "-s", "-screen 0 1280x1024x24 -nolisten tcp",
+         "/usr/bin/dbus-run-session", "--", "/usr/bin/python3", str(desktop_tool),
+         "live-heartbeat", str(pressure_profile), "refused"],
+        check=True, timeout=110,
+    )
+    assert pressure_digest() == original_pressure and snapshot() == before
+    print("PASS: PF-04 same owner-bound SQLite queue observed by GPUI, no ACK or state change.")
 elif phase in ("expired", "revoked"):
     session(None)
     assert snapshot() == before
@@ -2478,7 +2513,25 @@ PY
                 echo "FAIL: two native sessions did not commit exactly two more heartbeats" >&2
                 exit 1
             }
-            DB_BEFORE="$(db_latest)"
+            # One explicit hosted-only pressure report AFTER idle-session proofs.
+            # The same copied owner-bound SQLite is used by the native refusal
+            # and the scoped browser; no modification of the PF-02 source DB.
+            if [[ "$PF03_ASSET_MODE" == 1 ]]; then
+                "$RUST_AGENT_HTTP" pf04-pressure "$DEVICE_ID"
+                [[ "$(docker exec "$DB_CID" psql -U lanveriq -d lanveriq -XAtqc "
+                    SELECT COUNT(*) FROM device_heartbeat_request_ids WHERE device_id='$DEVICE_ID'")" == "$((expected_heartbeat_count + 6))" ]] || {
+                    echo "FAIL: PF-04 did not commit exactly one pressure report" >&2
+                    exit 1
+                }
+                DB_BEFORE="$(db_latest)"
+                pf02_session pressure
+                [[ "$(db_latest)" == "$DB_BEFORE" ]] || {
+                    echo "FAIL: GPUI non-idle refusal changed remote receipt" >&2
+                    exit 1
+                }
+            else
+                DB_BEFORE="$(db_latest)"
+            fi
         fi
         # Actual TLS1.3 double-hop CURRENT-epoch read, after Rust activated
         # the exact reviewed certificate and committed the expected heartbeat set.

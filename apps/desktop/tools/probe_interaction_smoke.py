@@ -80,7 +80,7 @@ def exercise(app, wid, env, geometry):
     print("PASS: no repeated request after synthetic reply and sidebar interaction", flush=True)
 
 
-def exercise_live_heartbeat(app, wid, env, geometry, leave=False):
+def exercise_live_heartbeat(app, wid, env, geometry, leave=False, refused=False):
     """Real Agent parent and exact native GPUI, not injected replies."""
     assert app.stdout is not None
     pipe = app.stdout.fileno()
@@ -128,6 +128,15 @@ def exercise_live_heartbeat(app, wid, env, geometry, leave=False):
     key("space")
     no_parent_output()
     key("Tab", "Return")
+    if refused:
+        read_until(b"QUEUE_OBSERVED\n", 8)
+        observed = view()
+        if distance(consented, observed) <= 0.1:
+            raise RuntimeError("native queue observation/refusal did not change content")
+        no_parent_output()
+        assert b"ACKNOWLEDGED" not in output and b"SESSION:" not in output
+        print("PASS: PF-04 real Agent queue frame, native content change and no ACK", flush=True)
+        return
     read_until(b"SESSION: foreground only;", 8)
     read_until(b"ACKNOWLEDGED\n", 50)
     acknowledged = view()
@@ -153,8 +162,10 @@ def exercise_live_heartbeat(app, wid, env, geometry, leave=False):
 if __name__ == "__main__":
     if len(sys.argv) == 1:
         smoke(evidence=False, interaction=exercise, probe_fixture=True)
-    elif len(sys.argv) == 4 and sys.argv[1] == "live-heartbeat" and sys.argv[3] in ("stop", "leave"):
+    elif len(sys.argv) == 4 and sys.argv[1] == "live-heartbeat" and sys.argv[3] in ("stop", "leave", "refused"):
         smoke(evidence=False, heartbeat_profile=pathlib.Path(sys.argv[2]),
-              interaction=lambda *args: exercise_live_heartbeat(*args, leave=sys.argv[3] == "leave"))
+              heartbeat_refused=sys.argv[3] == "refused",
+              interaction=lambda *args: exercise_live_heartbeat(*args, leave=sys.argv[3] == "leave",
+                                                                 refused=sys.argv[3] == "refused"))
     else:
         raise SystemExit("unexpected heartbeat smoke arguments")

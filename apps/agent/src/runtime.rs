@@ -367,7 +367,14 @@ mod local_heartbeat {
                     _ = stop_rx.wait_for(|stopped| *stopped) => {},
                 }
             },
-            |queue| send(queue_frame(queue).as_bytes()),
+            |queue| {
+                let delivered = send(queue_frame(queue).as_bytes());
+                if delivered {
+                    // Fixed observation marker only; never print queue contents.
+                    println!("QUEUE_OBSERVED");
+                }
+                delivered
+            },
             || {
                 if !send(b"ACK\n") {
                     let _ = stop_tx.send(true);

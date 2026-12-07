@@ -63,7 +63,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if args.len() != 3
         || !matches!(
             args[1].as_str(),
-            "accepted" | "revoked" | "expired" | "offline" | "recovered" | "probe-timeout"
+            "accepted"
+                | "revoked"
+                | "expired"
+                | "offline"
+                | "recovered"
+                | "probe-timeout"
+                | "pf04-pressure"
         )
     {
         return Err("expected one test phase and one disposable device UUID".into());
@@ -103,6 +109,71 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
         assert!(started.elapsed() < std::time::Duration::from_secs(14));
         println!("PASS: local MVP probe rejects stalled TLS within its deadline");
+        return Ok(());
+    }
+    if args[1] == "pf04-pressure" {
+        if env::var("RUNNER_ENVIRONMENT").as_deref() != Ok("github-hosted")
+            || env::var("LANVERIQ_SYNTHETIC_PF02_RUNTIME").as_deref() != Ok("1")
+            || !pf03_assets
+        {
+            return Err("PF-04 pressure requires hosted full-chain fixture".into());
+        }
+        use std::os::unix::fs::PermissionsExt;
+        let root = pki.parent().ok_or("missing disposable fixture parent")?;
+        let source = root.join("pf02-heartbeat.sqlite");
+        let target = root.join("pf04-pressure.sqlite");
+        let wire = root.join("pf04-pressure.json");
+        for suffix in ["-wal", "-shm", "-journal"] {
+            if root.join(format!("pf02-heartbeat.sqlite{suffix}")).exists() {
+                return Err("PF-04 source must be closed".into());
+            }
+        }
+        if fs::symlink_metadata(&target).is_ok()
+            || fs::symlink_metadata(&wire).is_ok()
+            || !fs::symlink_metadata(&source)?.is_file()
+        {
+            return Err("PF-04 pressure fixture already exists or source missing".into());
+        }
+        fs::copy(&source, &target)?;
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o600))?;
+        let store = OutboxStore::open_existing_heartbeat_store(&target).await?;
+        store.local_idle_heartbeat(device, 2).await?;
+        let mut event = SyntheticEvent {
+            event_id: Uuid::now_v7(),
+            occurred_at_utc: "2026-11-12T09:02:00Z".into(),
+            policy_version: 2,
+            payload: serde_json::json!({"synthetic":true}),
+            cursor: vec![1],
+        };
+        for _ in 0..2048 {
+            event.event_id = Uuid::now_v7();
+            store.append_synthetic(&event).await?;
+        }
+        event.event_id = Uuid::now_v7();
+        assert!(matches!(
+            store.append_synthetic(&event).await,
+            Err(StoreError::QueueFull)
+        ));
+        let pressure = store.synthetic_queue_status().await?;
+        assert_eq!(pressure.event_count, 2048);
+        assert_eq!(pressure.recorded_quota_rejections, 1);
+        assert!(store.local_idle_heartbeat(device, 2).await.is_err());
+        let mut heartbeat = Heartbeat::synthetic(device, "2026-11-12T09:03:00Z".into());
+        heartbeat.policy_version = 2;
+        pressure.apply_to_synthetic_heartbeat(&mut heartbeat);
+        assert_disposition(
+            "pf04-pressure",
+            client.send_heartbeat(&heartbeat).await?,
+            DeliveryDisposition::Accepted,
+        )?;
+        fs::write(&wire, serde_json::to_vec(&heartbeat)?)?;
+        store.close().await;
+        let reopened = OutboxStore::open_existing_heartbeat_store(&target).await?;
+        assert_eq!(reopened.synthetic_queue_status().await?, pressure);
+        reopened.close().await;
+        println!(
+            "PASS: PF-04 exact pressure receipt from the same closed owner-bound GPUI fixture."
+        );
         return Ok(());
     }
     if args[1] == "accepted" {

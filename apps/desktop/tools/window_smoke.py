@@ -45,7 +45,7 @@ def stop(process):
 
 def main(binary=BINARY, evidence=True, measure=None, interaction=None, probe_fixture=False,
          rehearsal_fixture=False, pairing_fixture=False, credential_fixture=None,
-         ordinary_recovery_fixture=False, heartbeat_profile=None):
+         ordinary_recovery_fixture=False, heartbeat_profile=None, heartbeat_refused=False):
     assert os.getuid() != 0 and os.geteuid() != 0
     assert binary.is_file() and not binary.is_symlink()
     with tempfile.TemporaryDirectory(prefix="lanveriq-window-smoke-") as temp:
@@ -78,7 +78,7 @@ def main(binary=BINARY, evidence=True, measure=None, interaction=None, probe_fix
             assert not any((probe_fixture, rehearsal_fixture, pairing_fixture, credential_fixture, ordinary_recovery_fixture))
             assert heartbeat_profile == heartbeat_profile.resolve(strict=True)
             assert heartbeat_profile.parent.parent == pathlib.Path("/tmp")
-            assert heartbeat_profile.name == "pf02-heartbeat.toml"
+            assert heartbeat_profile.name == ("pf04-heartbeat.toml" if heartbeat_refused else "pf02-heartbeat.toml")
         with (home / "candidate.log").open("w+b") as log:
             try:
                 wm = subprocess.Popen(["/usr/bin/openbox"], env=env,
@@ -166,8 +166,16 @@ def main(binary=BINARY, evidence=True, measure=None, interaction=None, probe_fix
                 snapshot = capture_child(app, binary) if evidence else None
                 command(["/usr/bin/xdotool", "windowactivate", "--sync", wid], env)
                 command(["/usr/bin/xdotool", "key", "--clearmodifiers", "ctrl+q"], env)
-                assert app.wait(timeout=10) == 0, "candidate did not exit cleanly"
-                print("PASS: Ctrl+Q native action exited with code 0", flush=True)
+                result = app.wait(timeout=10)
+                if heartbeat_refused:
+                    assert result == 1, "expected refused Agent parent exit"
+                    log.seek(0, os.SEEK_END)
+                    log.seek(max(0, log.tell() - 8192))
+                    assert b"STATE_SCHEMA_OR_OWNER_REJECTED" in log.read(), "unexpected refusal"
+                    print("PASS: native result closed; Agent refused non-idle state", flush=True)
+                else:
+                    assert result == 0, "candidate did not exit cleanly"
+                    print("PASS: Ctrl+Q native action exited with code 0", flush=True)
                 if evidence:
                     with SNAPSHOT.open("x", encoding="utf-8") as out:
                         json.dump(snapshot, out, indent=2, sort_keys=True)
