@@ -31,7 +31,7 @@ def main():
         raise SystemExit("exact zbus version missing")
     if integration:
         for name, version in (("sqlx", "0.9.0"), ("libsqlite3-sys", "0.37.0"),
-                              ("tokio", "1.54.1"), ("serde_json", "1.0.154")):
+                              ("tokio", "1.54.1"), ("serde_json", "1.0.157")):
             if [p["version"] for p in candidate if p["name"] == name] != [version]:
                 raise SystemExit("unexpected integration dependency: " + name)
         print("PASS: integration registry identities/checksums are a subset of reviewed desktop and Agent locks")
