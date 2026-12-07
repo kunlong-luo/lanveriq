@@ -72,7 +72,7 @@ mod tests {
 #[cfg(target_os = "linux")]
 mod local_heartbeat {
     use crate::heartbeat_runtime::HeartbeatSessionEnd;
-    use crate::store::OutboxStore;
+    use crate::store::{OutboxStore, SyntheticQueueStatus};
     use crate::transport::run_local_development_heartbeat_session_observed;
     use serde::Deserialize;
     use std::fs::{File, Metadata, symlink_metadata};
@@ -183,20 +183,23 @@ mod local_heartbeat {
                     _ = terminate.recv() => {},
                 }
             },
+            |_| true,
             || println!("ACKNOWLEDGED"),
         )
         .await
         .map(|_| ())
     }
 
-    async fn run_profile<S, F>(
+    async fn run_profile<S, Q, F>(
         profile_path: &Path,
         uid: u32,
         stop: S,
+        queue_observed: Q,
         observed: F,
     ) -> Result<HeartbeatSessionEnd, &'static str>
     where
         S: std::future::Future<Output = ()>,
+        Q: Fn(&SyntheticQueueStatus) -> bool,
         F: Fn(),
     {
         let profile = parse(&read_file(profile_path, true, uid).ok_or("PROFILE_UNAVAILABLE")?)
@@ -220,6 +223,19 @@ mod local_heartbeat {
         let store = OutboxStore::open_existing_heartbeat_store(&profile.state_file)
             .await
             .map_err(|_| "STATE_UNAVAILABLE")?;
+        // Read only the owner-bound synthetic queue before the idle-only
+        // guard. A nonempty queue can be shown, but must still refuse POST.
+        let queue = match store.owner_queue_status(profile.device_id).await {
+            Ok(queue) => queue,
+            Err(_) => {
+                store.close().await;
+                return Err("STATE_SCHEMA_OR_OWNER_REJECTED");
+            }
+        };
+        if !queue_observed(&queue) {
+            store.close().await;
+            return Err("DESKTOP_PIPE_UNAVAILABLE");
+        }
         if store
             .prepare_local_development_schema(profile.device_id, profile.policy_version)
             .await
@@ -248,6 +264,20 @@ mod local_heartbeat {
             _ => return Err("SESSION_REFUSED_OR_UNCERTAIN"),
         }
         Ok(report.end)
+    }
+
+    fn queue_frame(queue: &SyntheticQueueStatus) -> String {
+        let risk = if queue.gap_details_saturated {
+            "S"
+        } else if queue.recorded_quota_rejections > 0 {
+            "R"
+        } else {
+            "N"
+        };
+        format!(
+            "QUEUE_V1 {} {} {}\n",
+            queue.event_count, queue.payload_bytes, risk
+        )
     }
 
     const START: &[u8] = b"LANVERIQ_HEARTBEAT_START_V1\n";
@@ -337,6 +367,7 @@ mod local_heartbeat {
                     _ = stop_rx.wait_for(|stopped| *stopped) => {},
                 }
             },
+            |queue| send(queue_frame(queue).as_bytes()),
             || {
                 if !send(b"ACK\n") {
                     let _ = stop_tx.send(true);
@@ -361,6 +392,27 @@ mod local_heartbeat {
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        #[test]
+        fn queue_frame_is_bounded_and_distinguishes_saturated_history() {
+            let mut status = SyntheticQueueStatus {
+                event_count: 2048,
+                payload_bytes: 16 * 1024 * 1024,
+                oldest_pending_at: None,
+                recorded_quota_rejections: 256,
+                gap_details_saturated: true,
+                first_recorded_gap_at: None,
+                last_recorded_gap_at: None,
+            };
+            let frame = queue_frame(&status);
+            assert_eq!(frame, "QUEUE_V1 2048 16777216 S\n");
+            assert!(frame.len() <= 32);
+            status.gap_details_saturated = false;
+            status.recorded_quota_rejections = 1;
+            assert_eq!(queue_frame(&status), "QUEUE_V1 2048 16777216 R\n");
+            status.recorded_quota_rejections = 0;
+            assert_eq!(queue_frame(&status), "QUEUE_V1 2048 16777216 N\n");
+        }
 
         #[test]
         fn desktop_frames_allow_only_exact_start_and_stop() {

@@ -603,6 +603,38 @@ impl OutboxStore {
     /// Read-only snapshot of the existing synthetic outbox, not the
     /// inventory revision queue or a grant to transmit any data.
     pub async fn synthetic_queue_status(&self) -> Result<SyntheticQueueStatus, StoreError> {
+        let mut tx = self.pool.begin().await?;
+        let status = Self::read_synthetic_queue_status(&mut tx).await?;
+        tx.commit().await?;
+        Ok(status)
+    }
+
+    /// Local preflight, after explicit owner consent and file custody checks.
+    /// The read does not relax the separate idle-only heartbeat guard.
+    pub(crate) async fn owner_queue_status(
+        &self,
+        device_id: Uuid,
+    ) -> Result<SyntheticQueueStatus, StoreError> {
+        if device_id.is_nil() {
+            return Err(StoreError::HeartbeatConflict);
+        }
+        let mut tx = self.pool.begin().await?;
+        verify_heartbeat_owner(&mut tx, device_id).await?;
+        let owner: Option<String> =
+            sqlx::query_scalar("SELECT device_id FROM inventory_latest_state WHERE singleton=1")
+                .fetch_optional(&mut *tx)
+                .await?;
+        if owner.as_deref() != Some(device_id.to_string().as_str()) {
+            return Err(StoreError::HeartbeatConflict);
+        }
+        let status = Self::read_synthetic_queue_status(&mut tx).await?;
+        tx.commit().await?;
+        Ok(status)
+    }
+
+    async fn read_synthetic_queue_status(
+        tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    ) -> Result<SyntheticQueueStatus, StoreError> {
         let (count, bytes, oldest, gaps, first, last): (
             i64,
             i64,
@@ -621,7 +653,7 @@ impl OutboxStore {
                 FROM collection_gaps ORDER BY id DESC LIMIT 1) \
              FROM outbox_events",
         )
-        .fetch_one(&self.pool)
+        .fetch_one(&mut **tx)
         .await?;
         if !(0..=MAX_EVENTS).contains(&count)
             || !(0..=MAX_QUEUED_BYTES).contains(&bytes)

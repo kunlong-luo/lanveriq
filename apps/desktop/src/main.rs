@@ -1058,6 +1058,7 @@ impl Render for Desktop {
                         })))
                     .child(Label::new(self.heartbeat.label()))
                     .child(Label::new(format!("本次已持久确认 ACK：{}", self.heartbeat.accepted)))
+                    .child(hint(&self.heartbeat.queue_label(), cx))
                     .child(div().flex().flex_wrap().gap_2()
                         .child(Button::new("heartbeat-start").primary().label("开始心跳")
                             .disabled(self.heartbeat.phase != HeartbeatPhase::Consented)
@@ -1078,7 +1079,7 @@ impl Render for Desktop {
                                             next
                                         }).unwrap_or(false);
                                         if !next {
-                                            if event == HeartbeatEvent::Refused || event == HeartbeatEvent::Ack {
+                                            if matches!(event, HeartbeatEvent::Refused | HeartbeatEvent::Ack | HeartbeatEvent::Queue(_)) {
                                                 let _ = request_heartbeat_stop();
                                             }
                                             break;

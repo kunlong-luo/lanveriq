@@ -255,14 +255,42 @@ pub fn request_heartbeat_start() -> bool { send_heartbeat_frame(HEARTBEAT_START)
 pub fn request_heartbeat_stop() -> bool { send_heartbeat_frame(HEARTBEAT_STOP) }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum HeartbeatEvent { Ack, Stopped, LimitReached, Refused }
+pub enum HeartbeatEvent { Queue(QueueObservation), Ack, Stopped, LimitReached, Refused }
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum QueueGap { NoneRecorded, Risk, Saturated }
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct QueueObservation { pub count: u16, pub bytes: u32, pub gap: QueueGap }
+
+fn decode_queue(reply: &[u8]) -> Option<QueueObservation> {
+    let body = std::str::from_utf8(reply).ok()?.strip_suffix('\n')?;
+    let mut fields = body.split(' ');
+    if fields.next()? != "QUEUE_V1" { return None; }
+    let count_text = fields.next()?;
+    let bytes_text = fields.next()?;
+    let count: u16 = count_text.parse().ok()?;
+    let bytes: u32 = bytes_text.parse().ok()?;
+    let gap = match fields.next()? {
+        "N" => QueueGap::NoneRecorded,
+        "R" => QueueGap::Risk,
+        "S" => QueueGap::Saturated,
+        _ => return None,
+    };
+    if fields.next().is_some() || count > 2048 || bytes > 16 * 1024 * 1024
+        || (count == 0) != (bytes == 0) || count.to_string() != count_text
+        || bytes.to_string() != bytes_text {
+        return None;
+    }
+    Some(QueueObservation { count, bytes, gap })
+}
 
 fn decode_heartbeat(reply: &[u8]) -> HeartbeatEvent {
     match reply {
         b"ACK\n" => HeartbeatEvent::Ack,
         b"STOPPED\n" => HeartbeatEvent::Stopped,
         b"LIMIT_REACHED\n" => HeartbeatEvent::LimitReached,
-        _ => HeartbeatEvent::Refused,
+        _ => decode_queue(reply).map(HeartbeatEvent::Queue).unwrap_or(HeartbeatEvent::Refused),
     }
 }
 
@@ -275,11 +303,11 @@ pub fn read_heartbeat_event() -> HeartbeatEvent {
 pub enum HeartbeatPhase { Unavailable, Ready, Consented, Running, Stopping, Stopped, LimitReached, Refused }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct HeartbeatView { pub phase: HeartbeatPhase, pub accepted: u8 }
+pub struct HeartbeatView { pub phase: HeartbeatPhase, pub accepted: u8, pub queue: Option<QueueObservation> }
 
 impl HeartbeatView {
     pub fn new(available: bool) -> Self {
-        Self { phase: if available { HeartbeatPhase::Ready } else { HeartbeatPhase::Unavailable }, accepted: 0 }
+        Self { phase: if available { HeartbeatPhase::Ready } else { HeartbeatPhase::Unavailable }, accepted: 0, queue: None }
     }
     pub fn consent(&mut self, checked: bool) {
         if matches!(self.phase, HeartbeatPhase::Ready | HeartbeatPhase::Consented) {
@@ -299,12 +327,27 @@ impl HeartbeatView {
     pub fn apply(&mut self, event: HeartbeatEvent) -> bool {
         if !matches!(self.phase, HeartbeatPhase::Running | HeartbeatPhase::Stopping) { return false; }
         match event {
+            HeartbeatEvent::Queue(queue) if self.queue.is_none() && self.accepted == 0 => {
+                self.queue = Some(queue);
+                return true;
+            }
             HeartbeatEvent::Ack if self.accepted < 12 => { self.accepted += 1; return true; }
             HeartbeatEvent::Stopped => self.phase = HeartbeatPhase::Stopped,
             HeartbeatEvent::LimitReached if self.accepted == 12 => self.phase = HeartbeatPhase::LimitReached,
             _ => self.phase = HeartbeatPhase::Refused,
         }
         false
+    }
+    pub fn queue_label(self) -> String {
+        match self.queue {
+            None => "合成事件队列：未知 · 缺口状态：未知".into(),
+            Some(queue) => format!("启动前本机合成事件队列：{} 条 / {} B · {}", queue.count, queue.bytes,
+                match queue.gap {
+                    QueueGap::NoneRecorded => "未记录缺口风险（不代表数据完整）",
+                    QueueGap::Risk => "已记录缺口风险（实际丢失量未知）",
+                    QueueGap::Saturated => "缺口记录已达上限（实际丢失量未知）",
+                }),
+        }
     }
     pub fn label(self) -> &'static str {
         match self.phase {
@@ -323,6 +366,33 @@ impl HeartbeatView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn queue_observation_is_bounded_and_never_an_ack() {
+        let frame = decode_heartbeat(b"QUEUE_V1 2048 16777216 S\n");
+        let mut view = HeartbeatView::new(true);
+        assert!(!view.apply(frame));
+        assert!(view.queue.is_none());
+        view.consent(true);
+        assert!(view.begin());
+        assert!(view.apply(frame));
+        assert_eq!(view.accepted, 0);
+        assert!(view.queue_label().contains("缺口记录已达上限"));
+        assert!(!view.apply(HeartbeatEvent::Refused));
+        assert_eq!(view.phase, HeartbeatPhase::Refused);
+        assert!(view.queue_label().contains("实际丢失量未知"));
+        for invalid in [b"QUEUE_V1 2049 1 R\n".as_slice(), b"QUEUE_V1 0 1 N\n",
+            b"QUEUE_V1 1 16777217 R\n", b"QUEUE_V1 01 1 R\n",
+            b"QUEUE_V1 1 1 X\n", b"QUEUE_V1 1 1 R EXTRA\n", b"QUEUE_V1 1 1 R"] {
+            assert_eq!(decode_heartbeat(invalid), HeartbeatEvent::Refused);
+        }
+        let mut duplicate = HeartbeatView::new(true);
+        duplicate.consent(true);
+        assert!(duplicate.begin());
+        assert!(duplicate.apply(frame));
+        assert!(!duplicate.apply(frame));
+        assert_eq!(duplicate.phase, HeartbeatPhase::Refused);
+    }
 
     #[test]
     fn heartbeat_requires_consent_and_accepts_only_bounded_exact_receipts() {
