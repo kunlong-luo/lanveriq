@@ -126,3 +126,13 @@ Use profiling before changing architecture: existing system perf/JFR, query plan
 | Release | 503.227 / 508.367 / 502.888 | 208836 / 208400 / 208760 | 184548 / 184034 / 184353 |
 
 中位 debug 950.057ms / 308536KiB / 284153KiB；release 503.227ms / 208760KiB / 184353KiB。Release 首帧比 debug 低47.0%，RSS 约213.8MB，高于100MB目标；不同构建 profile 对比不是源码优化收益。缺 agreed stable/peak/process tree、可交互、实际 COSMIC/GPU、Agent CPU/RSS、API P95/吞吐、Web LCP/INP；不计新增性能分，3/10。后续复用既有 baseline/PG18 harness、固定 SHA/环境并重复测量，先定位 Agent 调度/SQLite、GPUI 内存/渲染、PG 查询/池，再优化 Spring/Web；关联 PF 内实施，不建重复工具或账本。目标6/10（总分85），不改 V2.1 权重或降低安全/验收标准。
+
+**2026-12-07 PF-04 GPUI repeat observation:** f8c2be1b, [GPUI #47786667501](https://github.com/kunlong-luo/lanveriq/actions/runs/47786667501), candidate job 146518465495 SUCCESS, all four jobs SUCCESS; artifact 16044994445. Existing X11 synthetic harness, six clean runs, same per-run metrics as the earlier baseline (milliseconds/KiB).
+
+| Profile | First nonuniform pixel ms | RSS KiB | PSS KiB |
+| --- | --- | --- | --- |
+| Debug | 1439.463 / 1439.397 / 1442.654 | 316108 / 314220 / 315636 | 291765 / 289799 / 291241 |
+| Release | 1018.047 / 1020.777 / 1027.050 | 214916 / 214892 / 213424 | 190661 / 190575 / 189077 |
+
+Medians debug 1439.463ms / 315636KiB / 291241KiB; release 1020.777ms / 214892KiB / 190575KiB (RSS 220.05 MB vs 100 MB target). Release first-pixel proxy also exceeds 1s, not interactive readiness. Compared with 350113f4's earlier separate runner, both medians are higher; not a controlled source regression attribution, and not a cold-launch, stable/peak/process-tree or physical GPU result. No additional CPU/RSS or rendering credit; current performance 3.5/10 from the separate SQLite algorithm evidence. Reuse existing measurement harness for controlled comparison during authorized subsequent optimization, do not expand PF-04 or weaken gates to reach score.
+
