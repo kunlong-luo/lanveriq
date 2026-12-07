@@ -552,6 +552,60 @@ impl OutboxStore {
         }))
     }
 
+    /// The network caller must present the exact prepared batch it sent.
+    /// Recheck identity and full membership inside the deletion transaction:
+    /// a stale receipt or changed persisted payload cannot delete new work.
+    pub(crate) async fn acknowledge_prepared(
+        &self,
+        prepared: &PreparedBatch,
+    ) -> Result<(), StoreError> {
+        let cutoff = prepared
+            .events
+            .last()
+            .ok_or(StoreError::BatchConflict)?
+            .sequence;
+        let mut tx = self.pool.begin().await?;
+        let saved: Option<(String, i64, String)> = sqlx::query_as(
+            "SELECT batch_id,last_sequence,content_fingerprint FROM upload_batches WHERE singleton=1",
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        if saved
+            != Some((
+                prepared.batch_id.to_string(),
+                cutoff,
+                fingerprint(&prepared.events),
+            ))
+        {
+            return Err(StoreError::BatchConflict);
+        }
+        let rows = sqlx::query(
+            "SELECT event_id,device_sequence,policy_version,occurred_at_utc,payload_json,content_digest,bytes \
+             FROM outbox_events WHERE device_sequence <= ? ORDER BY device_sequence LIMIT 101",
+        )
+        .bind(cutoff)
+        .fetch_all(&mut *tx)
+        .await?;
+        if rows.len() != prepared.events.len() || parse_batch_rows(rows)? != prepared.events {
+            return Err(StoreError::BatchConflict);
+        }
+        for event in &prepared.events {
+            let deleted = sqlx::query("DELETE FROM outbox_events WHERE device_sequence=?")
+                .bind(event.sequence)
+                .execute(&mut *tx)
+                .await?
+                .rows_affected();
+            if deleted != 1 {
+                return Err(StoreError::BatchConflict);
+            }
+        }
+        sqlx::query("DELETE FROM upload_batches WHERE singleton=1")
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// An ambiguous HTTP timeout MUST NOT call acknowledge. Only explicitly
     /// confirmed sequences can be removed; never a high-watermark purge.
     pub async fn acknowledge(&self, sequences: &[i64]) -> Result<u64, StoreError> {
@@ -603,10 +657,8 @@ impl OutboxStore {
     /// Read-only snapshot of the existing synthetic outbox, not the
     /// inventory revision queue or a grant to transmit any data.
     pub async fn synthetic_queue_status(&self) -> Result<SyntheticQueueStatus, StoreError> {
-        let mut tx = self.pool.begin().await?;
-        let status = Self::read_synthetic_queue_status(&mut tx).await?;
-        tx.commit().await?;
-        Ok(status)
+        let mut connection = self.pool.acquire().await?;
+        Self::read_synthetic_queue_status(&mut connection).await
     }
 
     /// Local preflight, after explicit owner consent and file custody checks.
@@ -633,7 +685,7 @@ impl OutboxStore {
     }
 
     async fn read_synthetic_queue_status(
-        tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+        connection: &mut sqlx::SqliteConnection,
     ) -> Result<SyntheticQueueStatus, StoreError> {
         let (count, bytes, oldest, gaps, first, last): (
             i64,
@@ -653,7 +705,7 @@ impl OutboxStore {
                 FROM collection_gaps ORDER BY id DESC LIMIT 1) \
              FROM outbox_events",
         )
-        .fetch_one(&mut **tx)
+        .fetch_one(connection)
         .await?;
         if !(0..=MAX_EVENTS).contains(&count)
             || !(0..=MAX_QUEUED_BYTES).contains(&bytes)
@@ -1918,6 +1970,44 @@ fn is_patched_sqlite(version: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn exact_network_ack_cannot_delete_changed_or_replaced_batch() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = OutboxStore::open(&dir.path().join("exact-ack.sqlite"))
+            .await
+            .unwrap();
+        let mut event = SyntheticEvent {
+            event_id: Uuid::now_v7(),
+            occurred_at_utc: "2026-10-31T00:00:00Z".into(),
+            policy_version: 1,
+            payload: serde_json::json!({"synthetic": true}),
+            cursor: vec![1],
+        };
+        store.append_synthetic(&event).await.unwrap();
+        let first = store.prepare_synthetic_batch().await.unwrap().unwrap();
+        event.event_id = Uuid::now_v7();
+        store.append_synthetic(&event).await.unwrap();
+        let mut changed = first.clone();
+        changed.events[0].policy_version = 2;
+        assert!(matches!(
+            store.acknowledge_prepared(&changed).await,
+            Err(StoreError::BatchConflict)
+        ));
+        assert_eq!(store.pending_batch().await.unwrap().len(), 2);
+        store.acknowledge_prepared(&first).await.unwrap();
+        let second = store.prepare_synthetic_batch().await.unwrap().unwrap();
+        assert_ne!(first.batch_id, second.batch_id);
+        assert!(matches!(
+            store.acknowledge_prepared(&first).await,
+            Err(StoreError::BatchConflict)
+        ));
+        let retained = store.prepare_synthetic_batch().await.unwrap().unwrap();
+        assert_eq!(retained.batch_id, second.batch_id);
+        assert_eq!(retained.events, second.events);
+        store.acknowledge_prepared(&second).await.unwrap();
+        assert!(store.pending_batch().await.unwrap().is_empty());
+    }
+
     #[tokio::test]
     async fn failed_cursor_write_rolls_back_event_and_sequence() {
         let dir = tempfile::tempdir().unwrap();

@@ -8,7 +8,7 @@ use crate::heartbeat_runtime::{
     local_restart_delay, run_bounded_heartbeat_session, run_bounded_heartbeat_session_after,
     run_local_development_once, run_reviewed_heartbeat_once,
 };
-use crate::store::{OutboxStore, PendingEvent, PendingInventory, StoreError};
+use crate::store::{OutboxStore, PendingEvent, PendingInventory, PreparedBatch, StoreError};
 use reqwest::header::{CONTENT_TYPE, RETRY_AFTER};
 use rustls_pki_types::{CertificateDer, pem::PemObject};
 use serde::{Deserialize, Serialize};
@@ -1491,7 +1491,9 @@ impl AgentTlsTransport {
             return Ok(None);
         };
         let batch = EventBatch::from_pending(device_id, prepared.batch_id, &prepared.events)?;
-        self.send_synthetic_batch(store, &batch).await.map(Some)
+        self.send_synthetic_batch(store, &batch, &prepared)
+            .await
+            .map(Some)
     }
 
     /// One network attempt per call; caller schedules bounded retry/backoff.
@@ -1500,6 +1502,7 @@ impl AgentTlsTransport {
         &self,
         store: &OutboxStore,
         batch: &EventBatch,
+        prepared: &PreparedBatch,
     ) -> Result<DeliveryDisposition, TransportError> {
         if batch.schema_version != 1 || batch.device_id.is_nil() || batch.batch_id.is_nil() {
             return Err(TransportError::InvalidEvent);
@@ -1514,7 +1517,7 @@ impl AgentTlsTransport {
             classify_batch_response(status, &response, &sequences, retry_after.as_deref())?;
         if disposition == DeliveryDisposition::Accepted {
             // Server committed all events and acknowledged every sequence.
-            store.acknowledge(&sequences).await?;
+            store.acknowledge_prepared(prepared).await?;
         }
         Ok(disposition)
     }

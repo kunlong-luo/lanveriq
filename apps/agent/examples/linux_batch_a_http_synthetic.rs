@@ -377,9 +377,31 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             payload: serde_json::json!({"synthetic":true}),
             cursor: vec![1],
         };
-        for _ in 0..2048 {
-            event.event_id = Uuid::now_v7();
-            clean.append_synthetic(&event).await?;
+        for target in [0, 100, 1000, 2048] {
+            let count = clean.synthetic_queue_status().await?.event_count;
+            for _ in count..target {
+                event.event_id = Uuid::now_v7();
+                clean.append_synthetic(&event).await?;
+            }
+            // Warm, sequential SQLite read baseline. No release-mode or
+            // CPU/RSS claim: this is the existing debug L2 fixture.
+            for round in 1..=3 {
+                for _ in 0..5 {
+                    assert_eq!(clean.synthetic_queue_status().await?.event_count, target);
+                }
+                let mut micros = Vec::with_capacity(60);
+                for _ in 0..60 {
+                    let start = std::time::Instant::now();
+                    let snapshot = clean.synthetic_queue_status().await?;
+                    micros.push(start.elapsed().as_micros());
+                    assert_eq!(snapshot.event_count, target);
+                }
+                micros.sort_unstable();
+                println!(
+                    "PF04_QUEUE_READ_BASELINE debug warm rows={} round={} n=60 p50_us={} p95_us={} p99_us={}",
+                    target, round, micros[29], micros[56], micros[59]
+                );
+            }
         }
         event.event_id = Uuid::now_v7();
         assert!(matches!(

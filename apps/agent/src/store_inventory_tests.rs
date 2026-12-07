@@ -78,6 +78,7 @@ async fn local_idle_heartbeat_requires_existing_bound_empty_store() {
     assert!(!path.exists());
     let store = OutboxStore::open(&path).await.unwrap();
     assert!(store.local_idle_heartbeat(device, 1).await.is_err());
+    assert!(store.owner_queue_status(device).await.is_err());
     let pending = staged(
         store
             .stage_inventory_snapshot(device, OBSERVED, raw())
@@ -109,6 +110,29 @@ async fn local_idle_heartbeat_requires_existing_bound_empty_store() {
     assert!(store.local_idle_heartbeat(device, 0).await.is_err());
     assert!(store.pending_inventory().await.unwrap().is_none());
     assert_eq!(store.latest_inventory_revision().await.unwrap(), Some(1));
+    assert_eq!(
+        store.owner_queue_status(device).await.unwrap().event_count,
+        0
+    );
+    assert!(store.owner_queue_status(Uuid::now_v7()).await.is_err());
+    let event = super::SyntheticEvent {
+        event_id: Uuid::now_v7(),
+        occurred_at_utc: OBSERVED.into(),
+        policy_version: 1,
+        payload: serde_json::json!({"synthetic": true}),
+        cursor: vec![1],
+    };
+    store.append_synthetic(&event).await.unwrap();
+    let queue = store.owner_queue_status(device).await.unwrap();
+    assert_eq!(queue.event_count, 1);
+    assert!(store.local_idle_heartbeat(device, 1).await.is_err());
+    assert!(
+        store
+            .prepare_local_development_schema(device, 1)
+            .await
+            .is_err()
+    );
+    assert_eq!(store.owner_queue_status(device).await.unwrap(), queue);
     assert_eq!(
         store
             .load_heartbeat_schedule_recovery(device)

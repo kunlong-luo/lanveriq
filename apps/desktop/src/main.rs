@@ -1058,7 +1058,7 @@ impl Render for Desktop {
                         })))
                     .child(Label::new(self.heartbeat.label()))
                     .child(Label::new(format!("本次已持久确认 ACK：{}", self.heartbeat.accepted)))
-                    .child(hint(&self.heartbeat.queue_label(), cx))
+                    .child(Label::new(self.heartbeat.queue_label()).text_size(px(13.)).text_color(cx.theme().muted_foreground))
                     .child(div().flex().flex_wrap().gap_2()
                         .child(Button::new("heartbeat-start").primary().label("开始心跳")
                             .disabled(self.heartbeat.phase != HeartbeatPhase::Consented)
