@@ -1,6 +1,6 @@
 # Lanveriq 工程成熟度自评（非发布许可）
 
-**ACTIVE · 2026-12-07 · main · 评分 V2.1：74/100 · PF 3/8（PF-01～03 限定 DONE，PF-04 IN PROGRESS）· 发布 Gate 0/10 已关闭 · v0.1 NOT RELEASE READY。** 维护者自定义刻度，非行业基准、认证或发布许可。
+**ACTIVE · 2026-12-07 · main · 评分 V2.1：74/100 · PF 3/8（PF-01～03 限定 DONE，PF-04 IN PROGRESS）· 发布 Gate 0/10 已关闭 · v0.1 NOT RELEASE READY。** 自定义评分，非认证或发布许可。
 
 ## 评分 V2.1（100 分；2026-12-05 维护者批准）
 
@@ -29,7 +29,7 @@ V2.1 评估基线 `6faf6d6a`，仅重核性能子项；其余沿用 V2.0 证据�
 
 **复评 71→73：** [固定前版及 PF-02 证据](https://github.com/kunlong-luo/lanveriq/blob/d69fe309b5a03715e4836f56cccf84ca0f91fc01/docs/planning/project-scorecard.md)，心跳/资产+1、治理+1。
 
-**2026-12-07 复评 73→74：** f0f959be 13/13 SUCCESS，[联合 #47743209889](https://github.com/kunlong-luo/lanveriq/actions/runs/47743209889) 三 jobs、owner HTTPS #47743209886 双 jobs SUCCESS（hosted PG18/Rust/TLS/Chromium）。心跳/资产4→5：完整限定合成字段、修订、来源/状态、实时权限/审计详情；其他不变。1620 样本是服务层基线，未达剩余性能计分条件；实际敏感采集/独立 L3 NOT RUN。目标85（性能6、质量13、架构14）未达。PF-04 待验。
+**2026-12-07 复评 73→74：** f0f959be 13/13 SUCCESS，[联合 #47743209889](https://github.com/kunlong-luo/lanveriq/actions/runs/47743209889) 三 jobs、owner HTTPS #47743209886 双 jobs SUCCESS（hosted PG18/Rust/TLS/Chromium）。心跳/资产4→5：完整限定合成字段、修订、来源/状态、实时权限/审计详情；其他不变。1620 样本是服务层基线，未达剩余性能计分条件；实际敏感采集/独立 L3 NOT RUN。目标85（性能6、质量13、架构14）未达。PF-04 待验（不加分）。
 
 ## 生产发布能力：NO-GO（0/10 已关闭）
 

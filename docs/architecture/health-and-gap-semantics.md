@@ -1,6 +1,9 @@
 # Endpoint health, data completeness and incident semantics
 
-**Status:** proposal. Do not equate a connected Agent with healthy collectors or uninterrupted recording.
+**Status:** partial implementation (PF-04; joint acceptance pending). Do not equate a connected Agent with healthy collectors or uninterrupted recording.
+
+## Implemented latest-report projection (PF-04)
+The authorized existing device list/detail query derives `data_gap_status` from the same latest heartbeat row: `unknown` without a receipt; `reported_risk` when integrity degradation, positive reported dropped count or a collection error is present; otherwise `none_reported`. The last value never proves complete coverage. Web shows reported queue and gap risk separately, with the server receipt time; zero queue does not erase a reported risk. No client clock or arbitrary raw error text is used to infer coverage. Agent synthetic outbox rejects quota overflow without advancing its cursor; capped rejection records are a lower bound, not lost-event counts. GPUI and the full real isolated joint verification remain pending; see [ACTIVE PLAN](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md).
 
 ## Independent states
 - **Connectivity:** online, stale, offline, revoked; derived from latest authenticated **server received** heartbeat (not endpoint wall clock).
