@@ -136,3 +136,21 @@ Use profiling before changing architecture: existing system perf/JFR, query plan
 
 Medians debug 1439.463ms / 315636KiB / 291241KiB; release 1020.777ms / 214892KiB / 190575KiB (RSS 220.05 MB vs 100 MB target). Release first-pixel proxy also exceeds 1s, not interactive readiness. Compared with 350113f4's earlier separate runner, both medians are higher; not a controlled source regression attribution, and not a cold-launch, stable/peak/process-tree or physical GPU result. No additional CPU/RSS or rendering credit; current performance 3.5/10 from the separate SQLite algorithm evidence. Reuse existing measurement harness for controlled comparison during authorized subsequent optimization, do not expand PF-04 or weaken gates to reach score.
 
+
+**2026-12-07 PF-04 final repeat (1a16f8ee):** [Batch A #47789444195](https://github.com/kunlong-luo/lanveriq/actions/runs/47789444195), job 146527745176 SUCCESS; all three jobs PASS. Same debug warm method, another 720 samples, 1440 across two runners. Per-round p50/p95/p99 microseconds:
+
+| Rows | Round 1 | Round 2 | Round 3 |
+| ---: | --- | --- | --- |
+| 0 | 69/128/149 | 82/133/152 | 82/118/215 |
+| 100 | 119/151/161 | 111/139/148 | 138/164/168 |
+| 1000 | 206/232/245 | 207/234/243 | 222/247/254 |
+| 2048 | 309/337/353 | 320/350/402 | 331/372/433 |
+
+Full-depth p99 range across six rounds 353–541us, no controlled improvement attribution. PG18 crash/WAL and cross-runner restoration PASS; dump 0.123s, fresh-restore/restart/verify 2.922s, not production RPO/RTO. [GPUI #47789444079](https://github.com/kunlong-luo/lanveriq/actions/runs/47789444079) candidate 146527743869 SUCCESS, all four jobs PASS. Six native X11 runs:
+
+| Profile | First nonuniform pixel ms | RSS KiB | PSS KiB |
+| --- | --- | --- | --- |
+| Debug | 923.544 / 938.589 / 921.553 | 309848 / 309560 / 309620 | 285427 / 285144 / 285239 |
+| Release | 482.629 / 487.687 / 483.933 | 208428 / 208484 / 208564 | 184038 / 184118 / 184160 |
+
+Release medians 483.933ms / 208484KiB / 184118KiB (RSS 213.49 MB, still above 100 MB target). Cross-runner variance is substantial; neither interactive/cold launch nor stable/peak/process-tree evidence. No further performance points: 3.5/10. PF-04 limited development exit passes, actual Agent CPU/RSS, sustained burst/HTTP/API, Web rendering, physical hardware and independent DR remain unverified; further optimization under relevant authorized task, not a release waiver.
