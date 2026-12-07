@@ -60,11 +60,17 @@ export function invalidateRouteSession(status: Status): Status {
   return status === 'signed_out' ? 'signed_out' : 'locked';
 }
 
-export function StagedConsoleRouteBoundary({view, localOwner = false, developmentEnrollment=false, monitoringRealtime=false}: Readonly<{
-  view: SyntheticRouteView | 'login' | 'enrollment'; localOwner?: boolean; developmentEnrollment?:boolean; monitoringRealtime?:boolean;
+export function StagedConsoleRouteBoundary({view, localOwner = false, developmentEnrollment=false, monitoringRealtime=false, ownerMonitoring=false}: Readonly<{
+  view: SyntheticRouteView | 'login' | 'enrollment'; localOwner?: boolean; developmentEnrollment?:boolean; monitoringRealtime?:boolean; ownerMonitoring?:boolean;
 }>) {
-  if (monitoringRealtime && (localOwner || view !== 'monitoring') || developmentEnrollment&&!localOwner ||
-      (localOwner ? view !== 'login' && view !== 'devices' && !(view==='enrollment'&&developmentEnrollment)
+  // Only the explicitly generated isolated owner build admits monitoring.
+  if (ownerMonitoring && (!localOwner || developmentEnrollment ||
+          !['login','devices','monitoring'].includes(view)) ||
+      monitoringRealtime && (view !== 'monitoring' || (localOwner && !ownerMonitoring)) ||
+      developmentEnrollment&&!localOwner ||
+      (localOwner ? view !== 'login' && view !== 'devices' &&
+          !(view==='enrollment'&&developmentEnrollment) &&
+          !(view==='monitoring'&&ownerMonitoring&&monitoringRealtime)
         : view === 'login' || view==='enrollment')) {
     throw new Error('Invalid isolated Console route');
   }
@@ -379,7 +385,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
           erase(); setStatus('locked'); return;
         }
         erase();
-        if (view === 'devices'||view==='enrollment') window.location.replace('/login');
+        if (view === 'devices'||view==='enrollment'||view==='monitoring') window.location.replace('/login');
         else setStatus('signed_out');
         return;
       }
@@ -443,7 +449,31 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
         {status==='ready'&&<StagedEnrollmentPanel principal={principal} requireDevelopment/>}
       </section>
     </ConsoleShell>;
-    return <ConsoleShell localOwner developmentEnrollment={developmentEnrollment}>
+    if(view==='monitoring'&&ownerMonitoring&&monitoringRealtime){
+      const feedEpoch=epoch.current;
+      return <ConsoleShell localOwner ownerMonitoring ownerMonitoringActive>
+        <section className="page bc-monitoring-page" data-local-owner-view={view} data-local-owner-state={status}>
+          <header className="bc-assets-workspace-head">
+            <div className="bc-assets-workspace-title">
+              <span className="bc-module-tag">MONITORING CENTER / B + C</span>
+              <h1>监控中心</h1>
+              <p role="status" aria-live="polite">{message}</p>
+            </div>
+            <div className="bc-assets-workspace-actions">
+              {status==='ready'&&<button type="button" className="secondary-action" onClick={refresh}>
+                <RefreshCcw size={16} aria-hidden="true"/> 重新验证并连接</button>}
+              {logoutButton}
+              {status==='signed_out'&&<a className="primary-action" href="/login">前往登录</a>}
+            </div>
+          </header>
+          {status==='ready'&&<StagedRealtimeMonitoring key={feedEpoch} principal={principal} onLocked={()=>{
+            if(epoch.current!==feedEpoch||requestController.current?.signal.aborted)return;
+            epoch.current+=1;requestController.current?.abort();erase();setStatus('locked');
+          }}/>}
+        </section>
+      </ConsoleShell>;
+    }
+    return <ConsoleShell localOwner developmentEnrollment={developmentEnrollment} ownerMonitoring={ownerMonitoring}>
       <section className="page bc-assets-page" data-local-owner-view={view} data-local-owner-state={status}>
         <header className="bc-assets-workspace-head">
           <div className="bc-assets-workspace-title">

@@ -24,16 +24,17 @@ const routeIcons: Record<ConsoleRoute['id'], LucideIcon> = {
   'design-system': BookOpen,
 };
 
-function NavigationLinks({ current, onNavigate, localOwner = false, developmentEnrollment=false }: Readonly<{
+function NavigationLinks({ current, onNavigate, localOwner = false, developmentEnrollment=false, ownerMonitoring=false }: Readonly<{
   current: ConsoleRoute | null;
   onNavigate?: () => void;
   localOwner?: boolean;
   developmentEnrollment?:boolean;
+  ownerMonitoring?:boolean;
 }>) {
   return <nav className="navigation" aria-label="主导航">
     {consoleRoutes.map(({ href, label, id, planned }) => {
       const Icon = routeIcons[id];
-      if (localOwner && (developmentEnrollment ? id !== 'enrollment' : id !== 'devices')) return <span key={href} className="nav-item"
+      if (localOwner && (developmentEnrollment ? id !== 'enrollment' : id !== 'devices' && !(ownerMonitoring && id==='monitoring'))) return <span key={href} className="nav-item"
         aria-disabled="true"><Icon size={18} aria-hidden="true"/><span>{label}</span>
         <span className="bc-nav-planned">未开放</span></span>;
       return <Link key={href} href={href} onClick={onNavigate}
@@ -56,10 +57,10 @@ function ConsoleBrand({ onNavigate, localOwner = false, developmentEnrollment=fa
   </Link>;
 }
 
-function PreviewSafetyNotice({localOwner = false,developmentEnrollment=false}: Readonly<{localOwner?: boolean;developmentEnrollment?:boolean}>) {
+function PreviewSafetyNotice({localOwner = false,developmentEnrollment=false,ownerMonitoring=false}: Readonly<{localOwner?: boolean;developmentEnrollment?:boolean;ownerMonitoring?:boolean}>) {
   return <div className="sidebar-notice">
     <ShieldCheck size={20} aria-hidden="true" />
-    <span><strong>{localOwner ? (developmentEnrollment?'本机独立开发':'本机授权 · 只读') : '独立安全预览'}</strong><small>{localOwner ? (developmentEnrollment?'注册写入需独立批准':'仅开放授权设备列表') : '无真实设备、管理员会话或业务数据'}</small></span>
+    <span><strong>{localOwner ? (developmentEnrollment?'本机独立开发':'本机授权 · 只读') : '独立安全预览'}</strong><small>{localOwner ? (developmentEnrollment?'注册写入需独立批准':(ownerMonitoring?'隔离构建：授权监控与资产':'仅开放授权设备列表')) : '无真实设备、管理员会话或业务数据'}</small></span>
   </div>;
 }
 
@@ -69,9 +70,10 @@ function PreviewSafetyNotice({localOwner = false,developmentEnrollment=false}: R
  * Desktop sidebar remains ordinary semantic navigation, not a dialog.
  * The entire preview is disconnected from all business APIs.
  */
-export function ConsoleShell({ children, localOwner = false,developmentEnrollment=false }: Readonly<{ children: ReactNode; localOwner?: boolean;developmentEnrollment?:boolean }>) {
+export function ConsoleShell({ children, localOwner = false,developmentEnrollment=false,ownerMonitoring=false,ownerMonitoringActive=false }: Readonly<{ children: ReactNode; localOwner?: boolean;developmentEnrollment?:boolean;ownerMonitoring?:boolean;ownerMonitoringActive?:boolean }>) {
   const pathname = usePathname();
-  const current = activeConsoleRoute(localOwner&&!developmentEnrollment ? '/devices' : pathname);
+  const monitoring=localOwner&&!developmentEnrollment&&ownerMonitoring;
+  const current = activeConsoleRoute(localOwner&&!developmentEnrollment ? (monitoring&&ownerMonitoringActive?'/monitoring':'/devices') : pathname);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
@@ -84,8 +86,8 @@ export function ConsoleShell({ children, localOwner = false,developmentEnrollmen
       <aside id="console-sidebar" className="sidebar">
         <div className="bc-brand-row"><ConsoleBrand localOwner={localOwner} developmentEnrollment={developmentEnrollment} /></div>
         <p className="nav-label">WORKSPACE / 工作空间</p>
-        <NavigationLinks current={current} localOwner={localOwner} developmentEnrollment={developmentEnrollment} />
-        <PreviewSafetyNotice localOwner={localOwner} developmentEnrollment={developmentEnrollment} />
+        <NavigationLinks current={current} localOwner={localOwner} developmentEnrollment={developmentEnrollment} ownerMonitoring={monitoring} />
+        <PreviewSafetyNotice localOwner={localOwner} developmentEnrollment={developmentEnrollment} ownerMonitoring={monitoring} />
         <p className="bc-sidebar-signoff">LANVERIQ / PRIVATE BY DESIGN</p>
       </aside>
       <div className="workspace">
@@ -110,8 +112,8 @@ export function ConsoleShell({ children, localOwner = false,developmentEnrollmen
                     选择一个工作空间页面；关闭后焦点返回菜单按钮。
                   </Dialog.Description>
                   <p className="nav-label">WORKSPACE / 工作空间</p>
-                  <NavigationLinks current={current} localOwner={localOwner} developmentEnrollment={developmentEnrollment} onNavigate={() => setMobileOpen(false)} />
-                  <PreviewSafetyNotice localOwner={localOwner} developmentEnrollment={developmentEnrollment} />
+                  <NavigationLinks current={current} localOwner={localOwner} developmentEnrollment={developmentEnrollment} ownerMonitoring={monitoring} onNavigate={() => setMobileOpen(false)} />
+                  <PreviewSafetyNotice localOwner={localOwner} developmentEnrollment={developmentEnrollment} ownerMonitoring={monitoring} />
                   <p className="bc-sidebar-signoff">LANVERIQ / PRIVATE BY DESIGN</p>
                 </Dialog.Popup>
               </Dialog.Portal>

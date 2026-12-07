@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-// This mounts exactly two product URLs in a disposable archive, never the
+// The ordinary owner mounts exactly two URLs. An explicit hosted build-only
+// gate adds the real monitoring product URL in that disposable archive, never the
 // normal repository or static export. It grants no Spring authorization.
 const runtime = process.env.XDG_RUNTIME_DIR;
 const runnerTemp = process.env.RUNNER_TEMP;
@@ -18,12 +19,19 @@ if (process.argv.length !== 3 || (!explicitLocal && !isolatedBuild) ||
     existsSync(join(root, '.git')) || statSync(resolve(root, '../..')).uid !== process.getuid?.()) {
   throw new Error('Refused: disposable owner archive or explicit synthetic build test only');
 }
+const monitoringGate=process.env.LANVERIQ_LOCAL_WEB_MONITORING_BUILD_TEST ?? '0';
+if (!['0','1'].includes(monitoringGate) ||
+    monitoringGate==='1' && (!isolatedBuild || process.env.RUNNER_ENVIRONMENT!=='github-hosted'))
+  throw new Error('Refused: monitoring route requires explicit hosted build-only gate');
+const monitoring=monitoringGate==='1';
 const src = join(root, 'src');
 const login = join(src, 'app/(auth)/login/page.tsx');
 const previewDevices = join(src, 'app/(console)/devices/page.tsx');
+const previewMonitoring = join(src, 'app/(console)/monitoring/page.tsx');
 const localGroup = join(src, 'app/(local-owner)');
 if (!readFileSync(login, 'utf8').includes('LoginPreview') ||
     !readFileSync(previewDevices, 'utf8').includes("kind: 'unconnected'") ||
+    monitoring&&!readFileSync(previewMonitoring,'utf8').includes('UnconnectedMetrics') ||
     existsSync(join(src, 'proxy.ts')) || existsSync(localGroup)) {
   throw new Error('Refused: expected unchanged disconnected preview');
 }
@@ -37,9 +45,9 @@ export function acceptsLocalProbeEdge(supplied: string | null, expected: string 
 `);
 put(join(src, 'proxy.ts'), `import { NextResponse, type NextRequest } from 'next/server';
 import { acceptsLocalProbeEdge } from './local-console-probe-edge';
-export const config = { matcher: ['/login/:path*', '/devices/:path*'] };
+export const config = { matcher: ['/login/:path*', '/devices/:path*'${monitoring?", '/monitoring/:path*'":''}] };
 export function proxy(request: NextRequest) {
-  if (!['/login', '/devices'].includes(request.nextUrl.pathname) ||
+  if (!['/login', '/devices'${monitoring?", '/monitoring'":''}].includes(request.nextUrl.pathname) ||
       !acceptsLocalProbeEdge(request.headers.get('x-lanveriq-local-probe-edge'),
       process.env.LANVERIQ_LOCAL_PROBE_EDGE_SECRET)) {
     return new NextResponse('Not found', {status:404, headers:{
@@ -62,7 +70,7 @@ export default async function LocalOwnerPage() {
   const incoming = await headers();
   if (!acceptsLocalProbeEdge(incoming.get('x-lanveriq-local-probe-edge'),
       process.env.LANVERIQ_LOCAL_PROBE_EDGE_SECRET)) notFound();
-  return <StagedConsoleRouteBoundary view="${view}" localOwner/>;
+  return <StagedConsoleRouteBoundary view="${view}" localOwner${monitoring?' ownerMonitoring':''}${view==='monitoring'?' monitoringRealtime':''}/>;
 }
 `;
 // Remove preview layout from this one URL; other preview routes remain inert.
@@ -72,4 +80,10 @@ renameSync(previewDevices, join(root, 'devices-preview.page.tsx.bak'));
 mkdirSync(join(localGroup, 'devices'), {recursive:true, mode:0o700});
 put(login, page('login'));
 put(join(localGroup, 'devices/page.tsx'), page('devices'));
-console.log('Mounted two owner-only routes in disposable archive; Spring remains authoritative');
+if(monitoring){
+  renameSync(previewMonitoring, join(root, 'monitoring-preview.page.tsx.bak'));
+  mkdirSync(join(localGroup,'monitoring'),{recursive:true,mode:0o700});
+  put(join(localGroup,'monitoring/page.tsx'),page('monitoring'));
+}
+console.log(monitoring?'Mounted three owner routes in hosted build-only archive; no backend enabled':
+  'Mounted two owner-only routes in disposable archive; Spring remains authoritative');

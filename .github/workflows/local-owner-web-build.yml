@@ -45,6 +45,7 @@ jobs:
       - name: Build exact generated pages in disposable archive without backend or credentials
         env:
           LANVERIQ_LOCAL_WEB_BUILD_TEST: '1'
+          LANVERIQ_LOCAL_WEB_MONITORING_BUILD_TEST: '1'
           NEXT_TELEMETRY_DISABLED: '1'
         shell: bash
         run: |
@@ -86,7 +87,7 @@ jobs:
             sleep 0.5
           done
           test "$ready" = 1
-          for path in /login /devices; do
+          for path in /login /devices /monitoring; do
             for suffix in '' '?_rsc=synthetic'; do
               url="http://127.0.0.1:3100$path$suffix"
               test "$(curl -sS --noproxy '*' -o /dev/null -w '%{http_code}' "$url")" = 404
@@ -103,8 +104,17 @@ jobs:
               echo 'FAIL: authorized data, credentials or edge proof in initial SSR'
               exit 1
             fi
+            if [[ "$path" == /monitoring ]]; then
+              grep -q 'data-local-owner-view="monitoring"' "$work/body"
+              grep -q 'href="/monitoring"' "$work/body"
+              if grep -q 'data-monitoring-feed=' "$work/body" || grep -q '已授权设备总数' "$work/body"; then
+                echo 'FAIL: monitoring data/feed leaked into empty SSR'
+                exit 1
+              fi
+            fi
             printf 'PASS: %s proof boundary and empty SSR shell\n' "$path"
           done
           test "$(curl -sS --noproxy '*' -H "X-Lanveriq-Local-Probe-Edge: $LANVERIQ_LOCAL_PROBE_EDGE_SECRET" -o /dev/null -w '%{http_code}' http://127.0.0.1:3100/devices/00000000-0000-7000-8000-000000000001)" = 404
-          echo 'PASS: even valid proof cannot enable device detail'
+          test "$(curl -sS --noproxy '*' -H "X-Lanveriq-Local-Probe-Edge: $LANVERIQ_LOCAL_PROBE_EDGE_SECRET" -o /dev/null -w '%{http_code}' http://127.0.0.1:3100/monitoring/unapproved)" = 404
+          echo 'PASS: even valid proof cannot enable device detail or unapproved monitoring paths'
           echo 'NOT RUN: Spring, PG18, browser login, group RBAC, actual host and Caddy acceptance'

@@ -50,6 +50,30 @@ describe('PF-05 explicit isolated realtime route', () => {
   });
 });
 
+describe('PF-05 explicit owner monitoring build boundary',()=>{
+  it('renders the existing owner shell and current monitoring navigation without data',()=>{
+    const html=renderToStaticMarkup(<StagedConsoleRouteBoundary view="monitoring" localOwner ownerMonitoring monitoringRealtime/>);
+    expect(html).toContain('data-local-owner-view="monitoring"');
+    expect(html).toContain('data-local-owner-state="checking"');
+    expect(html).toContain('href="/monitoring"');
+    expect(html).toContain('href="/devices"');
+    expect(html).not.toContain('data-monitoring-feed=');
+    expect(html).not.toContain('已授权设备总数');
+    expect(html).not.toContain('href="/overview"');
+    expect(html).not.toContain('href="/enrollment"');
+  });
+  it('keeps default owner navigation closed and denies enrollment or missing explicit gates',()=>{
+    const ordinary=renderToStaticMarkup(<StagedConsoleRouteBoundary view="devices" localOwner/>);
+    expect(ordinary).not.toContain('href="/monitoring"');
+    expect(()=>renderToStaticMarkup(<StagedConsoleRouteBoundary view="monitoring" localOwner ownerMonitoring/>)).toThrow();
+    expect(()=>renderToStaticMarkup(<StagedConsoleRouteBoundary view="monitoring" ownerMonitoring monitoringRealtime/>)).toThrow();
+    expect(()=>renderToStaticMarkup(<StagedConsoleRouteBoundary view="enrollment" localOwner ownerMonitoring developmentEnrollment/>)).toThrow();
+    const admitted=renderToStaticMarkup(<StagedConsoleRouteBoundary view="devices" localOwner ownerMonitoring/>);
+    expect(admitted).toContain('href="/monitoring"');
+    expect(admitted).not.toContain('data-monitoring-feed=');
+  });
+});
+
 // MVP-13: an interrupted initial session check must not leave a stale
 // credentialed page or an indefinite checking state after a network loss.
 describe('MVP-13 interrupted route session', () => {
