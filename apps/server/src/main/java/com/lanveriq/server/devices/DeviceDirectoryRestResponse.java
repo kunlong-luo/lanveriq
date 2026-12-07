@@ -34,6 +34,9 @@ public final class DeviceDirectoryRestResponse {
             @JsonProperty("memory_total_bytes") Long memoryTotalBytes,
             @JsonProperty("inventory_received_at") Instant inventoryReceivedAt,
             @JsonProperty("connectivity_status") String connectivityStatus,
+            @Schema(description = "Latest Agent-reported gap risk; not proof of source completeness",
+                    allowableValues = {"unknown", "reported_risk", "none_reported"})
+            @JsonProperty("data_gap_status") String dataGapStatus,
             @JsonInclude(JsonInclude.Include.NON_NULL)
             @Schema(description = "Single-device detail only; operational fields require a current data grant")
             @JsonProperty("inventory") DeviceDirectoryEntry.AssetDetail inventory) {
@@ -45,7 +48,8 @@ public final class DeviceDirectoryRestResponse {
                     source.heartbeatReceivedAt(), source.agentVersion(),
                     source.queueCount(), source.queueBytes(), source.osFamily(),
                     source.osName(), source.osVersion(), source.cpuModel(), source.memoryTotalBytes(),
-                    source.inventoryReceivedAt(), source.connectivityStatus(), source.inventory());
+                    source.inventoryReceivedAt(), source.connectivityStatus(), source.dataGapStatus(),
+                    source.inventory());
         }
     }
 

@@ -40,6 +40,12 @@ class JpaDeviceDirectoryRepository implements DeviceDirectoryRepository {
                        WHEN h.received_at>=statement_timestamp()-INTERVAL '90 seconds' THEN 'online'
                        WHEN h.received_at>=statement_timestamp()-INTERVAL '300 seconds' THEN 'stale'
                        ELSE 'offline'
+                   END,
+                   CASE
+                       WHEN h.device_id IS NULL THEN 'unknown'
+                       WHEN h.integrity_degraded OR h.dropped_count>0
+                           OR h.collection_errors_json<>CAST('[]' AS jsonb) THEN 'reported_risk'
+                       ELSE 'none_reported'
                    END
             """;
     private static final String SCOPED_FROM = """
@@ -275,16 +281,16 @@ class JpaDeviceDirectoryRepository implements DeviceDirectoryRepository {
     }
 
     private static DeviceDirectoryEntry mapDetail(Object[] row) {
-        if (row.length != 18) {
+        if (row.length != 19) {
             throw new IllegalStateException("Unexpected asset projection shape");
         }
-        var asset = row[17] == null ? null
-                : ASSET_JSON.readValue((String) row[17], DeviceDirectoryEntry.AssetDetail.class);
+        var asset = row[18] == null ? null
+                : ASSET_JSON.readValue((String) row[18], DeviceDirectoryEntry.AssetDetail.class);
         return map(row, asset);
     }
 
     private static DeviceDirectoryEntry map(Object[] row) {
-        if (row.length != 17) {
+        if (row.length != 18) {
             throw new IllegalStateException("Unexpected device projection shape");
         }
         return map(row, null);
@@ -296,6 +302,6 @@ class JpaDeviceDirectoryRepository implements DeviceDirectoryRepository {
                 (String) row[4], asInstant(row[5]), asInstant(row[6]),
                 (String) row[7], asLong(row[8]), asLong(row[9]),
                 (String) row[10], (String) row[11], (String) row[12], (String) row[13],
-                asLong(row[14]), asInstant(row[15]), (String) row[16], asset);
+                asLong(row[14]), asInstant(row[15]), (String) row[16], asset, (String) row[17]);
     }
 }

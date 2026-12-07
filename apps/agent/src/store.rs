@@ -103,6 +103,51 @@ pub struct PreparedBatch {
     pub events: Vec<PendingEvent>,
 }
 
+/// One SQLite statement's view of the synthetic event queue. Rejected
+/// append attempts are not proven lost events; the unchanged cursor may
+/// allow an explicit retry. At the detail cap, the recorded count is only
+/// a lower bound. None of these fields proves complete source coverage.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SyntheticQueueStatus {
+    pub event_count: i64,
+    pub payload_bytes: i64,
+    pub oldest_pending_at: Option<String>,
+    pub recorded_quota_rejections: i64,
+    pub gap_details_saturated: bool,
+    pub first_recorded_gap_at: Option<String>,
+    pub last_recorded_gap_at: Option<String>,
+}
+
+impl SyntheticQueueStatus {
+    /// Byte admission is prospective: even below the absolute byte cap,
+    /// the next payload may not fit. No waiting, eviction or auto-recovery.
+    pub fn can_admit(&self, payload_bytes: usize) -> bool {
+        can_admit_event(self.event_count, self.payload_bytes, payload_bytes)
+    }
+
+    /// Apply only to the explicitly approved synthetic heartbeat path. A
+    /// rejected append is not a proven dropped event; do not invent a count.
+    pub fn apply_to_synthetic_heartbeat(&self, heartbeat: &mut crate::transport::Heartbeat) {
+        heartbeat.queue_count = self.event_count;
+        heartbeat.queue_bytes = self.payload_bytes;
+        heartbeat.oldest_pending_at = self.oldest_pending_at.clone();
+        if self.recorded_quota_rejections > 0 {
+            heartbeat.status = "degraded";
+            heartbeat.integrity_degraded = true;
+            heartbeat.collection_errors.push("queue_full".into());
+        }
+        if self.gap_details_saturated {
+            heartbeat.collection_errors.push("gap_details_saturated".into());
+        }
+    }
+}
+
+fn can_admit_event(count: i64, bytes: i64, incoming: usize) -> bool {
+    (1..=MAX_EVENT_BYTES).contains(&incoming)
+        && (0..MAX_EVENTS).contains(&count)
+        && (0..=MAX_QUEUED_BYTES - incoming as i64).contains(&bytes)
+}
+
 pub struct OutboxStore {
     pool: SqlitePool,
     sqlite_version: String,
@@ -361,7 +406,7 @@ impl OutboxStore {
             sqlx::query_as("SELECT COUNT(*), COALESCE(SUM(bytes),0) FROM outbox_events")
                 .fetch_one(&mut *tx)
                 .await?;
-        if count >= MAX_EVENTS || bytes + payload.len() as i64 > MAX_QUEUED_BYTES {
+        if !can_admit_event(count, bytes, payload.len()) {
             sqlx::query(
                 "INSERT INTO collection_gaps(source,reason) \
                 SELECT 'synthetic_test','queue_full' \
@@ -551,6 +596,50 @@ impl OutboxStore {
                 .fetch_one(&self.pool)
                 .await?,
         )
+    }
+
+    /// Read-only snapshot of the existing synthetic outbox, not the
+    /// inventory revision queue or a grant to transmit any data.
+    pub async fn synthetic_queue_status(&self) -> Result<SyntheticQueueStatus, StoreError> {
+        let (count, bytes, oldest, gaps, first, last): (
+            i64,
+            i64,
+            Option<String>,
+            i64,
+            Option<String>,
+            Option<String>,
+        ) = sqlx::query_as(
+            "SELECT COUNT(*), COALESCE(SUM(bytes),0), \
+             (SELECT strftime('%Y-%m-%dT%H:%M:%SZ',created_at_utc) \
+                FROM outbox_events ORDER BY device_sequence LIMIT 1), \
+             (SELECT COUNT(*) FROM collection_gaps), \
+             (SELECT strftime('%Y-%m-%dT%H:%M:%SZ',observed_at_utc) \
+                FROM collection_gaps ORDER BY id LIMIT 1), \
+             (SELECT strftime('%Y-%m-%dT%H:%M:%SZ',observed_at_utc) \
+                FROM collection_gaps ORDER BY id DESC LIMIT 1) \
+             FROM outbox_events",
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        if !(0..=MAX_EVENTS).contains(&count)
+            || !(0..=MAX_QUEUED_BYTES).contains(&bytes)
+            || !(0..=MAX_GAPS).contains(&gaps)
+            || (count == 0) != (bytes == 0)
+            || (count == 0) != oldest.is_none()
+            || (gaps == 0) != first.is_none()
+            || (gaps == 0) != last.is_none()
+        {
+            return Err(StoreError::BatchConflict);
+        }
+        Ok(SyntheticQueueStatus {
+            event_count: count,
+            payload_bytes: bytes,
+            oldest_pending_at: oldest,
+            recorded_quota_rejections: gaps,
+            gap_details_saturated: gaps == MAX_GAPS,
+            first_recorded_gap_at: first,
+            last_recorded_gap_at: last,
+        })
     }
 
     pub async fn gap_count(&self) -> Result<i64, StoreError> {

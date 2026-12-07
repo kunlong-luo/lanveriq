@@ -128,6 +128,9 @@ export function DeviceDetailTabs({row,networkDetail,onReadNetwork,onHideNetwork}
           </> : row && id === 'health' ? <DetailFields fields={[
             ['连接状态（查询时）', statusLabel[row.connectivity]],
             ['服务器最近接收心跳（UTC）', row.heartbeat ?? '尚无已接收心跳'],
+            ['最近上报待发送队列', row.queue == null ? null : `${row.queue} 条`],
+            ['最近上报数据缺口风险', row.dataGapStatus === 'reported_risk' ? '已报告缺口风险（实际丢失量未知）' :
+              row.dataGapStatus === 'none_reported' ? '未报告缺口风险（不代表数据完整）' : '未知'],
             ['资产数据来源', inventory ? 'Agent 报告（非独立硬件核验）' : null],
             ['资产修订', inventory?.revision],
             ['Agent 观察时间（UTC）', inventory?.observed_at],

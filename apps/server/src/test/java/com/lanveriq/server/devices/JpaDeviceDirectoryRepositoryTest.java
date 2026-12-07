@@ -38,7 +38,7 @@ class JpaDeviceDirectoryRepositoryTest {
                 deviceId, groupId, "Engineering", "Synthetic laptop", "active",
                 1_800_000_000L, 1_800_000_001L, "0.1.0", 12L, 1500L,
                 "linux", "Synthetic Linux", "24.04", "Synthetic CPU", 16_000_000_000L,
-                1_800_000_002L, "online"};
+                1_800_000_002L, "online", "reported_risk"};
     }
 
     @Test
@@ -53,6 +53,7 @@ class JpaDeviceDirectoryRepositoryTest {
         assertEquals(Instant.ofEpochSecond(1_800_000_001L), summary.heartbeatReceivedAt());
         assertEquals(Instant.ofEpochSecond(1_800_000_002L), summary.inventoryReceivedAt());
         assertEquals(12L, summary.queueCount());
+        assertEquals("reported_risk", summary.dataGapStatus());
         assertEquals("online", summary.connectivityStatus());
         assertEquals("24.04", summary.osVersion());
         assertEquals(16_000_000_000L, summary.memoryTotalBytes());
@@ -84,7 +85,7 @@ class JpaDeviceDirectoryRepositoryTest {
         verify(query).setParameter("cursor", deviceId);
 
         Mockito.clearInvocations(manager, query);
-        when(query.getResultList()).thenReturn(List.<Object[]>of(java.util.Arrays.copyOf(sample(), 18)));
+        when(query.getResultList()).thenReturn(List.<Object[]>of(java.util.Arrays.copyOf(sample(), 19)));
         assertEquals(deviceId, repo.find(adminId, deviceId).orElseThrow().deviceId());
         verify(manager).createNativeQuery(sql.capture());
         assertTrue(sql.getValue().contains("AND d.id=:device_id"));
@@ -139,11 +140,13 @@ class JpaDeviceDirectoryRepositoryTest {
         row[14] = null;
         row[15] = null;
         row[16] = "offline";
-        when(query.getResultList()).thenReturn(List.<Object[]>of(java.util.Arrays.copyOf(row, 18)));
+        row[17] = "unknown";
+        when(query.getResultList()).thenReturn(List.<Object[]>of(java.util.Arrays.copyOf(row, 19)));
         var result = repo.find(adminId, deviceId).orElseThrow();
         assertNull(result.heartbeatReceivedAt());
         assertNull(result.agentVersion());
         assertNull(result.queueCount());
+        assertEquals("unknown", result.dataGapStatus());
         assertNull(result.osVersion());
         assertNull(result.memoryTotalBytes());
         assertNull(result.inventoryReceivedAt());

@@ -1,5 +1,5 @@
 use lanveriq_agent::store::{OutboxStore, StoreError, SyntheticEvent};
-use lanveriq_agent::transport::EventBatch;
+use lanveriq_agent::transport::{EventBatch, Heartbeat};
 use serde_json::json;
 use std::path::Path;
 use uuid::Uuid;
@@ -213,4 +213,81 @@ async fn unrelated_sparse_ack_preserves_prepared_batch_identity() {
     assert_eq!(retry.events, prepared.events);
     assert_eq!(reopened.acknowledge(&[1]).await.unwrap(), 1);
     assert!(reopened.prepare_synthetic_batch().await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn byte_backpressure_and_saturated_gap_history_survive_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("quota.sqlite");
+    let store = OutboxStore::open(&path).await.unwrap();
+    let mut event = fixture(Uuid::now_v7(), 1);
+    // Fill by bytes before the 2,048-event limit, without OS disk pressure.
+    event.payload = json!({"synthetic":true,"text":"x".repeat(16000)});
+    let bytes = serde_json::to_vec(&event.payload).unwrap().len();
+    let capacity = (16 * 1024 * 1024) / bytes;
+    for _ in 0..capacity {
+        event.event_id = Uuid::now_v7();
+        store.append_synthetic(&event).await.unwrap();
+    }
+    let full = store.synthetic_queue_status().await.unwrap();
+    assert_eq!(full.event_count, capacity as i64);
+    assert_eq!(full.payload_bytes, (capacity * bytes) as i64);
+    assert!(!full.can_admit(bytes));
+    assert_eq!(full.recorded_quota_rejections, 0);
+    assert!(!full.gap_details_saturated);
+    assert!(full.oldest_pending_at.is_some());
+    event.event_id = Uuid::now_v7();
+    event.cursor = vec![2];
+    for _ in 0..257 {
+        assert!(matches!(
+            store.append_synthetic(&event).await,
+            Err(StoreError::QueueFull)
+        ));
+    }
+    let before = store.synthetic_queue_status().await.unwrap();
+    assert_eq!(before.recorded_quota_rejections, 256);
+    assert!(before.gap_details_saturated);
+    let mut heartbeat = Heartbeat::synthetic(Uuid::now_v7(), "2026-12-07T00:00:00Z".into());
+    before.apply_to_synthetic_heartbeat(&mut heartbeat);
+    assert_eq!(heartbeat.queue_count, before.event_count);
+    assert_eq!(heartbeat.queue_bytes, before.payload_bytes);
+    assert_eq!(heartbeat.oldest_pending_at, before.oldest_pending_at);
+    assert!(heartbeat.integrity_degraded);
+    assert_eq!(heartbeat.dropped_count, 0);
+    assert_eq!(
+        heartbeat.collection_errors,
+        vec!["queue_full", "gap_details_saturated"]
+    );
+    assert!(before.first_recorded_gap_at.is_some());
+    assert!(before.last_recorded_gap_at.is_some());
+    assert_eq!(
+        store.cursor().await.unwrap(),
+        Some((vec![1], capacity as i64))
+    );
+    assert_eq!(store.next_sequence().await.unwrap(), capacity as i64 + 1);
+    store.close().await;
+
+    let reopened = OutboxStore::open(&path).await.unwrap();
+    assert_eq!(reopened.synthetic_queue_status().await.unwrap(), before);
+    // An exact explicit ACK frees quota without erasing historical uncertainty.
+    assert_eq!(reopened.acknowledge(&[1]).await.unwrap(), 1);
+    let available = reopened.synthetic_queue_status().await.unwrap();
+    assert!(available.can_admit(bytes));
+    assert!(available.gap_details_saturated);
+    assert_eq!(available.recorded_quota_rejections, 256);
+    assert_eq!(
+        reopened.append_synthetic(&event).await.unwrap(),
+        capacity as i64 + 1
+    );
+    assert_eq!(
+        reopened.cursor().await.unwrap(),
+        Some((vec![2], capacity as i64 + 1))
+    );
+    assert!(
+        reopened
+            .synthetic_queue_status()
+            .await
+            .unwrap()
+            .gap_details_saturated
+    );
 }

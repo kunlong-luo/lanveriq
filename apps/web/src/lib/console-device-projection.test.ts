@@ -57,6 +57,20 @@ describe('NXT-03 authorized REST response -> Next.js display state', () => {
     }
   });
 
+  it('keeps reported gap risk distinct from an empty queue or missing heartbeat', () => {
+    const sample = {...device(), heartbeat_received_at:'2026-12-07T00:00:00Z', queue_count:0};
+    for (const data_gap_status of ['reported_risk','none_reported','unknown']) {
+      expect(validateScopedDirectoryPage(page([{...sample,data_gap_status}])))
+        .toMatchObject({kind:'ready',rows:[{queue:0,dataGapStatus:data_gap_status}]});
+    }
+    expect(validateScopedDirectoryPage(page([device()])))
+      .toMatchObject({kind:'ready',rows:[{dataGapStatus:'unknown'}]});
+    for (const data of [{...sample,data_gap_status:'complete'},
+      {...device(),data_gap_status:'reported_risk'}]) {
+      expect(validateScopedDirectoryPage(page([data]))).toEqual({kind:'unavailable'});
+    }
+  });
+
   it('projects only bounded scoped CPU/memory and rejects unsafe inventory types', () => {
     const result = validateScopedDirectoryPage(page([{
       ...device(), os_name: 'Synthetic Inventory Linux',

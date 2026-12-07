@@ -12,6 +12,7 @@ import { isCanonicalUuid } from './uuid';
  * PostgreSQL, Caddy TLS and browser acceptance required before wiring.
  */
 const connectivityStates = new Set(['online', 'stale', 'offline', 'revoked', 'unknown']);
+const gapStates = new Set(['unknown', 'reported_risk', 'none_reported']);
 const enrollments = new Set(['pending_certificate', 'active', 'revoked', 'retired']);
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -123,6 +124,10 @@ function parseRow(raw: unknown): DirectoryRow | null {
         !Number.isSafeInteger(raw.memory_total_bytes) || raw.memory_total_bytes < 0)) ||
       !optionalText(raw.agent_version) ||
       !receivedAt(raw.heartbeat_received_at) ||
+      (raw.data_gap_status != null &&
+        (typeof raw.data_gap_status !== 'string' || !gapStates.has(raw.data_gap_status))) ||
+      (raw.data_gap_status != null && raw.data_gap_status !== 'unknown' &&
+        typeof raw.heartbeat_received_at !== 'string') ||
       (raw.connectivity_status != null &&
         (typeof raw.connectivity_status !== 'string' || !connectivityStates.has(raw.connectivity_status))) ||
       ((raw.connectivity_status === 'online' || raw.connectivity_status === 'stale') &&
@@ -148,6 +153,7 @@ function parseRow(raw: unknown): DirectoryRow | null {
     heartbeat: typeof raw.heartbeat_received_at === 'string'
       ? new Date(raw.heartbeat_received_at).toISOString() : null,
     queue: typeof raw.queue_count === 'number' ? raw.queue_count : null,
+    dataGapStatus: (raw.data_gap_status ?? 'unknown') as DirectoryRow['dataGapStatus'],
   };
 }
 

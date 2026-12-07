@@ -167,6 +167,7 @@ class PostgreSqlDeviceDirectoryIT {
         assertEquals("Synthetic A", full.label());
         assertEquals("0.1.0", full.agentVersion());
         assertEquals(3L, full.queueCount());
+        assertEquals("none_reported", full.dataGapStatus());
         assertEquals("24.04", full.osVersion());
         assertEquals("24.04", received.stream().filter(e -> e.deviceId().equals(first)).findFirst().orElseThrow().osVersion());
         assertEquals(16_000_000_000L, full.memoryTotalBytes());
@@ -175,6 +176,7 @@ class PostgreSqlDeviceDirectoryIT {
         var pending = directory.find(second).orElseThrow();
         assertEquals("pending_certificate", pending.enrollmentState());
         assertNull(pending.heartbeatReceivedAt());
+        assertEquals("unknown", pending.dataGapStatus());
         assertNull(pending.osVersion());
         assertNull(pending.memoryTotalBytes());
 
@@ -189,6 +191,26 @@ class PostgreSqlDeviceDirectoryIT {
         var otherRows = directory.list(null, 100).items();
         assertEquals(1, otherRows.size());
         assertEquals(outsider, otherRows.getFirst().deviceId());
+        assertTrue(directory.find(first).isEmpty());
+    }
+
+    @Test
+    void gapRiskRemainsScopedAndDistinctFromQueueAndConnectivity() {
+        new TransactionTemplate(managerTx).executeWithoutResult(ignored -> {
+            manager.createNativeQuery("""
+                    UPDATE device_heartbeat_latest SET queue_count=0, queue_bytes=0,
+                        integrity_degraded=true, collection_errors_json=CAST('["queue_full"]' AS jsonb)
+                    WHERE device_id=:device
+                    """).setParameter("device", first).executeUpdate();
+        });
+        var detail = directory.find(first).orElseThrow();
+        assertEquals(0L, detail.queueCount());
+        assertEquals("reported_risk", detail.dataGapStatus());
+        assertEquals("reported_risk", directory.list(null, 100).items().stream()
+                .filter(row -> row.deviceId().equals(first)).findFirst().orElseThrow().dataGapStatus());
+        assertEquals("unknown", directory.find(second).orElseThrow().dataGapStatus());
+        assertTrue(directory.find(outsider).isEmpty());
+        login(otherAdmin);
         assertTrue(directory.find(first).isEmpty());
     }
 

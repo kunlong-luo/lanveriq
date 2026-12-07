@@ -57,6 +57,7 @@ export type DirectoryRow = Readonly<{
   connectivity: 'online' | 'stale' | 'offline' | 'revoked' | 'unknown';
   heartbeat: string | null;
   queue: number | null;
+  dataGapStatus?: 'unknown' | 'reported_risk' | 'none_reported';
 }>;
 
 export type DirectoryState =
@@ -244,7 +245,9 @@ export function DeviceDirectory({
             <TableCell><span className={`health-pill health-${row.connectivity === 'revoked' ? 'unknown' : row.connectivity}`}>
               {statusLabel[row.connectivity]}</span></TableCell>
             <TableCell>{row.heartbeat ?? '尚无已接收心跳'}</TableCell>
-            <TableCell>{row.queue === null ? '未上报' : `${row.queue} 条`}</TableCell>
+            <TableCell>{row.queue === null ? '未上报' : `${row.queue} 条`}
+              {row.dataGapStatus === 'reported_risk' && <p>已报告缺口风险</p>}
+            </TableCell>
             <TableCell>{isCanonicalUuid(row.id) && onOpenDetail ?
               <button type="button" aria-label={`查看${row.label}的详情`} className="device-detail-link"
                 onClick={() => onOpenDetail(row.id)}><ArrowRight size={18} aria-hidden="true"/></button>
