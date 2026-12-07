@@ -29,7 +29,7 @@ V2.1 评估基线 `6faf6d6a`，仅重核性能子项；其余沿用 V2.0 证据�
 
 **复评 71→73：** [固定前版及 PF-02 证据](https://github.com/kunlong-luo/lanveriq/blob/d69fe309b5a03715e4836f56cccf84ca0f91fc01/docs/planning/project-scorecard.md)，心跳/资产+1、治理+1。
 
-**2026-12-07 复评 73→74：** f0f959be 13/13 SUCCESS，[联合 #47743209889](https://github.com/kunlong-luo/lanveriq/actions/runs/47743209889) 三 jobs、owner HTTPS #47743209886 双 jobs SUCCESS（hosted PG18/Rust/TLS/Chromium）。心跳/资产4→5：完整限定合成字段、修订、来源/状态、实时权限/审计详情；其他不变。1620 样本仅服务层基线；敏感采集/L3 未验。目标85（性能6、质量13、架构14）未达。PF-04 Agent 119 PASS；f8c2be1b 安全修复/联合待验，74 为已验基线。
+**2026-12-07 复评 73→74：** f0f959be 13/13 SUCCESS，[联合 #47743209889](https://github.com/kunlong-luo/lanveriq/actions/runs/47743209889) 三 jobs、owner HTTPS #47743209886 双 jobs SUCCESS（hosted PG18/Rust/TLS/Chromium）。心跳/资产4→5：完整限定合成字段、修订、来源/状态、实时权限/审计详情；其他不变。1620 样本仅服务层基线；敏感采集/L3 未验。目标85（性能6、质量13、架构14）未达。PF-04 Agent119/Windows85/RustSec PASS；联合待验，74不变。
 
 ## 生产发布能力：NO-GO（0/10 已关闭）
 
