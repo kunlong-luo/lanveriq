@@ -131,6 +131,16 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
       if (current(token, controller)) window.location.replace(developmentEnrollment?'/enrollment':'/devices');
       return;
     }
+    if (monitoringRealtime) {
+      // The caller has just confirmed the current session. Do not fetch or
+      // retain an unused pre-subscription list/overview here: the feed owns
+      // fresh auth, scope discovery and the post-ACK authoritative snapshot.
+      if (current(token, controller)) {
+        setPrincipal(login);
+        setStatus('ready');
+      }
+      return;
+    }
     const {reader, auth} = clients(controller);
     if(localOwner&&view==='enrollment'){
       // Do not request the ordinary asset directory to start enrollment.
@@ -290,7 +300,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
   }
 
   async function ownerRead(requested: OwnerQuery, deviceId?: string, revealNetwork = false) {
-    if ((localOwner ? view !== 'devices' : view !== 'monitoring') ||
+    if (monitoringRealtime || (localOwner ? view !== 'devices' : view !== 'monitoring') ||
         status !== 'ready' || (!localOwner && revealNetwork)) return;
     // The monitoring detail starts from a visible row and still requires
     // independent REST authorization. No restricted network read here.
@@ -475,10 +485,11 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
     </ConsoleShell>;
   }
   const currentView = views.find(item => item.id === view)!;
+  const feedEpoch = epoch.current;
   return <main className="page" data-route-view={view}
     data-route-state={status} data-route-principal={status === 'ready' ? principal : ''}>
     <div className="title-row">
-      <div><p className="eyebrow">NXT-08 · DISPOSABLE MULTI-ROUTE SESSION GATE</p>
+      <div><p className="eyebrow">{monitoringRealtime ? 'PF-05 · DISPOSABLE REALTIME MONITORING' : 'NXT-08 · DISPOSABLE MULTI-ROUTE SESSION GATE'}</p>
         <h1>{currentView.label} · 合成路由验收</h1>
         <p>每次真实 URL 导航均由 Spring 重新确认当前会话，不使用客户端身份缓存。</p>
       </div>
@@ -504,7 +515,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
         </form>}
         <p role="status" data-testid="route-auth-message">
           {status === 'signed_out' ? '未认证，不会展示设备或监控数据。' :
-            status === 'locked' ? '页面隐藏后所有数据已清除，需要明确登出。' :
+            status === 'locked' ? '会话或授权不再确定，所有数据已清除，需要明确登出。' :
               status === 'forbidden' ? '访问被拒绝，没有授权数据。' :
                 status === 'throttled' ? '请求受到限制，不会自动重试。' :
                   '会话无法安全确认，没有保留历史设备数据。'}
@@ -515,19 +526,22 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
         <p data-testid="route-current-principal">当前合成账号：{principal}</p>
         <div className="top-actions">
           <button type="button" className="secondary-action" onClick={refresh}>
-            <RefreshCcw size={16}/> 重新验证并刷新
+            <RefreshCcw size={16}/> {monitoringRealtime ? '重新验证并连接' : '重新验证并刷新'}
           </button>
           <button type="button" className="secondary-action" onClick={logout}>
             <LogOut size={16}/> 安全登出
           </button>
         </div>
       </div>
-      <nav className="staged-view-tabs" aria-label="受控多页面导航">
+      {!monitoringRealtime && <nav className="staged-view-tabs" aria-label="受控多页面导航">
         {views.map(item => <a key={item.id} href={ROOT + '/' + item.id}
           className="secondary-action"
           aria-current={view === item.id ? 'page' : undefined}>{item.label}</a>)}
-      </nav>
-      {monitoringRealtime ? <StagedRealtimeMonitoring principal={principal} onLocked={()=>{
+      </nav>}
+      {monitoringRealtime ? <StagedRealtimeMonitoring key={feedEpoch} principal={principal} onLocked={()=>{
+        // A delayed callback from a disposed feed must not erase a newer
+        // login, logout verification, or manually restarted feed.
+        if (epoch.current !== feedEpoch || requestController.current?.signal.aborted) return;
         epoch.current+=1;requestController.current?.abort();erase();setStatus('locked');
       }}/> : <>
       {view !== 'devices' && overview && <ScopedMonitoringMetrics

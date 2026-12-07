@@ -31,6 +31,25 @@ describe('NXT-08-A isolated App Router multi-page session boundary', () => {
   });
 });
 
+describe('PF-05 explicit isolated realtime route', () => {
+  it('starts with an empty deterministic shell and no live data or dead links', () => {
+    const html=renderToStaticMarkup(<StagedConsoleRouteBoundary view="monitoring" monitoringRealtime/>);
+    expect(html).toContain('data-route-state="checking"');
+    expect(html).toContain('data-route-principal=""');
+    expect(html).toContain('PF-05 · DISPOSABLE REALTIME MONITORING');
+    expect(html).not.toContain('data-monitoring-feed=');
+    expect(html).not.toContain('已授权设备总数');
+    expect(html).not.toContain('href="/synthetic-console-route/');
+    expect(html).not.toContain('/ws');
+  });
+  it('does not enable the realtime feed on owner, enrollment or other views', () => {
+    expect(()=>renderToStaticMarkup(<StagedConsoleRouteBoundary view="monitoring" localOwner monitoringRealtime/>)).toThrow();
+    expect(()=>renderToStaticMarkup(<StagedConsoleRouteBoundary view="devices" monitoringRealtime/>)).toThrow();
+    expect(()=>renderToStaticMarkup(<StagedConsoleRouteBoundary view="overview" monitoringRealtime/>)).toThrow();
+    expect(()=>renderToStaticMarkup(<StagedConsoleRouteBoundary view="enrollment" localOwner developmentEnrollment monitoringRealtime/>)).toThrow();
+  });
+});
+
 // MVP-13: an interrupted initial session check must not leave a stale
 // credentialed page or an indefinite checking state after a network loss.
 describe('MVP-13 interrupted route session', () => {
