@@ -1,6 +1,6 @@
 # Dashboard WebSocket protocol — v0.1 design
 
-**Status:** Proposed contract, not implemented. **Endpoint:** `wss://<configured-lan-host>/ws` (same-origin as the dashboard). **Scope:** server → authenticated browser notifications. **Agent traffic remains HTTPS REST.** See [ADR-0005](adrs/0005-rest-plus-websocket.md), [ADR-0006](adrs/0006-agent-rest-dashboard-ws.md) and [REST API](api-contract.md).
+**Status (PF-05 IN PROGRESS):** native admission/subscription source candidate, default OFF; real TLS acceptance, after-commit event dispatch and browser reconciliation remain NOT RUN. **Endpoint:** `wss://<configured-lan-host>/ws` (same-origin as the dashboard). **Scope:** server → authenticated browser notifications. **Agent traffic remains HTTPS REST.** See [ADR-0005](adrs/0005-rest-plus-websocket.md), [ADR-0006](adrs/0006-agent-rest-dashboard-ws.md) and [REST API](api-contract.md).
 
 ## Why and what is out of scope
 The WebSocket channel reduces device-status/alert latency for 1–10 machines. It **does not** carry raw activity logs, screen recordings, video frames, arbitrary remote commands, authentication secrets or durable event acknowledgments. PostgreSQL + scoped REST queries remain the system of record; notifications are ephemeral hints to invalidate/refetch React Query data.
@@ -12,6 +12,8 @@ The WebSocket channel reduces device-status/alert latency for 1–10 machines. I
 - Cookie-based, read-only WS messages do not mutate server business state; **all** policy, pairing and other writes go through CSRF-protected REST APIs. Client requests to subscribe/unsubscribe are never authorization grants.
 - Apply per-user connection count (proposal: 5), message-size cap (proposal: 64 KiB), outbound queue cap, and rate limits. Close slow clients rather than allowing unlimited memory.
 - Revalidate auth/permissions on subscription, device/group changes, periodic lease and before every event dispatch. Close connections on logout, account/session revocation and permission changes (as practical); client must refetch after reconnect.
+
+**Source checkpoint:** `MonitoringSocketConfiguration` mounts `/ws` only if the existing Console auth, directory service/HTTP and overview HTTP flags plus explicit `lanveriq.monitoring.websocket-enabled=true` are present (absent means OFF). No Caddy/owner/production wiring is changed; independent enrollment mode and prod are rejected. The actual HTTPS servlet session is bound, exact Origin and no query string required; current VIEW_HEALTH role, group and account/session version are queried, with all-or-none authorization of up to 10 canonical UUIDs. Limits: 32 connections total, 5 per user, 4 KiB inbound frames, 250 ms minimum inbound spacing, 8 KiB decorator buffer, 2 s decorator send limit and 15 s scheduled revalidation. These are source bounds, not measured slow-client or lease-latency guarantees. Logout/session ID/version changes close or deny; no credentials, inventory, IP/MAC, or raw activity in frames. This checkpoint sends only ready/subscription control responses, not device events; commit-driven dispatch, ping/idle network liveness, Caddy TLS tests and browser resync remain required. No claim of live monitoring or production readiness.
 
 ## Message envelope (server → browser)
 ~~~json
