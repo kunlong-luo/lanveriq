@@ -10,6 +10,10 @@
 
 The Rust module `apps/agent/src/transport.rs` builds a canonical **synthetic_test/protocol_fixture only** event envelope and strict full-batch ACK classifier; SQLx `upload_batches` persists one stable in-flight batch identity. HTTP timeouts or malformed/non-200 responses do not remove local records. This source is not wired into the Agent executable; there is no live identity/certificate custody, retry scheduler or PostgreSQL whole-batch ingestion yet. [Unexecuted TLS/ACK acceptance](../testing/agent-transport-manual.md).
 
+## PF-04 implementation checkpoint (2026-12-07)
+
+The existing SQLite synthetic outbox limits are 2,048 events, 16 MiB queued payload and 256 gap rows. Candidate `23038c2c` distinguishes queued duplicate identities from quota rejection, refuses to regenerate a batch on fingerprint mismatch, and preserves unrelated in-flight identity on sparse low-level ACK. Wire ACK remains all-or-none. Tests are pending CI. This does not establish end-to-end gap reporting, complete loss counts, physical disk bounds or automatic recovery. Current progress and exact CI: [ACTIVE PLAN](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md).
+
 ## Identity and event model
 - An enrollment creates a unique **device_id** and local persisted monotonic **device_sequence** counter starting at 1; the server does not infer hardware identity from serial number, MAC or fingerprint.
 - **Reinstall with lost device key or SQLite DB = new enrollment and new device_id.** Do not reuse old sequences under the old credential. Preserve old device as revoked/historic and permit an authorized human to link it to a new record as a replacement, without merging evidence.
