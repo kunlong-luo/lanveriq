@@ -1,6 +1,8 @@
 package com.lanveriq.server.security;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.util.function.LongSupplier;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -15,6 +17,8 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import org.springframework.web.socket.BinaryMessage;
 import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.PingMessage;
+import org.springframework.web.socket.PongMessage;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
@@ -26,7 +30,12 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 final class MonitoringSocketHandler extends TextWebSocketHandler implements AutoCloseable {
     static final int MAX_CONNECTIONS = 32;
     static final int MAX_PER_USER = 5;
+    private static final long LEASE = TimeUnit.SECONDS.toNanos(15);
+    private static final long PING = TimeUnit.SECONDS.toNanos(30);
+    private static final long PONG_TIMEOUT = TimeUnit.SECONDS.toNanos(90);
+    private static final long RECONCILE = TimeUnit.SECONDS.toNanos(60);
     private final MonitoringSocketAuthorization authorization;
+    private final LongSupplier nanoTime;
     private final Map<String, Connection> connections = new ConcurrentHashMap<>();
     private final ScheduledExecutorService leases = Executors.newSingleThreadScheduledExecutor(
             Thread.ofPlatform().daemon().name("monitoring-ws-lease").factory());
@@ -43,16 +52,30 @@ final class MonitoringSocketHandler extends TextWebSocketHandler implements Auto
         volatile Set<UUID> devices = Set.of();
         final Set<UUID> pending = new HashSet<>();
         final AtomicBoolean scheduled = new AtomicBoolean();
+        volatile boolean ready;
+        volatile boolean subscribed;
+        volatile long nextLease;
+        volatile long nextPing;
+        volatile long nextReconcile;
+        volatile Long outstandingPing;
+        volatile long pongDeadline;
         long lastFrame;
-        Connection(WebSocketSession socket, MonitoringSocketSession identity) {
+        Connection(WebSocketSession socket, MonitoringSocketSession identity, long now) {
+            nextLease = now + LEASE;
+            nextPing = now + PING;
+            nextReconcile = now + RECONCILE;
             this.socket = new ConcurrentWebSocketSessionDecorator(socket, 2000, 8192);
             this.identity = identity;
         }
     }
 
     MonitoringSocketHandler(MonitoringSocketAuthorization authorization) {
+        this(authorization, System::nanoTime);
+    }
+
+    MonitoringSocketHandler(MonitoringSocketAuthorization authorization, LongSupplier nanoTime) {
         this.authorization = authorization;
-        leases.scheduleWithFixedDelay(this::revalidate, 15, 15, TimeUnit.SECONDS);
+        this.nanoTime = nanoTime;
         leases.scheduleWithFixedDelay(this::schedulePending, 250, 250, TimeUnit.MILLISECONDS);
     }
 
@@ -65,7 +88,7 @@ final class MonitoringSocketHandler extends TextWebSocketHandler implements Auto
             closeSocket(socket, CloseStatus.POLICY_VIOLATION);
             return;
         }
-        Connection connection = new Connection(socket, identity);
+        Connection connection = new Connection(socket, identity, nanoTime.getAsLong());
         boolean admitted;
         synchronized (connections) {
             admitted = !closed && connections.size() < MAX_CONNECTIONS
@@ -82,8 +105,11 @@ final class MonitoringSocketHandler extends TextWebSocketHandler implements Auto
                 terminate(connection, CloseStatus.POLICY_VIOLATION);
                 return;
             }
-            send(connection, "system.ready", Map.of("connection_id", socket.getId(),
-                    "protocol_version", 1));
+            synchronized (connection) {
+                send(connection, "system.ready", Map.of("connection_id", socket.getId(),
+                        "protocol_version", 1));
+                connection.ready = connections.get(socket.getId()) == connection;
+            }
         } catch (RuntimeException | IOException unavailable) {
             terminate(connection, CloseStatus.SERVER_ERROR);
         }
@@ -95,7 +121,11 @@ final class MonitoringSocketHandler extends TextWebSocketHandler implements Auto
         if (c == null) { closeSocket(socket, CloseStatus.POLICY_VIOLATION); return; }
         synchronized (c) {
             try {
-                long now = System.nanoTime();
+                if (!c.ready) {
+                    terminate(c, CloseStatus.POLICY_VIOLATION);
+                    return;
+                }
+                long now = nanoTime.getAsLong();
                 if (c.lastFrame != 0 && now - c.lastFrame < TimeUnit.MILLISECONDS.toNanos(250)) {
                     terminate(c, CloseStatus.POLICY_VIOLATION);
                     return;
@@ -118,6 +148,8 @@ final class MonitoringSocketHandler extends TextWebSocketHandler implements Auto
                 c.devices = Set.copyOf(desired);
                 send(c, "subscription.accepted", Map.of("request_id", request.requestId(),
                         "device_ids", c.devices.stream().map(UUID::toString).sorted().toList()));
+                c.subscribed = true;
+                c.nextReconcile = now + RECONCILE;
             } catch (IllegalArgumentException invalid) {
                 terminate(c, CloseStatus.BAD_DATA);
             } catch (RuntimeException | IOException unavailable) {
@@ -141,9 +173,12 @@ final class MonitoringSocketHandler extends TextWebSocketHandler implements Auto
 
     private void schedulePending() {
         if (closed) return;
+        long now = nanoTime.getAsLong();
         for (Connection c : connections.values()) {
+            if (!c.ready) continue;
             synchronized (c.pending) {
-                if (c.pending.isEmpty() || !c.scheduled.compareAndSet(false, true)) continue;
+                if ((c.pending.isEmpty() && !maintenanceDue(c, now))
+                        || !c.scheduled.compareAndSet(false, true)) continue;
             }
             try {
                 dispatch.execute(() -> {
@@ -165,15 +200,35 @@ final class MonitoringSocketHandler extends TextWebSocketHandler implements Auto
                 changed = c.pending.stream().anyMatch(c.devices::contains);
                 c.pending.clear();
             }
-            if (!changed) return;
+            long now = nanoTime.getAsLong();
+            if (!c.ready || connections.get(c.socket.getId()) != c) return;
+            if (c.outstandingPing != null && due(now, c.pongDeadline)) {
+                terminate(c, CloseStatus.SESSION_NOT_RELIABLE);
+                return;
+            }
+            boolean reconcile = c.subscribed && due(now, c.nextReconcile);
+            boolean ping = c.outstandingPing == null && due(now, c.nextPing);
+            if (!changed && !maintenanceDue(c, now)) return;
             try {
                 if (!permitted(c, c.devices)) {
                     terminate(c, CloseStatus.POLICY_VIOLATION);
                     return;
                 }
-                // No device identifier or value is exposed in a hint. REST
-                // remains the authority even when hints are lost/reordered.
-                send(c, "system.resync_required", Map.of("reason", "committed_health_change"));
+                c.nextLease = nanoTime.getAsLong() + LEASE;
+                // No device identifier or value is exposed in a hint. A
+                // periodic refresh is not a claimed status-transition event.
+                if (changed || reconcile) {
+                    send(c, "system.resync_required", Map.of("reason",
+                            changed ? "committed_health_change" : "periodic_reconciliation"));
+                    c.nextReconcile = nanoTime.getAsLong() + RECONCILE;
+                }
+                if (ping && c.identity.current() && connections.get(c.socket.getId()) == c) {
+                    long sent = nanoTime.getAsLong();
+                    c.pongDeadline = sent + PONG_TIMEOUT;
+                    c.outstandingPing = sent;
+                    c.socket.sendMessage(new PingMessage(ByteBuffer.allocate(Long.BYTES)
+                            .putLong(sent).flip()));
+                }
             } catch (RuntimeException | IOException unavailable) {
                 terminate(c, CloseStatus.SERVER_ERROR);
             }
@@ -194,14 +249,26 @@ final class MonitoringSocketHandler extends TextWebSocketHandler implements Auto
         c.socket.sendMessage(new TextMessage(MonitoringSocketProtocol.response(type, payload)));
     }
 
-    private void revalidate() {
-        for (Connection c : connections.values()) {
-            try {
-                // Snapshot subscription membership, then reject stale results
-                // conservatively. No database I/O under the global admission lock.
-                if (!permitted(c, c.devices)) terminate(c, CloseStatus.POLICY_VIOLATION);
-            } catch (RuntimeException unavailable) {
-                terminate(c, CloseStatus.SERVER_ERROR);
+    private static boolean due(long now, long deadline) {
+        return now - deadline >= 0;
+    }
+
+    private static boolean maintenanceDue(Connection c, long now) {
+        return due(now, c.nextLease) || (c.subscribed && due(now, c.nextReconcile))
+                || (c.outstandingPing == null ? due(now, c.nextPing) : due(now, c.pongDeadline));
+    }
+
+    @Override
+    protected void handlePongMessage(WebSocketSession socket, PongMessage message) {
+        Connection c = connections.get(socket.getId());
+        if (c == null) return;
+        synchronized (c) {
+            long now = nanoTime.getAsLong();
+            var payload = message.getPayload().asReadOnlyBuffer();
+            if (c.outstandingPing != null && !due(now, c.pongDeadline)
+                    && payload.remaining() == Long.BYTES && payload.getLong() == c.outstandingPing) {
+                c.nextPing = now + PING;
+                c.outstandingPing = null;
             }
         }
     }

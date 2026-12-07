@@ -3,7 +3,13 @@ package com.lanveriq.server.security;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.nio.ByteBuffer;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.TimeUnit;
+import org.springframework.web.socket.PingMessage;
+import org.springframework.web.socket.PongMessage;
+import org.springframework.web.socket.CloseStatus;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -56,6 +62,50 @@ class MonitoringSocketDispatchTest {
             await(() -> mockingDetails(socket).getInvocations().stream()
                     .anyMatch(call -> call.getMethod().getName().equals("close")));
             verify(socket, atLeastOnce()).close(org.springframework.web.socket.CloseStatus.POLICY_VIOLATION);
+        }
+    }
+
+    @Test
+    void matchingPongRenewsLivenessAndMissingPongClosesWithoutFabricatingDeviceStatus() throws Exception {
+        var authorization = mock(MonitoringSocketAuthorization.class);
+        var admin = new AdminPrincipal(UUID.randomUUID(), "synthetic", "hash", true, 1);
+        var session = new MockHttpSession();
+        session.setMaxInactiveInterval(900);
+        session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+                new SecurityContextImpl(UsernamePasswordAuthenticationToken.authenticated(admin, null, List.of())));
+        var socket = mock(WebSocketSession.class);
+        when(socket.getId()).thenReturn("synthetic-liveness");
+        when(socket.isOpen()).thenReturn(true);
+        when(socket.getAttributes()).thenReturn(Map.of(MonitoringSocketSession.ATTRIBUTE,
+                new MonitoringSocketSession(session, session.getId(), admin)));
+        when(authorization.allowed(admin, Set.of())).thenReturn(true);
+        var pings = new CopyOnWriteArrayList<Long>();
+        var messages = new CopyOnWriteArrayList<String>();
+        doAnswer(invocation -> {
+            Object message = invocation.getArgument(0);
+            if (message instanceof PingMessage ping) pings.add(ping.getPayload().asReadOnlyBuffer().getLong());
+            if (message instanceof TextMessage text) messages.add(text.getPayload());
+            return null;
+        }).when(socket).sendMessage(any());
+        var clock = new AtomicLong(TimeUnit.SECONDS.toNanos(1));
+        try (var handler = new MonitoringSocketHandler(authorization, clock::get)) {
+            handler.afterConnectionEstablished(socket);
+            handler.handleTextMessage(socket, new TextMessage(
+                    "{\"protocol_version\":1,\"type\":\"subscribe\",\"request_id\":\"r1\",\"device_ids\":[]}"));
+            clock.addAndGet(TimeUnit.SECONDS.toNanos(30));
+            await(() -> pings.size() == 1);
+            handler.handlePongMessage(socket, new PongMessage(ByteBuffer.allocate(Long.BYTES)
+                    .putLong(pings.getFirst()).flip()));
+            clock.addAndGet(TimeUnit.SECONDS.toNanos(30));
+            await(() -> pings.size() == 2 && messages.stream().anyMatch(s -> s.contains("periodic_reconciliation")));
+            // A mismatched payload cannot extend the outstanding deadline.
+            handler.handlePongMessage(socket, new PongMessage(ByteBuffer.allocate(Long.BYTES)
+                    .putLong(pings.getLast() + 1).flip()));
+            clock.addAndGet(TimeUnit.SECONDS.toNanos(90));
+            await(() -> mockingDetails(socket).getInvocations().stream()
+                    .anyMatch(call -> call.getMethod().getName().equals("close")));
+            verify(socket, atLeastOnce()).close(CloseStatus.SESSION_NOT_RELIABLE);
+            assertTrue(messages.stream().noneMatch(s -> s.contains("device.status.changed")));
         }
     }
 

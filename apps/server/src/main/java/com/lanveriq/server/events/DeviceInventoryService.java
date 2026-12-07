@@ -6,6 +6,7 @@ import java.time.Clock;
 import java.util.HexFormat;
 import java.util.Objects;
 import java.util.UUID;
+import com.lanveriq.server.security.MonitoringChangePublisher;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +23,12 @@ public class DeviceInventoryService {
     private final DeviceInventoryRepository repository;
     private final JsonMapper mapper;
     private final Clock clock;
+    private MonitoringChangePublisher monitoring;
+
+    @Autowired(required = false)
+    void monitoringChanges(MonitoringChangePublisher publisher) {
+        this.monitoring = publisher;
+    }
 
     @Autowired
     DeviceInventoryService(DeviceInventoryRepository repository, JsonMapper mapper) {
@@ -53,7 +60,11 @@ public class DeviceInventoryService {
         } catch (NoSuchAlgorithmException impossibleOnJava25) {
             throw new IllegalStateException("Java SHA-256 unavailable", impossibleOnJava25);
         }
-        return repository.persist(verifiedPeer, pathDeviceId, snapshot, digest,
+        var receipt = repository.persist(verifiedPeer, pathDeviceId, snapshot, digest,
                 mapper.writeValueAsString(snapshot.capabilities()), observed);
+        if (monitoring != null && receipt.outcome() == DeviceInventoryReceipt.Outcome.applied) {
+            monitoring.afterCommit(pathDeviceId);
+        }
+        return receipt;
     }
 }

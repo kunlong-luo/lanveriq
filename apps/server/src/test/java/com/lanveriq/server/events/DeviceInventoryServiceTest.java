@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.lanveriq.server.security.MonitoringChangePublisher;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -65,6 +66,22 @@ class DeviceInventoryServiceTest {
                 Mockito.eq(snapshot), digest.capture(), Mockito.anyString(),
                 Mockito.eq(Instant.parse(snapshot.observedAt())));
         assertEquals(64, digest.getValue().length());
+    }
+
+    @Test
+    void onlyAppliedInventorySchedulesCommitHint() {
+        var publisher = Mockito.mock(MonitoringChangePublisher.class);
+        service.monitoringChanges(publisher);
+        var snapshot = valid();
+        for (var outcome : DeviceInventoryReceipt.Outcome.values()) {
+            Mockito.reset(publisher);
+            var receipt = new DeviceInventoryReceipt(1, deviceId, snapshot.snapshotId(),
+                    snapshot.inventoryRevision(), outcome, CLOCK.instant());
+            when(repository.persist(any(), any(), any(), any(), any(), any())).thenReturn(receipt);
+            assertEquals(receipt, service.ingest(identity, deviceId, snapshot));
+            verify(publisher, outcome == DeviceInventoryReceipt.Outcome.applied
+                    ? Mockito.times(1) : never()).afterCommit(deviceId);
+        }
     }
 
     @Test
