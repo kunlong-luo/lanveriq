@@ -898,9 +898,27 @@ def verify_nextjs_synthetic_multi_admin(browser, password, db_container):
         require(route_page.get_by_test_id(
             "route-metric-已授权设备总数").count() == 0,
             "route_boundary_devices_hides_metrics")
+        expected_health_labels = route_page.locator(
+            ".device-table tbody th[scope='row'] strong").all_text_contents()
         visit_route("monitoring", "synthetic-browser-a", 2)
+        health_labels = route_page.locator(
+            ".device-table tbody th[scope='row'] strong").all_text_contents()
+        require(len(health_labels) == 2 and sorted(health_labels) == sorted(expected_health_labels),
+                "route_boundary_monitoring_exact_scoped_rows")
+        route_page.locator(".device-detail-link").first.click()
+        detail = route_page.get_by_role("region", name="当前已授权设备详情")
+        detail.wait_for(state="visible", timeout=22000)
+        require(detail.get_by_text(health_labels[0], exact=True).count() == 1,
+                "route_boundary_monitoring_scoped_detail_label")
+        require(detail.get_by_role("button", name="授权读取 IP/MAC（审计）").count() == 0,
+                "route_boundary_monitoring_no_restricted_network_action")
         require(route_page.locator(".device-table tbody tr").count() == 0,
-                "route_boundary_monitoring_hides_rows")
+                "route_boundary_detail_replaces_list")
+        detail.get_by_role("button", name="返回监控列表").click()
+        route_page.locator(".device-table tbody tr").first.wait_for(state="visible", timeout=22000)
+        require(sorted(route_page.locator(
+            ".device-table tbody th[scope='row'] strong").all_text_contents()) == sorted(expected_health_labels),
+                "route_boundary_monitoring_return_rechecks_scope")
         visit_route("overview", "synthetic-browser-a", 2)
         require(route_page.locator(".device-table tbody tr").count() == 2,
                 "route_boundary_overview_a_rows")

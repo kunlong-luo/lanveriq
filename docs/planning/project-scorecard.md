@@ -29,7 +29,7 @@ V2.1 评估基线 `6faf6d6a`，仅重核性能子项；其余沿用 V2.0 证据�
 
 **复评 71→73：** [固定前版及 PF-02 证据](https://github.com/kunlong-luo/lanveriq/blob/d69fe309b5a03715e4836f56cccf84ca0f91fc01/docs/planning/project-scorecard.md)，心跳/资产+1、治理+1。
 
-**2026-12-07 复评 73→74→74.5：** [固定前版证据](https://github.com/kunlong-luo/lanveriq/blob/980d7d79ba485ac7f74e77e4c98c65b5aaf45a98/docs/planning/project-scorecard.md)，PF-03 心跳/资产+1，PF-04 算法+0.5。**74.5→75.5：** 1a16f8ee 14/14，[Batch A #47789444195](https://github.com/kunlong-luo/lanveriq/actions/runs/47789444195) 3/3、GPUI #47789444079 4/4；恢复/监控3→4（同源背压、显式缺口、精确ACK及恢复，隔离L2），性能3.5不变；PF-04限定DONE。目标85/性能6/质量13/架构14未达。PF-05 共享统计检查点 981ec347 的 [Next CI #47803858072](https://github.com/kunlong-luo/lanveriq/actions/runs/47803858072) 134/135 PASS，五个相关工作流同一 SSR 断言 FAIL；修复待 CI，完整监控和新增性能实测 NOT RUN。现有 PF-04 已验范围与 V2.1 75.5/3.5 基线不变，本检查点不增分。
+**2026-12-07 复评：** 73→74→74.5→75.5，PF-03/04 完整历史、证据与分项增量保留于[固定前版](https://github.com/kunlong-luo/lanveriq/blob/303465b9f0ea0a24e4de99c228c1845cd9132982/docs/planning/project-scorecard.md)。PF-05 303465b9 6/8，隔离 REST 新检查点待验；[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。不增分。
 
 ## 生产发布能力：NO-GO（0/10 已关闭）
 

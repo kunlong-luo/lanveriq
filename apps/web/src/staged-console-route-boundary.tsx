@@ -174,6 +174,15 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
         response.kind === 'throttled' ? response.kind : 'unavailable');
       return;
     }
+    // Verify identity again after the independently scoped REST reads.
+    const confirmed = await auth.session();
+    if (!current(token, controller)) return;
+    if (confirmed.kind !== 'authenticated' || confirmed.login !== login) {
+      erase();
+      setStatus(confirmed.kind === 'signed_out' || confirmed.kind === 'forbidden' ||
+        confirmed.kind === 'throttled' ? confirmed.kind : 'locked');
+      return;
+    }
     setPrincipal(login);
     setDirectory(page);
     setOverview(metrics);
@@ -272,7 +281,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
         setStatus(session.kind === 'signed_out' ? 'signed_out' : 'unavailable');
         return;
       }
-      if (localOwner && session.login !== previous) {erase(); setStatus('locked'); return;}
+      if (session.login !== previous) {erase(); setStatus('locked'); return;}
       await loadAuthorized(session.login, token, controller);
     } catch {
       if (current(token, controller)) {erase(); setStatus('unavailable');}
@@ -280,7 +289,12 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
   }
 
   async function ownerRead(requested: OwnerQuery, deviceId?: string, revealNetwork = false) {
-    if (!localOwner || view !== 'devices' || status !== 'ready') return;
+    if ((localOwner ? view !== 'devices' : view !== 'monitoring') ||
+        status !== 'ready' || (!localOwner && revealNetwork)) return;
+    // The monitoring detail starts from a visible row and still requires
+    // independent REST authorization. No restricted network read here.
+    if (!localOwner && deviceId !== undefined &&
+        (directory.kind !== 'ready' || !directory.rows.some(row => row.id === deviceId))) return;
     const previous = principal;
     focusResult.current = true;
     const {token, controller} = startOperation();
@@ -514,8 +528,19 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
       </nav>
       {view !== 'devices' && overview && <ScopedMonitoringMetrics
         overview={overview} testIdPrefix="route-metric-"/>}
-      {view !== 'monitoring' && <DeviceDirectory
-        state={directory} allowDetailNavigation={false}/>}
+      {view === 'monitoring' && ownerDetail ? <section aria-label="当前已授权设备详情">
+        <button type="button" className="secondary-action" onClick={() => void ownerRead(initialOwnerQuery)}>返回监控列表</button>
+        <h2 tabIndex={-1} ref={resultHeading}>设备详情</h2>
+        {ownerDetail.kind === 'ready' ? <>
+          <Card><CardHeader><CardTitle>{ownerDetail.row.label}</CardTitle>
+            <CardDescription>设备组：{ownerDetail.row.group} · 连接状态：{statusLabel[ownerDetail.row.connectivity]}</CardDescription></CardHeader></Card>
+          <DeviceDetailTabs row={ownerDetail.row}/>
+        </> : <p role="status">设备不存在或当前账号无权访问。</p>}
+      </section> : <>
+        {view === 'monitoring' && <h2 tabIndex={-1} ref={resultHeading}>终端健康列表</h2>}
+        <DeviceDirectory state={directory} allowDetailNavigation={false}
+          onOpenDetail={view === 'monitoring' ? id => void ownerRead(initialOwnerQuery, id) : undefined}/>
+      </>}
       <p className="freshness-note">仅显示本次 URL 访问后重新验证的授权数据；
         全页跳转或会话失效会重新清空当前界面。</p>
     </section>}

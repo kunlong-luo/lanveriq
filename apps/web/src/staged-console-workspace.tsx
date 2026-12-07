@@ -101,15 +101,24 @@ export function StagedConsoleWorkspace({enrollment = false}: {enrollment?: boole
 
   function clients() {
     const actualOrigin = window.location.origin;
+    const epoch = operationEpoch.current;
     return {
       auth: createStagedNextConsoleAuth(ORIGIN, actualOrigin, browserFetch,
-        eraseAuthorizedData),
+        async () => {if (epoch === operationEpoch.current) await eraseAuthorizedData();}),
       reader: createStagedConsoleReader(ORIGIN, actualOrigin, browserFetch),
     };
   }
 
   async function fetchAuthorized(login: string, epoch: number): Promise<void> {
-    const { reader } = clients();
+    const { reader, auth } = clients();
+    const before = await auth.session();
+    if (epoch !== operationEpoch.current) return;
+    if (before.kind !== 'authenticated' || before.login !== login) {
+      await eraseAuthorizedData();
+      if (epoch === operationEpoch.current) setStatus(before.kind === 'signed_out' ? 'signed_out' :
+        before.kind === 'forbidden' || before.kind === 'throttled' ? before.kind : 'locked');
+      return;
+    }
     const page = await reader.list();
     if (epoch !== operationEpoch.current) return;
     if (page.kind !== 'ready') {
@@ -131,6 +140,14 @@ export function StagedConsoleWorkspace({enrollment = false}: {enrollment?: boole
       setStatus(result.kind === 'signed_out' ? 'signed_out'
         : result.kind === 'forbidden' ? 'forbidden'
         : result.kind === 'throttled' ? 'throttled' : 'unavailable');
+      return;
+    }
+    const confirmed = await auth.session();
+    if (epoch !== operationEpoch.current) return;
+    if (confirmed.kind !== 'authenticated' || confirmed.login !== login) {
+      await eraseAuthorizedData();
+      if (epoch === operationEpoch.current) setStatus(confirmed.kind === 'signed_out' ? 'signed_out' :
+        confirmed.kind === 'forbidden' || confirmed.kind === 'throttled' ? confirmed.kind : 'locked');
       return;
     }
     // Group grants and monitoring counters come from the server's CURRENT
