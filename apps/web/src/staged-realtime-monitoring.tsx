@@ -85,9 +85,15 @@ export function StagedRealtimeMonitoring({principal,onLocked}:Readonly<{principa
           const latest=await readPage(signal);if(latest.kind!=='ok')return latest;
           if(!sameScopedDirectoryMembership(p.value,latest.value)||
               !isConsistentScopedDirectoryPage(latest.value,overview,!!navigation.after))return {kind:'unavailable'};
-          if(detail?.kind==='ready'&&!latest.value.rows.some(row=>
-            row.id===detail?.row.id&&row.groupId===detail.row.groupId&&row.label===detail.row.label)){
-            return {kind:'unavailable'};
+          if(detail?.kind==='ready'){
+            // Capture the narrowed immutable row before the callback.
+            // detail is reassigned below when selection changes, so its
+            // discriminant cannot be preserved inside Array.some.
+            const authorizedDetail=detail.row;
+            if(!latest.value.rows.some(row=>row.id===authorizedDetail.id&&
+                row.groupId===authorizedDetail.groupId&&row.label===authorizedDetail.label)){
+              return {kind:'unavailable'};
+            }
           }
           const s=await authenticate(signal);if(s.kind!=='ok')return s;
           if(!current())return {kind:'unavailable'};
