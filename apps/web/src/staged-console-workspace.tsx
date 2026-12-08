@@ -5,7 +5,7 @@ import { Activity, ArrowRight, LockKeyhole, LogOut, RefreshCcw } from 'lucide-re
 import { DeviceDirectory, type DirectoryState } from './components/device-directory';
 import { ScopedMonitoringMetrics } from './components/health-sections';
 import { StagedEnrollmentPanel } from './staged-enrollment-panel';
-import { createStagedNextConsoleAuth } from './lib/staged-console-auth';
+import { consoleSessionGuidance, createStagedNextConsoleAuth } from './lib/staged-console-auth';
 import { createStagedConsoleReader, type BrowserFetch } from './lib/staged-console-read';
 import { createConsoleQueryClient, clearConsoleSessionState } from './lib/console-query-policy';
 import { isConsistentScopedDirectoryPage, parseScopedConsoleOverview, type ScopedConsoleOverview } from './lib/staged-console-overview';
@@ -229,14 +229,6 @@ export function StagedConsoleWorkspace({enrollment = false}: {enrollment?: boole
     }
   }
 
-  const errorMessage: Partial<Record<Status, string>> = {
-    invalid_credentials: '凭据无效，未保留任何设备数据。',
-    forbidden: '当前请求被拒绝，设备和监控数据已清除。',
-    throttled: '登录受到频率限制；不会自动重试。',
-    unavailable: '无法安全确认会话或授权数据，未保留历史记录。',
-    locked: '已离开当前页面或标签；授权数据已清空，请先安全登出。',
-  };
-
   return <main className="page" data-candidate-status={status}
     data-candidate-principal={status === 'ready' ? principal : ''}>
     <div className="title-row">
@@ -273,8 +265,8 @@ export function StagedConsoleWorkspace({enrollment = false}: {enrollment?: boole
         </button>
       </form>}
       <p role="status" data-testid="candidate-message">
-        {status === 'working' ? '正在验证一次性合成会话…'
-          : errorMessage[status] ?? '尚未建立合成管理员会话；不会自动发起任何业务请求。'}
+        {status === 'signed_out' ? '尚未建立合成管理员会话；不会自动发起任何业务请求。'
+          : consoleSessionGuidance(status)}
       </p>
     </section> : <section aria-label="当前已授权设备">
       <div className="title-row">

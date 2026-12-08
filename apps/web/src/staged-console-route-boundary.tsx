@@ -12,7 +12,7 @@ import { Input } from './components/ui/input';
 import { ConsoleSelect } from './components/ui/console-select';
 import type { ScopedDirectoryOptions, ScopedDeviceDetail, RestrictedNetworkDetail } from './lib/console-device-projection';
 import { Card, CardHeader, CardDescription, CardTitle } from './components/ui/card';
-import { createStagedNextConsoleAuth } from './lib/staged-console-auth';
+import { consoleSessionGuidance, createStagedNextConsoleAuth, freshSessionFailure } from './lib/staged-console-auth';
 import { StagedEnrollmentPanel } from './staged-enrollment-panel';
 import { StagedAdminManagementPanel } from './staged-admin-management-panel';
 import { createStagedConsoleReader, type BrowserFetch } from './lib/staged-console-read';
@@ -222,9 +222,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
         if (!active || !current(token, controller)) return;
         if (session.kind !== 'authenticated') {
           erase();
-          setStatus(session.kind === 'forbidden' || session.kind === 'throttled'
-            ? session.kind : session.kind === 'signed_out'
-              ? 'signed_out' : 'unavailable');
+          setStatus(freshSessionFailure(session.kind));
           return;
         }
         await loadAuthorized(session.login, token, controller);
@@ -297,7 +295,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
       if (!current(token, controller)) return;
       if (session.kind !== 'authenticated') {
         erase();
-        setStatus(session.kind === 'signed_out' ? 'signed_out' : 'unavailable');
+        setStatus(freshSessionFailure(session.kind));
         return;
       }
       if (session.login !== previous) {erase(); setStatus('locked'); return;}
@@ -367,6 +365,17 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
     }
   }
 
+  function cancelPending() {
+    if (status !== 'checking' && status !== 'working') return;
+    epoch.current += 1;
+    requestController.current?.abort();
+    focusResult.current = false;
+    erase();
+    // An aborted browser request is not proof that a server transaction
+    // was cancelled. Only explicit verified logout releases the lock.
+    setStatus(invalidateRouteSession);
+  }
+
   async function logout() {
     if (status !== 'ready' && status !== 'locked' &&
         !(localOwner && (status === 'unavailable' || status === 'forbidden' || status === 'throttled'))) return;
@@ -403,13 +412,11 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
     const waiting = status === 'checking' || status === 'working';
     const canLogin = isLogin && status === 'signed_out';
     const canLogout = !waiting && status !== 'signed_out';
-    const message = waiting ? '正在验证会话，旧数据已清除。' :
-      status === 'ready' ? (view==='enrollment'?'已确认当前会话；注册范围和各项审批仍须服务器验证。':'已验证当前设备组权限。') :
-      status === 'signed_out' ? '未登录或凭据未通过，不显示设备。' :
-      status === 'locked' ? '会话已锁定，请验证登出。' :
-      status === 'forbidden' ? '当前请求被拒绝，请核对本机后端配置。' :
-      status === 'throttled' ? '请求过于频繁，请稍后手动重试。' :
-      '会话验证失败或超时，请确认后端运行后重新验证。未保留授权数据。';
+    const message = status === 'ready' && view === 'enrollment'
+      ? '已确认当前会话；注册范围和各项审批仍须服务器验证。'
+      : consoleSessionGuidance(status);
+    const cancelButton = waiting && <button type="button" className="secondary-action"
+      onClick={cancelPending}>取消等待</button>;
     const logoutButton = canLogout && <button type="button" className="secondary-action" onClick={logout}>
       <LogOut size={16} aria-hidden="true"/> 安全登出并清除数据</button>;
     if (isLogin) return <main data-local-owner-view={view} data-local-owner-state={status}>
@@ -429,12 +436,13 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
             <input id="local-owner-password" ref={password} type="password" required maxLength={4096} autoComplete="new-password"/>
             <button type="submit" className="primary-action">安全登录</button>
           </form>}
+          {cancelButton}
           {logoutButton}
           {(status === 'checking' || status === 'unavailable' || status === 'forbidden' ||
             status === 'throttled') && <a className="secondary-action" href="/login">
             <RefreshCcw size={16} aria-hidden="true"/> 重新验证会话</a>}
           <noscript>登录需要浏览器 JavaScript。请启用后重新加载页面。</noscript>
-          <p className="login-footnote">仅本机授权验收，生产入口及设备操作关闭。</p>
+          <p className="login-footnote">首次连接：先确认 IDEA 本机后端及已授权 Web 开发入口；不自行更换信任材料。仅本机授权验收，生产入口及设备操作关闭。</p>
         </section>
       </LoginFrame>
     </main>;
@@ -444,6 +452,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
           <div className="bc-assets-workspace-title"><h1>设备注册</h1><p role="status">{message}</p></div>
           <div className="bc-assets-workspace-actions">
             {status==='ready'&&<button type="button" className="secondary-action" onClick={refresh}>重新验证会话</button>}
+            {cancelButton}
             {logoutButton}
             {status==='signed_out'&&<a className="primary-action" href="/login">前往登录</a>}
           </div>
@@ -464,7 +473,8 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
             <div className="bc-assets-workspace-actions">
               {status==='ready'&&<button type="button" className="secondary-action" onClick={refresh}>
                 <RefreshCcw size={16} aria-hidden="true"/> 重新验证并连接</button>}
-              {logoutButton}
+              {cancelButton}
+            {logoutButton}
               {status==='signed_out'&&<a className="primary-action" href="/login">前往登录</a>}
             </div>
           </header>
@@ -494,6 +504,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
           <div className="bc-assets-workspace-actions">
             {status === 'ready' && !ownerDetail && <button type="button" className="secondary-action" onClick={refresh}>
               <RefreshCcw size={16} aria-hidden="true"/> 手动刷新</button>}
+            {cancelButton}
             {logoutButton}
             {status === 'signed_out' && <a className="primary-action" href="/login">前往登录</a>}
           </div>
@@ -525,6 +536,21 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
               onLocked={lockManagement} onMutation={refreshManagement}/>}
           </>}
           <p className="freshness-note">只展示服务端授权的当前页。连接状态为本次服务端查询时的心跳证据，手动刷新后重新确认；不根据注册状态推断。</p>
+          <Card>
+            <CardHeader>
+              <CardTitle>本机操作指引</CardTitle>
+              <CardDescription>
+                先从设备清单打开已授权设备详情，核对注册、连接和队列状态；三者相互独立。
+              </CardDescription>
+              <CardDescription>{ownerMonitoring
+                ? '在现有监控中心核对实时状态；断开时依照页面提示重新验证。'
+                : '当前入口未开放实时监控；不根据历史记录推断在线。'}</CardDescription>
+              <CardDescription>{ownerManagement
+                ? '仅在现有管理区执行获批操作并查看审计与只读诊断；每次仍由服务端确认权限。'
+                : '当前入口未开放管理写入；需要管理操作时由管理员另行授权。'}</CardDescription>
+              <CardDescription>本机 Agent 状态和故障可在 GPUI 代理服务、安全诊断页面手动核对。取消或结果不确定时保留原身份及数据，不自动重试。</CardDescription>
+            </CardHeader>
+          </Card>
         </section>}
       </section>
     </ConsoleShell>;
@@ -541,7 +567,8 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
       <span className="backend-state"><LockKeyhole size={15}/> 临时验收环境</span>
     </div>
     {status === 'checking' || status === 'working' ? (
-      <section role="status" aria-live="polite">正在重新验证合成管理员会话，不显示任何授权数据。</section>
+      <section><p role="status" aria-live="polite">正在重新验证合成管理员会话，不显示任何授权数据。</p>
+        <button type="button" className="secondary-action" onClick={cancelPending}>取消等待</button></section>
     ) : status !== 'ready' ? (
       <section className="login-card">
         <div className="login-brand"><Activity size={22}/><strong>Lanveriq · 路由隔离</strong></div>
@@ -550,6 +577,8 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
           <button className="primary-action" type="button" onClick={logout}>
             <LogOut size={16}/> 验证安全登出
           </button>
+        ) : status === 'forbidden' || status === 'throttled' ? (
+          <a className="secondary-action" href={ROOT + '/' + currentView.id}>重新验证会话</a>
         ) : <form className="login-fields" onSubmit={login} autoComplete="off">
           <label htmlFor="route-user">合成管理员账号</label>
           <input id="route-user" ref={username} required autoComplete="off"/>
@@ -559,11 +588,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
           <button className="primary-action" type="submit">仅在隔离环境登录</button>
         </form>}
         <p role="status" data-testid="route-auth-message">
-          {status === 'signed_out' ? '未认证，不会展示设备或监控数据。' :
-            status === 'locked' ? '会话或授权不再确定，所有数据已清除，需要明确登出。' :
-              status === 'forbidden' ? '访问被拒绝，没有授权数据。' :
-                status === 'throttled' ? '请求受到限制，不会自动重试。' :
-                  '会话无法安全确认，没有保留历史设备数据。'}
+          {consoleSessionGuidance(status)}
         </p>
       </section>
     ) : <section aria-label="当前会话已授权数据">

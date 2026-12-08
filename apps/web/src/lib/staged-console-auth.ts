@@ -15,6 +15,34 @@ export type StagedSessionState =
   | Readonly<{ kind: 'signed_out' | 'invalid_credentials' | 'forbidden' | 'throttled' | 'unavailable' }>;
 export type StagedLogoutState = 'signed_out' | 'forbidden' | 'unavailable';
 
+// PF-07: presentation only. No transport, automatic recovery or authority.
+export type ConsoleSessionViewStatus = 'checking' | 'working' | 'ready' | 'locked' |
+  Exclude<StagedSessionState['kind'], 'authenticated'>;
+
+const sessionGuidance: Readonly<Record<ConsoleSessionViewStatus, string>> = {
+  checking: '正在验证会话，旧数据已清除。',
+  working: '正在验证会话，旧数据已清除。',
+  ready: '已验证当前设备组权限。',
+  signed_out: '未登录或凭据未通过，不显示设备。',
+  invalid_credentials: '凭据无效，未保留任何设备数据。',
+  locked: '会话已锁定，授权数据已清除。请验证安全登出；取消等待不等于撤销服务端事务。',
+  forbidden: '当前请求被拒绝，授权数据已清除。请核对当前账号权限及本机后端配置。',
+  throttled: '请求过于频繁，授权数据已清除。请稍后手动操作，不会自动重试。',
+  unavailable: '会话验证失败或超时，未保留授权数据。请确认本机后端、网络和信任配置后手动重新验证。',
+};
+
+export function consoleSessionGuidance(status: ConsoleSessionViewStatus): string {
+  return sessionGuidance[status];
+}
+
+// Preserve known denial and throttling instead of presenting them as outages.
+// Used only for a fresh session check; identity mismatches remain locked.
+export function freshSessionFailure(kind: Exclude<StagedSessionState['kind'], 'authenticated'>):
+  'signed_out' | 'forbidden' | 'throttled' | 'unavailable' {
+  return kind === 'signed_out' || kind === 'forbidden' || kind === 'throttled'
+    ? kind : 'unavailable';
+}
+
 export function createStagedNextConsoleAuth(
   expectedConsoleOrigin: string,
   browserOrigin: string,

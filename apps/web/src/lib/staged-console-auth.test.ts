@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createStagedNextConsoleAuth } from './staged-console-auth';
+import { consoleSessionGuidance, createStagedNextConsoleAuth, freshSessionFailure } from './staged-console-auth';
 import { clearConsoleSessionState, createConsoleQueryClient } from './console-query-policy';
 import type { BrowserFetch } from './staged-console-read';
 
@@ -153,5 +153,25 @@ describe('staged Next.js admin session transport (synthetic fetch, never mounted
     const invalid = auth([new Response(null, { status: 401 })]);
     await expect(invalid.client.logout()).resolves.toBe('unavailable');
     expect(invalid.sent).toHaveLength(1);
+  });
+});
+
+
+describe('PF-07 session diagnostics presentation', () => {
+  it.each(['signed_out', 'forbidden', 'throttled', 'unavailable'] as const)(
+    'preserves a fresh session failure as %s', kind => {
+      expect(freshSessionFailure(kind)).toBe(kind);
+    },
+  );
+  it('does not treat an unexpected credential state as authorization', () => {
+    expect(freshSessionFailure('invalid_credentials')).toBe('unavailable');
+  });
+  it('distinguishes permission, rate, connectivity and uncertain completion', () => {
+    expect(consoleSessionGuidance('forbidden')).toContain('权限');
+    expect(consoleSessionGuidance('throttled')).toContain('不会自动重试');
+    expect(consoleSessionGuidance('unavailable')).toContain('信任配置');
+    expect(consoleSessionGuidance('locked')).toContain('取消等待不等于撤销服务端事务');
+    expect(consoleSessionGuidance('invalid_credentials')).toContain('凭据无效');
+    expect(consoleSessionGuidance('checking')).toContain('旧数据已清除');
   });
 });

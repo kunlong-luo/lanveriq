@@ -1215,6 +1215,27 @@ def verify_local_owner_web(browser, password, db_container):
         pending.locator('[data-local-owner-state="signed_out"]').wait_for(timeout=20000)
         require(pending.locator("#local-owner-password").count() == 1,
                 "owner_web_timeout_explicit_recovery")
+        # Cancel a held session check through the actual owner UI. The
+        # anonymous context contains no authorized rows or real credentials.
+        stage = "session_cancel"
+        cancelled = []
+        pending.route(CONSOLE + "/api/v1/auth/session", lambda route: cancelled.append(route))
+        pending.goto(CONSOLE + "/login", wait_until="domcontentloaded")
+        for _ in range(80):
+            if cancelled:
+                break
+            pending.wait_for_timeout(50)
+        require(bool(cancelled), "owner_web_cancel_pending_request_observed")
+        pending.get_by_role("button", name="取消等待", exact=True).click()
+        pending.locator('[data-local-owner-state="locked"]').wait_for(timeout=5000)
+        require(pending.locator("#local-owner-password").count() == 0 and
+                pending.locator(".device-table").count() == 0 and
+                pending.get_by_role("button", name="安全登出并清除数据", exact=True).count() == 1,
+                "owner_web_cancel_locked_no_authorized_data")
+        pending.unroute(CONSOLE + "/api/v1/auth/session")
+        require(pending.locator('[data-local-owner-state="locked"]').count() == 1,
+                "owner_web_cancel_no_automatic_recovery")
+        print("PASS: PF-07 explicit pending session cancellation locks and clears owner UI", flush=True)
         delayed.close()
         contexts.remove(delayed)
         pages = []

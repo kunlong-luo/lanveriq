@@ -170,3 +170,8 @@ the generated client and no real business API has been enabled.
 PostgreSQL 18, Caddy HTTPS and session/RBAC manual tests remain open.
 
 2026-11-30 维护者接受分层证据，MVP-14 限定本机 DONE：93c1bdee 七项 CI SUCCESS，[双模式 HTTPS L2 #46266064589](https://github.com/kunlong-luo/lanveriq/actions/runs/46266064589) PASS；所有人真实详情、搜索/筛选、窄屏、键盘及安全收尾 PASS。本机多页/跨组与独立 L3 NOT RUN；疑似浏览器扩展注入 hydration 警告未做禁用扩展复验，不掩盖真实警告。14/16，71/100，生产门禁保持 OFF。后续任务不在本轮范围。
+
+
+## PF-07 本机统一操作与错误语义（源码候选，待验）
+
+现有授权工作区共用会话诊断文案：401/未登录、403/拒绝、429/限流、不可用/超时、锁定分离。刷新保持已知失败类别；身份变化仍锁定，不恢复旧数据。受控路由在检查/处理中提供取消等待，先使 operation epoch 失效、abort 请求、清空数据与临时输入，进入锁定，须通过现有明确安全登出流程；取消浏览器等待不是撤销服务端事务，不自动重试。首次登录提示沿用 IDEA/Web 入口；已授权设备清单末尾引导现有详情、已启用监控/管理区与 GPUI 手动诊断，不新增路由、不自动发起请求、不扩大管理/注册权限。公开预览不接线。L1 及实际 owner HTTPS 取消负测待 CI；具体证据见 ACTIVE PLAN。

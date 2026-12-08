@@ -9,6 +9,7 @@ describe('NXT-08-A isolated App Router multi-page session boundary', () => {
       expect(html).toContain('data-route-view="' + view + '"');
       expect(html).toContain('data-route-state="checking"');
       expect(html).toContain('正在重新验证合成管理员会话');
+      expect(html).toContain('取消等待');
       expect(html).not.toContain('data-route-principal="synthetic-browser-a"');
       expect(html).not.toContain('SyntheticBrowserA-1');
       expect(html).not.toContain('已授权设备总数');
@@ -112,6 +113,8 @@ describe('MVP-13 local owner pages', () => {
     const html = renderToStaticMarkup(<StagedConsoleRouteBoundary view={view} localOwner/>);
     expect(html).toContain('data-local-owner-state="checking"');
     expect(html).not.toContain('id="local-owner-password"');
+    expect(html).toContain('取消等待');
+    expect(html).not.toContain('本机操作指引');
     expect(html).not.toContain('当前测试账号');
     // The shared shell may describe the device list; no actual table or rows may SSR.
     expect(html).not.toContain('class="device-table"');
