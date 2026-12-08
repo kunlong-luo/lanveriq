@@ -226,6 +226,230 @@ def verify_pf05_live_scope_revocation(page, password, container):
           "clears DOM, denies detail and prevents automatic retry; exact fixture grant restored",flush=True)
 
 
+
+
+def measure_pf05_authorized_http(page, first_ids, cursor, last_id):
+    """Bounded diagnostic baseline, not load, heartbeat API or INP."""
+    require(len(first_ids)==10 and first_ids[0]==DEVICE and
+            cursor==first_ids[-1], "pf05_http_baseline_scope")
+    specs=[
+        {"name":"list_first","path":"/api/v1/devices?limit=10","ids":first_ids},
+        {"name":"list_next","path":"/api/v1/devices?limit=10&cursor="+cursor,"ids":[last_id]},
+        {"name":"detail","path":"/api/v1/devices/"+DEVICE,"id":DEVICE},
+        {"name":"overview","path":"/api/v1/monitoring/overview","total":11},
+    ]
+    print("PF05_HTTP_ENV="+json.dumps({
+        "runner_os":os.environ.get("RUNNER_OS","unknown"),
+        "image_os":os.environ.get("ImageOS","unknown"),
+        "image_version":os.environ.get("ImageVersion","unknown"),
+        "logical_cpus":os.cpu_count(),
+        "kernel":os.uname().release,
+        "browser":page.context.browser.version,
+        "visible_devices":11,"page_size":10,"concurrent_measurement_callers":1,
+        "rounds":3,"warmups_per_endpoint":5,"samples_per_endpoint":30,
+        "timing":"browser performance.now through JSON decode; existing live socket may reconcile"
+    },separators=(",",":")),flush=True)
+    for round_no in range(1,4):
+        results=page.evaluate("""async specs=>{
+          async function read(spec){
+            const start=performance.now();
+            let status=0, valid=false;
+            try{
+              const response=await fetch(spec.path,{credentials:'same-origin',
+                cache:'no-store',redirect:'error',mode:'same-origin',
+                signal:AbortSignal.timeout(10000)});
+              status=response.status;
+              const body=await response.json();
+              const elapsed_ms=performance.now()-start;
+              if(status===200 && /no-store/i.test(response.headers.get('cache-control')||'')){
+                if(spec.ids)valid=Array.isArray(body.items)&&
+                  JSON.stringify(body.items.map(d=>d.device_id))===JSON.stringify(spec.ids);
+                else if(spec.id)valid=body.device_id===spec.id;
+                else valid=body.total===spec.total;
+              }
+              return {status,valid,elapsed_ms};
+            }catch{return {status,valid:false,elapsed_ms:performance.now()-start};}
+          }
+          const result=[];
+          for(const spec of specs){
+            const warmups=[],samples=[];
+            for(let i=0;i<5;i++)warmups.push(await read(spec));
+            for(let i=0;i<30;i++)samples.push(await read(spec));
+            result.push({name:spec.name,warmups,samples});
+          }
+          return result;
+        }""",specs)
+        require(len(results)==4,"pf05_http_baseline_result_count")
+        all_valid=True
+        for spec,result in zip(specs,results):
+            require(result["name"]==spec["name"] and len(result["warmups"])==5 and
+                    len(result["samples"])==30,"pf05_http_baseline_samples")
+            errors=sum(1 for sample in result["warmups"]+result["samples"]
+                       if sample["status"]!=200 or not sample["valid"])
+            ordered=sorted(sample["elapsed_ms"] for sample in result["samples"])
+            # Nearest rank; do not pool attempts or discard failed requests.
+            record={"round":round_no,"endpoint":spec["name"],"n":30,"errors":errors,
+                    "p50_ms":round(ordered[14],3),"p95_ms":round(ordered[28],3),
+                    "p99_ms":round(ordered[29],3),
+                    "warmups":result["warmups"],"samples":result["samples"]}
+            print("PF05_HTTP_BASELINE="+json.dumps(record,separators=(",",":")),flush=True)
+            all_valid=all_valid and errors==0
+        require(all_valid,"pf05_http_baseline_exact_authorized_responses")
+
+
+def verify_pf05_paginated_scope(page, password, container):
+    """Real page transitions and same-count scope replacement.
+    Only extra pending-certificate synthetic rows; no identity, telemetry,
+    credentials or actual administrator authorization writes.
+    """
+    require(os.environ.get("GITHUB_ACTIONS") == "true" and
+            os.environ.get("RUNNER_OS") == "Linux" and
+            os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted" and
+            os.environ.get("LANVERIQ_SYNTHETIC_PF05_WSS") == "1" and
+            os.getuid() != 0 and re.fullmatch(r"[0-9a-f]{12,64}", container) is not None,
+            "pf05_page_disposable_scope")
+    def sql(statement):
+        result = subprocess.run(
+            ["docker", "exec", "-i", container, "psql", "-U", "lanveriq",
+             "-d", "lanveriq", "-XAtq", "-v", "ON_ERROR_STOP=1"],
+            input=statement, text=True, capture_output=True, timeout=20, check=False)
+        require(result.returncode == 0, "pf05_page_sql")
+        return result.stdout.strip()
+    added = [f"00000000-0000-7000-8000-{n:012d}" for n in range(101,112)]
+    scoped = "synthetic-batch-a-http"
+    other = "synthetic-out-of-scope"
+    ids_sql = ",".join("'" + device + "'" for device in added)
+    require(sql("SELECT count(*) FROM devices WHERE id IN ("+ids_sql+");")=="0" and
+            sql("SELECT count(*) FROM devices d JOIN device_groups g ON g.id=d.group_id "
+                "WHERE g.name='"+scoped+"';")=="1",
+            "pf05_page_exact_original_scope")
+    values = ",".join(
+        f"('{device}'::uuid,'PF05Page{i+1:02d}','{scoped if i<10 else other}')"
+        for i,device in enumerate(added))
+    inserted = False
+    logged_out = False
+    try:
+        result = sql("WITH inserted AS (INSERT INTO devices(id,device_label,group_id,enrollment_state) "
+                     "SELECT v.id,v.label,g.id,'pending_certificate' FROM (VALUES "+values+
+                     ") v(id,label,group_name) JOIN device_groups g ON g.name=v.group_name "
+                     "RETURNING id) SELECT count(*) FROM inserted;")
+        inserted = result!="0"
+        require(result=="11", "pf05_page_exact_seed")
+        accepted=[]
+        def observe(ws):
+            def frame(raw):
+                try:
+                    msg=json.loads(raw)
+                    if msg.get("type")=="subscription.accepted":
+                        accepted.append(msg["payload"]["device_ids"])
+                except (TypeError,ValueError,KeyError):
+                    pass
+            ws.on("framereceived",frame)
+        page.on("websocket",observe)
+        page.goto(ORIGIN+"/synthetic-rust-chain",wait_until="domcontentloaded",timeout=30000)
+        page.locator("main[data-candidate-status='signed_out']").wait_for(timeout=30000)
+        page.locator("#candidate-username").fill("synthetic-owner")
+        page.locator("#candidate-password").fill(password)
+        page.get_by_role("button",name="安全登录并获取授权设备").click()
+        page.locator("main[data-candidate-status='ready']").wait_for(timeout=30000)
+        page.goto(ORIGIN+"/synthetic-console-route/monitoring",
+                  wait_until="domcontentloaded",timeout=30000)
+        feed=page.locator("[data-monitoring-feed='synchronized']")
+        labels=page.locator(".device-table tbody th[scope='row'] strong")
+        total=page.get_by_test_id("route-metric-已授权设备总数")
+        first_ids=[DEVICE]+added[:9]
+        first_labels=["RustToConsoleSynthetic"]+[f"PF05Page{i:02d}" for i in range(1,10)]
+        def verify(expected_ids,expected_labels,connection_count):
+            feed.wait_for(timeout=30000)
+            require(accepted and accepted[-1]==expected_ids and
+                    labels.all_text_contents()==expected_labels and total.text_content()=="11",
+                    "pf05_page_exact_subscription_and_dom")
+            page.wait_for_function("""n=>window.__pf05Sockets.length===n&&
+                window.__pf05Sockets.slice(0,-1).every(s=>s.readyState===3)&&
+                window.__pf05Sockets.at(-1).readyState===1""", arg=connection_count, timeout=10000)
+        verify(first_ids,first_labels,1)
+        require(page.get_by_role("button",name="上一页").is_disabled() and
+                page.get_by_role("button",name="下一页").is_enabled(),
+                "pf05_page_first_controls")
+        transitions=[]
+        def turn(button, expected_ids, expected_labels, count):
+            start=time.monotonic_ns()
+            page.get_by_role("button",name=button).click()
+            # Wait for the new authoritative page rather than a potentially
+            # still-visible synchronized marker from the old generation.
+            page.wait_for_function("""names=>{
+                const root=document.querySelector('[data-monitoring-feed="synchronized"]');
+                if(!root)return false;
+                const actual=Array.from(root.querySelectorAll(".device-table tbody th[scope='row'] strong"),e=>e.textContent);
+                return JSON.stringify(actual)===JSON.stringify(names);
+            }""",arg=expected_labels,timeout=30000)
+            transitions.append({"direction":button,"rows":len(expected_ids),
+                                "elapsed_ms":round((time.monotonic_ns()-start)/1_000_000,3)})
+            verify(expected_ids,expected_labels,count)
+        turn("下一页",[added[9]],["PF05Page10"],2)
+        require(page.get_by_role("button",name="下一页").is_disabled() and
+                page.get_by_role("button",name="上一页").is_enabled(),
+                "pf05_page_last_controls")
+        turn("上一页",first_ids,first_labels,3)
+        turn("下一页",[added[9]],["PF05Page10"],4)
+        turn("首页",first_ids,first_labels,5)
+        turn("下一页",[added[9]],["PF05Page10"],6)
+        print("PF05_PAGE_TRANSITIONS="+json.dumps(transitions,ensure_ascii=True,separators=(",",":")),flush=True)
+        # Three bounded, warm single-caller HTTP rounds, using the very same
+        # Chromium cookie/TLS/PG18 path. No additional process, user or DB.
+        # Raw per-attempt times and status retained; p99 at n=30 is max.
+        measure_pf05_authorized_http(page,first_ids,added[8],added[9])
+        verify([added[9]],["PF05Page10"],6)
+        # Same account/session, same total: replace one subscribed device
+        # with a formerly out-of-scope pending row in one real transaction.
+        changed=sql("WITH changed AS (UPDATE devices d SET group_id=g.id FROM device_groups g "
+                    "WHERE (d.id='"+added[9]+"' AND g.name='"+other+"') OR "
+                    "(d.id='"+added[10]+"' AND g.name='"+scoped+"') RETURNING d.id) "
+                    "SELECT count(*) FROM changed;")
+        require(changed=="2" and
+                sql("SELECT count(*) FROM devices d JOIN device_groups g ON g.id=d.group_id "
+                    "WHERE g.name='"+scoped+"';")=="11",
+                "pf05_page_same_count_replacement")
+        page.locator("main[data-route-state='locked']").wait_for(timeout=25000)
+        require(page.evaluate("window.__pf05CloseCodes.includes(1008)") and
+                labels.count()==0 and total.count()==0 and page.locator("[data-monitoring-feed]").count()==0,
+                "pf05_page_same_count_revoked_subscription_erases")
+        page.wait_for_timeout(2200)
+        require(page.evaluate("window.__pf05Sockets.length")==6,
+                "pf05_page_no_automatic_retry_after_replacement")
+        facts=page.evaluate("""async ([lost,replacement,cursor])=>{
+          const get=async path=>{
+            const r=await fetch(path,{credentials:'same-origin',cache:'no-store',
+              redirect:'error',mode:'same-origin'});
+            return {status:r.status,body:r.status===200?await r.json():null};
+          };
+          return [await get('/api/v1/devices/'+lost),
+            await get('/api/v1/devices/'+replacement),
+            await get('/api/v1/devices?limit=10&cursor='+cursor),
+            await get('/api/v1/monitoring/overview')];
+        }""",[added[9],added[10],added[8]])
+        require([f["status"] for f in facts]==[404,200,200,200] and
+                facts[1]["body"]["device_id"]==added[10] and
+                [d["device_id"] for d in facts[2]["body"]["items"]]==[added[10]] and
+                facts[3]["body"]["total"]==11,
+                "pf05_page_replacement_exact_live_rest")
+        page.get_by_role("button",name="验证安全登出").click()
+        page.locator("main[data-route-state='signed_out']").wait_for(timeout=30000)
+        logged_out=True
+    finally:
+        try:
+            if not logged_out:
+                page.close()
+        finally:
+            if inserted:
+                require(sql("WITH removed AS (DELETE FROM devices WHERE id IN ("+ids_sql+
+                            ") RETURNING id) SELECT count(*) FROM removed;")=="11" and
+                        sql("SELECT count(*) FROM devices WHERE id IN ("+ids_sql+");")=="0",
+                        "pf05_page_exact_cleanup")
+    print("PASS: PF-05 real cursor pages 10+1, exact native subscriptions, old sockets closed, "
+          "same-count scope replacement closes 1008 and clears data; scoped REST and cleanup",flush=True)
+
+
 def verify_pf05_committed_heartbeat(root_arg):
     """Actual hosted PG18 -> committed WSS hint -> Chromium REST/DOM.
     The synthetic sender reuses durable telemetry values, not the Rust
@@ -978,6 +1202,7 @@ def main():
             if pf05 == "1":
                 realtime_allowed = True
                 verify_pf05_realtime(page, password, container)
+                verify_pf05_paginated_scope(page, password, container)
                 require(not rejected, "pf05_no_external_network")
             context.close()
         finally:
