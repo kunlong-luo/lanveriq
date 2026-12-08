@@ -32,13 +32,11 @@
 
 **G-05 FROZEN、A-03 BLOCKED；PF-01～06 限定 DONE，PF 6/8。** [安装器证据](product/linux-desktop-installer-v01.md) 与 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 保存完整分层记录。PF-01 原生联合 #47611656722 SUCCESS；PF-02 最终 1c7b7768、联合 #47628437515 SUCCESS。独立保管、真实宿主安装/生产联网 NOT RUN，不重开 PF-01～04。
 
-**PF-03 限定 DONE（2026-12-07）。** f0f959be 13/13 SUCCESS，[Batch A #47743209889](https://github.com/kunlong-luo/lanveriq/actions/runs/47743209889) 三 jobs 全通过，完整合成资产、来源/状态/修订去重、正式 HTTPS 受限 IP/MAC 显式审计/撤权、同管理域恢复 PASS；两组 PG18 读取实测共1620样本，非 HTTP 容量，见[性能证据](testing/strategy.md#performance)。真实 NIC/磁盘采集、独立 L3、生产容量 NOT RUN，不授新权限。PF-04 已限定结项；G-05 FROZEN、生产/发行 OFF。
+**PF-03～05 限定 DONE：** 资产去重及受限审计、背压/ACK/断网恢复、授权 REST/WSS 与分页已验；GPUI RSS 未达标，真实采集、独立 L3/DR/容量未验。完整 CI、负测、历史性能见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 与 [性能证据](testing/strategy.md#performance)。
 
-**PF-04 限定 DONE（2026-12-07）：** 1a16f8ee 14/14 SUCCESS，Batch A 3/3、GPUI 4/4 PASS；背压、精确 ACK、明确缺口、断网/WAL 恢复通过；GPUI RSS 未达目标。完整证据见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。真实采集、独立 L3/DR NOT RUN；默认自动恢复、生产/发行 OFF。
+**PF-06 限定 DONE（2026-12-08，方案 B）：** 2023f0ef 8/8，Batch A #48018731715 3/3；三项授权缺口（新建组/Owner绑定、成员加入、跨组迁移）保留，不批准迁移。
 
-**PF-05 限定 DONE（2026-12-07）：** c495b69f 5/5、[Batch A #47976163007](https://github.com/kunlong-luo/lanveriq/actions/runs/47976163007) 3/3；真实WSS/事务/10+1分页/同数量撤权/REST/清理PASS；360+60授权HTTP零错，最差P95 12ms，五次翻页中位105.644ms；非生产容量。规范41e589f8 4/4。见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)、[性能](testing/strategy.md#performance)。本机监控入口/L3未批准。
-
-**PF-06 限定 DONE（2026-12-08，批准方案B）：** 2023f0ef 8/8、[Batch A #48018731715](https://github.com/kunlong-luo/lanveriq/actions/runs/48018731715) 3/3；b9dd1583 15/15（管理L2/退组/契约PASS）；82dbf41f 4/4。540次HTTP零错但尾延迟波动；720次SQL实验、1/1/6预算PASS，不批准迁移。新建组/Owner绑定、成员加入、跨组迁移授权缺口保留。见[ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。PF-07 已获独立开发授权，IN PROGRESS；候选源码验收待核实，不计入已交付功能。
+**PF-07 IN PROGRESS：** 已获独立开发授权；[8192fb42](https://github.com/kunlong-luo/lanveriq/commit/8192fb42ea5e9bf005697d74069fec6f3de0c55f) 导航候选，功能验收待完成；文档门禁超限 FAIL，修复见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。不计为交付，不提前 PF-08。
 
 **工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 77.5/100（性能 4/10），同口径76.5→77.5；V1 71/100、V2.0 70/100 固定留档。PF 6/8（PF-01～06 限定 DONE），PF-07 IN PROGRESS、PF-08 TODO；目标85/100、性能6/10仍未达。Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
 
