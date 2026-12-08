@@ -16,6 +16,11 @@ on:
       - 'apps/web/src/proxy.owner.ts'
       - 'apps/web/src/local-dev-*.ts*'
       - 'apps/web/src/lib/staged-console-*.ts'
+      - 'apps/web/src/lib/staged-admin-management*.ts'
+      - 'apps/web/src/staged-admin-management-panel.tsx'
+      - 'apps/server/src/main/java/com/lanveriq/server/security/*AdminManagement*.java'
+      - 'apps/server/src/main/java/com/lanveriq/server/security/*SessionRevocation*.java'
+      - 'apps/server/src/main/java/com/lanveriq/server/events/*DeviceRevocation*.java'
       - 'apps/web/tools/install-local-owner-web.mjs'
       - 'apps/server/src/main/java/com/lanveriq/server/devices/**'
       - 'apps/web/src/lib/console-device-projection.ts'
@@ -82,6 +87,7 @@ jobs:
           LANVERIQ_LOCAL_WEB_BUILD_TEST: '1'
           LANVERIQ_SYNTHETIC_LOCAL_OWNER_WEB: '1'
           LANVERIQ_SYNTHETIC_OWNER_NATIVE: ${{ matrix.runtime == 'native' && '1' || '0' }}
+          LANVERIQ_SYNTHETIC_PF06_MANAGEMENT: ${{ matrix.runtime == 'native' && '1' || '0' }}
           LANVERIQ_SYNTHETIC_CADDY_BRIDGE: '1'
           LANVERIQ_SYNTHETIC_CONSOLE_SESSION: '1'
           LANVERIQ_SYNTHETIC_BROWSER_PROBE: '1'
@@ -113,6 +119,7 @@ jobs:
           test -z "$(ss -H -ltn '( sport = :3100 )')"
           if [[ "$LANVERIQ_SYNTHETIC_OWNER_NATIVE" == 1 ]]; then
             LANVERIQ_LOCAL_DEV=1 LANVERIQ_LOCAL_DEV_PROOF="$LANVERIQ_SYNTHETIC_EDGE_SECRET" \
+              LANVERIQ_LOCAL_DEV_ADMIN_MANAGEMENT="$LANVERIQ_SYNTHETIC_PF06_MANAGEMENT" \
               pnpm exec next dev --hostname 127.0.0.1 --port 3100 > "$work/next.log" 2>&1 &
           else
             pnpm exec next start --hostname 127.0.0.1 --port 3100 > "$work/next.log" 2>&1 &

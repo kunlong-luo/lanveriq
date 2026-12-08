@@ -76,6 +76,18 @@ if [[ "$PAIRING_BROWSER_MODE" == 1 ]]; then PAIRING_READ_ENABLED=true; fi
 AUTH_UI_MODE="${LANVERIQ_SYNTHETIC_AUTH_UI_PROBE:-0}"
 MULTI_ADMIN_MODE="${LANVERIQ_SYNTHETIC_MULTI_ADMIN_PROBE:-0}"
 OWNER_WEB_MODE="${LANVERIQ_SYNTHETIC_LOCAL_OWNER_WEB:-0}"
+PF06_MANAGEMENT_MODE="${LANVERIQ_SYNTHETIC_PF06_MANAGEMENT:-0}"
+PF06_MANAGEMENT_ENABLED=false
+[[ "$PF06_MANAGEMENT_MODE" == 0 || ( "$PF06_MANAGEMENT_MODE" == 1 &&
+    "$OWNER_WEB_MODE" == 1 && "${LANVERIQ_SYNTHETIC_OWNER_NATIVE:-0}" == 1 &&
+    "$BRIDGE_MODE" == 1 && "$CONSOLE_MODE" == 1 && "$BROWSER_MODE" == 1 &&
+    "$NEXTJS_MODE" == 1 && "$PAIRING_MODE" == 0 && "$BUSINESS_MODE" == 0 &&
+    "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux &&
+    "${RUNNER_ENVIRONMENT:-}" == github-hosted && "$(id -u)" != 0 ) ]] || {
+    echo "FAIL: PF-06 management requires disposable hosted native Owner fixture" >&2
+    exit 1
+}
+if [[ "$PF06_MANAGEMENT_MODE" == 1 ]]; then PF06_MANAGEMENT_ENABLED=true; fi
 PF05_WSS_MODE="${LANVERIQ_SYNTHETIC_PF05_WSS:-0}"
 PF05_WSS_ENABLED=false
 [[ "$PF05_WSS_MODE" == 0 || ( "$PF05_WSS_MODE" == 1 &&
@@ -676,6 +688,9 @@ java -jar "$ROOT/apps/server/build/libs/lanveriq-server-0.1.0-SNAPSHOT.jar" \
     --lanveriq.device-directory.enabled="$CONSOLE_ENABLED" \
     --lanveriq.device-directory.http-enabled="$CONSOLE_ENABLED" \
     --lanveriq.monitoring.overview-http-enabled="$CONSOLE_ENABLED" \
+    --lanveriq.admin-management.http-enabled="$PF06_MANAGEMENT_ENABLED" \
+    --lanveriq.device-revocation.enabled="$PF06_MANAGEMENT_ENABLED" \
+    --lanveriq.device-revocation.http-enabled="$PF06_MANAGEMENT_ENABLED" \
     --logging.level.com.lanveriq.server.security.ConsoleRequestGuardFilter=DEBUG \
     --logging.level.org.springframework.security.web.DefaultSecurityFilterChain=DEBUG \
     >"$TMP/spring.log" 2>&1 &

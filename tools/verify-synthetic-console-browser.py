@@ -1186,6 +1186,10 @@ def verify_local_owner_web(browser, password, db_container):
     blocked = []
     stage = "setup"
     native = os.environ.get("LANVERIQ_SYNTHETIC_OWNER_NATIVE") == "1"
+    management_mode = os.environ.get("LANVERIQ_SYNTHETIC_PF06_MANAGEMENT", "0")
+    require(management_mode in ("0", "1") and (management_mode == "0" or (native and
+            os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted" and
+            os.environ.get("GITHUB_ACTIONS") == "true")), "pf06_hosted_native_gate")
 
     def allowed_hmr(url):
         parts = urlsplit(url)
@@ -1652,6 +1656,122 @@ WHERE device_id=(SELECT id FROM devices WHERE device_label='SyntheticBrowserA-1'
         a.locator('[data-local-owner-state="ready"]').wait_for()
         print("PASS: PF-03 formal owner Web synthetic detail, provenance, known zero disk, "
               "scoped network summary and same-session explicit reread after revocation.")
+
+        if management_mode == "1":
+            stage = "pf06_management"
+            # Only this disposable DB fixture receives new ordinary owner
+            # scope and target. Existing read-only tests have already run.
+            private_synthetic_pg_sql(db_container, """
+DO $pf06_management$
+DECLARE actor uuid; grp uuid; original_group uuid; target uuid; hash text;
+BEGIN
+    SELECT id,password_hash INTO STRICT actor,hash FROM users
+      WHERE normalized_login='synthetic-browser-a';
+    SELECT group_id INTO STRICT original_group FROM devices
+      WHERE device_label='SyntheticBrowserA-2';
+    INSERT INTO device_groups(name) VALUES ('SyntheticPF06Group') RETURNING id INTO grp;
+    INSERT INTO users(normalized_login,password_hash) VALUES ('synthetic-pf06-member',hash)
+      RETURNING id INTO target;
+    INSERT INTO user_role_scopes(user_id,role_id,device_group_id)
+      SELECT actor,id,grp FROM roles WHERE code='owner_security_admin';
+    INSERT INTO user_role_scopes(user_id,role_id,device_group_id)
+      SELECT actor,id,original_group FROM roles WHERE code='owner_security_admin';
+    INSERT INTO user_role_scopes(user_id,role_id,device_group_id)
+      SELECT target,id,grp FROM roles WHERE code='security_auditor';
+END
+$pf06_management$;
+""")
+            def load_groups():
+                a.get_by_role("button", name="读取授权设备组", exact=True).click()
+                a.get_by_role("region", name="授权设备组", exact=True).wait_for()
+            def open_group(name):
+                load_groups()
+                a.get_by_role("row").filter(has=a.get_by_text(name, exact=True)).get_by_role(
+                    "button", name="管理成员", exact=True).click()
+                a.get_by_role("region", name="授权组成员", exact=True).wait_for()
+            def confirm_write(path_suffix):
+                with a.expect_response(lambda r: r.request.method == "POST" and
+                                       urlsplit(r.url).path.endswith(path_suffix)) as observed:
+                    a.get_by_role("button", name="确认执行", exact=True).click()
+                require(observed.value.status == 204 and "no-store" in
+                        observed.value.headers.get("cache-control", ""), "pf06_write_204")
+                a.locator('[data-local-owner-state="ready"]').wait_for()
+                a.get_by_role("button", name="读取授权设备组", exact=True).wait_for()
+
+            open_group("SyntheticPF06Group")
+            groups = strict_json(fetch(a, "/api/v1/admin/groups?limit=50"), 200, "pf06_groups")
+            group = next(g for g in groups["items"] if g["name"] == "SyntheticPF06Group")
+            gid = group["id"]
+            require(re.fullmatch(r"[0-9a-f-]{36}", gid) is not None, "pf06_group_id")
+            require(fetch(b, "/api/v1/admin/groups/" + gid + "/members")["status"] == 403,
+                    "pf06_cross_group_members")
+            require(fetch(a, "/api/v1/admin/groups/" + gid + "/audit")["status"] == 400,
+                    "pf06_explicit_audit_header_required")
+            missing_csrf = a.evaluate("""async group => (await fetch(
+                '/api/v1/admin/groups/' + group + '/rename', {
+                    method:'POST', credentials:'same-origin', cache:'no-store',
+                    redirect:'error', headers:{'Content-Type':'text/plain',
+                    'X-Lanveriq-Confirm-Group':group,
+                    'X-Lanveriq-Expected-Name-Sha256':'0'.repeat(64)},
+                    body:'SyntheticPF06Forbidden'
+                })).status""", gid)
+            require(missing_csrf == 403, "pf06_missing_csrf_denied")
+            a.get_by_role("textbox", name="新设备组名称").fill("SyntheticPF06Renamed")
+            a.get_by_role("button", name="准备改名", exact=True).click()
+            a.get_by_role("button", name="取消", exact=True).click()
+            a.get_by_role("button", name="准备改名", exact=True).click()
+            confirm_write("/rename")
+            open_group("SyntheticPF06Renamed")
+            member = a.get_by_role("row").filter(has=a.get_by_text("synthetic-pf06-member", exact=True))
+            member.get_by_role("button", name="授予IT 运维", exact=True).click()
+            confirm_write("/roles/it_operator/grant")
+            open_group("SyntheticPF06Renamed")
+            member = a.get_by_role("row").filter(has=a.get_by_text("synthetic-pf06-member", exact=True))
+            member.get_by_role("button", name="撤销IT 运维", exact=True).click()
+            confirm_write("/roles/it_operator/revoke")
+            open_group("SyntheticPF06Renamed")
+            member = a.get_by_role("row").filter(has=a.get_by_text("synthetic-pf06-member", exact=True))
+            member.get_by_role("button", name="准备撤销会话", exact=True).click()
+            confirm_write("/revoke-sessions")
+            open_group("SyntheticPF06Renamed")
+            a.get_by_role("button", name="明确读取管理审计", exact=True).click()
+            a.get_by_role("region", name="组内管理审计", exact=True).wait_for()
+            for action in ("admin.group.rename", "admin.role.it_operator.grant",
+                           "admin.role.it_operator.revoke", "admin.sessions.revoke"):
+                require(a.get_by_text(action, exact=True).count() == 1, "pf06_ui_audit_action")
+            # A separate real detail read precedes the actual UI revoke.
+            a.get_by_role("button", name="查看SyntheticBrowserA-2的详情", exact=True).click()
+            a.get_by_role("button", name="准备撤销设备证书", exact=True).click()
+            with a.expect_response(lambda r: r.request.method == "POST" and
+                                   urlsplit(r.url).path.endswith("/revoke")) as revoked:
+                a.get_by_role("button", name="确认执行", exact=True).click()
+            require(revoked.value.status == 204, "pf06_device_revoke_204")
+            a.locator('[data-local-owner-state="ready"]').wait_for()
+            private_synthetic_pg_sql(db_container, """
+DO $pf06_assert$
+DECLARE grp uuid; target uuid; dev uuid;
+BEGIN
+    SELECT id INTO STRICT grp FROM device_groups WHERE name='SyntheticPF06Renamed';
+    SELECT id INTO STRICT target FROM users WHERE normalized_login='synthetic-pf06-member'
+      AND session_version=1;
+    SELECT id INTO STRICT dev FROM devices WHERE device_label='SyntheticBrowserA-2'
+      AND enrollment_state='revoked' AND revoked_at IS NOT NULL;
+    IF (SELECT count(*) FROM admin_access_log WHERE device_group_id=grp
+         AND action IN ('admin.group.rename','admin.role.it_operator.grant',
+         'admin.role.it_operator.revoke','admin.sessions.revoke') AND outcome='allowed') <> 4
+       OR NOT EXISTS (SELECT 1 FROM admin_access_log WHERE device_group_id=grp
+           AND action='admin.audit.read' AND outcome='allowed')
+       OR (SELECT count(*) FROM admin_access_log WHERE resource_id=dev
+         AND action='device.revoke' AND outcome='allowed') <> 1
+       OR (SELECT count(*) FROM user_role_scopes WHERE user_id=target AND device_group_id=grp) <> 1
+       OR NOT EXISTS (SELECT 1 FROM user_role_scopes s JOIN roles r ON r.id=s.role_id
+          WHERE s.user_id=target AND s.device_group_id=grp AND r.code='security_auditor')
+    THEN RAISE EXCEPTION 'PF06 synthetic committed state mismatch'; END IF;
+END
+$pf06_assert$;
+""")
+            print("PF-06 SYNTHETIC MANAGEMENT PASS: real UI rename, role grant/revoke, "
+                  "session rotation, audited read, device revoke and exact committed PG18 state.")
 
         stage = "offline"
         contexts[0].set_offline(True)
