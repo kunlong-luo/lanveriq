@@ -497,7 +497,18 @@ class SyntheticChromiumGateTest(unittest.TestCase):
         overview = (ROOT / "apps/web/src/lib/staged-console-overview.ts"
                     ).read_text(encoding="utf-8")
         self.assertIn("overview.total < visible", overview)
-        self.assertIn("return overview.total === visible", overview)
+        # PF-05: the initial complete page must match the total, whereas a
+        # later page is only a suffix of the already authorized directory.
+        # Preserve the strict first-page and has-more checks.
+        self.assertIn("afterCursor=false", overview)
+        self.assertIn("if (directory.hasMore) return overview.total > visible", overview)
+        self.assertIn("return afterCursor || overview.total === visible", overview)
+        self.assertIn("row.groupId===b.rows[i].groupId", overview)
+        self.assertIn("row.id===b.rows[i].id", overview)
+        overview_tests = (ROOT / "apps/web/src/lib/staged-console-overview.test.ts"
+                          ).read_text(encoding="utf-8")
+        self.assertIn("expect(isConsistentScopedDirectoryPage(page,overview)).toBe(false)", overview_tests)
+        self.assertIn("expect(isConsistentScopedDirectoryPage(page,overview,true)).toBe(true)", overview_tests)
         self.assertIn("document.addEventListener('visibilitychange'", candidate)
         self.assertIn("window.addEventListener('pagehide'", candidate)
         self.assertIn("client.clear();", candidate)
