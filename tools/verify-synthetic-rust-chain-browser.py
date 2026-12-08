@@ -285,7 +285,12 @@ def verify_pf05_committed_heartbeat(root_arg):
             "pf05_commit_existing_telemetry")
     def receipt():
         return json.loads(sql(
-            """SELECT json_build_object('time',to_char(h.received_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),"""
+            """SELECT json_build_object('time',to_char(h.received_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),"""
+            # Directory's native query casts epoch seconds to BIGINT (PG
+            # rounds, not truncates); Java maps with Instant.ofEpochSecond.
+            # Compare the exact same server projection, separately retaining
+            # full PG microseconds for durability and replay assertions.
+            """'display_time',to_char(to_timestamp(CAST(EXTRACT(EPOCH FROM h.received_at) AS BIGINT)) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),"""
             "'count',(SELECT count(*) FROM device_heartbeat_request_ids r WHERE r.device_id=h.device_id)) "
             f"FROM device_heartbeat_latest h WHERE h.device_id='{DEVICE}';"))
     before = receipt()
@@ -344,8 +349,20 @@ def verify_pf05_committed_heartbeat(root_arg):
             context.route(outside, deny)
             page = context.new_page()
             page.on("websocket", observe)
+            list_responses = []
+            page.on("response", lambda r: list_responses.append(r)
+                    if r.url.endswith("/api/v1/devices?limit=10") else None)
             page.on("request", lambda r: events.append("REST_LIST")
                     if r.url.endswith("/api/v1/devices?limit=10") else None)
+            def verify_projection(expected):
+                require(len(list_responses)>=2 and list_responses[-1].status==200,
+                        "pf05_commit_authorized_list_response")
+                items=list_responses[-1].json()["items"]
+                require(len(items)==1 and items[0]["device_id"]==DEVICE,
+                        "pf05_commit_exact_scope")
+                received=datetime.fromisoformat(items[0]["heartbeat_received_at"].replace("Z","+00:00"))
+                require(received.isoformat(timespec="milliseconds").replace("+00:00","Z")==expected["display_time"],
+                        "pf05_commit_exact_rest_projection")
             page.goto(ORIGIN+"/synthetic-rust-chain",wait_until="domcontentloaded",timeout=30000)
             page.locator("main[data-candidate-status='signed_out']").wait_for(timeout=30000)
             page.locator("#candidate-username").fill("synthetic-owner")
@@ -357,10 +374,15 @@ def verify_pf05_committed_heartbeat(root_arg):
             feed = page.locator("[data-monitoring-feed='synchronized']")
             feed.wait_for(timeout=30000)
             row = page.locator(".device-table tbody tr")
-            require(row.count()==1 and row.get_by_text(before["time"],exact=True).count()==1,
+            verify_projection(before)
+            require(row.count()==1 and row.get_by_text(before["display_time"],exact=True).count()==1,
                     "pf05_commit_initial_receipt_dom")
             require(receipt()==before and "COMMITTED" not in events,
                     "pf05_commit_stable_baseline")
+            # Guarantee a distinct projected second without mutating DB
+            # time or including this deliberate wait in the latency sample.
+            page.wait_for_timeout(1100)
+            baseline_responses=len(list_responses)
             start = time.monotonic()
             status, content = submit()
             require(status=="200", "pf05_commit_exact_ack_status")
@@ -370,14 +392,17 @@ def verify_pf05_committed_heartbeat(root_arg):
                     "pf05_commit_exact_ack")
             after = receipt()
             require(after["count"]==before["count"]+1 and after["time"]>before["time"]
+                    and after["display_time"]>before["display_time"]
                     and json.loads(sql(projection))==payload and sql(
                         f"SELECT count(*) FROM device_heartbeat_request_ids WHERE device_id='{DEVICE}' "
                         f"AND request_id='{request_id}';")=="1", "pf05_commit_exact_pg18_receipt")
-            row.get_by_text(after["time"],exact=True).wait_for(timeout=10000)
+            row.get_by_text(after["display_time"],exact=True).wait_for(timeout=10000)
             feed.wait_for(timeout=10000)
-            require("COMMITTED" in events and "REST_LIST" in events[events.index("COMMITTED")+1:],
+            require("COMMITTED" in events and "REST_LIST" in events[events.index("COMMITTED")+1:]
+                    and len(list_responses)>baseline_responses,
                     "pf05_commit_hint_then_rest")
-            require(row.count()==1 and row.get_by_text(before["time"],exact=True).count()==0,
+            verify_projection(after)
+            require(row.count()==1 and row.get_by_text(before["display_time"],exact=True).count()==0,
                     "pf05_commit_new_authoritative_dom")
             # A single synthetic sample, not a p95/p99 or production SLO.
             print("PF05_COMMIT_TO_DOM_SAMPLE_MS=" + str(round((time.monotonic()-start)*1000)),
