@@ -266,6 +266,134 @@ class PostgreSqlAdminAuditAtomicityIT {
     }
 
     @Test
+    @org.junit.jupiter.api.Timeout(90)
+    void managementStatementBudgetAndScopedAuditIndexExperiment() {
+        var owner = firstOwner();
+        UUID other = insertGroup();
+        UUID target = insertSyntheticUser();
+        assign(target, owner.groupId(), "it_operator");
+        authenticate(owner.userId(), 0);
+        inTransaction(() -> {
+            assertEquals(100, manager.createNativeQuery("""
+                    INSERT INTO admin_access_log(principal_id,resource_id,device_group_id,action,outcome)
+                    SELECT :actor,:group,:group,'synthetic.performance','allowed'
+                    FROM generate_series(1,100)
+                    """).setParameter("actor", owner.userId()).setParameter("group", owner.groupId()).executeUpdate());
+            assertEquals(10000, manager.createNativeQuery("""
+                    INSERT INTO admin_access_log(principal_id,resource_id,device_group_id,action,outcome)
+                    SELECT :actor,:group,:group,'synthetic.performance','allowed'
+                    FROM generate_series(1,10000)
+                    """).setParameter("actor", owner.userId()).setParameter("group", other).executeUpdate());
+            manager.createNativeQuery("ANALYZE admin_access_log").executeUpdate();
+        });
+
+        // Counts are service-level only, not the HTTP/session filter chain.
+        var statistics = manager.getEntityManagerFactory()
+                .unwrap(org.hibernate.SessionFactory.class).getStatistics();
+        boolean wasEnabled = statistics.isStatisticsEnabled();
+        try {
+            statistics.setStatisticsEnabled(true);
+            for (int limit : new int[]{1, 10, 50}) {
+                long before = statistics.getPrepareStatementCount();
+                assertEquals(List.of(owner.groupId()), management.groups(null, limit).items()
+                        .stream().map(AdminManagementService.Group::id).toList());
+                long groupStatements = statistics.getPrepareStatementCount() - before;
+                assertEquals(1L, groupStatements);
+
+                before = statistics.getPrepareStatementCount();
+                var members = management.members(owner.groupId(), null, limit);
+                long memberStatements = statistics.getPrepareStatementCount() - before;
+                assertEquals(Math.min(2, limit), members.items().size());
+                assertEquals(1L, memberStatements);
+
+                before = statistics.getPrepareStatementCount();
+                var audit = management.audit(owner.groupId(), null, limit);
+                long auditStatements = statistics.getPrepareStatementCount() - before;
+                assertEquals(limit, audit.items().size());
+                assertTrue(audit.items().stream().allMatch(row -> owner.groupId().equals(row.resourceId())));
+                assertEquals(6L, auditStatements, "scope, user/group locks, recheck, read, audit insert");
+                System.out.printf(java.util.Locale.ROOT,
+                        "PF06_QUERY_BUDGET limit=%d groups=%d members=%d audited_read=%d%n",
+                        limit, groupStatements, memberStatements, auditStatements);
+            }
+        } finally {
+            statistics.setStatisticsEnabled(wasEnabled);
+        }
+        assertEquals(3L, auditCount("admin.audit.read"));
+
+        // Compare the exact projection/filter/order of the read substatement,
+        // NOT a faster unaudited alternative service. Same rows, same transaction,
+        // no concurrent writes and no durable index or application migration.
+        transaction().executeWithoutResult(status -> {
+            var first = auditProjection(owner.groupId(), null);
+            assertEquals(50, first.size());
+            UUID cursor = (UUID) ((Object[]) first.getLast())[0];
+            var next = auditProjection(owner.groupId(), cursor);
+            assertEquals(50, next.size());
+            runAuditIndexSample("existing", owner.groupId(), null, first);
+            runAuditIndexSample("existing", owner.groupId(), cursor, next);
+            manager.createNativeQuery("""
+                    CREATE INDEX synthetic_pf06_audit_group_id_idx
+                    ON admin_access_log(device_group_id, id DESC)
+                    """).executeUpdate();
+            runAuditIndexSample("candidate", owner.groupId(), null, first);
+            runAuditIndexSample("candidate", owner.groupId(), cursor, next);
+            status.setRollbackOnly();
+        });
+        assertEquals(null, manager.createNativeQuery("""
+                SELECT CAST(to_regclass('synthetic_pf06_audit_group_id_idx') AS text)
+                """).getSingleResult());
+        assertEquals(3L, auditCount("admin.audit.read"));
+    }
+
+    private static final String AUDIT_PROJECTION = """
+            SELECT id,principal_id,resource_id,action,outcome,
+                to_char(recorded_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+            FROM admin_access_log WHERE device_group_id=:group
+                AND (CAST(:before AS uuid) IS NULL OR id<:before)
+            ORDER BY id DESC LIMIT :fetch
+            """;
+
+    private List<?> auditProjection(UUID group, UUID before) {
+        return manager.createNativeQuery(AUDIT_PROJECTION).setParameter("group", group)
+                .setParameter("before", before).setParameter("fetch", 50).getResultList();
+    }
+
+    private void runAuditIndexSample(String variant, UUID group, UUID cursor, List<?> expected) {
+        var expectedRows = expected.stream().map(row -> java.util.Arrays.asList((Object[]) row)).toList();
+        var plan = manager.createNativeQuery("EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) " + AUDIT_PROJECTION)
+                .setParameter("group", group).setParameter("before", cursor)
+                .setParameter("fetch", 50).getResultList();
+        boolean indexUsed = plan.stream().anyMatch(line -> String.valueOf(line)
+                .contains("synthetic_pf06_audit_group_id_idx"));
+        // Output only bounded numeric/boolean summary, not raw SQL, IDs or plan text.
+        long removed = 0;
+        for (Object line : plan) {
+            var match = java.util.regex.Pattern.compile("Rows Removed by Filter: ([0-9]+)")
+                    .matcher(String.valueOf(line));
+            if (match.find()) removed += Long.parseLong(match.group(1));
+        }
+        System.out.printf(java.util.Locale.ROOT,
+                "PF06_AUDIT_PLAN variant=%s page=%s candidate_index=%s rows_removed=%d%n",
+                variant, cursor == null ? "first" : "next", indexUsed, removed);
+        for (int round = 1; round <= 3; round++) {
+            for (int i = 0; i < 5; i++) auditProjection(group, cursor);
+            long[] elapsed = new long[30];
+            for (int i = 0; i < elapsed.length; i++) {
+                long start = System.nanoTime();
+                var actual = auditProjection(group, cursor);
+                elapsed[i] = System.nanoTime() - start;
+                assertEquals(expectedRows, actual.stream().map(row -> java.util.Arrays.asList((Object[]) row)).toList());
+            }
+            java.util.Arrays.sort(elapsed);
+            System.out.printf(java.util.Locale.ROOT,
+                    "PF06_AUDIT_SQL variant=%s page=%s round=%d n=30 p50_us=%.3f p95_us=%.3f p99_us=%.3f%n",
+                    variant, cursor == null ? "first" : "next", round,
+                    elapsed[14] / 1000.0, elapsed[28] / 1000.0, elapsed[29] / 1000.0);
+        }
+    }
+
+    @Test
     void memberOffboardingIsScopedAndAtomicWithoutGlobalAccountMutation() {
         var owner = firstOwner();
         UUID target = insertSyntheticUser();

@@ -177,3 +177,13 @@ Median of the three round P95s (not pooled): first 11.3, next 6.6, detail 6.9, o
 | audited read | 13.1/15.4/15.5 | 11.4/12.5/13.1 | 11.8/14.8/16.1 |
 
 Median of per-round P95s 10.5/10.8/14.8ms, worst P95 15.4ms, worst P99 26.1ms; under 200ms bounded warm target, not a controlled comparison, representative concurrent/sustained load, heartbeat, resource or SQL plan result. Existing 0.5/2 API partial credit already covers bounded warm authorized HTTP; no duplicate points. New benchmark runs only when existing affected CI runs; do not re-run completed milestones solely for score.
+
+**2026-12-08 PF-06 second actual HTTP baseline:** b9dd1583, [Owner HTTPS #48017360172](https://github.com/kunlong-luo/lanveriq/actions/runs/48017360172), native job147309575308 SUCCESS. Another 270 measured +45 warmups, zero errors, same small fixture/method on different hosted runner. p50/p95/p99 ms, n=30 per cell:
+
+| Endpoint | Round 1 | Round 2 | Round 3 |
+| --- | --- | --- | --- |
+| groups | 8.2/10.6/11.1 | 5.8/7.1/7.5 | 5.7/9.6/24.8 |
+| members | 6.5/8.1/8.4 | 5.8/7.1/7.6 | 5.2/6.1/7.4 |
+| audited read | 9.5/223.5/423.3 | 8.1/10.0/11.9 | 8.1/9.9/10.7 |
+
+Median-of-round-P95 9.6/7.1/10.0ms; audit round 1 exceeds 200ms target. Across two executions 540+90 samples, no errors; retain all tails, no controlled speedup or attribution to DB/lock/runner. Performance score unchanged. Candidate PG18 service query-budget test at limits 1/10/50 (1/1/6 statements, including audit write), same-transaction index experiment for exact audit read substatement, 100 visible and 10000 other-group seed audit rows plus bootstrap/read audit. First/next page, existing vs temporary (device_group_id,id DESC), 3 rounds of 30 timed +5 warmups per case (360+60). EXPLAIN ANALYZE BUFFERS filtered row count/index choice, identical result rows, rollback index DDL and verify absence. NOT RUN; not whole service/HTTP latency, write overhead, concurrent load or production migration proof. Fixed ordering may favor warmed candidate; do not claim causal performance change without repeat/controls. No production index change approved.
