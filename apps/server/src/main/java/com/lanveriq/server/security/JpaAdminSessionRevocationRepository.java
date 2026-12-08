@@ -24,7 +24,7 @@ class JpaAdminSessionRevocationRepository implements AdminSessionRevocationRepos
     }
 
     @Override
-    public long rotateAllSessions(UUID authenticatedOwnerId, UUID targetUserId, UUID deviceGroupId) {
+    public long rotateAllSessions(UUID authenticatedOwnerId, UUID targetUserId, UUID deviceGroupId, long issuerEpoch) {
         Objects.requireNonNull(authenticatedOwnerId);
         Objects.requireNonNull(targetUserId);
         Objects.requireNonNull(deviceGroupId);
@@ -35,10 +35,20 @@ class JpaAdminSessionRevocationRepository implements AdminSessionRevocationRepos
         List<?> lockedUsers = entityManager.createNativeQuery("""
                 SELECT u.id FROM users AS u
                 WHERE u.id IN (:issuer_id,:target_id)
+                  AND EXISTS (
+                    SELECT 1 FROM users i JOIN user_role_scopes s ON s.user_id=i.id
+                    JOIN roles r ON r.id=s.role_id
+                    WHERE i.id=:issuer_id AND i.disabled_at IS NULL
+                      AND i.session_version=:issuer_epoch AND s.device_group_id=:group_id
+                      AND r.code='owner_security_admin')
+                  AND EXISTS (SELECT 1 FROM user_role_scopes s
+                    WHERE s.user_id=:target_id AND s.device_group_id=:group_id)
                 ORDER BY u.id FOR UPDATE OF u
                 """)
                 .setParameter("issuer_id", authenticatedOwnerId)
                 .setParameter("target_id", targetUserId)
+                .setParameter("group_id", deviceGroupId)
+                .setParameter("issuer_epoch", issuerEpoch)
                 .getResultList();
         if (lockedUsers.size() != (authenticatedOwnerId.equals(targetUserId) ? 1 : 2)) {
             throw denied();
@@ -51,6 +61,7 @@ class JpaAdminSessionRevocationRepository implements AdminSessionRevocationRepos
                 JOIN roles AS r ON r.id=issuer_scope.role_id
                 JOIN user_role_scopes AS target_scope ON target_scope.user_id=:target_id
                 WHERE issuer.id=:issuer_id AND issuer.disabled_at IS NULL
+                  AND issuer.session_version=:issuer_epoch
                   AND issuer_scope.device_group_id=:group_id
                   AND target_scope.device_group_id=:group_id
                   AND r.code='owner_security_admin'
@@ -59,6 +70,7 @@ class JpaAdminSessionRevocationRepository implements AdminSessionRevocationRepos
                 .setParameter("issuer_id", authenticatedOwnerId)
                 .setParameter("target_id", targetUserId)
                 .setParameter("group_id", deviceGroupId)
+                .setParameter("issuer_epoch", issuerEpoch)
                 .getResultList();
         if (grants.isEmpty()) {
             throw denied();
@@ -75,6 +87,10 @@ class JpaAdminSessionRevocationRepository implements AdminSessionRevocationRepos
                    SET session_version = target.session_version + 1
                  WHERE target.id = :target_id
                    AND target.session_version < 9223372036854775807
+                   AND NOT EXISTS (SELECT 1 FROM enrollment_tokens
+                       WHERE group_id=:group_id AND development_approval_id IS NOT NULL)
+                   AND NOT EXISTS (SELECT 1 FROM devices
+                       WHERE group_id=:group_id AND development_pair_approval_id IS NOT NULL)
                    AND EXISTS (
                        SELECT 1 FROM user_role_scopes AS assigned
                         WHERE assigned.user_id = target.id
@@ -91,6 +107,7 @@ class JpaAdminSessionRevocationRepository implements AdminSessionRevocationRepos
                        JOIN roles AS r ON r.id = s.role_id
                        WHERE issuer.id = :issuer_id
                          AND issuer.disabled_at IS NULL
+                         AND issuer.session_version=:issuer_epoch
                          AND s.device_group_id = :group_id
                          AND r.code = 'owner_security_admin'
                    )
@@ -99,6 +116,7 @@ class JpaAdminSessionRevocationRepository implements AdminSessionRevocationRepos
                 .setParameter("target_id", targetUserId)
                 .setParameter("issuer_id", authenticatedOwnerId)
                 .setParameter("group_id", deviceGroupId)
+                .setParameter("issuer_epoch", issuerEpoch)
                 .getResultList();
 
         if (updated.size() != 1) {

@@ -449,12 +449,12 @@ class PostgreSqlAdminAuditAtomicityIT {
         assertRepositoryInvariantRejected("Session revocation audit was not persisted",
                 () -> transaction().executeWithoutResult(
                 ignored -> sessions.rotateAllSessions(
-                        owner.userId(), target, owner.groupId())));
+                        owner.userId(), target, owner.groupId(), 0L)));
         assertEquals(0L, sessionVersion(target));
         assertEquals(0L, auditCount("admin.sessions.revoke"));
         removeSuppression();
         long next = transaction().execute(ignored -> sessions.rotateAllSessions(
-                owner.userId(), target, owner.groupId()));
+                owner.userId(), target, owner.groupId(), 0L));
         assertEquals(1L, next);
         assertEquals(1L, sessionVersion(target));
         assertEquals(1L, auditCount("admin.sessions.revoke"));
@@ -468,7 +468,7 @@ class PostgreSqlAdminAuditAtomicityIT {
         assign(target, unrelated, "it_operator");
         assertThrows(AccessDeniedException.class, () -> transaction().executeWithoutResult(
                 ignored -> sessions.rotateAllSessions(
-                        owner.userId(), target, owner.groupId())));
+                        owner.userId(), target, owner.groupId(), 0L)));
         assertEquals(0L, sessionVersion(target));
         // Isolate the disabled-issuer check from the multi-group denial.
         inTransaction(() -> assertEquals(1, manager.createNativeQuery("""
@@ -481,7 +481,7 @@ class PostgreSqlAdminAuditAtomicityIT {
                 """).setParameter("owner", owner.userId()).executeUpdate());
         assertThrows(AccessDeniedException.class, () -> transaction().executeWithoutResult(
                 ignored -> sessions.rotateAllSessions(
-                        owner.userId(), target, owner.groupId())));
+                        owner.userId(), target, owner.groupId(), 0L)));
         assertEquals(0L, sessionVersion(target));
         assertEquals(0L, auditCount("admin.sessions.revoke"));
     }
@@ -497,7 +497,7 @@ class PostgreSqlAdminAuditAtomicityIT {
 
         assertThrows(AccessDeniedException.class, () -> transaction().executeWithoutResult(
                 ignored -> sessions.rotateAllSessions(
-                        owner.userId(), target, owner.groupId())));
+                        owner.userId(), target, owner.groupId(), 0L)));
         assertEquals(0L, sessionVersion(target));
         assertEquals(0L, auditCount("admin.sessions.revoke"));
 
@@ -506,7 +506,7 @@ class PostgreSqlAdminAuditAtomicityIT {
         assign(owner.userId(), otherGroup, "owner_security_admin");
         assertThrows(AccessDeniedException.class, () -> transaction().executeWithoutResult(
                 ignored -> sessions.rotateAllSessions(
-                        owner.userId(), target, owner.groupId())));
+                        owner.userId(), target, owner.groupId(), 0L)));
         assertEquals(0L, sessionVersion(target));
         assertEquals(0L, auditCount("admin.sessions.revoke"));
 
@@ -515,9 +515,63 @@ class PostgreSqlAdminAuditAtomicityIT {
                 """).setParameter("target", target).setParameter("group", otherGroup)
                 .executeUpdate()));
         long next = transaction().execute(ignored ->
-                sessions.rotateAllSessions(owner.userId(), target, owner.groupId()));
+                sessions.rotateAllSessions(owner.userId(), target, owner.groupId(), 0L));
         assertEquals(1L, next);
         assertEquals(1L, sessionVersion(target));
+        assertEquals(1L, auditCount("admin.sessions.revoke"));
+    }
+
+    @Test
+    void sessionRevocationRejectsRotatedIssuerAfterActualIssuerLockWait() throws Exception {
+        var owner = firstOwner();
+        UUID target = insertSyntheticUser();
+        assign(target, owner.groupId(), "it_operator");
+        var locked = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var holder = pool.submit(() -> inTransaction(() -> {
+                manager.createNativeQuery("SELECT id FROM users WHERE id=:actor FOR UPDATE")
+                        .setParameter("actor", owner.userId()).getSingleResult();
+                locked.countDown();
+                try {
+                    if (!release.await(25, TimeUnit.SECONDS))
+                        throw new IllegalStateException("Synthetic owner lock expired");
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(error);
+                }
+                assertEquals(1, manager.createNativeQuery("""
+                        UPDATE users SET session_version=session_version+1 WHERE id=:actor
+                        """).setParameter("actor", owner.userId()).executeUpdate());
+            }));
+            try {
+                assertTrue(locked.await(15, TimeUnit.SECONDS));
+                var worker = pool.submit(() -> assertThrows(AccessDeniedException.class, () ->
+                        inTransaction(() -> sessions.rotateAllSessions(owner.userId(), target, owner.groupId(), 0L))));
+                boolean waiting = false;
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+                while (System.nanoTime() < deadline) {
+                    long waits = ((Number) manager.createNativeQuery("""
+                            SELECT COUNT(*) FROM pg_stat_activity WHERE datname=current_database()
+                              AND wait_event_type='Lock' AND query LIKE '%ORDER BY u.id FOR UPDATE OF u%'
+                            """).getSingleResult()).longValue();
+                    if (waits > 0) { waiting = true; break; }
+                    Thread.sleep(50);
+                }
+                assertTrue(waiting, "Must observe actual PostgreSQL issuer lock wait");
+                release.countDown();
+                holder.get(25, TimeUnit.SECONDS);
+                worker.get(25, TimeUnit.SECONDS);
+            } finally {
+                release.countDown();
+            }
+        }
+        assertEquals(1L, sessionVersion(owner.userId()));
+        assertEquals(0L, sessionVersion(target));
+        assertEquals(0L, auditCount("admin.sessions.revoke"));
+        long next = transaction().execute(ignored ->
+                sessions.rotateAllSessions(owner.userId(), target, owner.groupId(), 1L));
+        assertEquals(1L, next);
         assertEquals(1L, auditCount("admin.sessions.revoke"));
     }
 
@@ -527,9 +581,9 @@ class PostgreSqlAdminAuditAtomicityIT {
         UUID target = insertSyntheticUser();
         assign(target, owner.groupId(), "it_operator");
         long first = transaction().execute(ignored ->
-                sessions.rotateAllSessions(owner.userId(), target, owner.groupId()));
+                sessions.rotateAllSessions(owner.userId(), target, owner.groupId(), 0L));
         long second = transaction().execute(ignored ->
-                sessions.rotateAllSessions(owner.userId(), target, owner.groupId()));
+                sessions.rotateAllSessions(owner.userId(), target, owner.groupId(), 0L));
         assertEquals(1L, first);
         assertEquals(2L, second);
         assertEquals(2L, sessionVersion(target));
@@ -567,7 +621,7 @@ class PostgreSqlAdminAuditAtomicityIT {
                     workerStarted.countDown();
                     return assertThrows(AccessDeniedException.class, () ->
                             inTransaction(() -> sessions.rotateAllSessions(
-                                    owner.userId(), target, owner.groupId())));
+                                    owner.userId(), target, owner.groupId(), 0L)));
                 });
                 assertTrue(workerStarted.await(15, TimeUnit.SECONDS));
 

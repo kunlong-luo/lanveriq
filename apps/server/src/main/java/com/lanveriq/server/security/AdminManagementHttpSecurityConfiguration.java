@@ -36,7 +36,8 @@ public class AdminManagementHttpSecurityConfiguration {
                 .securityMatcher("/api/v1/admin/groups", "/api/v1/admin/groups/*/members",
                         "/api/v1/admin/groups/*/audit",
                         "/api/v1/admin/groups/*/members/*/roles/*/*",
-                        "/api/v1/admin/groups/*/rename")
+                        "/api/v1/admin/groups/*/rename",
+                        "/api/v1/admin/groups/*/members/*/revoke-sessions")
                 .addFilterBefore(new ConsoleRequestGuardFilter(origin), CsrfFilter.class)
                 .addFilterAfter(new ConsoleSessionRevalidationFilter(accounts), SecurityContextHolderFilter.class)
                 .authorizeHttpRequests(auth -> {
@@ -46,10 +47,13 @@ public class AdminManagementHttpSecurityConfiguration {
                                 "/api/v1/admin/groups/*/members", "/api/v1/admin/groups/*/audit").authenticated()
                             .requestMatchers(HttpMethod.POST,
                                 "/api/v1/admin/groups/*/members/*/roles/*/*",
-                                "/api/v1/admin/groups/*/rename").authenticated();
+                                "/api/v1/admin/groups/*/rename",
+                                "/api/v1/admin/groups/*/members/*/revoke-sessions").authenticated();
                     }
                     auth.anyRequest().denyAll();
                 })
+                .addFilterAfter(new ConsoleSessionRevocationRateFilter(),
+                        org.springframework.security.web.access.intercept.AuthorizationFilter.class)
                 .csrf(csrf -> csrf.csrfTokenRepository(new HttpSessionCsrfTokenRepository()))
                 .requestCache(cache -> cache.requestCache(new NullRequestCache()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))

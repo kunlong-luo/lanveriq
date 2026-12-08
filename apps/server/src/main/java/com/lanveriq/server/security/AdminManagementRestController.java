@@ -28,9 +28,11 @@ import org.springframework.web.bind.annotation.RestController;
 @io.swagger.v3.oas.annotations.security.SecurityRequirement(name = "consoleSession")
 public class AdminManagementRestController {
     private final AdminManagementService management;
+    private final AdminSessionRevocationService sessions;
 
-    AdminManagementRestController(AdminManagementService management) {
+    AdminManagementRestController(AdminManagementService management, AdminSessionRevocationService sessions) {
         this.management = management;
+        this.sessions = sessions;
     }
 
     @GetMapping("/api/v1/admin/groups")
@@ -94,6 +96,20 @@ public class AdminManagementRestController {
             throw new IllegalArgumentException("Invalid group name");
         }
         management.renameGroup(group, revisions.getFirst(), name);
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
+    @PostMapping("/api/v1/admin/groups/{group}/members/{target}/revoke-sessions")
+    ResponseEntity<Void> revokeSessions(@PathVariable("group") UUID group,
+            @PathVariable("target") UUID target, HttpServletRequest request) throws IOException {
+        requireHttps(request);
+        if (!exact(request, "X-Lanveriq-Confirm-Sessions", group + "/" + target)
+                || request.getQueryString() != null || request.getContentLengthLong() > 0
+                || request.getHeader("Transfer-Encoding") != null || request.getInputStream().read() != -1)
+            throw new IllegalArgumentException("Invalid session revocation confirmation");
+        sessions.revokeAll(target, group);
+        // Never expose the account epoch. This is an explicit non-idempotent
+        // action; the client must not automatically retry an ambiguous result.
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 

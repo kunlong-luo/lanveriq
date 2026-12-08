@@ -85,6 +85,7 @@ class ConsoleSessionBrowserFlowWebMvcTest {
     @MockitoBean private DeviceDirectoryService directory;
     @MockitoBean private DeviceRevocationService revocation;
     @MockitoBean private AdminManagementService management;
+    @MockitoBean private AdminSessionRevocationService sessionRevocation;
 
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder consoleGet(String path) {
         return get(path)
@@ -407,6 +408,44 @@ class ConsoleSessionBrowserFlowWebMvcTest {
                         .header(confirm, target.toString()))
                 .andExpect(status().isUnauthorized());
         verify(revocation, Mockito.times(3)).revoke(target);
+    }
+
+    @Test
+    void sessionRevocationRequiresExplicitConfirmationCsrfAndBoundedRate() throws Exception {
+        configureSyntheticLogin(0);
+        var state = bootstrap();
+        login(state);
+        var current = csrf(state.session());
+        UUID group = UUID.randomUUID(), target = UUID.randomUUID();
+        String path = "/api/v1/admin/groups/" + group + "/members/" + target + "/revoke-sessions";
+        String confirm = group + "/" + target;
+        mvc.perform(post(path).session(current.session()).secure(true)
+                        .header("Host", "console.lanveriq.internal")
+                        .header("Origin", "https://console.lanveriq.internal")
+                        .header("X-Lanveriq-Confirm-Sessions", confirm))
+                .andExpect(status().isForbidden());
+        mvc.perform(consolePost(path, current.session(), current.token()).secure(true)
+                        .header("Origin", "https://evil.example")
+                        .header("X-Lanveriq-Confirm-Sessions", confirm))
+                .andExpect(status().isForbidden());
+        mvc.perform(consolePost(path, current.session(), current.token()).secure(true))
+                .andExpect(status().isBadRequest());
+        mvc.perform(consolePost(path, current.session(), current.token()).secure(true)
+                        .header("X-Lanveriq-Confirm-Sessions", confirm, confirm))
+                .andExpect(status().isBadRequest());
+        Mockito.verifyNoInteractions(sessionRevocation);
+        when(sessionRevocation.revokeAll(target, group)).thenReturn(1L);
+        for (int i = 0; i < 10; i++) {
+            mvc.perform(consolePost(path, current.session(), current.token()).secure(true)
+                            .header("X-Lanveriq-Confirm-Sessions", confirm))
+                    .andExpect(status().isNoContent())
+                    .andExpect(header().string("Cache-Control", "no-store"));
+        }
+        mvc.perform(consolePost(path, current.session(), current.token()).secure(true)
+                        .header("X-Lanveriq-Confirm-Sessions", confirm))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "60"));
+        verify(sessionRevocation, Mockito.times(10)).revokeAll(target, group);
     }
 
     @Test

@@ -46,10 +46,10 @@ class AdminSessionRevocationServiceTest {
         var principal = new AdminPrincipal(issuer, "owner", "redacted", true, 4);
         SecurityContextHolder.getContext().setAuthentication(
                 UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of()));
-        when(repo.rotateAllSessions(issuer, target, group)).thenReturn(5L);
+        when(repo.rotateAllSessions(issuer, target, group, 4L)).thenReturn(5L);
 
         assertEquals(5L, service.revokeAll(target, group));
 
-        verify(repo).rotateAllSessions(issuer, target, group);
+        verify(repo).rotateAllSessions(issuer, target, group, 4L);
     }
 }

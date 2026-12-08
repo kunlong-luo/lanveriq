@@ -49,7 +49,7 @@ class JpaAdminSessionRevocationRepositoryTest {
 
         long rotate() {
             return new JpaAdminSessionRevocationRepository(em)
-                    .rotateAllSessions(issuer, target, group);
+                    .rotateAllSessions(issuer, target, group, 4L);
         }
     }
 
@@ -62,7 +62,13 @@ class JpaAdminSessionRevocationRepositoryTest {
         verify(fixture.em, Mockito.times(4)).createNativeQuery(capturedSql.capture());
         var statements = capturedSql.getAllValues();
         assertTrue(statements.get(0).contains("ORDER BY u.id FOR UPDATE OF u"));
+        assertTrue(statements.get(0).contains("i.session_version=:issuer_epoch"));
         assertTrue(statements.get(1).contains("issuer.disabled_at IS NULL"));
+        assertTrue(statements.get(1).contains("issuer.session_version=:issuer_epoch"));
+        assertTrue(statements.get(2).contains("issuer.session_version=:issuer_epoch"));
+        verify(fixture.userLocks).setParameter("issuer_epoch", 4L);
+        verify(fixture.currentGrants).setParameter("issuer_epoch", 4L);
+        verify(fixture.update).setParameter("issuer_epoch", 4L);
         assertTrue(statements.get(1).contains("owner_security_admin"));
         assertTrue(statements.get(1).contains("issuer_scope.device_group_id=:group_id"));
         assertTrue(statements.get(1).contains("target_scope.device_group_id=:group_id"));
@@ -127,7 +133,7 @@ class JpaAdminSessionRevocationRepositoryTest {
         var fixture = new Fixture();
         when(fixture.userLocks.getResultList()).thenReturn(List.of(fixture.issuer));
         assertEquals(7L, new JpaAdminSessionRevocationRepository(fixture.em)
-                .rotateAllSessions(fixture.issuer, fixture.issuer, fixture.group));
+                .rotateAllSessions(fixture.issuer, fixture.issuer, fixture.group, 4L));
         verify(fixture.audit).executeUpdate();
     }
 }

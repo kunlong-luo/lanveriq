@@ -8,8 +8,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * No HTTP route: an approved console handler will obtain the authenticated
- * owner from the server SecurityContext and enforce CSRF/Origin/rate limits.
+ * The gated console handler obtains the authenticated owner and epoch from
+ * the server SecurityContext; the repository rechecks both under lock.
  */
 @Service
 public class AdminSessionRevocationService {
@@ -24,12 +24,14 @@ public class AdminSessionRevocationService {
     public long revokeAll(UUID targetUserId, UUID deviceGroupId) {
         Objects.requireNonNull(targetUserId);
         Objects.requireNonNull(deviceGroupId);
+        if (new UUID(0, 0).equals(targetUserId) || new UUID(0, 0).equals(deviceGroupId))
+            throw new IllegalArgumentException("Invalid session revocation scope");
         var auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated()
                 || !(auth.getPrincipal() instanceof AdminPrincipal principal)
                 || !principal.isEnabled()) {
             throw new AccessDeniedException("Authenticated security administrator required");
         }
-        return repository.rotateAllSessions(principal.userId(), targetUserId, deviceGroupId);
+        return repository.rotateAllSessions(principal.userId(), targetUserId, deviceGroupId, principal.sessionVersion());
     }
 }
