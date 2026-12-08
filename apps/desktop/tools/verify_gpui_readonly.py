@@ -167,6 +167,20 @@ def validate(root=DESKTOP):
     assert (root / "src/broker_client.rs").is_file()
     main = (root / "src/main.rs").read_text()
     assert main.count("icon: Some(candidate_assets::window_icon()),") == 1
+    navigation = main.split("fn navigate_to(", 1)[1].split("fn clear_prepared_handoff(", 1)[0]
+    assert main.count("this.workspace.navigate(destination);") == 1
+    assert main.count("this.navigate_to(destination, window, cx);") == 2
+    for anchor in ("this.local_probe.invalidate()", "this.heartbeat.consent(false)",
+                   "this.heartbeat.stop()", "this.recovery.invalidate()",
+                   "this.clear_prepared_handoff()", "this.pairing_input.take()",
+                   "this.import_input.take()", "this.workspace.navigate(destination)"):
+        assert anchor in navigation
+    guide = main.split('section_title("本机操作指引")', 1)[1].split("if page == Page::Service", 1)[0]
+    assert "Page::LOCAL_WORKFLOW" in guide and "this.navigate_to(destination, window, cx);" in guide
+    for forbidden in (".begin()", "background_spawn", "request_heartbeat_start(",
+                      "prepare_local_enrollment(", "pair_local_enrollment(",
+                      "import_local_reviewed_leaf(", "activate_local_enrollment("):
+        assert forbidden not in guide
     assert 'if ordinary { inspect_local_enrollment_recovery_detailed() } else { (request_recovery_once(), None) }' in main
     clear = main.split("fn clear_ordinary_enrollment(", 1)[1].split("fn start_pairing_input(", 1)[0]
     for anchor in ("self.clear_prepared_handoff()", "self.recovery.invalidate()",

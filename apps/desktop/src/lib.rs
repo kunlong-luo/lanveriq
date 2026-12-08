@@ -32,6 +32,14 @@ impl Page {
         Self::About,
     ];
 
+    /// Navigation-only guidance; no network, credential or service action.
+    pub const LOCAL_WORKFLOW: [(Self, &'static str); 4] = [
+        (Self::Configuration, "workflow-configuration"),
+        (Self::Enrollment, "workflow-enrollment"),
+        (Self::Service, "workflow-service"),
+        (Self::Diagnostics, "workflow-diagnostics"),
+    ];
+
     pub const fn id(self) -> &'static str {
         match self {
             Self::Overview => "overview",
@@ -386,6 +394,23 @@ mod tests {
             assert_eq!(workspace.page(), page);
             assert!(!page.description().is_empty());
         }
+    }
+
+    #[test]
+    fn local_workflow_reuses_destinations_without_installation() {
+        assert_eq!(Page::LOCAL_WORKFLOW.map(|(page, _)| page),
+            [Page::Configuration, Page::Enrollment, Page::Service, Page::Diagnostics]);
+        let mut w = Workspace::default();
+        let ids: HashSet<_> = Page::LOCAL_WORKFLOW.iter().map(|(_, id)| *id).collect();
+        assert_eq!(ids.len(), Page::LOCAL_WORKFLOW.len());
+        for (page, id) in Page::LOCAL_WORKFLOW {
+            assert!(Page::ALL.contains(&page));
+            assert!(id.starts_with("workflow-"));
+            assert!(!Page::ALL.iter().any(|p| p.id() == id));
+            w.navigate(page);
+            assert_eq!(w.page(), page);
+        }
+        assert_eq!(LOCKED_ACTIONS.len(), 10);
     }
 
     #[test]

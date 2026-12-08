@@ -126,6 +126,70 @@ impl Desktop {
         }
     }
 
+    // All navigation uses the same cleanup and authorization-preserving transition.
+    fn navigate_to(&mut self, destination: Page, window: &mut Window, cx: &mut Context<Self>) {
+        let this = self;
+        if this.workspace.page() != destination {
+            // Drop connection evidence when leaving the page; no new request.
+            this.broker_generation = this.broker_generation.wrapping_add(1);
+            this.broker_checking = false;
+            this.broker_status = None;
+            this.plan_status = None;
+            this.local_probe.invalidate();
+            if this.workspace.page() == Page::Service {
+                this.heartbeat.consent(false);
+                if this.heartbeat.stop() && !request_heartbeat_stop() {
+                    this.heartbeat.apply(HeartbeatEvent::Refused);
+                }
+            }
+            this.enrollment_rehearsal.cancel();
+            if this.workspace.page() == Page::Enrollment {
+                this.clear_prepared_handoff();
+                this.recovery.invalidate();
+                if this.ordinary_prepare != PairingState::Unavailable {
+                    this.ordinary_prepare = PairingState::Consumed;
+                }
+                if this.ordinary_import != PairingState::Unavailable {
+                    this.ordinary_import = PairingState::Consumed;
+                }
+                if this.ordinary_activation != PairingState::Unavailable {
+                    this.ordinary_activation = PairingState::Consumed;
+                }
+            }
+            if let Some(input) = this.import_input.take() {
+                input.update(cx, |state, cx| state.set_value("", window, cx));
+            }
+            this.import_deadline = None;
+            if (this.credential_lifecycle || this.ordinary_recovery) && this.workspace.page() == Page::Enrollment {
+                this.pairing = PairingState::Consumed;
+            } else {
+                this.pairing.cancel();
+            }
+            if let Some(input) = this.pairing_input.take() {
+                input.update(cx, |state, cx| state.set_value("", window, cx));
+            }
+            this.pairing_input_deadline = None;
+            // Only the explicitly isolated input lifecycle starts its
+            // test timer on entry. Ordinary pairing waits for consent
+            // and an observed PreparedCsr identity.
+            this.pairing_input_invalid = false;
+            if this.input_lifecycle && destination == Page::Enrollment
+                && this.credential_action == CredentialAction::Pair && this.pairing == PairingState::Ready {
+                this.start_pairing_input(window, cx);
+            }
+            // Drop the entire editing entity on leaving About.
+            this.ime_probe = if destination == Page::About {
+                Some(cx.new(|cx| InputState::new(window, cx)
+                    .placeholder("仅输入示例：中文输入测试")
+                    .context_menu(false)))
+            } else { None };
+        }
+        let changed = this.workspace.page() != destination;
+        this.workspace.navigate(destination);
+        if changed && destination == Page::Setup { this.refresh_broker(cx); }
+        cx.notify();
+    }
+
     fn clear_prepared_handoff(&mut self) {
         self.handoff_generation = self.handoff_generation.wrapping_add(1);
         self.handoff_checking = false;
@@ -342,65 +406,7 @@ impl Render for Desktop {
             active: page == destination,
             collapsed: compact,
             handler: std::rc::Rc::new(cx.listener(move |this, _, window, cx| {
-                if this.workspace.page() != destination {
-                    // Drop connection evidence when leaving the page; no new request.
-                    this.broker_generation = this.broker_generation.wrapping_add(1);
-                    this.broker_checking = false;
-                    this.broker_status = None;
-                    this.plan_status = None;
-                    this.local_probe.invalidate();
-                    if this.workspace.page() == Page::Service {
-                        this.heartbeat.consent(false);
-                        if this.heartbeat.stop() && !request_heartbeat_stop() {
-                            this.heartbeat.apply(HeartbeatEvent::Refused);
-                        }
-                    }
-                    this.enrollment_rehearsal.cancel();
-                    if this.workspace.page() == Page::Enrollment {
-                        this.clear_prepared_handoff();
-                        this.recovery.invalidate();
-                        if this.ordinary_prepare != PairingState::Unavailable {
-                            this.ordinary_prepare = PairingState::Consumed;
-                        }
-                        if this.ordinary_import != PairingState::Unavailable {
-                            this.ordinary_import = PairingState::Consumed;
-                        }
-                        if this.ordinary_activation != PairingState::Unavailable {
-                            this.ordinary_activation = PairingState::Consumed;
-                        }
-                    }
-                    if let Some(input) = this.import_input.take() {
-                        input.update(cx, |state, cx| state.set_value("", window, cx));
-                    }
-                    this.import_deadline = None;
-                    if (this.credential_lifecycle || this.ordinary_recovery) && this.workspace.page() == Page::Enrollment {
-                        this.pairing = PairingState::Consumed;
-                    } else {
-                        this.pairing.cancel();
-                    }
-                    if let Some(input) = this.pairing_input.take() {
-                        input.update(cx, |state, cx| state.set_value("", window, cx));
-                    }
-                    this.pairing_input_deadline = None;
-                    // Only the explicitly isolated input lifecycle starts its
-                    // test timer on entry. Ordinary pairing waits for consent
-                    // and an observed PreparedCsr identity.
-                    this.pairing_input_invalid = false;
-                    if this.input_lifecycle && destination == Page::Enrollment
-                        && this.credential_action == CredentialAction::Pair && this.pairing == PairingState::Ready {
-                        this.start_pairing_input(window, cx);
-                    }
-                    // Drop the entire editing entity on leaving About.
-                    this.ime_probe = if destination == Page::About {
-                        Some(cx.new(|cx| InputState::new(window, cx)
-                            .placeholder("仅输入示例：中文输入测试")
-                            .context_menu(false)))
-                    } else { None };
-                }
-                let changed = this.workspace.page() != destination;
-                this.workspace.navigate(destination);
-                if changed && destination == Page::Setup { this.refresh_broker(cx); }
-                cx.notify();
+                this.navigate_to(destination, window, cx);
             })),
         });
         let nav = Sidebar::<DestinationItem>::new("workspace-nav")
@@ -1032,7 +1038,18 @@ impl Render for Desktop {
                     .child(Label::new(format!("Agent 软件包：{}", state_label(service_rows[0].1))))
                     .child(Label::new(format!("后台服务：{}", state_label(service_rows[1].1))))
                     .child(Label::new("服务器：未核验 · 设备注册：未核验"))
-                    .child(hint("未核验不代表离线、未安装或已停止。", cx)));
+                    .child(hint("未核验不代表离线、未安装或已停止。", cx)))
+                .child(panel(cx)
+                    .child(section_title("本机操作指引"))
+                    .child(hint("按需进入各页面。打开页面不代表已连接、已注册或已获授权。", cx))
+                    .child(Page::LOCAL_WORKFLOW.into_iter().fold(
+                        div().flex().flex_wrap().gap_2(), |group, (destination, id)| {
+                            group.child(Button::new(id).label(destination.label())
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.navigate_to(destination, window, cx);
+                                })))
+                        }))
+                    .child(hint("设备管理使用已授权 Web 控制台；本机诊断不上传。安装及默认自动恢复仍关闭。", cx)));
         }
         if page == Page::Service {
             let rows = self.workspace.runtime_metadata().rows().into_iter().fold(

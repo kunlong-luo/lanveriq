@@ -20,6 +20,8 @@
 
 菜单、页标题、无障碍名称和折叠提示共享四字标签；ID、图标、顺序稳定。不得把未实现的动作显示为可用。
 
+**PF-07 统一引导（候选规范，验收待核实）：** 概览提供连接配置、设备注册、代理服务、安全诊断四个现有页面快捷入口；与侧栏共用同一导航转换，保留离页清理、取消、撤销同意、迟到响应拒绝和已有独立授权。进入页面不是连接、注册、在线或管理授权证明；管理操作继续使用已授权 Web 控制台，不增加 GPUI 管理写入、安装或自动恢复权限。保持七页 ID、顺序与四字导航不变。
+
 ### 1A. 应用品牌图标（2026-12-03）
 
 桌面品牌资源统一放在 [apps/desktop/assets/branding/](../../apps/desktop/assets/branding/)；维护者确认替换的蓝紫渐变白色 L、透明圆角外缘 128×128 PNG 开发候选为 [lanveriq.png](../../apps/desktop/assets/branding/lanveriq.png)，SHA-256 `f7d864c0310add909609b36e082a87aec561c9a8004d09f45e8daf857871cfa1`。维护者澄清目标为 KDE/X11 底部任务栏运行中的应用图标（原显示 X），不是侧栏 Logo。恢复侧栏原布局；复用同一固定编译期 PNG，使用现有锁中 image 0.25.10（显式 PNG-only 直接依赖，不新增包版本）解码为 RGBA，通过 GPUI 0.3.14 `WindowOptions.icon` 设置真实 X11 `_NET_WM_ICON`；保留应用 ID、二进制名、菜单功能图标与权限。GPUI Kit 0.11.0 open_window 原样传递 options。只读 guard 仍只允许固定 include 且校验当前摘要。fc21e952 14/15 workflows SUCCESS，native #47095384692 的 candidate job 144214850668 已实际完成隔离 X11 窗口步骤（SUCCESS），完整 workflow 查询时 RUNNING；新图标源自维护者批准预览中的独立图形裁切、透明边缘和 128px 优化，原资源通过 Git 历史保留。此次仅更换同路径 PNG 和摘要，不修改窗口图标 API。fc21e952 最终 15/15、127ac362 最终 10/10 CI SUCCESS；两次原生 workflow 均四 jobs SUCCESS。所有人确认新版 KDE 任务栏图标显示且满意（OWNER_REPORTED_PASS，未取得本机精确 SHA，非独立 L3），无需重复图标验收。旧 e3a493e6 的 Polkit 两个夹具缺 PNG、selected icon adapter 摘要失配三项 FAIL 保留，本轮补原夹具资产与精确 adapter blob 校验。未安装应用、未写宿主 XDG、未新增目录；Wayland 任务栏、应用菜单、跨平台及正式包图标不在本轮验证范围，G-05 FROZEN。
