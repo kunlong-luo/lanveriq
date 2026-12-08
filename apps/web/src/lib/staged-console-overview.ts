@@ -52,11 +52,21 @@ export function parseScopedConsoleOverview(raw: unknown): ScopedConsoleOverview 
  * or transactionally consistent multi-endpoint snapshots.
  */
 export function isConsistentScopedDirectoryPage(
-  directory: DirectoryState, overview: ScopedConsoleOverview,
+  directory: DirectoryState, overview: ScopedConsoleOverview, afterCursor=false,
 ): boolean {
   if (directory.kind !== 'ready') return false;
   const visible = directory.rows.length;
   if (!Number.isSafeInteger(visible) || overview.total < visible) return false;
   if (directory.hasMore) return overview.total > visible;
-  return overview.total === visible;
+  // A later page is a suffix of the authorized directory, not the entire fleet.
+  return afterCursor || overview.total === visible;
+}
+
+/** Compare authorization-relevant identities and pagination, not volatile
+ * heartbeat/status fields. A same-count group change must not pass. */
+export function sameScopedDirectoryMembership(a:DirectoryState,b:DirectoryState):boolean {
+  return a.kind==='ready'&&b.kind==='ready'&&a.hasMore===b.hasMore&&
+    (a.nextCursor??null)===(b.nextCursor??null)&&a.rows.length===b.rows.length&&
+    a.rows.every((row,i)=>row.id===b.rows[i].id&&typeof row.groupId==='string'&&
+      row.groupId===b.rows[i].groupId&&row.label===b.rows[i].label&&row.group===b.rows[i].group);
 }

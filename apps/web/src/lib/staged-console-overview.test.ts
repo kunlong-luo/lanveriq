@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isConsistentScopedDirectoryPage, parseScopedConsoleOverview } from './staged-console-overview';
+import { isConsistentScopedDirectoryPage, sameScopedDirectoryMembership, parseScopedConsoleOverview } from './staged-console-overview';
 import type { DirectoryRow } from '../components/device-directory';
 
 const valid = {
@@ -70,6 +70,20 @@ describe('staged Console overview allowlist (source-only)', () => {
       { kind: 'ready', rows: [], hasMore: true }, zero,
     )).toBe(false);
     expect(isConsistentScopedDirectoryPage({kind:'signed_out'}, two)).toBe(false);
+  });
+
+  it('accepts a bounded later page and rejects same-count membership changes',()=>{
+    const row:DirectoryRow={id:'00000000-0000-7000-8000-000000000011',
+      groupId:'00000000-0000-7000-8000-000000000012',label:'Synthetic A',group:'A',
+      os:null,enrollment:'active',connectivity:'unknown',heartbeat:null,queue:null};
+    const page={kind:'ready',rows:[row],hasMore:false,nextCursor:null} as const;
+    const overview=parseScopedConsoleOverview(valid)!;
+    expect(isConsistentScopedDirectoryPage(page,overview)).toBe(false);
+    expect(isConsistentScopedDirectoryPage(page,overview,true)).toBe(true);
+    expect(sameScopedDirectoryMembership(page,{...page,rows:[{...row,queue:10}]})).toBe(true);
+    expect(sameScopedDirectoryMembership(page,{...page,rows:[{...row,groupId:'00000000-0000-7000-8000-000000000013'}]})).toBe(false);
+    expect(sameScopedDirectoryMembership(page,{...page,rows:[{...row,id:'00000000-0000-7000-8000-000000000014'}]})).toBe(false);
+    expect(sameScopedDirectoryMembership(page,{...page,hasMore:true,nextCursor:row.id})).toBe(false);
   });
 
   it('ignores unapproved raw fields even if server adds them', () => {

@@ -36,7 +36,7 @@
 
 **PF-04 限定 DONE（2026-12-07）：** 1a16f8ee 14/14 SUCCESS，Batch A 3/3、GPUI 4/4 PASS；背压、精确 ACK、明确缺口、断网/WAL 恢复通过；GPUI RSS 未达目标。完整证据见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。真实采集、独立 L3/DR NOT RUN；默认自动恢复、生产/发行 OFF。
 
-**PF-05 当前检查点：** 真实WSS/在线撤权PASS；b370e797 9/10（初始DOM时间精度断言失败，未POST）；b59f4a32 9/10（owner生成构建PASS，旧导航正则失败）。修复精确REST秒投影/PG微秒及导航门禁断言，新CI PENDING。见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。
+**PF-05 当前检查点：** 19c8169a 8/8，真实事务通知/重放/撤权 Batch A三任务PASS，单次提交→DOM 570ms。当前页游标订阅、末次成员/组复核、错误/ACK保护源码新增，CI PENDING。见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 与 [监控 SPEC](development/monitoring-center.md)。
 
 **工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 75.5/100（性能 3.5/10），同口径 71→73→74→74.5→75.5；V1 71/100、V2.0 70/100 固定留档。PF 4/8（PF-01～04 限定 DONE），PF-05 IN PROGRESS；阶段目标85/100、性能6/10，按实际证据复评；Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
 

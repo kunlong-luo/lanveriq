@@ -64,6 +64,32 @@ describe('isolated monitoring reconnect and REST synchronization',()=>{
     finish(ok({ids:[id],data:'stale'}));await tick();
     expect(g.states).not.toContainEqual(['synchronized','stale']);
   });
+  it('does not let an error event hide a subsequent policy close',async()=>{
+    const f=fixture();await tick();await ready(f.sockets[0]);await accepted(f.sockets[0]);
+    const s=f.sockets[0];
+    s.onerror?.call(s,{} as Event);
+    expect(f.states.at(-1)).toEqual(['reconnecting',null]);
+    s.onclose?.call(s,{code:1008} as CloseEvent);
+    expect(f.states.at(-1)).toEqual(['locked',null]);
+    await tick(30000);expect(f.sockets).toHaveLength(1);
+  });
+  it('rejects an unsolicited empty ACK while authorized IDs are still loading',async()=>{
+    const f=fixture();await tick();
+    let finish!:(r:FeedResult<string[]>)=>void;
+    f.readIds.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+    await ready(f.sockets[0]);await accepted(f.sockets[0],[]);
+    expect(f.states.at(-1)).toEqual(['locked',null]);
+    finish(ok([id]));await tick();
+    expect(f.snapshot).not.toHaveBeenCalled();expect(f.sockets[0].send).not.toHaveBeenCalled();
+  });
+  it('does not publish a page whose IDs differ from the admitted subscription',async()=>{
+    const f=fixture();await tick();await ready(f.sockets[0]);
+    f.snapshot.mockResolvedValueOnce(ok({ids:[other],data:'different page'}));
+    await accepted(f.sockets[0]);
+    expect(f.states.at(-1)).toEqual(['reconnecting',null]);
+    expect(f.states).not.toContainEqual(['synchronized','different page']);
+    f.controller.stop();
+  });
   it('stops after REST denial instead of automatically retrying authentication',async()=>{
     const f=fixture();await tick();await ready(f.sockets[0]);
     f.snapshot.mockResolvedValueOnce({kind:'forbidden'});await accepted(f.sockets[0]);

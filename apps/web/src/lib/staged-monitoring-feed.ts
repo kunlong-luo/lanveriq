@@ -38,7 +38,7 @@ function envelope(raw:unknown){
   }catch{return null;}
 }
 type Cycle={abort:AbortController; socket:Socket|null; phase:FeedPhase; ids:string[];
-  dirty:boolean; reading:boolean; deadline:ReturnType<typeof setTimeout>|null;
+  dirty:boolean; reading:boolean; awaitingAck:boolean; transportError:boolean; deadline:ReturnType<typeof setTimeout>|null;
   refresh:ReturnType<typeof setTimeout>|null; poll:ReturnType<typeof setTimeout>|null};
 
 /** In-memory, one socket/operation generation. All actual data comes from
@@ -76,13 +76,13 @@ export function startMonitoringFeed<T>(o:FeedOptions<T>){
   function phase(c:Cycle,p:FeedPhase,data:T|null=null){if(live(c)){c.phase=p;o.publish(p,data);}}
   function deadline(c:Cycle){clear(c.deadline);c.deadline=setTimeout(()=>reconnect(c),DEADLINE);}
   function result<V>(c:Cycle,r:FeedResult<V>):r is {kind:'ok';value:V}{
-    if(!live(c))return false;
+    if(!live(c)||c.transportError)return false;
     if(r.kind==='ok')return true;
     if(r.kind==='unavailable')reconnect(c);else terminal(c,'locked');
     return false;
   }
   function schedule(c:Cycle){
-    if(!live(c)||!['syncing','synchronized'].includes(c.phase))return;
+    if(!live(c)||c.transportError||!['syncing','synchronized'].includes(c.phase))return;
     c.dirty=true;
     if(c.reading||c.refresh!==null)return;
     c.refresh=setTimeout(()=>{c.refresh=null;void synchronize(c);},COALESCE);
@@ -111,40 +111,49 @@ export function startMonitoringFeed<T>(o:FeedOptions<T>){
       if(!requested){terminal(c,'locked');return;}
       c.ids=requested;
       if(c.socket?.readyState!==1){reconnect(c);return;}
+      c.awaitingAck=true;
       c.socket.send(JSON.stringify({protocol_version:1,type:'subscribe',request_id:'initial',device_ids:requested}));
       deadline(c);
     }catch{reconnect(c);}
   }
   async function connect(){
     const c:Cycle={abort:new AbortController(),socket:null,phase:'connecting',ids:[],
-      dirty:false,reading:false,deadline:null,refresh:null,poll:null};
+      dirty:false,reading:false,awaitingAck:false,transportError:false,deadline:null,refresh:null,poll:null};
     active=c;phase(c,'connecting');deadline(c);
     try{
       const auth=await o.authenticate(c.abort.signal);
       if(!result(c,auth))return;
       const socket=o.open(url);c.socket=socket;deadline(c);
       socket.onopen=()=>{if(live(c))deadline(c);};
-      socket.onerror=()=>reconnect(c);
+      socket.onerror=()=>{
+        if(!live(c)||c.transportError)return;
+        // Native error commonly precedes the authoritative close event.
+        // Clear now, wait for policy close or bounded fallback, never
+        // discard a pending 1008 by disposing the socket prematurely.
+        c.transportError=true;clear(c.poll);clear(c.refresh);
+        phase(c,'reconnecting');deadline(c);
+      };
       socket.onclose=event=>{
         if([1003,1007,1008,1009].includes(event.code))terminal(c,'locked');else reconnect(c);
       };
       socket.onmessage=event=>{
-        if(!live(c))return;
+        if(!live(c)||c.transportError)return;
         const m=envelope(event.data);
         if(!m){terminal(c,'locked');return;}
         if(m.type==='system.ready'&&c.phase==='connecting'&&
-          m.payload.protocol_version===1&&typeof m.payload.connection_id==='string'){
+          Object.keys(m.payload).length===2&&m.payload.protocol_version===1&&typeof m.payload.connection_id==='string'&&m.payload.connection_id.length>0){
           void subscribe(c);return;
         }
         if(m.type==='subscription.rejected'){terminal(c,'locked');return;}
-        if(m.type==='subscription.accepted'&&c.phase==='subscribing'&&
-          m.payload.request_id==='initial'){
+        if(m.type==='subscription.accepted'&&c.phase==='subscribing'&&c.awaitingAck&&
+          Object.keys(m.payload).length===2&&m.payload.request_id==='initial'){
           const accepted=ids(m.payload.device_ids);
           if(!accepted||!same(accepted,c.ids)){terminal(c,'locked');return;}
-          void synchronize(c);return;
+          c.awaitingAck=false;void synchronize(c);return;
         }
         if(m.type==='system.resync_required'&&
-           ['committed_health_change','periodic_reconciliation'].includes(String(m.payload.reason))&&
+           Object.keys(m.payload).length===1&&typeof m.payload.reason==='string'&&
+           ['committed_health_change','periodic_reconciliation'].includes(m.payload.reason)&&
            ['syncing','synchronized'].includes(c.phase)){schedule(c);return;}
         terminal(c,'locked');
       };

@@ -6,7 +6,7 @@ import { DeviceDetailTabs } from './components/device-detail-tabs';
 import { ScopedMonitoringMetrics } from './components/health-sections';
 import { createStagedNextConsoleAuth } from './lib/staged-console-auth';
 import { createStagedConsoleReader, type BrowserFetch } from './lib/staged-console-read';
-import { isConsistentScopedDirectoryPage, parseScopedConsoleOverview, type ScopedConsoleOverview } from './lib/staged-console-overview';
+import { isConsistentScopedDirectoryPage, sameScopedDirectoryMembership, parseScopedConsoleOverview, type ScopedConsoleOverview } from './lib/staged-console-overview';
 import type { ScopedDeviceDetail } from './lib/console-device-projection';
 import { startMonitoringFeed, type FeedPhase, type FeedResult } from './lib/staged-monitoring-feed';
 
@@ -26,11 +26,15 @@ export function StagedRealtimeMonitoring({principal,onLocked}:Readonly<{principa
   const [phase,setPhase]=useState<FeedPhase>('connecting');
   const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
   const selected=useRef<string|null>(null);
+  const [navigation,setNavigation]=useState<{after:string|null; previous:readonly (string|null)[]; generation:number}>(
+    {after:null,previous:[],generation:0});
+  const navigationGeneration=useRef(0);
   const feed=useRef<ReturnType<typeof startMonitoringFeed<Snapshot>>|null>(null);
   const lock=useRef(onLocked);
   useEffect(()=>{lock.current=onLocked;},[onLocked]);
   useEffect(()=>{
     let active=true;
+    const current=()=>active&&navigationGeneration.current===navigation.generation;
     function clients(signal:AbortSignal){
       const fetcher:BrowserFetch=(input,init)=>window.fetch(input,{...init,
         signal:AbortSignal.any([signal,AbortSignal.timeout(10000)])});
@@ -44,12 +48,12 @@ export function StagedRealtimeMonitoring({principal,onLocked}:Readonly<{principa
     }
     async function readPage(signal:AbortSignal):Promise<FeedResult<Snapshot['page']>>{
       const s=await authenticate(signal);if(s.kind!=='ok')return s;
-      const page=await clients(signal).reader.list({limit:10});
+      const page=await clients(signal).reader.list({limit:10, ...(navigation.after?{after:navigation.after}:{})});
       if(page.kind==='ready')return {kind:'ok',value:page};
       return {kind:page.kind==='loading'||page.kind==='unconnected'?'unavailable':page.kind};
     }
     function publish(p:FeedPhase,data:Snapshot|null){
-      if(!active)return;
+      if(!current())return;
       setSnapshot(data);setPhase(p);
       if(p==='locked')lock.current();
     }
@@ -67,17 +71,29 @@ export function StagedRealtimeMonitoring({principal,onLocked}:Readonly<{principa
           const response=await reader.overview();
           if(response.kind!=='ok')return {kind:response.kind==='not_found'?'unavailable':response.kind};
           const overview=parseScopedConsoleOverview(response.data);
-          if(!overview||!isConsistentScopedDirectoryPage(p.value,overview))return {kind:'unavailable'};
+          if(!overview||!isConsistentScopedDirectoryPage(p.value,overview,!!navigation.after))return {kind:'unavailable'};
           let detail:ScopedDeviceDetail|null=null;
           const id=selected.current;
           if(id){
             detail=p.value.rows.some(row=>row.id===id)?await reader.scopedDetail(id):{kind:'not_found'};
-            if(detail.kind!=='ready'&&detail.kind!=='not_found')return {kind:detail.kind};
+            if(detail.kind==='not_found')return {kind:'unavailable'};
+            if(detail.kind!=='ready')return {kind:detail.kind};
+          }
+          // Confirm live page membership after overview/detail, including
+          // same-ID group moves. Use the newer authorized rows, not old rows.
+          // This is a bounded defensive reread, not an atomic DB snapshot.
+          const latest=await readPage(signal);if(latest.kind!=='ok')return latest;
+          if(!sameScopedDirectoryMembership(p.value,latest.value)||
+              !isConsistentScopedDirectoryPage(latest.value,overview,!!navigation.after))return {kind:'unavailable'};
+          if(detail?.kind==='ready'&&!latest.value.rows.some(row=>
+            row.id===detail?.row.id&&row.groupId===detail.row.groupId&&row.label===detail.row.label)){
+            return {kind:'unavailable'};
           }
           const s=await authenticate(signal);if(s.kind!=='ok')return s;
+          if(!current())return {kind:'unavailable'};
           // Selection is ephemeral; a later click must not restore old detail.
           if(id!==selected.current)detail=null;
-          return {kind:'ok',value:{ids:p.value.rows.map(row=>row.id),data:{page:p.value,overview,detail}}};
+          return {kind:'ok',value:{ids:latest.value.rows.map(row=>row.id),data:{page:latest.value,overview,detail}}};
         },publish,
       });
     }catch{publish('locked',null);}
@@ -91,7 +107,14 @@ export function StagedRealtimeMonitoring({principal,onLocked}:Readonly<{principa
       document.removeEventListener('visibilitychange',visibility);
       window.removeEventListener('pagehide',stop);window.removeEventListener('offline',stop);
       window.removeEventListener('focus',focus);};
-  },[principal]);
+  },[principal,navigation]);
+  function navigate(after:string|null,previous:readonly (string|null)[]){
+    // Close synchronously before any React effect can publish old rows.
+    navigationGeneration.current+=1;
+    feed.current?.stop();feed.current=null;selected.current=null;
+    setSnapshot(null);setPhase('connecting');
+    setNavigation({after,previous,generation:navigationGeneration.current});
+  }
   function detail(id:string|null){selected.current=id;setSnapshot(null);setPhase('syncing');feed.current?.refresh();}
   return <section aria-label="隔离实时监控" data-monitoring-feed={phase}>
     <p role="status" aria-live="polite">{messages[phase]}</p>
@@ -107,8 +130,17 @@ export function StagedRealtimeMonitoring({principal,onLocked}:Readonly<{principa
         </>:<p>设备不存在或当前账号无权访问。</p>}
       </section>:<>
         <h2>终端健康列表</h2>
-        <p className="freshness-note">实时订阅仅限当前授权的前 10 台；统计覆盖全部当前授权设备。</p>
+        <p className="freshness-note">实时订阅当前页最多 10 台；统计覆盖全部当前授权设备。切页会重新验证权限与订阅。</p>
         <DeviceDirectory state={snapshot.page} allowDetailNavigation={false} onOpenDetail={id=>detail(id)}/>
+        <nav className="staged-view-tabs" aria-label="授权监控分页">
+          <button type="button" className="secondary-action" disabled={!navigation.after}
+            onClick={()=>navigate(null,[])}>首页</button>
+          <button type="button" className="secondary-action" disabled={navigation.previous.length===0}
+            onClick={()=>navigate(navigation.previous.at(-1)??null,navigation.previous.slice(0,-1))}>上一页</button>
+          <span role="status">当前页 {snapshot.page.rows.length} 台 · 总计 {snapshot.overview.total} 台</span>
+          <button type="button" className="secondary-action" disabled={!snapshot.page.hasMore||!snapshot.page.nextCursor}
+            onClick={()=>{if(snapshot.page.nextCursor)navigate(snapshot.page.nextCursor,[...navigation.previous,navigation.after].slice(-100));}}>下一页</button>
+        </nav>
       </>}
     </>}
   </section>;
