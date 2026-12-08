@@ -30,15 +30,15 @@
 
 **MVP-01～16 与 WEB-UI-01 限定结项**，完整功能 SHA、CI、所有人观察、历史失败及 NOT RUN 见[任务账本](planning/local-mvp-tasks.md)。实际宿主安装、新注册、连续流程及独立 L3 未验。G-01～10 OPEN；NO-GO。
 
-**G-05 FROZEN、A-03 BLOCKED；PF-01～04 限定 DONE，PF 4/8。** [安装器证据](product/linux-desktop-installer-v01.md) 与 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 保存完整分层记录。PF-01 原生联合 #47611656722 SUCCESS；PF-02 最终 1c7b7768、联合 #47628437515 SUCCESS。独立保管、真实宿主安装/生产联网 NOT RUN，不重开 PF-01～04。
+**G-05 FROZEN、A-03 BLOCKED；PF-01～05 限定 DONE，PF 5/8。** [安装器证据](product/linux-desktop-installer-v01.md) 与 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 保存完整分层记录。PF-01 原生联合 #47611656722 SUCCESS；PF-02 最终 1c7b7768、联合 #47628437515 SUCCESS。独立保管、真实宿主安装/生产联网 NOT RUN，不重开 PF-01～04。
 
 **PF-03 限定 DONE（2026-12-07）。** f0f959be 13/13 SUCCESS，[Batch A #47743209889](https://github.com/kunlong-luo/lanveriq/actions/runs/47743209889) 三 jobs 全通过，完整合成资产、来源/状态/修订去重、正式 HTTPS 受限 IP/MAC 显式审计/撤权、同管理域恢复 PASS；两组 PG18 读取实测共1620样本，非 HTTP 容量，见[性能证据](testing/strategy.md#performance)。真实 NIC/磁盘采集、独立 L3、生产容量 NOT RUN，不授新权限。PF-04 已限定结项；G-05 FROZEN、生产/发行 OFF。
 
 **PF-04 限定 DONE（2026-12-07）：** 1a16f8ee 14/14 SUCCESS，Batch A 3/3、GPUI 4/4 PASS；背压、精确 ACK、明确缺口、断网/WAL 恢复通过；GPUI RSS 未达目标。完整证据见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。真实采集、独立 L3/DR NOT RUN；默认自动恢复、生产/发行 OFF。
 
-**PF-05 当前检查点：** 434782a5 10/10；c495b69f 4/5（Batch A #47976163007 PG18 PASS、Chromium运行中）。监控/WSS规范收敛为真实契约，历史固定SHA；多页/HTTP实测待验，不增分。见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 与 [监控 SPEC](development/monitoring-center.md)。
+**PF-05 限定 DONE（2026-12-07）：** c495b69f 5/5、[Batch A #47976163007](https://github.com/kunlong-luo/lanveriq/actions/runs/47976163007) 3/3；真实WSS/事务/10+1分页/同数量撤权/REST/清理PASS；360+60授权HTTP零错，最差P95 12ms，五次翻页中位105.644ms；非生产容量。规范41e589f8 4/4。见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)、[性能](testing/strategy.md#performance)。PF-06 TODO，须独立授权；本机监控入口/L3未批准。
 
-**工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 75.5/100（性能 3.5/10），同口径 71→73→74→74.5→75.5；V1 71/100、V2.0 70/100 固定留档。PF 4/8（PF-01～04 限定 DONE），PF-05 IN PROGRESS；阶段目标85/100、性能6/10，按实际证据复评；Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
+**工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 76.5/100（性能 4/10），同口径75.5→76.5；V1 71/100、V2.0 70/100 固定留档。PF 5/8（PF-01～05 限定 DONE），PF-06 TODO；目标85/100、性能6/10仍未达。Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
 
 **工程配置维护（2026-12-03）：** dev/test/prod（prod 拒绝启动）、显式 mTLS profile；40f2f4ee 8/8 CI SUCCESS，45853ec2 配置元数据检查经同源码 b00450ce 单元 #47030501060 SUCCESS。Gradle、Actuator、HikariCP、查询预算及历史失败见[工程标准](development/standards.md)；生产容量/依赖独立审信未验。
 
