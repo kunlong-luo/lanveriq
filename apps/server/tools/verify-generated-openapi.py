@@ -217,7 +217,9 @@ def validate(spec: object) -> list[str]:
                                 ({"X-Lanveriq-Audit-Read"} if path.endswith("/audit") else set()))
             if (len(headers) != len(expected_headers) or
                     {p.get("name") for p in headers} != expected_headers or
-                    any(p.get("required") is not True for p in headers)):
+                    any(p.get("required") is not True or
+                        p.get("schema", {}).get("type") != "string"
+                        for p in headers)):
                 errors.append(f"Management header contract drift: {path}")
             if verb == "get":
                 page_name, _ = MANAGEMENT_READS[path]

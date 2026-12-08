@@ -83,7 +83,7 @@ public class AdminManagementRestController {
     }
 
     @Operation(operationId = "adminManagementAudit", summary = "Explicit audited management metadata read",
-            parameters = {@Parameter(name = "X-Lanveriq-Audit-Read", in = ParameterIn.HEADER, required = true, schema = @Schema(allowableValues = {"management"}))})
+            parameters = {@Parameter(name = "X-Lanveriq-Audit-Read", in = ParameterIn.HEADER, required = true, schema = @Schema(type = "string", allowableValues = {"management"}))})
     @ApiResponse(responseCode = "200", description = "Scoped page after audit commit",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = AuditPage.class)))
     @ApiResponse(responseCode = "400", description = "Invalid page or missing explicit header", content = @Content)
@@ -101,9 +101,9 @@ public class AdminManagementRestController {
 
     @Operation(operationId = "adminChangeRole", summary = "Explicit bounded same-group role grant or revoke",
             parameters = {
-                    @Parameter(name = "Origin", in = ParameterIn.HEADER, required = true),
-                    @Parameter(name = "X-CSRF-TOKEN", in = ParameterIn.HEADER, required = true),
-                    @Parameter(name = "X-Lanveriq-Confirm-Role", in = ParameterIn.HEADER, required = true)
+                    @Parameter(name = "Origin", in = ParameterIn.HEADER, required = true, schema = @Schema(type = "string")),
+                    @Parameter(name = "X-CSRF-TOKEN", in = ParameterIn.HEADER, required = true, schema = @Schema(type = "string")),
+                    @Parameter(name = "X-Lanveriq-Confirm-Role", in = ParameterIn.HEADER, required = true, schema = @Schema(type = "string"))
             })
     @ApiResponse(responseCode = "204", description = "Confirmed operation; no body", content = @Content)
     @ApiResponse(responseCode = "400", description = "Invalid request or confirmation", content = @Content)
@@ -125,10 +125,10 @@ public class AdminManagementRestController {
 
     @Operation(operationId = "adminRenameGroup", summary = "Rename with current name digest and atomic audit",
             parameters = {
-                    @Parameter(name = "Origin", in = ParameterIn.HEADER, required = true),
-                    @Parameter(name = "X-CSRF-TOKEN", in = ParameterIn.HEADER, required = true),
-                    @Parameter(name = "X-Lanveriq-Confirm-Group", in = ParameterIn.HEADER, required = true),
-                    @Parameter(name = "X-Lanveriq-Expected-Name-Sha256", in = ParameterIn.HEADER, required = true, schema = @Schema(pattern = "[0-9a-f]{64}"))
+                    @Parameter(name = "Origin", in = ParameterIn.HEADER, required = true, schema = @Schema(type = "string")),
+                    @Parameter(name = "X-CSRF-TOKEN", in = ParameterIn.HEADER, required = true, schema = @Schema(type = "string")),
+                    @Parameter(name = "X-Lanveriq-Confirm-Group", in = ParameterIn.HEADER, required = true, schema = @Schema(type = "string")),
+                    @Parameter(name = "X-Lanveriq-Expected-Name-Sha256", in = ParameterIn.HEADER, required = true, schema = @Schema(type = "string", pattern = "[0-9a-f]{64}"))
             }, requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(mediaType = "text/plain",
                             schema = @Schema(type = "string", minLength = 1, maxLength = 120,
@@ -164,9 +164,9 @@ public class AdminManagementRestController {
 
     @Operation(operationId = "adminRevokeSessions", summary = "Rotate all sessions of an eligible same-group account",
             parameters = {
-                    @Parameter(name = "Origin", in = ParameterIn.HEADER, required = true),
-                    @Parameter(name = "X-CSRF-TOKEN", in = ParameterIn.HEADER, required = true),
-                    @Parameter(name = "X-Lanveriq-Confirm-Sessions", in = ParameterIn.HEADER, required = true)
+                    @Parameter(name = "Origin", in = ParameterIn.HEADER, required = true, schema = @Schema(type = "string")),
+                    @Parameter(name = "X-CSRF-TOKEN", in = ParameterIn.HEADER, required = true, schema = @Schema(type = "string")),
+                    @Parameter(name = "X-Lanveriq-Confirm-Sessions", in = ParameterIn.HEADER, required = true, schema = @Schema(type = "string"))
             })
     @ApiResponse(responseCode = "204", description = "Confirmed operation; no body", content = @Content)
     @ApiResponse(responseCode = "400", description = "Invalid request or confirmation", content = @Content)

@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.servlet.http.HttpServletRequest;
@@ -36,7 +37,7 @@ public class DeviceRevocationRestController {
 
     @Operation(operationId = "adminRevokeDevice", summary = "Explicit terminal revocation of an ordinary scoped device",
             description = "Requires live console session, CSRF and exact X-Lanveriq-Confirm-Device UUID; no body. Independent development pairing is excluded.",
-            parameters = {@Parameter(name = "Origin", in = ParameterIn.HEADER, required = true), @Parameter(name = "X-CSRF-TOKEN", in = ParameterIn.HEADER, required = true), @Parameter(name = "X-Lanveriq-Confirm-Device", in = ParameterIn.HEADER, required = true)})
+            parameters = {@Parameter(name = "Origin", in = ParameterIn.HEADER, required = true, schema = @Schema(type = "string")), @Parameter(name = "X-CSRF-TOKEN", in = ParameterIn.HEADER, required = true, schema = @Schema(type = "string")), @Parameter(name = "X-Lanveriq-Confirm-Device", in = ParameterIn.HEADER, required = true, schema = @Schema(type = "string"))})
     @ApiResponse(responseCode = "204", description = "Revoked or authorized idempotent retry", content = @Content)
     @ApiResponse(responseCode = "400", description = "Invalid explicit confirmation", content = @Content)
     @ApiResponse(responseCode = "401", description = "Current session required", content = @Content)

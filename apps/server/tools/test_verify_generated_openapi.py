@@ -179,6 +179,9 @@ class ContractGateTest(unittest.TestCase):
             sample["paths"][path]["post"]["parameters"].pop()
             self.assertTrue(validate(sample), path)
         sample = fixture()
+        del sample["paths"][module["MANAGEMENT_RENAME"]]["post"]["parameters"][0]["schema"]
+        self.assertTrue(validate(sample))
+        sample = fixture()
         sample["components"]["schemas"]["AdminManagedMember"]["properties"]["passwordHash"] = {}
         self.assertTrue(validate(sample))
         sample = fixture()

@@ -1739,6 +1739,51 @@ $pf06_management$;
             for action in ("admin.group.rename", "admin.role.it_operator.grant",
                            "admin.role.it_operator.revoke", "admin.sessions.revoke"):
                 require(a.get_by_text(action, exact=True).count() == 1, "pf06_ui_audit_action")
+            # Measure warm, sequential authenticated HTTP in the same trusted
+            # Chromium/PG18 environment, not intercepted network or mock data.
+            # Audit is a write-bearing read: retain every committed audit row.
+            stage = "pf06_performance"
+            benchmark = a.evaluate("""async group => {
+                const endpoints = [
+                  ['groups','/api/v1/admin/groups?limit=50',{}],
+                  ['members','/api/v1/admin/groups/'+group+'/members?limit=50',{}],
+                  ['audit','/api/v1/admin/groups/'+group+'/audit?limit=50',
+                    {'X-Lanveriq-Audit-Read':'management'}]
+                ];
+                const results=[];
+                const measure=async (path,headers)=>{
+                  const started=performance.now();
+                  const r=await fetch(path,{headers,credentials:'same-origin',
+                    mode:'same-origin',cache:'no-store',redirect:'error',
+                    referrerPolicy:'no-referrer',signal:AbortSignal.timeout(10000)});
+                  if(r.status!==200 || !r.headers.get('cache-control')?.split(',')
+                    .some(v=>v.trim().toLowerCase()==='no-store'))throw new Error('PF06 read failed');
+                  const data=await r.json();
+                  if(!Array.isArray(data.items)||data.items.length>50 ||
+                    !Object.hasOwn(data,'nextCursor'))throw new Error('PF06 invalid page');
+                  return performance.now()-started;
+                };
+                for(let round=1;round<=3;round++){
+                  for(const [endpoint,path,headers] of endpoints){
+                    for(let warm=0;warm<5;warm++)await measure(path,headers);
+                    const samples=[];
+                    for(let i=0;i<30;i++)samples.push(await measure(path,headers));
+                    samples.sort((x,y)=>x-y);
+                    const q=p=>Number(samples[Math.ceil(p*samples.length)-1].toFixed(3));
+                    results.push({endpoint,round,n:samples.length,p50:q(.5),p95:q(.95),p99:q(.99)});
+                  }
+                }
+                return results;
+            }""", gid)
+            require(len(benchmark) == 9, "pf06_performance_rounds")
+            for item in benchmark:
+                require(item["endpoint"] in ("groups", "members", "audit") and
+                        item["round"] in (1, 2, 3) and item["n"] == 30 and
+                        0 <= item["p50"] <= item["p95"] <= item["p99"] < 10000,
+                        "pf06_performance_sample")
+                print("PF06_HTTP_BASELINE endpoint=%s round=%d n=%d p50_ms=%.3f p95_ms=%.3f p99_ms=%.3f errors=0" %
+                      (item["endpoint"], item["round"], item["n"], item["p50"], item["p95"], item["p99"]))
+            stage = "pf06_management"
             # A separate real detail read precedes the actual UI revoke.
             a.get_by_role("button", name="查看SyntheticBrowserA-2的详情", exact=True).click()
             a.get_by_role("button", name="准备撤销设备证书", exact=True).click()
