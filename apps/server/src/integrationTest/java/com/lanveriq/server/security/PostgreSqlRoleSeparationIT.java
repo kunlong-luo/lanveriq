@@ -123,6 +123,10 @@ class PostgreSqlRoleSeparationIT {
             // on at least one column of its row-locked table. The metadata
             // column concession is not approved for production grants.
             sql(owner,"GRANT UPDATE (granted_at) ON user_role_scopes TO lanveriq_runtime_synthetic");
+            // PF-06 lineage exclusion: exact group/approval columns only.
+            // No token verifiers, inventory, credentials or write privileges.
+            sql(owner,"GRANT SELECT (group_id,development_approval_id) ON enrollment_tokens TO lanveriq_runtime_synthetic");
+            sql(owner,"GRANT SELECT (group_id,development_pair_approval_id) ON devices TO lanveriq_runtime_synthetic");
         }
     }
 
@@ -357,6 +361,21 @@ class PostgreSqlRoleSeparationIT {
                     sql(owner,"GRANT INSERT ON admin_access_log TO lanveriq_runtime_synthetic");
                 }
                 try {
+                    // With audit INSERT but no lineage read, fail closed.
+                    try(Connection owner=migrator()) {
+                        sql(owner,"REVOKE SELECT (development_approval_id) ON enrollment_tokens FROM lanveriq_runtime_synthetic");
+                    }
+                    try {
+                        var denied=assertThrows(RuntimeException.class,() ->
+                                bean.revokeAll(scope.target(),scope.group()));
+                        assertPermissionDeniedInCauseChain(denied);
+                        assertEquals(0L,sessionVersion(scope.target()));
+                        assertEquals(0L,sessionAudits(scope.target()));
+                    } finally {
+                        try(Connection owner=migrator()) {
+                            sql(owner,"GRANT SELECT (development_approval_id) ON enrollment_tokens TO lanveriq_runtime_synthetic");
+                        }
+                    }
                     // Same Spring service, same restricted database login:
                     // a narrowly authorized complete transaction now commits.
                     assertEquals(1L,bean.revokeAll(scope.target(),scope.group()));
@@ -366,6 +385,11 @@ class PostgreSqlRoleSeparationIT {
                         blocked(app,"DELETE FROM admin_access_log WHERE false");
                         blocked(app,"SELECT * FROM admin_access_log");
                         blocked(app,"UPDATE users SET password_hash='x' WHERE false");
+                        blocked(app,"SELECT * FROM enrollment_tokens");
+                        blocked(app,"SELECT * FROM devices");
+                        blocked(app,"SELECT * FROM device_credentials");
+                        blocked(app,"UPDATE enrollment_tokens SET development_approval_id=NULL WHERE false");
+                        blocked(app,"UPDATE devices SET development_pair_approval_id=NULL WHERE false");
                         blocked(app,"ALTER TABLE users DISABLE TRIGGER ALL");
                     }
                 } finally {

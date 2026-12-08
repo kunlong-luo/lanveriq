@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { deviceDiagnosticSummary } from './device-detail-tabs';
 import { DeviceDirectory, filterDirectoryRows, normalizeAuthorizedGroupSelection, sortAuthorizedDirectoryPage, type DirectoryRow, type DirectoryState } from './device-directory';
 
 const render = (state: DirectoryState) => renderToStaticMarkup(<DeviceDirectory state={state} />);
@@ -12,6 +13,33 @@ const rows: readonly DirectoryRow[] = [
     os: 'Linux', group: '另一个测试组', enrollment: 'pending_certificate',
     connectivity: 'offline', heartbeat: null, queue: 0 },
 ];
+
+describe('PF-06 authorized diagnostic snapshot', () => {
+  it('distinguishes unknown, reported backlog and data gap risk from confirmed failure', () => {
+    const unknown = deviceDiagnosticSummary(rows[0]).map(([,value])=>value).join(' ');
+    expect(unknown).toContain('连接状态未知');
+    expect(unknown).toContain('尚无队列证据');
+    expect(unknown).toContain('缺口风险未知');
+    const risk = deviceDiagnosticSummary({...rows[0],connectivity:'stale',queue:3,dataGapStatus:'reported_risk'})
+      .map(([,value])=>value).join(' ');
+    expect(risk).toContain('服务器心跳延迟');
+    expect(risk).toContain('不代表已经丢失');
+    expect(risk).toContain('实际丢失量未知');
+  });
+  it('keeps zero queue and no reported gap distinct from complete coverage', () => {
+    const values = deviceDiagnosticSummary({...rows[0],connectivity:'online',queue:0,dataGapStatus:'none_reported'})
+      .map(([,value])=>value).join(' ');
+    expect(values).toContain('不代表所有服务正常');
+    expect(values).toContain('不代表历史数据完整');
+    expect(values).toContain('不能证明数据完整');
+  });
+  it('prioritizes terminal identity and pending enrollment over connectivity', () => {
+    expect(deviceDiagnosticSummary({...rows[0],enrollment:'revoked',connectivity:'online'})[0][1])
+      .toContain('不尝试恢复连接');
+    expect(deviceDiagnosticSummary({...rows[0],enrollment:'pending_certificate',connectivity:'offline'})[0][1])
+      .toContain('注册尚未完成');
+  });
+});
 
 describe('NXT-02 directory display model (all records test-only)', () => {
   it('keeps the default unconnected state distinct from an authorized empty page', () => {

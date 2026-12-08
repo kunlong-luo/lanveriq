@@ -1,7 +1,7 @@
 'use client';
 
 import { Tabs } from '@base-ui/react/tabs';
-import { Activity, Cpu, Network } from 'lucide-react';
+import { Activity, Cpu, Network, Stethoscope } from 'lucide-react';
 import { EvidenceNotice, EvidenceValue, type EvidenceStatus } from './ui/evidence-state';
 import { statusLabel, type CollectionState, type DirectoryRow } from './device-directory';
 import type { RestrictedNetworkDetail } from '../lib/console-device-projection';
@@ -11,6 +11,7 @@ const tabs = [
   { id: 'hardware', label: '硬件', Icon: Cpu },
   { id: 'network', label: '网络', Icon: Network },
   { id: 'health', label: '健康', Icon: Activity },
+  { id: 'diagnostics', label: '诊断', Icon: Stethoscope },
 ] as const;
 
 type TabId = (typeof tabs)[number]['id'];
@@ -31,6 +32,11 @@ const descriptions: Record<TabId, { status: EvidenceStatus; title: string; messa
     title: '尚无可信健康证据',
     message: '未收到已授权的服务器心跳与采集覆盖信息，不能推断设备在线或离线。',
   },
+  diagnostics: {
+    status: 'unverified',
+    title: '尚无授权诊断快照',
+    message: '诊断只使用当前已授权的设备详情，不发起远程命令、主动探测或自动恢复。',
+  },
 };
 
 const collectionLabels: Record<Exclude<CollectionState, null>, string> = {
@@ -49,6 +55,29 @@ function DetailFields({fields}: {fields: readonly (readonly [string, string | nu
       <dt>{label}</dt><dd>{value === '' || value == null ? <EvidenceValue status="unverified" context={label}/> : value}</dd>
     </div>)}
   </dl>;
+}
+
+/** Pure snapshot interpretation: no timers, network probes or inferred root causes. */
+export function deviceDiagnosticSummary(row: DirectoryRow): readonly (readonly [string, string])[] {
+  const connectivity = row.enrollment === 'revoked' || row.enrollment === 'retired'
+    ? '身份已撤销或退役；不尝试恢复连接'
+    : row.enrollment === 'pending_certificate' ? '注册尚未完成；检查授权注册流程'
+    : row.connectivity === 'online' ? '服务器最近心跳状态为在线；不代表所有服务正常'
+    : row.connectivity === 'stale' ? '服务器心跳延迟；请在终端检查 Agent 和网络'
+    : row.connectivity === 'offline' ? '服务器报告离线；请在终端核查运行与网络状态'
+    : '连接状态未知；不能确认故障原因';
+  const queue = row.queue == null ? '尚无队列证据'
+    : row.queue > 0 ? '存在待发送记录；仅表示最近上报的积压，不代表已经丢失'
+    : '最近上报队列为零；不代表历史数据完整';
+  const gaps = row.dataGapStatus === 'reported_risk' ? '已报告缺口风险；实际丢失量未知'
+    : row.dataGapStatus === 'none_reported' ? '未报告缺口风险；不能证明数据完整'
+    : '缺口风险未知';
+  return [
+    ['连接诊断', connectivity],
+    ['发送队列', queue],
+    ['数据覆盖', gaps],
+    ['资产采集', row.inventory ? collectionLabel(row.inventory.hardware_state) : '尚无授权资产快照'],
+  ];
 }
 
 /**
@@ -138,7 +167,17 @@ export function DeviceDetailTabs({row,networkDetail,onReadNetwork,onHideNetwork}
             ['采集覆盖', collectionLabel(inventory?.hardware_state)],
             ['制造商型号采集', collectionLabel(inventory?.manufacturer_state)],
             ['桌面会话采集', collectionLabel(inventory?.desktop_state)],
-          ]}/> : <EvidenceNotice status={detail.status} title={detail.title}
+          ]}/> : row && id === 'diagnostics' ? <>
+            <h3>授权快照诊断</h3>
+            <p>仅依据本次服务器授权数据；不是实时探测或根因确认。</p>
+            <DetailFields fields={deviceDiagnosticSummary(row)}/>
+            <DetailFields fields={[
+              ['最近接收心跳（UTC）', row.heartbeat],
+              ['待发送记录', row.queue == null ? null : String(row.queue) + ' 条'],
+              ['资产快照接收时间（UTC）', inventory?.received_at],
+            ]}/>
+            <p>若需进一步排查，请通过已批准的本地 Agent 诊断流程核实。此页面不会执行命令或自动恢复。</p>
+          </> : <EvidenceNotice status={detail.status} title={detail.title}
             description={detail.message} />}
         </Tabs.Panel>;
       })}
