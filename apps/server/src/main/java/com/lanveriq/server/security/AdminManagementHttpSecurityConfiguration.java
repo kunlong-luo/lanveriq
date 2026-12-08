@@ -35,7 +35,8 @@ public class AdminManagementHttpSecurityConfiguration {
         return http
                 .securityMatcher("/api/v1/admin/groups", "/api/v1/admin/groups/*/members",
                         "/api/v1/admin/groups/*/audit",
-                        "/api/v1/admin/groups/*/members/*/roles/*/*")
+                        "/api/v1/admin/groups/*/members/*/roles/*/*",
+                        "/api/v1/admin/groups/*/rename")
                 .addFilterBefore(new ConsoleRequestGuardFilter(origin), CsrfFilter.class)
                 .addFilterAfter(new ConsoleSessionRevalidationFilter(accounts), SecurityContextHolderFilter.class)
                 .authorizeHttpRequests(auth -> {
@@ -44,7 +45,8 @@ public class AdminManagementHttpSecurityConfiguration {
                         auth.requestMatchers(HttpMethod.GET, "/api/v1/admin/groups",
                                 "/api/v1/admin/groups/*/members", "/api/v1/admin/groups/*/audit").authenticated()
                             .requestMatchers(HttpMethod.POST,
-                                "/api/v1/admin/groups/*/members/*/roles/*/*").authenticated();
+                                "/api/v1/admin/groups/*/members/*/roles/*/*",
+                                "/api/v1/admin/groups/*/rename").authenticated();
                     }
                     auth.anyRequest().denyAll();
                 })

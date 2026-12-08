@@ -410,6 +410,46 @@ class ConsoleSessionBrowserFlowWebMvcTest {
     }
 
     @Test
+    void groupRenameRequiresBoundedUtf8ExactConfirmationAndCsrf() throws Exception {
+        configureSyntheticLogin(0);
+        var state = bootstrap();
+        login(state);
+        var current = csrf(state.session());
+        UUID group = UUID.randomUUID();
+        String path = "/api/v1/admin/groups/" + group + "/rename";
+        String digest = AdminManagementService.nameDigest("Synthetic old");
+        String name = "Synthetic 设备组";
+        mvc.perform(consolePost(path, current.session(), current.token()).secure(true)
+                        .contentType("text/plain;charset=UTF-8").content(name))
+                .andExpect(status().isBadRequest());
+        mvc.perform(consolePost(path, current.session(), current.token()).secure(true)
+                        .header("X-Lanveriq-Confirm-Group", group.toString())
+                        .header("X-Lanveriq-Expected-Name-Sha256", digest, digest)
+                        .contentType("text/plain;charset=UTF-8").content(name))
+                .andExpect(status().isBadRequest());
+        mvc.perform(consolePost(path, current.session(), current.token()).secure(true)
+                        .header("X-Lanveriq-Confirm-Group", group.toString())
+                        .header("X-Lanveriq-Expected-Name-Sha256", digest)
+                        .contentType("text/plain;charset=UTF-8").content("x".repeat(481)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post(path).session(current.session()).secure(true)
+                        .header("Host", "console.lanveriq.internal")
+                        .header("Origin", "https://console.lanveriq.internal")
+                        .header("X-Lanveriq-Confirm-Group", group.toString())
+                        .header("X-Lanveriq-Expected-Name-Sha256", digest)
+                        .contentType("text/plain;charset=UTF-8").content(name))
+                .andExpect(status().isForbidden());
+        Mockito.verifyNoInteractions(management);
+        mvc.perform(consolePost(path, current.session(), current.token()).secure(true)
+                        .header("X-Lanveriq-Confirm-Group", group.toString())
+                        .header("X-Lanveriq-Expected-Name-Sha256", digest)
+                        .contentType("text/plain;charset=UTF-8").content(name))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string("Cache-Control", "no-store"));
+        verify(management).renameGroup(group, digest, name);
+    }
+
+    @Test
     void managementRequiresCsrfExactConfirmationAndExplicitAuditRead() throws Exception {
         configureSyntheticLogin(0);
         var state = bootstrap();

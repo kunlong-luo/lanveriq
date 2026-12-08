@@ -2,6 +2,10 @@ package com.lanveriq.server.security;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -65,6 +69,31 @@ public class AdminManagementRestController {
             throw new IllegalArgumentException("Invalid management confirmation");
         }
         management.changeRole(group, target, role, "grant".equals(operation));
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
+    @PostMapping(path="/api/v1/admin/groups/{group}/rename", consumes="text/plain")
+    ResponseEntity<Void> rename(@PathVariable("group") UUID group, HttpServletRequest request)
+            throws IOException {
+        requireHttps(request);
+        var revisions = Collections.list(request.getHeaders("X-Lanveriq-Expected-Name-Sha256"));
+        long length = request.getContentLengthLong();
+        if (!exact(request, "X-Lanveriq-Confirm-Group", group.toString())
+                || revisions.size() != 1 || request.getQueryString() != null
+                || length < 1 || length > 480 || request.getHeader("Transfer-Encoding") != null)
+            throw new IllegalArgumentException("Invalid rename confirmation");
+        byte[] body = request.getInputStream().readNBytes(481);
+        if (body.length != length) throw new IllegalArgumentException("Invalid rename body");
+        String name;
+        try {
+            name = StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(body)).toString();
+        } catch (CharacterCodingException invalid) {
+            throw new IllegalArgumentException("Invalid group name");
+        }
+        management.renameGroup(group, revisions.getFirst(), name);
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 

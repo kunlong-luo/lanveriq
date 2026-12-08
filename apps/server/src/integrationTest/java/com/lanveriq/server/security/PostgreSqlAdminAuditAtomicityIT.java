@@ -130,7 +130,8 @@ class PostgreSqlAdminAuditAtomicityIT {
         if (!"administrator.bootstrap".equals(action)
                 && !"admin.sessions.revoke".equals(action)
                 && !"admin.role.it_operator.grant".equals(action)
-                && !"admin.audit.read".equals(action)) {
+                && !"admin.audit.read".equals(action)
+                && !"admin.group.rename".equals(action)) {
             throw new IllegalArgumentException("Unexpected synthetic audit action");
         }
         // Constant test-only actions; no production SQL identifier/input interpolation.
@@ -142,7 +143,8 @@ class PostgreSqlAdminAuditAtomicityIT {
                       IF NEW.action = 'administrator.bootstrap'
                         OR NEW.action = 'admin.sessions.revoke'
                         OR NEW.action = 'admin.role.it_operator.grant'
-                        OR NEW.action = 'admin.audit.read' THEN
+                        OR NEW.action = 'admin.audit.read'
+                        OR NEW.action = 'admin.group.rename' THEN
                         RETURN NULL;
                       END IF;
                       RETURN NEW;
@@ -226,6 +228,38 @@ class PostgreSqlAdminAuditAtomicityIT {
         var principal = new AdminPrincipal(id, "synthetic-admin", "synthetic-test-only", true, version);
         SecurityContextHolder.getContext().setAuthentication(
                 UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of()));
+    }
+
+    @Test
+    void ordinaryGroupRenameRequiresCurrentNameScopeAndCommittedAudit() {
+        var owner = firstOwner();
+        UUID other = insertGroup();
+        UUID group = owner.groupId();
+        String original = "Synthetic Engineering";
+        String renamed = "Synthetic 设备组";
+        String revision = AdminManagementService.nameDigest(original);
+        authenticate(owner.userId(), 0);
+        assertThrows(AccessDeniedException.class, () -> management.renameGroup(other, revision, renamed));
+        assertThrows(IllegalArgumentException.class, () -> management.renameGroup(group, revision, "invalid\nname"));
+        assertThrows(IllegalArgumentException.class, () -> management.renameGroup(group, revision, "local-test-devices"));
+        assertThrows(AccessDeniedException.class, () -> management.renameGroup(group,
+                AdminManagementService.nameDigest("outdated"), renamed));
+        suppressAdminAudit("admin.group.rename");
+        assertThrows(AccessDeniedException.class, () -> management.renameGroup(group, revision, renamed));
+        assertEquals(original, management.groups(null, 50).items().getFirst().name());
+        assertEquals(0L, auditCount("admin.group.rename"));
+        removeSuppression();
+        String occupied = (String) manager.createNativeQuery("SELECT name FROM device_groups WHERE id=:group")
+                .setParameter("group", other).getSingleResult();
+        assertThrows(AccessDeniedException.class, () -> management.renameGroup(group, revision, occupied));
+        management.renameGroup(group, revision, renamed);
+        assertEquals(renamed, management.groups(null, 50).items().getFirst().name());
+        assertEquals(1L, auditCount("admin.group.rename"));
+        assertThrows(AccessDeniedException.class, () -> management.renameGroup(group, revision, "stale edit"));
+        management.renameGroup(group, AdminManagementService.nameDigest(renamed), renamed);
+        assertEquals(1L, auditCount("admin.group.rename"));
+        assertEquals(1L, count("user_role_scopes"));
+        assertEquals(2L, count("device_groups"));
     }
 
     @Test

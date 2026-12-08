@@ -2,6 +2,12 @@ package com.lanveriq.server.security;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
+import jakarta.persistence.PersistenceException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.sql.SQLException;
+import java.util.HexFormat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -120,13 +126,7 @@ public class AdminManagementService {
         if (locked.size() != 2) throw denied();
         lockGroup(group, true);
         requireLockedOwner(actor, group);
-        // Never use this ordinary path to change a trusted development scope.
-        if (!Boolean.TRUE.equals(manager.createNativeQuery("""
-                SELECT NOT EXISTS (SELECT 1 FROM enrollment_tokens
-                  WHERE group_id=:group AND development_approval_id IS NOT NULL)
-                AND NOT EXISTS (SELECT 1 FROM devices
-                  WHERE group_id=:group AND development_pair_approval_id IS NOT NULL)
-                """).setParameter("group", group).getSingleResult())) throw denied();
+        requireOrdinaryGroup(group);
         var roles = manager.createNativeQuery("""
                 SELECT r.code FROM user_role_scopes s JOIN roles r ON r.id=s.role_id
                 WHERE s.user_id=:target AND s.device_group_id=:group
@@ -153,6 +153,82 @@ public class AdminManagementService {
                 .setParameter("group", group).setParameter("role", role).executeUpdate();
         if (changed != 1) throw denied();
         appendAudit(actor, group, target, "admin.role." + role + (grant ? ".grant" : ".revoke"));
+    }
+
+    /** Rename existing ordinary group; its UUID, membership and devices never change. */
+    @Transactional
+    public void renameGroup(UUID group, String expectedNameDigest, String name) {
+        validId(group);
+        if (expectedNameDigest == null || !expectedNameDigest.matches("[0-9a-f]{64}"))
+            throw new IllegalArgumentException("Invalid group revision");
+        validateGroupName(name);
+        var actor = principal();
+        scope.require(actor.userId(), group, AdminAction.MANAGE_GROUP);
+        if (manager.createNativeQuery("SELECT id FROM users WHERE id=:actor FOR UPDATE")
+                .setParameter("actor", actor.userId()).getResultList().size() != 1) throw denied();
+        var names = manager.createNativeQuery("SELECT name FROM device_groups WHERE id=:group FOR UPDATE")
+                .setParameter("group", group).getResultList();
+        if (names.size() != 1) throw denied();
+        requireLockedOwner(actor, group);
+        requireOrdinaryGroup(group);
+        String current = (String) names.getFirst();
+        // Preserve the reserved local acceptance group; it is not an ordinary
+        // editable product asset. V35 audit guard also fences reserved scopes
+        // with no tokens or devices yet.
+        if ("local-test-devices".equals(current)) throw denied();
+        if (!nameDigest(current).equals(expectedNameDigest)) throw denied();
+        if (current.equals(name)) return;
+        try {
+            int changed = manager.createNativeQuery("""
+                    UPDATE device_groups SET name=:name WHERE id=:group AND name=:current
+                    """).setParameter("name", name).setParameter("group", group)
+                    .setParameter("current", current).executeUpdate();
+            if (changed != 1) throw denied();
+            appendAudit(actor, group, group, "admin.group.rename");
+        } catch (PersistenceException error) {
+            // Global uniqueness is a schema invariant, not permission to
+            // enumerate other groups. Do not surface SQL or conflicting name.
+            if (sqlState(error, "23505") || sqlState(error, "42501")) throw denied();
+            throw error;
+        }
+    }
+
+    static String nameDigest(String name) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(name.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException error) {
+            throw new IllegalStateException("Required digest unavailable", error);
+        }
+    }
+
+    private static void validateGroupName(String name) {
+        if (name == null || name.isBlank() || !name.equals(name.strip())
+                || name.codePointCount(0, name.length()) > 120
+                || "local-test-devices".equals(name)
+                || name.codePoints().anyMatch(cp -> Character.isISOControl(cp)
+                        || Character.getType(cp) == Character.FORMAT
+                        || Character.getType(cp) == Character.SURROGATE))
+            throw new IllegalArgumentException("Invalid group name");
+    }
+
+    private static boolean sqlState(Throwable error, String state) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException sql && state.equals(sql.getSQLState())) return true;
+        }
+        return false;
+    }
+
+    private void requireOrdinaryGroup(UUID group) {
+        // Never mutate a group with independent development lineage. The
+        // mandatory V35 audit trigger additionally protects reserved scopes
+        // before the first token/device exists, without a new ACL grant.
+        if (!Boolean.TRUE.equals(manager.createNativeQuery("""
+                SELECT NOT EXISTS (SELECT 1 FROM enrollment_tokens
+                  WHERE group_id=:group AND development_approval_id IS NOT NULL)
+                AND NOT EXISTS (SELECT 1 FROM devices
+                  WHERE group_id=:group AND development_pair_approval_id IS NOT NULL)
+                """).setParameter("group", group).getSingleResult())) throw denied();
     }
 
     /** Explicit metadata-only audit read; no authentication secrets or event payload.
