@@ -1,6 +1,6 @@
 # Lanveriq 工程成熟度自评（非发布许可）
 
-**ACTIVE · 2026-12-08 · main · 评分 V2.1：77.5/100 · PF 5/8（PF-01～05 限定 DONE）· 发布 Gate 0/10 已关闭 · v0.1 NOT RELEASE READY。** 非发布许可。
+**ACTIVE · 2026-12-08 · main · 评分 V2.1：77.5/100 · PF 6/8（PF-01～06 限定 DONE）· 发布 Gate 0/10 已关闭 · v0.1 NOT RELEASE READY。** 非发布许可。
 
 ## 评分 V2.1（100 分；2026-12-05 维护者批准）
 
@@ -10,7 +10,7 @@
 | --- | ---: | ---: | --- |
 | 架构设计与技术选型 | 15 | **13** | 成熟栈 5/5：四应用依赖；职责/数据边界 5/5：单 Web/Server、PG/SQLite；配置与部署 3/5：单持久库、Redis 默认 OFF；独立运行拓扑/故障隔离缺证。 |
 | 代码质量与可维护性 | 15 | **11** | 分层及复用 4/5：Spring 服务/JPA/Flyway、Rust 模块；依赖/契约/构建 4/5：Gradle、pnpm/Cargo locks、Orval；生命周期 3/5：单入口、受限工具；复杂度等待评。 |
-| 产品功能完整度 | 20 | **16.5** | 注册 4/5：PG18六动作与合成联合PASS，独立全链未验；心跳/资产 5/5：PF-02 心跳及 PF-03 f0f959be 完整限定资产联合PASS；恢复/监控 4.5/5：PF-04同源恢复/缺口，PF-05真实WSS/多页/撤权；自动恢复与独立实机未验；管理/诊断/统一流程 3/5：PF06真实L2/契约/退组；新增授权待决策。 |
+| 产品功能完整度 | 20 | **16.5** | 注册 4/5：PG18六动作与合成联合PASS，独立全链未验；心跳/资产 5/5：PF-02 心跳及 PF-03 f0f959be 完整限定资产联合PASS；恢复/监控 4.5/5：PF-04同源恢复/缺口，PF-05真实WSS/多页/撤权；自动恢复与独立实机未验；管理/诊断/统一流程 3/5：PF06限定DONE；L2/契约/退组，三项授权缺口保留。 |
 | 安全与权限体系 | 15 | **12** | 认证/传输 4/5：合成双 mTLS、会话/Origin/CSRF/RBAC；事务授权 5/5：六动作绑定、RLS/ACL、审批/撤回/过期/原子审计；身份/密钥/运行隔离 3/5：custody/拒绝证据，真实独立 OS/transport/审批发布未验。 |
 | 自动化测试与 CI/CD | 10 | **9** | L1 3/3：单测/构建/类型；L2 4/4：真实 PG18、TLS、Rust、Chromium；证据与回归治理 2/3：强制 JUnit、联合PASS及失败保留，独立四端未验。 |
 | 性能与资源效率 | 10 | **4** | 算法/数据结构 1.5/1.5、并发/调度 1/1.5、查询/存储 1/2、CPU/RSS 0/2、API/吞吐 0.5/2、桌面/Web 渲染 0/1。PG18/SQLite/HTTP；索引实验通过、写入/并发/资源未验。详见[性能证据及计分](../testing/strategy.md#performance)。 |
@@ -30,8 +30,8 @@ V2.1 评估基线 `6faf6d6a`，仅重核性能子项；其余沿用 V2.0 证据�
 **复评 71→73：** [固定前版及 PF-02 证据](https://github.com/kunlong-luo/lanveriq/blob/d69fe309b5a03715e4836f56cccf84ca0f91fc01/docs/planning/project-scorecard.md)，心跳/资产+1、治理+1。
 
 **复评 75.5→76.5：** PF05恢复/监控+0.5、API+0.5，见[固定前版及证据](https://github.com/kunlong-luo/lanveriq/blob/b9dd158302292305670478c62f2bfc1ce9ae121b/docs/planning/project-scorecard.md)。
-**2026-12-08 复评 76.5→77.5：** b9dd1583，[真实管理L2](https://github.com/kunlong-luo/lanveriq/actions/runs/48017360172)、PG18 #48017360192、契约 #48017360096 PASS；管理/诊断2→3，新增授权待决策。性能4/10不变（审计尾延迟波动），其余不变。
+**2026-12-08 复评 76.5→77.5：** b9dd1583，[真实管理L2](https://github.com/kunlong-luo/lanveriq/actions/runs/48017360172)、PG18 #48017360192、契约 #48017360096 PASS；管理/诊断2→3，新增授权缺口保留。性能4/10不变。方案B结项：2023f0ef 8/8、Batch A 3/3；77.5不变，未达85/6。
 
 ## 生产发布能力：NO-GO（0/10 已关闭）
 
-G-01～10 全部 OPEN，G-05 FROZEN；PF-01～05 限定 DONE、PF-06 BLOCKED（新增授权待决策）。真实 MFA/CA、独立 WORM/KMS/物理恢复、发行签名/Polkit broker、COSMIC L3、法务/隐私/许可仍由[唯一发布门禁](release-gap-register.md)约束。不因评分或开发结项改变；生产联网/采集/自动恢复/远控/CA 签发 OFF。无正式发行件，v0.1 NOT RELEASE READY。
+G-01～10 全部 OPEN，G-05 FROZEN；PF-01～06 限定 DONE，PF-07/08 TODO。真实 MFA/CA、独立 WORM/KMS/物理恢复、发行签名/Polkit broker、COSMIC L3、法务/隐私/许可仍由[唯一发布门禁](release-gap-register.md)约束。不因评分或开发结项改变；生产联网/采集/自动恢复/远控/CA 签发 OFF。无正式发行件，v0.1 NOT RELEASE READY。
