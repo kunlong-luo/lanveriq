@@ -187,3 +187,18 @@ Median of per-round P95s 10.5/10.8/14.8ms, worst P95 15.4ms, worst P99 26.1ms; u
 | audited read | 9.5/223.5/423.3 | 8.1/10.0/11.9 | 8.1/9.9/10.7 |
 
 Median-of-round-P95 9.6/7.1/10.0ms; audit round 1 exceeds 200ms target. Across two executions 540+90 samples, no errors; retain all tails, no controlled speedup or attribution to DB/lock/runner. Performance score unchanged. Candidate PG18 service query-budget test at limits 1/10/50 (1/1/6 statements, including audit write), same-transaction index experiment for exact audit read substatement, 100 visible and 10000 other-group seed audit rows plus bootstrap/read audit. First/next page, existing vs temporary (device_group_id,id DESC), 3 rounds of 30 timed +5 warmups per case (360+60). EXPLAIN ANALYZE BUFFERS filtered row count/index choice, identical result rows, rollback index DDL and verify absence. NOT RUN; not whole service/HTTP latency, write overhead, concurrent load or production migration proof. Fixed ordering may favor warmed candidate; do not claim causal performance change without repeat/controls. No production index change approved.
+
+**2026-12-08 PF-06 actual scoped query/index experiment (2023f0ef):** [PG18 #48018731680](https://github.com/kunlong-luo/lanveriq/actions/runs/48018731680) job147314174512 and Batch A #48018731715 job147318033528 SUCCESS. Read the actual JUnit XML from artifacts [16149331742](https://github.com/kunlong-luo/lanveriq/actions/runs/48018731680/artifacts/16149331742) (A) and [16149592935](https://github.com/kunlong-luo/lanveriq/actions/runs/48018731715/artifacts/16149592935) (B), `PostgreSqlAdminAuditAtomicityIT` each 15 tests, zero failed/error/skipped. Both logged exact service budgets at limit 1/10/50: groups 1, members 1, audited read 6 statements. Seed 100 visible +10000 other-group audit rows, plus bootstrap/3 read audits. In both runners EXPLAIN ANALYZE reported first page 10000→0 rows removed by filter with candidate selected; next page 0→0, candidate selected. All exact result/order and rollback/index absence assertions passed. Actual per-round p50/p95/p99 in µs, n=30 per cell, no pooled quantiles:
+
+| Runner/variant/page | Round 1 | Round 2 | Round 3 |
+| --- | --- | --- | --- |
+| A existing first | 1614.625/2671.439/3229.922 | 1518.325/1998.913/2139.716 | 1479.263/2577.704/2600.346 |
+| A existing next | 1515.841/1967.905/2102.678 | 1536.440/1574.410/1576.184 | 1538.313/2619.933/2631.696 |
+| A candidate first | 1537.111/1686.500/1837.712 | 1504.149/1547.270/1548.482 | 1483.420/1534.436/2552.998 |
+| A candidate next | 1541.729/1599.808/1821.131 | 1497.787/1557.820/1558.451 | 1509.930/1561.737/1619.074 |
+| B existing first | 1460.374/2143.805/2147.948 | 1395.974/1443.505/1446.708 | 1386.096/1464.792/1552.153 |
+| B existing next | 1444.043/2297.287/2359.667 | 1471.654/1794.037/2102.637 | 1515.120/1946.344/2142.196 |
+| B candidate first | 1451.600/1537.679/1568.779 | 1449.188/2868.317/2882.186 | 1400.118/1455.554/1475.896 |
+| B candidate next | 1441.551/1498.239/1537.819 | 1462.482/1496.477/1509.124 | 1455.725/1496.278/1574.318 |
+
+720 timed +120 warmup across two CI runners. Median-of-round-P95 A first 2577.704→1547.270, next 1967.905→1561.737; B first 1464.792→1537.679 (worse), next 1946.344→1496.477. Reproducible row-filter improvement, not reproducible first-page latency improvement; fixed baseline-before-candidate order, no concurrent writes, no storage/maintenance/commit-cost evaluation. Do not infer cause of HTTP tail or full-service speedup. No index migration, no production DDL. Query/storage remains 1/2, performance 4/10, overall 77.5/100; stop repeating measurements solely for score. PF06 remaining authorization/range decision in ACTIVE PLAN.

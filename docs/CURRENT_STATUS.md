@@ -38,9 +38,9 @@
 
 **PF-05 限定 DONE（2026-12-07）：** c495b69f 5/5、[Batch A #47976163007](https://github.com/kunlong-luo/lanveriq/actions/runs/47976163007) 3/3；真实WSS/事务/10+1分页/同数量撤权/REST/清理PASS；360+60授权HTTP零错，最差P95 12ms，五次翻页中位105.644ms；非生产容量。规范41e589f8 4/4。见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)、[性能](testing/strategy.md#performance)。本机监控入口/L3未批准。
 
-**PF-06 IN PROGRESS（2026-12-07）：** 基线96731723；PF-05 5/5及联合3/3、文档b02c6f98 4/4核实。a736f85e PG18及Batch A 3/3、修复1afc4de5 5/5 PASS；68d8cb3c 9/9、Batch A 3/3 PASS；76540a41 9/9、8b8ca6b6 8/8 PASS；2c9108c8 回归FAIL；47dff9ae 13/13、44f0ab15 10/10 PASS；e2e29c1c 10/10；0494e926 9/10、Orval FAIL；beb9eba6 10/10；b9dd1583 退组/契约PASS、14/15；540次HTTP零错、尾延迟波动；SQL实验待验。见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。
+**PF-06 BLOCKED（2026-12-08，新增授权待决策）：** 基线96731723；PF-05 5/5及联合3/3、文档b02c6f98 4/4核实。a736f85e PG18及Batch A 3/3、修复1afc4de5 5/5 PASS；68d8cb3c 9/9、Batch A 3/3 PASS；76540a41 9/9、8b8ca6b6 8/8 PASS；2c9108c8 回归FAIL；47dff9ae 13/13、44f0ab15 10/10 PASS；e2e29c1c 10/10；0494e926 9/10、Orval FAIL；beb9eba6 10/10；b9dd1583 15/15；2023f0ef 7/8；540次HTTP零错/尾延迟波动；两份SQL实验PASS。见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。
 
-**工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 77.5/100（性能 4/10），同口径76.5→77.5；V1 71/100、V2.0 70/100 固定留档。PF 5/8（PF-01～05 限定 DONE），PF-06 IN PROGRESS；目标85/100、性能6/10仍未达。Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
+**工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 77.5/100（性能 4/10），同口径76.5→77.5；V1 71/100、V2.0 70/100 固定留档。PF 5/8（PF-01～05 限定 DONE），PF-06 BLOCKED；目标85/100、性能6/10仍未达。Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
 
 **工程配置维护（2026-12-03）：** dev/test/prod（prod 拒绝启动）、显式 mTLS profile；40f2f4ee 8/8 CI SUCCESS，45853ec2 配置元数据检查经同源码 b00450ce 单元 #47030501060 SUCCESS。Gradle、Actuator、HikariCP、查询预算及历史失败见[工程标准](development/standards.md)；生产容量/依赖独立审信未验。
 
