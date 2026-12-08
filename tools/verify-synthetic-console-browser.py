@@ -1817,6 +1817,33 @@ $pf06_assert$;
 """)
             print("PF-06 SYNTHETIC MANAGEMENT PASS: real UI rename, role grant/revoke, "
                   "session rotation, audited read, device revoke and exact committed PG18 state.")
+            stage = "pf06_member_offboarding"
+            # A new group-local removal is separate from the previous role
+            # change and account-wide rotation. Reload through the actual edge.
+            a.goto(CONSOLE + "/devices", wait_until="domcontentloaded")
+            a.locator('[data-local-owner-state="ready"]').wait_for()
+            open_group("SyntheticPF06Renamed")
+            member = a.get_by_role("row").filter(has=a.get_by_text("synthetic-pf06-member", exact=True))
+            member.get_by_role("button", name="准备移除成员", exact=True).click()
+            confirm_write("/remove")
+            open_group("SyntheticPF06Renamed")
+            require(a.get_by_text("synthetic-pf06-member", exact=True).count() == 0,
+                    "pf06_removed_member_absent")
+            private_synthetic_pg_sql(db_container, """
+DO $pf06_offboard$
+DECLARE grp uuid; target uuid;
+BEGIN
+    SELECT id INTO STRICT grp FROM device_groups WHERE name='SyntheticPF06Renamed';
+    SELECT id INTO STRICT target FROM users WHERE normalized_login='synthetic-pf06-member'
+      AND session_version=1;
+    IF EXISTS (SELECT 1 FROM user_role_scopes WHERE user_id=target AND device_group_id=grp)
+       OR (SELECT count(*) FROM admin_access_log WHERE device_group_id=grp AND resource_id=target
+            AND action='admin.member.remove' AND outcome='allowed') <> 1
+    THEN RAISE EXCEPTION 'PF06 offboarding committed state mismatch'; END IF;
+END
+$pf06_offboard$;
+""")
+            print("PF-06 MEMBER OFFBOARDING PASS: group-local membership removed, account/epoch retained, exact audit.")
 
         stage = "offline"
         contexts[0].set_offline(True)

@@ -162,6 +162,52 @@ public class AdminManagementService {
         appendAudit(actor, group, target, "admin.role." + role + (grant ? ".grant" : ".revoke"));
     }
 
+    /** Explicit group-local offboarding, separate from adjusting one role.
+     * Does not delete accounts, rotate global sessions or change other groups.
+     * Independently granted data access must first be revoked by its own authority.
+     */
+    @Transactional
+    public void removeMember(UUID group, UUID target) {
+        validId(group);
+        validId(target);
+        var actor = principal();
+        if (actor.userId().equals(target)) throw denied();
+        scope.require(actor.userId(), group, AdminAction.MANAGE_GROUP);
+        if (!Boolean.TRUE.equals(manager.createNativeQuery("""
+                SELECT EXISTS (SELECT 1 FROM user_role_scopes
+                    WHERE user_id=:target AND device_group_id=:group)
+                """).setParameter("target", target).setParameter("group", group)
+                .getSingleResult())) throw denied();
+        var locked = manager.createNativeQuery("""
+                SELECT id FROM users WHERE id IN (:actor,:target)
+                ORDER BY id FOR UPDATE
+                """).setParameter("actor", actor.userId()).setParameter("target", target)
+                .getResultList();
+        if (locked.size() != 2) throw denied();
+        lockGroup(group, true);
+        requireLockedOwner(actor, group);
+        requireOrdinaryGroup(group);
+        var roles = manager.createNativeQuery("""
+                SELECT r.code FROM user_role_scopes s JOIN roles r ON r.id=s.role_id
+                WHERE s.user_id=:target AND s.device_group_id=:group
+                ORDER BY r.code FOR UPDATE OF s
+                """).setParameter("target", target).setParameter("group", group).getResultList();
+        if (roles.isEmpty() || roles.stream().anyMatch(role -> !MANAGED_ROLES.contains(role)))
+            throw denied();
+        // Lock existing category grants; parent user/group locks fence new FK
+        // references. Never silently revoke or revive independent data access.
+        var grants = manager.createNativeQuery("""
+                SELECT revoked_at IS NULL FROM user_data_grants
+                WHERE user_id=:target AND device_group_id=:group FOR UPDATE
+                """).setParameter("target", target).setParameter("group", group).getResultList();
+        if (grants.contains(Boolean.TRUE)) throw denied();
+        int removed = manager.createNativeQuery("""
+                DELETE FROM user_role_scopes WHERE user_id=:target AND device_group_id=:group
+                """).setParameter("target", target).setParameter("group", group).executeUpdate();
+        if (removed != roles.size()) throw denied();
+        appendAudit(actor, group, target, "admin.member.remove");
+    }
+
     /** Rename existing ordinary group; its UUID, membership and devices never change. */
     @Transactional
     public void renameGroup(UUID group, String expectedNameDigest, String name) {

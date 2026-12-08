@@ -75,6 +75,7 @@ class PostgreSqlAdminAuditAtomicityIT {
         removeSuppression();
         inTransaction(() -> {
             manager.createNativeQuery("DELETE FROM admin_access_log").executeUpdate();
+            manager.createNativeQuery("DELETE FROM user_data_grants").executeUpdate();
             manager.createNativeQuery("DELETE FROM user_role_scopes").executeUpdate();
             manager.createNativeQuery("DELETE FROM users").executeUpdate();
             manager.createNativeQuery("DELETE FROM device_groups").executeUpdate();
@@ -131,7 +132,8 @@ class PostgreSqlAdminAuditAtomicityIT {
                 && !"admin.sessions.revoke".equals(action)
                 && !"admin.role.it_operator.grant".equals(action)
                 && !"admin.audit.read".equals(action)
-                && !"admin.group.rename".equals(action)) {
+                && !"admin.group.rename".equals(action)
+                && !"admin.member.remove".equals(action)) {
             throw new IllegalArgumentException("Unexpected synthetic audit action");
         }
         // Constant test-only actions; no production SQL identifier/input interpolation.
@@ -144,7 +146,8 @@ class PostgreSqlAdminAuditAtomicityIT {
                         OR NEW.action = 'admin.sessions.revoke'
                         OR NEW.action = 'admin.role.it_operator.grant'
                         OR NEW.action = 'admin.audit.read'
-                        OR NEW.action = 'admin.group.rename' THEN
+                        OR NEW.action = 'admin.group.rename'
+                        OR NEW.action = 'admin.member.remove' THEN
                         RETURN NULL;
                       END IF;
                       RETURN NEW;
@@ -260,6 +263,48 @@ class PostgreSqlAdminAuditAtomicityIT {
         assertEquals(1L, auditCount("admin.group.rename"));
         assertEquals(1L, count("user_role_scopes"));
         assertEquals(2L, count("device_groups"));
+    }
+
+    @Test
+    void memberOffboardingIsScopedAndAtomicWithoutGlobalAccountMutation() {
+        var owner = firstOwner();
+        UUID target = insertSyntheticUser();
+        UUID other = insertGroup();
+        UUID hidden = insertSyntheticUser();
+        assign(target, owner.groupId(), "it_operator");
+        assign(target, owner.groupId(), "security_auditor");
+        assign(target, other, "it_operator");
+        assign(hidden, other, "owner_security_admin");
+        authenticate(owner.userId(), 0);
+        assertThrows(AccessDeniedException.class, () -> management.removeMember(owner.groupId(), owner.userId()));
+        assertThrows(AccessDeniedException.class, () -> management.removeMember(other, target));
+        assertThrows(AccessDeniedException.class, () -> management.removeMember(owner.groupId(), hidden));
+        inTransaction(() -> manager.createNativeQuery("""
+                INSERT INTO user_data_grants(user_id,device_group_id,classification,granted_by)
+                VALUES (:target,:group,'internal_operational',:actor)
+                """).setParameter("target", target).setParameter("group", owner.groupId())
+                .setParameter("actor", owner.userId()).executeUpdate());
+        assertThrows(AccessDeniedException.class, () -> management.removeMember(owner.groupId(), target));
+        inTransaction(() -> manager.createNativeQuery("""
+                UPDATE user_data_grants SET revoked_at=clock_timestamp()
+                WHERE user_id=:target AND device_group_id=:group
+                """).setParameter("target", target).setParameter("group", owner.groupId()).executeUpdate());
+        suppressAdminAudit("admin.member.remove");
+        assertThrows(AccessDeniedException.class, () -> management.removeMember(owner.groupId(), target));
+        assertEquals(5L, count("user_role_scopes"));
+        assertEquals(0L, auditCount("admin.member.remove"));
+        removeSuppression();
+        management.removeMember(owner.groupId(), target);
+        assertEquals(3L, count("user_role_scopes"));
+        assertEquals(3L, count("users"));
+        assertEquals(1L, count("user_data_grants"));
+        assertEquals(0L, sessionVersion(target));
+        assertEquals(1L, auditCount("admin.member.remove"));
+        assertEquals(List.of(owner.userId()), management.members(owner.groupId(), null, 50)
+                .items().stream().map(AdminManagementService.Member::id).toList());
+        assertThrows(AccessDeniedException.class, () -> management.removeMember(owner.groupId(), target));
+        authenticate(hidden, 0);
+        assertTrue(management.members(other, null, 50).items().stream().anyMatch(member -> member.id().equals(target)));
     }
 
     @Test

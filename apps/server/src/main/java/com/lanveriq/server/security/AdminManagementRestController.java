@@ -187,6 +187,28 @@ public class AdminManagementRestController {
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
+    @Operation(operationId = "adminRemoveMember", summary = "Explicit group-local member offboarding",
+            parameters = {
+                    @Parameter(name = "Origin", in = ParameterIn.HEADER, required = true, schema = @Schema(type = "string")),
+                    @Parameter(name = "X-CSRF-TOKEN", in = ParameterIn.HEADER, required = true, schema = @Schema(type = "string")),
+                    @Parameter(name = "X-Lanveriq-Confirm-Member-Removal", in = ParameterIn.HEADER, required = true, schema = @Schema(type = "string"))
+            })
+    @ApiResponse(responseCode = "204", description = "Membership removed; no body", content = @Content)
+    @ApiResponse(responseCode = "400", description = "Invalid confirmation", content = @Content)
+    @ApiResponse(responseCode = "401", description = "Current session required", content = @Content)
+    @ApiResponse(responseCode = "403", description = "Denied", content = @Content)
+    @PostMapping("/api/v1/admin/groups/{group}/members/{target}/remove")
+    ResponseEntity<Void> removeMember(@PathVariable("group") UUID group,
+            @PathVariable("target") UUID target, HttpServletRequest request) throws IOException {
+        requireHttps(request);
+        if (!exact(request, "X-Lanveriq-Confirm-Member-Removal", group + "/" + target)
+                || request.getQueryString() != null || request.getContentLengthLong() > 0
+                || request.getHeader("Transfer-Encoding") != null || request.getInputStream().read() != -1)
+            throw new IllegalArgumentException("Invalid membership confirmation");
+        management.removeMember(group, target);
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
     private static void requireHttps(HttpServletRequest request) {
         if (!request.isSecure()) throw new AccessDeniedException("Management HTTPS required");
     }

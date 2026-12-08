@@ -37,7 +37,8 @@ public class AdminManagementHttpSecurityConfiguration {
                         "/api/v1/admin/groups/*/audit",
                         "/api/v1/admin/groups/*/members/*/roles/*/*",
                         "/api/v1/admin/groups/*/rename",
-                        "/api/v1/admin/groups/*/members/*/revoke-sessions")
+                        "/api/v1/admin/groups/*/members/*/revoke-sessions",
+                        "/api/v1/admin/groups/*/members/*/remove")
                 .addFilterBefore(new ConsoleRequestGuardFilter(origin), CsrfFilter.class)
                 .addFilterAfter(new ConsoleSessionRevalidationFilter(accounts), SecurityContextHolderFilter.class)
                 .authorizeHttpRequests(auth -> {
@@ -48,7 +49,8 @@ public class AdminManagementHttpSecurityConfiguration {
                             .requestMatchers(HttpMethod.POST,
                                 "/api/v1/admin/groups/*/members/*/roles/*/*",
                                 "/api/v1/admin/groups/*/rename",
-                                "/api/v1/admin/groups/*/members/*/revoke-sessions").authenticated();
+                                "/api/v1/admin/groups/*/members/*/revoke-sessions",
+                                "/api/v1/admin/groups/*/members/*/remove").authenticated();
                     }
                     auth.anyRequest().denyAll();
                 })

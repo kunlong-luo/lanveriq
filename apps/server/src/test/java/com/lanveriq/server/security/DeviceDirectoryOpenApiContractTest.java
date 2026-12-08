@@ -48,7 +48,7 @@ import org.springframework.test.web.servlet.MockMvc;
         properties = {
                 "springdoc.api-docs.enabled=true",
                 "springdoc.swagger-ui.enabled=false",
-                "springdoc.paths-to-match=/api/v1/devices,/api/v1/devices/*,/api/v1/devices/*/network,/api/v1/monitoring/overview,/api/v1/auth/session,/api/v1/auth/csrf,/api/v1/enrollments,/api/v1/enrollments/selection,/api/v1/devices/*/enrollment-csr,/api/v1/devices/*/client-certificates,/api/v1/devices/*/revoke,/api/v1/admin/groups,/api/v1/admin/groups/*/members,/api/v1/admin/groups/*/audit,/api/v1/admin/groups/*/rename,/api/v1/admin/groups/*/members/*/roles/*/*,/api/v1/admin/groups/*/members/*/revoke-sessions",
+                "springdoc.paths-to-match=/api/v1/devices,/api/v1/devices/*,/api/v1/devices/*/network,/api/v1/monitoring/overview,/api/v1/auth/session,/api/v1/auth/csrf,/api/v1/enrollments,/api/v1/enrollments/selection,/api/v1/devices/*/enrollment-csr,/api/v1/devices/*/client-certificates,/api/v1/devices/*/revoke,/api/v1/admin/groups,/api/v1/admin/groups/*/members,/api/v1/admin/groups/*/audit,/api/v1/admin/groups/*/rename,/api/v1/admin/groups/*/members/*/roles/*/*,/api/v1/admin/groups/*/members/*/revoke-sessions,/api/v1/admin/groups/*/members/*/remove",
                 "lanveriq.admin-management.http-enabled=true",
                 "lanveriq.device-revocation.enabled=true",
                 "lanveriq.device-revocation.http-enabled=true",

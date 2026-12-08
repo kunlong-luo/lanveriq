@@ -12,6 +12,7 @@ export type ManagementAction =
   | {kind:'rename';group:ManagedGroup;name:string}
   | {kind:'role';group:ManagedGroup;member:ManagedMember;role:ManagedRole;grant:boolean}
   | {kind:'sessions';group:ManagedGroup;member:ManagedMember}
+  | {kind:'remove';group:ManagedGroup;member:ManagedMember}
   | {kind:'device';id:string;label:string};
 
 const id = (v:unknown):v is string => isCanonicalUuid(v) && v===v.toLowerCase() &&
@@ -132,6 +133,11 @@ export function createStagedAdminManagement(expected:string,browser:string,princ
         return;
       }
       const target=scopeId(action.member.id);
+      if(action.kind==='remove'){
+        await request(path+'/members/'+target+'/remove','POST',
+          {'X-Lanveriq-Confirm-Member-Removal':groupId+'/'+target});
+        return;
+      }
       if(action.kind==='sessions'){
         await request(path+'/members/'+target+'/revoke-sessions','POST',
           {'X-Lanveriq-Confirm-Sessions':groupId+'/'+target});

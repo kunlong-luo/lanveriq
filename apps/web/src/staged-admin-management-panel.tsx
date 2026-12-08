@@ -19,6 +19,7 @@ type Screen = {kind:'idle'} | {kind:'groups';page:ManagementPage<ManagedGroup>}
 export function managementActionText(action:ManagementAction):string {
   if(action.kind==='device')return '撤销设备 '+action.label+' 的身份及证书';
   if(action.kind==='rename')return '将设备组 '+action.group.name+' 改名为 '+action.name;
+  if(action.kind==='remove')return '移除 '+action.member.login+' 在 '+action.group.name+' 的成员资格（不删除账号或其他组权限）';
   if(action.kind==='sessions')return '撤销 '+action.member.login+' 的全部会话（仅单组账户）';
   return (action.grant?'授予 ':'撤销 ')+action.member.login+' 的 '+labels[action.role]+' 角色';
 }
@@ -111,6 +112,10 @@ export function StagedAdminManagementPanel({principal,onLocked,onMutation,device
                   onClick={()=>setPending({kind:'role',group:screen.group,member,role,grant})}>
                   {grant?'授予':'撤销'}{labels[role]}</button>;
               })}
+              {!member.roles.includes('owner_security_admin')&&member.login!==principal&&
+                member.roles.every(role=>editableRoles.some(allowed=>allowed===role))&&
+                <button className="danger-action" type="button" disabled={pending!==null}
+                  onClick={()=>setPending({kind:'remove',group:screen.group,member})}>准备移除成员</button>}
               <button className="danger-action" type="button" disabled={pending!==null}
                 onClick={()=>setPending({kind:'sessions',group:screen.group,member})}>准备撤销会话</button>
             </div></TableCell>

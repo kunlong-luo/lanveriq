@@ -41,7 +41,7 @@ describe('PF-06 isolated management transport',()=>{
     expect(String(fetcher.mock.calls[1][0])).toContain('/audit?limit=50');
   });
   it('binds role and session operations to exact group/member confirmation and fresh CSRF',async()=>{
-    for(const kind of ['role','sessions'] as const){
+    for(const kind of ['role','sessions','remove'] as const){
       const {client,fetcher}=mock(session(),json({csrfToken:'synthetic-csrf'}),empty(),session());
       if(kind==='role')await client.apply({kind,group,member:target,role:'security_auditor',grant:true});
       else await client.apply({kind,group,member:target});
@@ -50,7 +50,7 @@ describe('PF-06 isolated management transport',()=>{
       expect(init?.body).toBeUndefined();
       const headers=init?.headers as Record<string,string>;
       expect(headers['X-CSRF-TOKEN']).toBe('synthetic-csrf');
-      expect(headers[kind==='role'?'X-Lanveriq-Confirm-Role':'X-Lanveriq-Confirm-Sessions'])
+      expect(headers[kind==='role'?'X-Lanveriq-Confirm-Role':kind==='remove'?'X-Lanveriq-Confirm-Member-Removal':'X-Lanveriq-Confirm-Sessions'])
         .toBe(group.id+'/'+target.id+(kind==='role'?'/security_auditor/grant':''));
       expect(fetcher).toHaveBeenCalledTimes(4);
     }

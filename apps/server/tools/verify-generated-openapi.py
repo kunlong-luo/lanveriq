@@ -48,6 +48,7 @@ MANAGEMENT_SESSIONS = "/api/v1/admin/groups/{group}/members/{target}/revoke-sess
 MANAGEMENT_WRITES = {
     MANAGEMENT_RENAME: {"X-Lanveriq-Confirm-Group", "X-Lanveriq-Expected-Name-Sha256"},
     MANAGEMENT_SESSIONS: {"X-Lanveriq-Confirm-Sessions"},
+    "/api/v1/admin/groups/{group}/members/{target}/remove": {"X-Lanveriq-Confirm-Member-Removal"},
     "/api/v1/admin/groups/{group}/members/{target}/roles/{role}/{operation}": {"X-Lanveriq-Confirm-Role"},
     "/api/v1/devices/{deviceId}/revoke": {"X-Lanveriq-Confirm-Device"},
 }
