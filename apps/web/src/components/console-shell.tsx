@@ -57,10 +57,10 @@ function ConsoleBrand({ onNavigate, localOwner = false, developmentEnrollment=fa
   </Link>;
 }
 
-function PreviewSafetyNotice({localOwner = false,developmentEnrollment=false,ownerMonitoring=false}: Readonly<{localOwner?: boolean;developmentEnrollment?:boolean;ownerMonitoring?:boolean}>) {
+function PreviewSafetyNotice({localOwner = false,developmentEnrollment=false,ownerMonitoring=false,ownerManagement=false}: Readonly<{localOwner?: boolean;developmentEnrollment?:boolean;ownerMonitoring?:boolean;ownerManagement?:boolean}>) {
   return <div className="sidebar-notice">
     <ShieldCheck size={20} aria-hidden="true" />
-    <span><strong>{localOwner ? (developmentEnrollment?'本机独立开发':'本机授权 · 只读') : '独立安全预览'}</strong><small>{localOwner ? (developmentEnrollment?'注册写入需独立批准':(ownerMonitoring?'隔离构建：授权监控与资产':'仅开放授权设备列表')) : '无真实设备、管理员会话或业务数据'}</small></span>
+    <span><strong>{localOwner ? (developmentEnrollment?'本机独立开发':ownerManagement?'本机隔离管理候选':'本机授权 · 只读') : '独立安全预览'}</strong><small>{localOwner ? (developmentEnrollment?'注册写入需独立批准':(ownerManagement?'管理操作需服务器确认':ownerMonitoring?'隔离构建：授权监控与资产':'仅开放授权设备列表')) : '无真实设备、管理员会话或业务数据'}</small></span>
   </div>;
 }
 
@@ -70,7 +70,7 @@ function PreviewSafetyNotice({localOwner = false,developmentEnrollment=false,own
  * Desktop sidebar remains ordinary semantic navigation, not a dialog.
  * The entire preview is disconnected from all business APIs.
  */
-export function ConsoleShell({ children, localOwner = false,developmentEnrollment=false,ownerMonitoring=false,ownerMonitoringActive=false }: Readonly<{ children: ReactNode; localOwner?: boolean;developmentEnrollment?:boolean;ownerMonitoring?:boolean;ownerMonitoringActive?:boolean }>) {
+export function ConsoleShell({ children, localOwner = false,developmentEnrollment=false,ownerMonitoring=false,ownerMonitoringActive=false,ownerManagement=false }: Readonly<{ children: ReactNode; localOwner?: boolean;developmentEnrollment?:boolean;ownerMonitoring?:boolean;ownerMonitoringActive?:boolean;ownerManagement?:boolean }>) {
   const pathname = usePathname();
   const monitoring=localOwner&&!developmentEnrollment&&ownerMonitoring;
   const current = activeConsoleRoute(localOwner&&!developmentEnrollment ? (monitoring&&ownerMonitoringActive?'/monitoring':'/devices') : pathname);
@@ -87,7 +87,7 @@ export function ConsoleShell({ children, localOwner = false,developmentEnrollmen
         <div className="bc-brand-row"><ConsoleBrand localOwner={localOwner} developmentEnrollment={developmentEnrollment} /></div>
         <p className="nav-label">WORKSPACE / 工作空间</p>
         <NavigationLinks current={current} localOwner={localOwner} developmentEnrollment={developmentEnrollment} ownerMonitoring={monitoring} />
-        <PreviewSafetyNotice localOwner={localOwner} developmentEnrollment={developmentEnrollment} ownerMonitoring={monitoring} />
+        <PreviewSafetyNotice localOwner={localOwner} developmentEnrollment={developmentEnrollment} ownerMonitoring={monitoring} ownerManagement={ownerManagement} />
         <p className="bc-sidebar-signoff">LANVERIQ / PRIVATE BY DESIGN</p>
       </aside>
       <div className="workspace">
@@ -113,7 +113,7 @@ export function ConsoleShell({ children, localOwner = false,developmentEnrollmen
                   </Dialog.Description>
                   <p className="nav-label">WORKSPACE / 工作空间</p>
                   <NavigationLinks current={current} localOwner={localOwner} developmentEnrollment={developmentEnrollment} ownerMonitoring={monitoring} onNavigate={() => setMobileOpen(false)} />
-                  <PreviewSafetyNotice localOwner={localOwner} developmentEnrollment={developmentEnrollment} ownerMonitoring={monitoring} />
+                  <PreviewSafetyNotice localOwner={localOwner} developmentEnrollment={developmentEnrollment} ownerMonitoring={monitoring} ownerManagement={ownerManagement} />
                   <p className="bc-sidebar-signoff">LANVERIQ / PRIVATE BY DESIGN</p>
                 </Dialog.Popup>
               </Dialog.Portal>
@@ -124,7 +124,7 @@ export function ConsoleShell({ children, localOwner = false,developmentEnrollmen
             </div>
           </div>
           <div className="top-actions">
-            {localOwner ? <span className="backend-state"><ShieldCheck size={15}/> {developmentEnrollment?'独立开发':'本机只读'}</span> : <>
+            {localOwner ? <span className="backend-state"><ShieldCheck size={15}/> {developmentEnrollment?'独立开发':ownerManagement?'管理验收候选':'本机只读'}</span> : <>
             <ConsoleCommandPalette />
             <span className="backend-state"><span aria-hidden="true" />业务 API 未连接</span>
             <button type="button" disabled aria-label="通知尚未接入" className="icon-button">
@@ -137,8 +137,8 @@ export function ConsoleShell({ children, localOwner = false,developmentEnrollmen
         </header>
         <main id="main" tabIndex={-1} className="main-content">
           {localOwner ? <div className="warning-banner" role="status">
-            <ShieldCheck size={17} aria-hidden="true"/><strong>{developmentEnrollment?'本机独立开发 · 逐动作审批':'本机授权验收 · 只读'}</strong>
-            <span>{developmentEnrollment?'注册仅限独立批准范围；生产与普通设备操作关闭。':'生产入口、注册及设备操作关闭。'}</span>
+            <ShieldCheck size={17} aria-hidden="true"/><strong>{developmentEnrollment?'本机独立开发 · 逐动作审批':ownerManagement?'本机隔离管理候选':'本机授权验收 · 只读'}</strong>
+            <span>{developmentEnrollment?'注册仅限独立批准范围；生产与普通设备操作关闭。':ownerManagement?'管理动作必须经服务端授权与明确确认；生产入口关闭。':'生产入口、注册及设备操作关闭。'}</span>
           </div> : <div className="warning-banner" role="status">
             <span className="bc-preview-dot" aria-hidden="true"/>
             <strong>独立预览 · 不含真实数据</strong>
@@ -148,7 +148,7 @@ export function ConsoleShell({ children, localOwner = false,developmentEnrollmen
           {children}
         </main>
         <footer className="footer">
-          {localOwner ? (developmentEnrollment?'Lanveriq · 独立开发注册 · 非生产环境':'Lanveriq · 本机授权只读 · 非生产环境') : 'Lanveriq · B+C 设计预览 · 尚未开放真实管理员登录、设备监控或操作'}
+          {localOwner ? (developmentEnrollment?'Lanveriq · 独立开发注册 · 非生产环境':ownerManagement?'Lanveriq · 隔离管理候选 · 非生产环境':'Lanveriq · 本机授权只读 · 非生产环境') : 'Lanveriq · B+C 设计预览 · 尚未开放真实管理员登录、设备监控或操作'}
         </footer>
       </div>
     </div>

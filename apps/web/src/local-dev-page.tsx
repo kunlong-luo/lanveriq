@@ -11,5 +11,8 @@ export async function LocalDevPage({view}: {view: 'login' | 'devices' | 'enrollm
   // Expiry must never downgrade the isolated UI to the old owner session.
   if(independent&&!developmentEnrollment || view==='enrollment'&&!developmentEnrollment ||
       view==='devices'&&independent) notFound();
-  return <StagedConsoleRouteBoundary view={view} localOwner developmentEnrollment={developmentEnrollment}/>;
+  // UI mount only, never a business approval. Existing launchers do not set
+  // this switch; the explicit edge proof above and ordinary mode are mandatory.
+  const ownerManagement=view==='devices'&&!independent&&process.env.LANVERIQ_LOCAL_DEV_ADMIN_MANAGEMENT==='1';
+  return <StagedConsoleRouteBoundary view={view} localOwner developmentEnrollment={developmentEnrollment} ownerManagement={ownerManagement}/>;
 }

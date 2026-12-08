@@ -14,6 +14,7 @@ import type { ScopedDirectoryOptions, ScopedDeviceDetail, RestrictedNetworkDetai
 import { Card, CardHeader, CardDescription, CardTitle } from './components/ui/card';
 import { createStagedNextConsoleAuth } from './lib/staged-console-auth';
 import { StagedEnrollmentPanel } from './staged-enrollment-panel';
+import { StagedAdminManagementPanel } from './staged-admin-management-panel';
 import { createStagedConsoleReader, type BrowserFetch } from './lib/staged-console-read';
 import { createConsoleQueryClient, clearConsoleSessionState } from './lib/console-query-policy';
 import { isConsistentScopedDirectoryPage, parseScopedConsoleOverview, type ScopedConsoleOverview } from './lib/staged-console-overview';
@@ -60,11 +61,12 @@ export function invalidateRouteSession(status: Status): Status {
   return status === 'signed_out' ? 'signed_out' : 'locked';
 }
 
-export function StagedConsoleRouteBoundary({view, localOwner = false, developmentEnrollment=false, monitoringRealtime=false, ownerMonitoring=false}: Readonly<{
-  view: SyntheticRouteView | 'login' | 'enrollment'; localOwner?: boolean; developmentEnrollment?:boolean; monitoringRealtime?:boolean; ownerMonitoring?:boolean;
+export function StagedConsoleRouteBoundary({view, localOwner = false, developmentEnrollment=false, monitoringRealtime=false, ownerMonitoring=false, ownerManagement=false}: Readonly<{
+  view: SyntheticRouteView | 'login' | 'enrollment'; localOwner?: boolean; developmentEnrollment?:boolean; monitoringRealtime?:boolean; ownerMonitoring?:boolean; ownerManagement?:boolean;
 }>) {
   // Only the explicitly generated isolated owner build admits monitoring.
-  if (ownerMonitoring && (!localOwner || developmentEnrollment ||
+  if (ownerManagement && (!localOwner || developmentEnrollment || view !== 'devices' || monitoringRealtime) ||
+      ownerMonitoring && (!localOwner || developmentEnrollment ||
           !['login','devices','monitoring'].includes(view)) ||
       monitoringRealtime && (view !== 'monitoring' || (localOwner && !ownerMonitoring)) ||
       developmentEnrollment&&!localOwner ||
@@ -473,7 +475,15 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
         </section>
       </ConsoleShell>;
     }
-    return <ConsoleShell localOwner developmentEnrollment={developmentEnrollment} ownerMonitoring={ownerMonitoring}>
+    const managementEpoch=epoch.current;
+    const lockManagement=()=>{
+      if(epoch.current!==managementEpoch||requestController.current?.signal.aborted)return;
+      epoch.current+=1;requestController.current?.abort();erase();setStatus('locked');
+    };
+    const refreshManagement=()=>{
+      if(epoch.current===managementEpoch&&!requestController.current?.signal.aborted)void refresh();
+    };
+    return <ConsoleShell localOwner developmentEnrollment={developmentEnrollment} ownerMonitoring={ownerMonitoring} ownerManagement={ownerManagement}>
       <section className="page bc-assets-page" data-local-owner-view={view} data-local-owner-state={status}>
         <header className="bc-assets-workspace-head">
           <div className="bc-assets-workspace-title">
@@ -501,6 +511,9 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
               <DeviceDetailTabs row={ownerDetail.row} networkDetail={networkDetail}
                 onReadNetwork={() => void ownerRead(ownerQuery,ownerDetail.row.id,true)}
                 onHideNetwork={() => setNetworkDetail(null)}/>
+              {ownerManagement&&['active','pending_certificate'].includes(ownerDetail.row.enrollment)&&
+                <StagedAdminManagementPanel key={managementEpoch} principal={principal} onLocked={lockManagement}
+                  onMutation={refreshManagement} device={{id:ownerDetail.row.id,label:ownerDetail.row.label}}/>}
             </> : <p role="status">设备不存在或当前账号无权访问。</p>}
           </> : <>
             <div className="bc-section-label"><div><span>01 / DEVICE DIRECTORY</span><h2 tabIndex={-1} ref={resultHeading}>设备清单</h2></div>
@@ -508,6 +521,8 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
             {directory.kind === 'ready' && <DeviceDirectory state={directory} allowDetailNavigation={false}
               onOpenDetail={id => void ownerRead(ownerQuery, id)}
               scopedControls={<OwnerDirectoryControls page={directory} request={ownerQuery} onRead={ownerRead}/>}/>}
+            {ownerManagement&&<StagedAdminManagementPanel key={managementEpoch} principal={principal}
+              onLocked={lockManagement} onMutation={refreshManagement}/>}
           </>}
           <p className="freshness-note">只展示服务端授权的当前页。连接状态为本次服务端查询时的心跳证据，手动刷新后重新确认；不根据注册状态推断。</p>
         </section>}

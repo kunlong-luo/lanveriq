@@ -136,3 +136,19 @@ describe('MVP-13 local owner pages', () => {
     expect(() => renderToStaticMarkup(<StagedConsoleRouteBoundary view="login"/>)).toThrow();
   });
 });
+
+
+describe('PF-06 explicit isolated owner management mount',()=>{
+  it('does not SSR management data or expose the ordinary default path',()=>{
+    const ordinary=renderToStaticMarkup(<StagedConsoleRouteBoundary view="devices" localOwner/>);
+    const admitted=renderToStaticMarkup(<StagedConsoleRouteBoundary view="devices" localOwner ownerManagement/>);
+    expect(ordinary).not.toContain('本机隔离管理候选');
+    expect(admitted).toContain('本机隔离管理候选');
+    expect(admitted).not.toContain('读取授权设备组');
+    expect(admitted).not.toContain('/api/v1/admin/');
+  });
+  it('refuses synthetic non-owner and independent development modes',()=>{
+    expect(()=>renderToStaticMarkup(<StagedConsoleRouteBoundary view="devices" ownerManagement/>)).toThrow();
+    expect(()=>renderToStaticMarkup(<StagedConsoleRouteBoundary view="enrollment" localOwner developmentEnrollment ownerManagement/>)).toThrow();
+  });
+});
