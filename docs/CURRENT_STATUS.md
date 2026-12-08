@@ -36,7 +36,7 @@
 
 **PF-06 限定 DONE（2026-12-08，方案 B）：** 2023f0ef 8/8，Batch A #48018731715 3/3；三项授权缺口（新建组/Owner绑定、成员加入、跨组迁移）保留，不批准迁移。
 
-**PF-07 IN PROGRESS：** 已获独立开发授权；[8192fb42](https://github.com/kunlong-luo/lanveriq/commit/8192fb42ea5e9bf005697d74069fec6f3de0c55f) 导航候选，功能验收待完成；文档门禁超限 FAIL，修复见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。不计为交付，不提前 PF-08。
+**PF-07 IN PROGRESS：** 已获独立开发授权；[8192fb42](https://github.com/kunlong-luo/lanveriq/commit/8192fb42ea5e9bf005697d74069fec6f3de0c55f) 导航源码原生/Batch A PASS；历史文档超限 FAIL 经 b88952b2 4/4 修复。新增配置页性能测量候选待验，见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。不计为交付，不提前 PF-08。
 
 **工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 77.5/100（性能 4/10），同口径76.5→77.5；V1 71/100、V2.0 70/100 固定留档。PF 6/8（PF-01～06 限定 DONE），PF-07 IN PROGRESS、PF-08 TODO；目标85/100、性能6/10仍未达。Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
 

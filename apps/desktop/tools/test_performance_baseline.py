@@ -1,5 +1,5 @@
 import unittest
-from performance_baseline import parse_memory, summary, MAX_SMAPS
+from performance_baseline import parse_memory, parse_status, summary, MAX_SMAPS
 
 class PerformanceBaseline(unittest.TestCase):
     def test_memory_units_and_keys(self):
@@ -9,9 +9,29 @@ class PerformanceBaseline(unittest.TestCase):
             with self.assertRaises(ValueError):
                 parse_memory(raw)
 
+    def test_status_peak_and_zero_categories(self):
+        raw = "VmHWM: 4096 kB\nRssAnon: 2048 kB\nRssFile: 1024 kB\nRssShmem: 0 kB\n"
+        self.assertEqual(parse_status(raw), {"peak_rss_kib": 4096, "rss_anon_kib": 2048,
+                                           "rss_file_kib": 1024, "rss_shmem_kib": 0})
+        for bad in ("", raw.replace("VmHWM: 4096", "VmHWM: 0"),
+                    raw.replace("RssFile: 1024 kB", "RssFile: 1024 MB"),
+                    raw + "RssAnon: 1 kB\n", "x" * (MAX_SMAPS + 1)):
+            with self.assertRaises(ValueError):
+                parse_status(bad)
+
     def test_summary_three_samples(self):
-        samples = [{"spawn_to_nonuniform_pixel_probe_ms": v, "rss_kib": v*2, "pss_kib": v}
+        samples = [{"spawn_to_nonuniform_pixel_probe_ms": v, "rss_kib": v*2, "pss_kib": v,
+                    "configuration_rss_kib": v*3, "configuration_pss_kib": v*2,
+                    "configuration_rss_anon_kib": v, "configuration_rss_file_kib": v,
+                    "configuration_rss_shmem_kib": 0, "pre_exit_peak_rss_kib": v*4,
+                    "validate_to_stable_pixel_probe_ms": v*10}
                    for v in (3, 1, 2)]
         self.assertEqual(summary(samples)["rss_kib"], {"median": 4, "min": 2, "max": 6})
+        self.assertEqual(summary(samples)["configuration_rss_kib"], {"median": 6, "min": 3, "max": 9})
+        self.assertEqual(summary(samples)["pre_exit_peak_rss_kib"], {"median": 8, "min": 4, "max": 12})
+        incomplete = [dict(sample) for sample in samples]
+        del incomplete[0]["configuration_rss_kib"]
+        with self.assertRaises(ValueError):
+            summary(incomplete)
         with self.assertRaises(ValueError):
             summary(samples[:2])

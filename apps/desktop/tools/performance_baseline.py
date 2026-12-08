@@ -9,7 +9,8 @@ import subprocess
 import time
 
 from package_audit import ROOT, NAME, check, digest
-from window_smoke import main as smoke
+from window_smoke import main as smoke, command, wait_for
+from ui_interaction_smoke import stable_pixels, distance
 
 PROFILES = ("debug", "release")
 SAMPLES = 3
@@ -28,24 +29,91 @@ def parse_memory(raw):
           "incomplete or inconsistent memory sample")
     return {"rss_kib": values["Rss"], "pss_kib": values["Pss"]}
 
-def measure(process, binary, elapsed_ns):
-    check(type(elapsed_ns) is int and 0 < elapsed_ns <= 120_000_000_000,
-          "invalid startup observation")
-    time.sleep(1.0)  # fixed delay after first positive pixel probe; not peak memory
+def parse_status(raw):
+    check(len(raw) <= MAX_SMAPS, "status bound")
+    fields = {"VmHWM": "peak_rss_kib", "RssAnon": "rss_anon_kib",
+              "RssFile": "rss_file_kib", "RssShmem": "rss_shmem_kib"}
+    values = {}
+    for line in raw.splitlines():
+        match = re.fullmatch(r"(VmHWM|RssAnon|RssFile|RssShmem):\s+(\d+)\s+kB", line)
+        if match:
+            key, value = match.groups()
+            check(key not in values and 0 <= int(value) < 2**32, "invalid status sample")
+            values[key] = int(value)
+    check(set(values) == set(fields) and values["VmHWM"] > 0, "incomplete status sample")
+    return {fields[key]: value for key, value in values.items()}
+
+
+def process_memory(process, binary):
     proc = pathlib.Path("/proc") / str(process.pid)
     expected = binary.resolve(strict=True)
     check(process.poll() is None and (proc / "exe").resolve(strict=True) == expected,
           "expected exact running synthetic child")
     with (proc / "smaps_rollup").open("r", encoding="ascii") as stream:
-        raw = stream.read(MAX_SMAPS + 1)
+        memory = parse_memory(stream.read(MAX_SMAPS + 1))
+    with (proc / "status").open("r", encoding="ascii") as stream:
+        status = parse_status(stream.read(MAX_SMAPS + 1))
     check(process.poll() is None and (proc / "exe").resolve(strict=True) == expected,
           "child changed during memory observation")
+    return {**memory, **status}
+
+
+def measure(process, binary, elapsed_ns):
+    check(type(elapsed_ns) is int and 0 < elapsed_ns <= 120_000_000_000,
+          "invalid startup observation")
+    time.sleep(1.0)  # fixed delay after first positive pixel probe; not peak memory
+    memory = process_memory(process, binary)
     return {"spawn_to_nonuniform_pixel_probe_ms": round(elapsed_ns / 1_000_000, 3),
-            **parse_memory(raw)}
+            "rss_kib": memory["rss_kib"], "pss_kib": memory["pss_kib"]}
+
+
+def configuration_observation(process, binary, wid, env, geometry):
+    # Ordinary offline window only. Same keyboard order as existing native
+    # probe smoke; stop at offline draft validation, never click a probe.
+    command(["/usr/bin/xdotool", "windowsize", wid, "900", "620"], env)
+    wait_for(lambda: geometry() == (900, 620))
+    command(["/usr/bin/xdotool", "windowactivate", "--sync", wid], env)
+    command(["/usr/bin/xdotool", "mousemove", "5", "5"], env)
+    crop = "620x580+260+20"
+    overview = stable_pixels(wid, env, crop)
+    command(["/usr/bin/xdotool", "key", "--clearmodifiers", "--delay", "160",
+             "Tab", "Return", "Tab", "Return", "Tab", "Return"], env)
+    configuration = stable_pixels(wid, env, crop)
+    check(distance(overview, configuration) > 1.0, "configuration view not observed")
+    samples = []
+    for index in range(3):
+        if index:
+            time.sleep(1.0)
+        samples.append(process_memory(process, binary))
+    # Focus validation (four remaining sidebar items, then first control).
+    command(["/usr/bin/xdotool", "key", "--clearmodifiers", "--delay", "160",
+             "Tab", "Tab", "Tab", "Tab", "Tab"], env)
+    before = stable_pixels(wid, env, crop)
+    started = time.monotonic_ns()
+    command(["/usr/bin/xdotool", "key", "--clearmodifiers", "Return"], env)
+    after = stable_pixels(wid, env, crop)
+    elapsed = time.monotonic_ns() - started
+    check(distance(before, after) > 0.1, "offline draft validation not observed")
+    check(0 < elapsed <= 20_000_000_000, "invalid interaction observation")
+    final = process_memory(process, binary)
+    return {"configuration_memory_samples": samples,
+            "configuration_rss_kib": statistics.median(x["rss_kib"] for x in samples),
+            "configuration_pss_kib": statistics.median(x["pss_kib"] for x in samples),
+            "configuration_rss_anon_kib": statistics.median(x["rss_anon_kib"] for x in samples),
+            "configuration_rss_file_kib": statistics.median(x["rss_file_kib"] for x in samples),
+            "configuration_rss_shmem_kib": statistics.median(x["rss_shmem_kib"] for x in samples),
+            "pre_exit_peak_rss_kib": final["peak_rss_kib"],
+            "validate_to_stable_pixel_probe_ms": round(elapsed / 1_000_000, 3)}
 
 def summary(samples):
     check(len(samples) == SAMPLES, "missing performance samples")
-    keys = ("spawn_to_nonuniform_pixel_probe_ms", "rss_kib", "pss_kib")
+    keys = ("spawn_to_nonuniform_pixel_probe_ms", "rss_kib", "pss_kib",
+            "configuration_rss_kib", "configuration_pss_kib",
+            "configuration_rss_anon_kib", "configuration_rss_file_kib",
+            "configuration_rss_shmem_kib", "pre_exit_peak_rss_kib",
+            "validate_to_stable_pixel_probe_ms")
+    check(all(all(key in sample for key in keys) for sample in samples),
+          "missing configuration performance metrics")
     return {key: {"median": statistics.median(s[key] for s in samples),
                   "min": min(s[key] for s in samples), "max": max(s[key] for s in samples)}
             for key in keys}
@@ -68,19 +136,26 @@ def main():
         # Alternate first profile to reduce ordering bias; no filesystem cache flush.
         for profile in (PROFILES if index % 2 == 0 else PROFILES[::-1]):
             binary = ROOT / "target" / profile / NAME
-            sample = smoke(binary=binary, evidence=False, measure=measure)
+            interaction = {}
+            def observe(process, wid, env, geometry):
+                interaction.update(configuration_observation(process, binary, wid, env, geometry))
+            sample = smoke(binary=binary, evidence=False, measure=measure, interaction=observe)
+            check(bool(interaction), "missing configuration observation")
+            sample.update(interaction)
             check(digest(binary) == rows[profile]["elf_sha256"], "benchmark ELF changed")
             rows[profile]["samples"].append(sample)
             print("PERF", profile, index + 1, json.dumps(sample, sort_keys=True), flush=True)
     for profile in PROFILES:
         rows[profile]["summary"] = summary(rows[profile]["samples"])
         print("PERF summary", profile, json.dumps(rows[profile]["summary"], sort_keys=True))
-    report = {"schema": "lanveriq.gpui.untrusted-x11-performance-v1",
+    report = {"schema": "lanveriq.gpui.untrusted-x11-performance-v2",
               "source_sha": os.environ["GITHUB_SHA"], "lock_sha256": digest(ROOT / "Cargo.lock"),
               "profile_settings": "Cargo dev debug=0 versus default Cargo release",
               "scope": "SAME_RUNNER_X11_SOFTWARE_RENDERED_SINGLE_PROCESS_WARM_CACHE_UNCONTROLLED",
               "startup_metric": "Popen to first positive nonuniform-window-pixel probe including polling overhead",
-              "memory_metric": "child smaps_rollup RSS/PSS one second after pixel probe, not peak or process tree",
+              "memory_metric": "legacy one-second RSS/PSS; three configuration-page samples one second apart; /proc/status RSS categories and VmHWM before exit, single process only",
+              "interaction_metric": "offline draft Return injection to stable changed pixels, includes X11 capture, sleep and polling; not spawn-to-interactive, frame time or input latency alone",
+              "cold_cache_control": "NOT_RUN", "process_tree_memory": "NOT_RUN",
               "samples_per_profile": SAMPLES, "profiles": rows,
               "tauri_comparison": "NOT_RUN", "physical_cosmic": "NOT_RUN",
               "install_authorized": False, "release_approved": False}
