@@ -137,12 +137,57 @@ def fixture():
                                  "schema": {"type": "string", "format": "uuid"}}
                                 for name in sorted(module["SELECTION_CURSORS"])]
         doc["paths"][path] = {"post" if post else "get": op}
+    for name, fields in module["MANAGEMENT_FIELDS"].items():
+        doc["components"]["schemas"][name] = {
+            "type": "object",
+            "properties": {field: {"type": "string"} for field in fields},
+            "required": sorted(module["MANAGEMENT_REQUIRED"][name]),
+        }
+    for path, (page_name, child) in module["MANAGEMENT_READS"].items():
+        doc["components"]["schemas"][page_name]["properties"]["items"] = {
+            "type": "array", "items": {"$ref": "#/components/schemas/" + child}}
+        op = doc["paths"][path]["get"]
+        op["responses"]["200"]["content"]["application/json"]["schema"] = {
+            "$ref": "#/components/schemas/" + page_name}
+        op["parameters"] = [{"in": "query", "name": name, "required": False}
+                            for name in ("cursor", "limit")]
+        if path.endswith("/audit"):
+            op["parameters"].append(header("X-Lanveriq-Audit-Read"))
+        for code in ("400", "401", "403"):
+            op["responses"][code] = {"description": "Denied"}
+    for path, headers in module["MANAGEMENT_WRITES"].items():
+        op = {"security": [{"consoleSession": []}], "parameters": [
+            header(name) for name in sorted(headers | {"Origin", "X-CSRF-TOKEN"})],
+            "responses": {code: {"description": "Empty response"} for code in
+                          ("204", "400", "401", "403")}}
+        if path == module["MANAGEMENT_SESSIONS"]:
+            op["responses"]["429"] = {"description": "Rate limited"}
+        if path == module["MANAGEMENT_RENAME"]:
+            op["requestBody"] = {"required": True, "content": {"text/plain": {
+                "schema": {"type": "string", "minLength": 1, "maxLength": 120}}}}
+        doc["paths"][path] = {"post": op}
     return doc
 
 
 class ContractGateTest(unittest.TestCase):
     def test_synthetic_complete_contract_accepts(self):
         self.assertEqual([], validate(fixture()))
+
+    def test_management_contract_rejects_missing_confirmation_secret_and_body_drift(self):
+        for path in module["MANAGEMENT_WRITES"]:
+            sample = fixture()
+            sample["paths"][path]["post"]["parameters"].pop()
+            self.assertTrue(validate(sample), path)
+        sample = fixture()
+        sample["components"]["schemas"]["AdminManagedMember"]["properties"]["passwordHash"] = {}
+        self.assertTrue(validate(sample))
+        sample = fixture()
+        sample["paths"][module["MANAGEMENT_RENAME"]]["post"]["requestBody"]["required"] = False
+        self.assertTrue(validate(sample))
+        sample = fixture()
+        sample["components"]["schemas"]["AdminManagedGroupPage"]["properties"]["items"]["items"] = {
+            "$ref": "#/components/schemas/AdminManagedMember"}
+        self.assertTrue(validate(sample))
 
     def test_restricted_network_cannot_leak_into_health_or_lose_explicit_header(self):
         sample = fixture()

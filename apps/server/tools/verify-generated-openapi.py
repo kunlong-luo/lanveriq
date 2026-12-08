@@ -38,12 +38,35 @@ ENROLLMENT_REQUESTS = {
     "/api/v1/devices/{deviceId}/client-certificates": "EnrollmentCertificateRequest",
 }
 GET_PATHS |= set(ENROLLMENT_RESPONSES) - set(ENROLLMENT_REQUESTS)
-POST_PATHS = AUTH_POST_PATHS | set(ENROLLMENT_REQUESTS)
+MANAGEMENT_READS = {
+    "/api/v1/admin/groups": ("AdminManagedGroupPage", "AdminManagedGroup"),
+    "/api/v1/admin/groups/{group}/members": ("AdminManagedMemberPage", "AdminManagedMember"),
+    "/api/v1/admin/groups/{group}/audit": ("AdminManagementAuditPage", "AdminManagementAudit"),
+}
+MANAGEMENT_RENAME = "/api/v1/admin/groups/{group}/rename"
+MANAGEMENT_SESSIONS = "/api/v1/admin/groups/{group}/members/{target}/revoke-sessions"
+MANAGEMENT_WRITES = {
+    MANAGEMENT_RENAME: {"X-Lanveriq-Confirm-Group", "X-Lanveriq-Expected-Name-Sha256"},
+    MANAGEMENT_SESSIONS: {"X-Lanveriq-Confirm-Sessions"},
+    "/api/v1/admin/groups/{group}/members/{target}/roles/{role}/{operation}": {"X-Lanveriq-Confirm-Role"},
+    "/api/v1/devices/{deviceId}/revoke": {"X-Lanveriq-Confirm-Device"},
+}
+MANAGEMENT_FIELDS = {
+    "AdminManagedGroup": {"id", "name"},
+    "AdminManagedMember": {"id", "login", "enabled", "roles"},
+    "AdminManagementAudit": {"id", "actorId", "resourceId", "action", "outcome", "recordedAt"},
+    **{page: {"items", "nextCursor"} for page, _ in MANAGEMENT_READS.values()},
+}
+MANAGEMENT_REQUIRED = {
+    name: fields - {"resourceId", "nextCursor"} for name, fields in MANAGEMENT_FIELDS.items()
+}
+GET_PATHS |= set(MANAGEMENT_READS)
+POST_PATHS = AUTH_POST_PATHS | set(ENROLLMENT_REQUESTS) | set(MANAGEMENT_WRITES)
 EXPECTED_METHODS = {
     **{path: "get" for path in GET_PATHS},
     **{path: "post" for path in POST_PATHS},
 }
-SESSION_SECURITY_PATHS = GET_PATHS - {"/api/v1/auth/csrf"} | {"/api/v1/auth/logout"} | set(ENROLLMENT_REQUESTS)
+SESSION_SECURITY_PATHS = GET_PATHS - {"/api/v1/auth/csrf"} | {"/api/v1/auth/logout"} | set(ENROLLMENT_REQUESTS) | set(MANAGEMENT_WRITES)
 EXPECTED_FIELDS = {
     "device_id", "group_id", "group_name", "label", "enrollment_state",
     "last_seen_at", "heartbeat_received_at", "agent_version",
@@ -85,6 +108,7 @@ ENROLLMENT_FIELDS = {
 }
 REQUIRED_FIELDS_BY_SCHEMA = {
     **ENROLLMENT_FIELDS,
+    **MANAGEMENT_REQUIRED,
     "DeviceHealthSummary": REQUIRED_HEALTH_FIELDS,
     "ScopedDeviceDirectoryPage": {"items"},
     "ScopedMonitoringOverview": OVERVIEW_FIELDS,
@@ -184,6 +208,32 @@ def validate(spec: object) -> list[str]:
                     errors.append("Selection requires exactly two optional UUID cursor headers")
             elif cursor_params:
                 errors.append(f"Cursor headers are selection-only: {path}")
+        elif path in MANAGEMENT_READS or path in MANAGEMENT_WRITES:
+            params = op.get("parameters", [])
+            headers = [p for p in params if isinstance(p, dict) and p.get("in") == "header"]
+            queries = [p for p in params if isinstance(p, dict) and p.get("in") == "query"]
+            expected_headers = ({"Origin", "X-CSRF-TOKEN"} | MANAGEMENT_WRITES[path]
+                                if verb == "post" else
+                                ({"X-Lanveriq-Audit-Read"} if path.endswith("/audit") else set()))
+            if (len(headers) != len(expected_headers) or
+                    {p.get("name") for p in headers} != expected_headers or
+                    any(p.get("required") is not True for p in headers)):
+                errors.append(f"Management header contract drift: {path}")
+            if verb == "get":
+                page_name, _ = MANAGEMENT_READS[path]
+                schema = response.get("content", {}).get("application/json", {}).get("schema")
+                if schema != {"$ref": "#/components/schemas/" + page_name}:
+                    errors.append(f"Wrong management page schema: {path}")
+                if (len(queries) != 2 or {p.get("name") for p in queries} != {"cursor", "limit"}
+                        or any(p.get("required", False) for p in queries)):
+                    errors.append(f"Management keyset parameters changed: {path}")
+            elif queries or response.get("content"):
+                errors.append(f"Management writes must have no query or success payload: {path}")
+            for code in (("400", "401", "403", "429") if path == MANAGEMENT_SESSIONS
+                         else ("400", "401", "403")):
+                denial = op.get("responses", {}).get(code)
+                if not isinstance(denial, dict) or denial.get("content"):
+                    errors.append(f"Missing empty management denial {code}: {path}")
         elif path == NETWORK_PATH:
             schema = response.get("content", {}).get("application/json", {}).get("schema")
             if schema != {"$ref": "#/components/schemas/RestrictedNetworkDetail"}:
@@ -232,8 +282,15 @@ def validate(spec: object) -> list[str]:
                 if (not request or request.get("required") is not True
                         or body != {"$ref": "#/components/schemas/" + ENROLLMENT_REQUESTS[path]}):
                     errors.append(f"Missing exact enrollment request schema: {path}")
+            elif path == MANAGEMENT_RENAME:
+                content = (request or {}).get("content", {})
+                schema = content.get("text/plain", {}).get("schema", {})
+                if (not request or request.get("required") is not True or
+                        set(content) != {"text/plain"} or schema.get("type") != "string" or
+                        schema.get("minLength") != 1 or schema.get("maxLength") != 120):
+                    errors.append("Rename requires a bounded text/plain body")
             elif request:
-                errors.append("Logout request must not have a body")
+                errors.append(f"Unexpected request body: {path}")
 
     schemes = spec.get("components", {}).get("securitySchemes", {})
     cookie = schemes.get("consoleSession") if isinstance(schemes, dict) else None
@@ -320,6 +377,15 @@ def validate(spec: object) -> list[str]:
         fields = schema.get("properties", {}) if isinstance(schema, dict) else {}
         if not isinstance(fields, dict) or set(fields) != expected:
             errors.append(f"Enrollment wire projection changed: {name}")
+    for name, expected in MANAGEMENT_FIELDS.items():
+        schema = schemas.get(name, {})
+        fields = schema.get("properties", {}) if isinstance(schema, dict) else {}
+        if not isinstance(fields, dict) or set(fields) != expected:
+            errors.append(f"Management projection changed: {name}")
+    for page_name, child in MANAGEMENT_READS.values():
+        items = schemas.get(page_name, {}).get("properties", {}).get("items", {}).get("items")
+        if items != {"$ref": "#/components/schemas/" + child}:
+            errors.append(f"Wrong management page item model: {page_name}")
     for name in REQUIRED_FIELDS_BY_SCHEMA:
         errors.extend(required_fields_errors(schemas.get(name), name))
 
@@ -343,8 +409,8 @@ def main() -> int:
         print("OPENAPI CONTRACT BLOCKED: " + error, file=sys.stderr)
     if errors:
         return 1
-    print("Source-generated Springdoc console contract verified: eight GETs,"
-          " four POSTs, CSRF/form security and strict enrollment wire schemas.")
+    print(f"Source-generated Springdoc console contract verified: {len(GET_PATHS)} GETs,"
+          f" {len(POST_PATHS)} POSTs, strict session/enrollment/management wire schemas.")
     return 0
 
 

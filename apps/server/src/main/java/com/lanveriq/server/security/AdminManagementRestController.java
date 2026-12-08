@@ -1,5 +1,12 @@
 package com.lanveriq.server.security;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -35,31 +42,73 @@ public class AdminManagementRestController {
         this.sessions = sessions;
     }
 
-    @GetMapping("/api/v1/admin/groups")
-    ResponseEntity<AdminManagementService.Page<AdminManagementService.Group>> groups(
+    @Schema(name = "AdminManagedGroupPage")
+    public record GroupPage(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<AdminManagementService.Group> items,
+                            @Schema(nullable = true, requiredMode = Schema.RequiredMode.NOT_REQUIRED) UUID nextCursor) {}
+    @Schema(name = "AdminManagedMemberPage")
+    public record MemberPage(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<AdminManagementService.Member> items,
+                             @Schema(nullable = true, requiredMode = Schema.RequiredMode.NOT_REQUIRED) UUID nextCursor) {}
+    @Schema(name = "AdminManagementAuditPage")
+    public record AuditPage(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<AdminManagementService.Audit> items,
+                            @Schema(nullable = true, requiredMode = Schema.RequiredMode.NOT_REQUIRED) UUID nextCursor) {}
+
+    @Operation(operationId = "adminManagedGroups", summary = "List currently owned groups")
+    @ApiResponse(responseCode = "200", description = "Scoped page",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = GroupPage.class)))
+    @ApiResponse(responseCode = "400", description = "Invalid page", content = @Content)
+    @ApiResponse(responseCode = "401", description = "Current session required", content = @Content)
+    @ApiResponse(responseCode = "403", description = "Denied", content = @Content)
+    @GetMapping(path = "/api/v1/admin/groups", produces = "application/json")
+    ResponseEntity<GroupPage> groups(
             @RequestParam(name="cursor", required=false) UUID cursor,
             @RequestParam(name="limit", defaultValue="50") int limit, HttpServletRequest request) {
         requireHttps(request);
-        return noStore(management.groups(cursor, limit));
+        var page = management.groups(cursor, limit);
+        return noStore(new GroupPage(page.items(), page.nextCursor()));
     }
 
-    @GetMapping("/api/v1/admin/groups/{group}/members")
-    ResponseEntity<AdminManagementService.Page<AdminManagementService.Member>> members(
+    @Operation(operationId = "adminManagedMembers", summary = "List current group members")
+    @ApiResponse(responseCode = "200", description = "Scoped page",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = MemberPage.class)))
+    @ApiResponse(responseCode = "400", description = "Invalid page", content = @Content)
+    @ApiResponse(responseCode = "401", description = "Current session required", content = @Content)
+    @ApiResponse(responseCode = "403", description = "Denied", content = @Content)
+    @GetMapping(path = "/api/v1/admin/groups/{group}/members", produces = "application/json")
+    ResponseEntity<MemberPage> members(
             @PathVariable("group") UUID group, @RequestParam(name="cursor", required=false) UUID cursor,
             @RequestParam(name="limit", defaultValue="50") int limit, HttpServletRequest request) {
         requireHttps(request);
-        return noStore(management.members(group, cursor, limit));
+        var page = management.members(group, cursor, limit);
+        return noStore(new MemberPage(page.items(), page.nextCursor()));
     }
 
-    @GetMapping("/api/v1/admin/groups/{group}/audit")
-    ResponseEntity<AdminManagementService.Page<AdminManagementService.Audit>> audit(
+    @Operation(operationId = "adminManagementAudit", summary = "Explicit audited management metadata read",
+            parameters = {@Parameter(name = "X-Lanveriq-Audit-Read", in = ParameterIn.HEADER, required = true, schema = @Schema(allowableValues = {"management"}))})
+    @ApiResponse(responseCode = "200", description = "Scoped page after audit commit",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = AuditPage.class)))
+    @ApiResponse(responseCode = "400", description = "Invalid page or missing explicit header", content = @Content)
+    @ApiResponse(responseCode = "401", description = "Current session required", content = @Content)
+    @ApiResponse(responseCode = "403", description = "Denied", content = @Content)
+    @GetMapping(path = "/api/v1/admin/groups/{group}/audit", produces = "application/json")
+    ResponseEntity<AuditPage> audit(
             @PathVariable("group") UUID group, @RequestParam(name="cursor", required=false) UUID cursor,
             @RequestParam(name="limit", defaultValue="50") int limit, HttpServletRequest request) {
         requireHttps(request);
         if (!exact(request, "X-Lanveriq-Audit-Read", "management")) throw new IllegalArgumentException();
-        return noStore(management.audit(group, cursor, limit));
+        var page = management.audit(group, cursor, limit);
+        return noStore(new AuditPage(page.items(), page.nextCursor()));
     }
 
+    @Operation(operationId = "adminChangeRole", summary = "Explicit bounded same-group role grant or revoke",
+            parameters = {
+                    @Parameter(name = "Origin", in = ParameterIn.HEADER, required = true),
+                    @Parameter(name = "X-CSRF-TOKEN", in = ParameterIn.HEADER, required = true),
+                    @Parameter(name = "X-Lanveriq-Confirm-Role", in = ParameterIn.HEADER, required = true)
+            })
+    @ApiResponse(responseCode = "204", description = "Confirmed operation; no body", content = @Content)
+    @ApiResponse(responseCode = "400", description = "Invalid request or confirmation", content = @Content)
+    @ApiResponse(responseCode = "401", description = "Current session required", content = @Content)
+    @ApiResponse(responseCode = "403", description = "Denied", content = @Content)
     @PostMapping("/api/v1/admin/groups/{group}/members/{target}/roles/{role}/{operation}")
     ResponseEntity<Void> role(@PathVariable("group") UUID group, @PathVariable("target") UUID target,
             @PathVariable("role") String role, @PathVariable("operation") String operation,
@@ -74,6 +123,20 @@ public class AdminManagementRestController {
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
+    @Operation(operationId = "adminRenameGroup", summary = "Rename with current name digest and atomic audit",
+            parameters = {
+                    @Parameter(name = "Origin", in = ParameterIn.HEADER, required = true),
+                    @Parameter(name = "X-CSRF-TOKEN", in = ParameterIn.HEADER, required = true),
+                    @Parameter(name = "X-Lanveriq-Confirm-Group", in = ParameterIn.HEADER, required = true),
+                    @Parameter(name = "X-Lanveriq-Expected-Name-Sha256", in = ParameterIn.HEADER, required = true, schema = @Schema(pattern = "[0-9a-f]{64}"))
+            }, requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(mediaType = "text/plain",
+                            schema = @Schema(type = "string", minLength = 1, maxLength = 120,
+                                    description = "Strict UTF-8, at most 480 bytes; no control/format characters"))))
+    @ApiResponse(responseCode = "204", description = "Confirmed operation; no body", content = @Content)
+    @ApiResponse(responseCode = "400", description = "Invalid request or confirmation", content = @Content)
+    @ApiResponse(responseCode = "401", description = "Current session required", content = @Content)
+    @ApiResponse(responseCode = "403", description = "Denied", content = @Content)
     @PostMapping(path="/api/v1/admin/groups/{group}/rename", consumes="text/plain")
     ResponseEntity<Void> rename(@PathVariable("group") UUID group, HttpServletRequest request)
             throws IOException {
@@ -99,6 +162,17 @@ public class AdminManagementRestController {
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
+    @Operation(operationId = "adminRevokeSessions", summary = "Rotate all sessions of an eligible same-group account",
+            parameters = {
+                    @Parameter(name = "Origin", in = ParameterIn.HEADER, required = true),
+                    @Parameter(name = "X-CSRF-TOKEN", in = ParameterIn.HEADER, required = true),
+                    @Parameter(name = "X-Lanveriq-Confirm-Sessions", in = ParameterIn.HEADER, required = true)
+            })
+    @ApiResponse(responseCode = "204", description = "Confirmed operation; no body", content = @Content)
+    @ApiResponse(responseCode = "400", description = "Invalid request or confirmation", content = @Content)
+    @ApiResponse(responseCode = "401", description = "Current session required", content = @Content)
+    @ApiResponse(responseCode = "403", description = "Denied", content = @Content)
+    @ApiResponse(responseCode = "429", description = "Rate limited; do not automatically retry", content = @Content)
     @PostMapping("/api/v1/admin/groups/{group}/members/{target}/revoke-sessions")
     ResponseEntity<Void> revokeSessions(@PathVariable("group") UUID group,
             @PathVariable("target") UUID target, HttpServletRequest request) throws IOException {

@@ -2,6 +2,7 @@ package com.lanveriq.server.security;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.PersistenceException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -37,10 +38,16 @@ public class AdminManagementService {
         this.scope = scope;
     }
 
-    public record Group(UUID id, String name) {}
-    public record Member(UUID id, String login, boolean enabled, List<String> roles) {}
-    public record Audit(UUID id, UUID actorId, UUID resourceId, String action, String outcome,
-                        String recordedAt) {}
+    @Schema(name = "AdminManagedGroup")
+    public record Group(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name) {}
+    @Schema(name = "AdminManagedMember")
+    public record Member(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String login,
+                         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean enabled, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<String> roles) {}
+    @Schema(name = "AdminManagementAudit")
+    public record Audit(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID actorId,
+                        @Schema(nullable = true, requiredMode = Schema.RequiredMode.NOT_REQUIRED) UUID resourceId,
+                        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String action, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String outcome,
+                        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String recordedAt) {}
     public record Page<T>(List<T> items, UUID nextCursor) {}
 
     @Transactional(readOnly = true)

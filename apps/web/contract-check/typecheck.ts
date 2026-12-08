@@ -19,6 +19,8 @@ import type {
   EnrollmentCsrReview,
   EnrollmentCertificateRequest,
   EnrollmentCertificateReceipt,
+  AdminManagedGroup, AdminManagedMember, AdminManagementAudit,
+  AdminManagedGroupPage, AdminManagedMemberPage, AdminManagementAuditPage,
 } from '../.generated-contract/model';
 import { validateScopedDirectoryPage } from '../src/lib/console-device-projection';
 import type { DirectoryState } from '../src/components/device-directory';
@@ -60,3 +62,11 @@ export const enrollmentCertificateRequired: AllRequired<EnrollmentCertificateReq
   'csr_sha256' | 'certificate_chain_pem'> = true;
 export const enrollmentCertificateReceiptRequired: AllRequired<EnrollmentCertificateReceipt,
   'deviceId' | 'fingerprint' | 'expiresAt'> = true;
+
+// PF-06 generated model requirements; runtime projections remain stricter.
+export const managedGroupRequired: AllRequired<AdminManagedGroup,'id'|'name'> = true;
+export const managedMemberRequired: AllRequired<AdminManagedMember,'id'|'login'|'enabled'|'roles'> = true;
+export const managementAuditRequired: AllRequired<AdminManagementAudit,'id'|'actorId'|'action'|'outcome'|'recordedAt'> = true;
+export const managementGroupItemsRequired: AllRequired<AdminManagedGroupPage,'items'> = true;
+export const managementMemberItemsRequired: AllRequired<AdminManagedMemberPage,'items'> = true;
+export const managementAuditItemsRequired: AllRequired<AdminManagementAuditPage,'items'> = true;

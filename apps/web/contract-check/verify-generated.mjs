@@ -26,6 +26,15 @@ const required = [
   '/enrollment-csr',
   '/client-certificates',
   '/network',
+  '/api/v1/admin/groups',
+  '/members',
+  '/audit',
+  '/rename',
+  '/revoke-sessions',
+  '/revoke',
+  'adminManagedGroups',
+  'adminChangeRole',
+  'adminRevokeDevice',
   '@tanstack/react-query',
   'useQuery',
   'useMutation',
@@ -38,7 +47,9 @@ for (const expected of required) {
 // HTTP header names are case-insensitive; both pagination cursors must
 // survive generation. The source OpenAPI verifier separately rejects query
 // parameters and requires these headers to remain optional.
-for (const header of ['X-Enrollment-Groups-After', 'X-Enrollment-Pending-After']) {
+for (const header of ['X-Enrollment-Groups-After', 'X-Enrollment-Pending-After',
+  'X-Lanveriq-Audit-Read', 'X-Lanveriq-Confirm-Role', 'X-Lanveriq-Confirm-Group',
+  'X-Lanveriq-Expected-Name-Sha256', 'X-Lanveriq-Confirm-Sessions', 'X-Lanveriq-Confirm-Device']) {
   if (!code.toLowerCase().includes(header.toLowerCase())) {
     throw new Error(`Orval generated client missing enrollment cursor header: ${header}`);
   }

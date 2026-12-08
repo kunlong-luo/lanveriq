@@ -9,6 +9,8 @@ import com.lanveriq.server.enrollment.ConsoleEnrollmentRestController;
 import com.lanveriq.server.enrollment.EnrollmentSelectionService;
 import com.lanveriq.server.enrollment.ReviewedDeviceCertificateRegistrationService;
 import com.lanveriq.server.devices.DeviceDirectoryRestController;
+import com.lanveriq.server.events.DeviceRevocationRestController;
+import com.lanveriq.server.events.DeviceRevocationService;
 import com.lanveriq.server.devices.DeviceDirectoryService;
 import com.lanveriq.server.devices.MonitoringOverviewRestController;
 import com.lanveriq.server.devices.MonitoringOverviewService;
@@ -46,7 +48,10 @@ import org.springframework.test.web.servlet.MockMvc;
         properties = {
                 "springdoc.api-docs.enabled=true",
                 "springdoc.swagger-ui.enabled=false",
-                "springdoc.paths-to-match=/api/v1/devices,/api/v1/devices/*,/api/v1/devices/*/network,/api/v1/monitoring/overview,/api/v1/auth/session,/api/v1/auth/csrf,/api/v1/enrollments,/api/v1/enrollments/selection,/api/v1/devices/*/enrollment-csr,/api/v1/devices/*/client-certificates",
+                "springdoc.paths-to-match=/api/v1/devices,/api/v1/devices/*,/api/v1/devices/*/network,/api/v1/monitoring/overview,/api/v1/auth/session,/api/v1/auth/csrf,/api/v1/enrollments,/api/v1/enrollments/selection,/api/v1/devices/*/enrollment-csr,/api/v1/devices/*/client-certificates,/api/v1/devices/*/revoke,/api/v1/admin/groups,/api/v1/admin/groups/*/members,/api/v1/admin/groups/*/audit,/api/v1/admin/groups/*/rename,/api/v1/admin/groups/*/members/*/roles/*/*,/api/v1/admin/groups/*/members/*/revoke-sessions",
+                "lanveriq.admin-management.http-enabled=true",
+                "lanveriq.device-revocation.enabled=true",
+                "lanveriq.device-revocation.http-enabled=true",
                 "lanveriq.enrollment.console-http-enabled=true",
                 "lanveriq.client-cert-registration.enabled=true",
                 "lanveriq.enrollment.notice-version=1",
@@ -73,7 +78,9 @@ class DeviceDirectoryOpenApiContractTest {
             ConsoleCsrfController.class,
             ConsoleAuthenticationOpenApiConfiguration.class,
             ConsoleEnrollmentRestController.class,
-            ConsoleEnrollmentHttpSecurityConfiguration.class})
+            ConsoleEnrollmentHttpSecurityConfiguration.class,
+            AdminManagementRestController.class, AdminManagementHttpSecurityConfiguration.class,
+            DeviceRevocationRestController.class, DeviceRevocationHttpSecurityConfiguration.class})
     static class ContractOnlyApplication {
         // Spring Security docs permission exists ONLY in this nested test
         // application. Never relax the main application's deny-all filter.
@@ -92,6 +99,9 @@ class DeviceDirectoryOpenApiContractTest {
 
     @Autowired private MockMvc mvc;
     @MockitoBean private DeviceDirectoryService directory;
+    @MockitoBean private AdminManagementService management;
+    @MockitoBean private AdminSessionRevocationService sessions;
+    @MockitoBean private DeviceRevocationService revocation;
     @MockitoBean private MonitoringOverviewService monitoring;
     @MockitoBean private AdminAccountRepository accounts;
     @MockitoBean private AuthenticatedEnrollmentTokenIssuer enrollmentTokens;
