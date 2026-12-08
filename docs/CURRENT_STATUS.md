@@ -36,9 +36,11 @@
 
 **PF-04 限定 DONE（2026-12-07）：** 1a16f8ee 14/14 SUCCESS，Batch A 3/3、GPUI 4/4 PASS；背压、精确 ACK、明确缺口、断网/WAL 恢复通过；GPUI RSS 未达目标。完整证据见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。真实采集、独立 L3/DR NOT RUN；默认自动恢复、生产/发行 OFF。
 
-**PF-05 限定 DONE（2026-12-07）：** c495b69f 5/5、[Batch A #47976163007](https://github.com/kunlong-luo/lanveriq/actions/runs/47976163007) 3/3；真实WSS/事务/10+1分页/同数量撤权/REST/清理PASS；360+60授权HTTP零错，最差P95 12ms，五次翻页中位105.644ms；非生产容量。规范41e589f8 4/4。见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)、[性能](testing/strategy.md#performance)。PF-06 TODO，须独立授权；本机监控入口/L3未批准。
+**PF-05 限定 DONE（2026-12-07）：** c495b69f 5/5、[Batch A #47976163007](https://github.com/kunlong-luo/lanveriq/actions/runs/47976163007) 3/3；真实WSS/事务/10+1分页/同数量撤权/REST/清理PASS；360+60授权HTTP零错，最差P95 12ms，五次翻页中位105.644ms；非生产容量。规范41e589f8 4/4。见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)、[性能](testing/strategy.md#performance)。本机监控入口/L3未批准。
 
-**工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 76.5/100（性能 4/10），同口径75.5→76.5；V1 71/100、V2.0 70/100 固定留档。PF 5/8（PF-01～05 限定 DONE），PF-06 TODO；目标85/100、性能6/10仍未达。Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
+**PF-06 已获开发授权，BLOCKED（2026-12-07）：** 基线96731723；核实 PF-05 5/5及联合3/3。当前环境无工作树、Git DNS失败、Java21非25；管理入口/跨组会话边界已审，功能未修改，L1/L2/性能 NOT RUN。范围及交接见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。
+
+**工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 76.5/100（性能 4/10），同口径75.5→76.5；V1 71/100、V2.0 70/100 固定留档。PF 5/8（PF-01～05 限定 DONE），PF-06 BLOCKED（实施环境）；目标85/100、性能6/10仍未达。Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
 
 **工程配置维护（2026-12-03）：** dev/test/prod（prod 拒绝启动）、显式 mTLS profile；40f2f4ee 8/8 CI SUCCESS，45853ec2 配置元数据检查经同源码 b00450ce 单元 #47030501060 SUCCESS。Gradle、Actuator、HikariCP、查询预算及历史失败见[工程标准](development/standards.md)；生产容量/依赖独立审信未验。
 
