@@ -92,6 +92,7 @@ on:
       - 'apps/server/src/integrationTest/java/com/lanveriq/server/security/PostgreSqlAdminAuditAtomicityIT.java'
       - 'apps/server/src/main/java/com/lanveriq/server/events/*DeviceRevocation*.java'
       - 'apps/server/src/main/java/com/lanveriq/server/security/DeviceRevocationHttpSecurityConfiguration.java'
+      - 'apps/server/src/main/java/com/lanveriq/server/security/AdminManagement*.java'
       - 'apps/server/src/integrationTest/java/com/lanveriq/server/events/PostgreSqlDeviceRevocationIT.java'
       - 'apps/server/src/integrationTest/java/com/lanveriq/server/security/PostgreSqlRoleSeparationIT.java'
       - 'apps/server/tools/test_db_runtime_separation_profile.py'

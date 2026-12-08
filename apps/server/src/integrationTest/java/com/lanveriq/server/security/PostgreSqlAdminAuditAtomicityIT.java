@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import jakarta.persistence.EntityManager;
 import java.util.UUID;
+import java.util.List;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -51,6 +54,9 @@ class PostgreSqlAdminAuditAtomicityIT {
     private JpaAdminSessionRevocationRepository sessions;
 
     @Autowired
+    private AdminManagementService management;
+
+    @Autowired
     private EntityManager manager;
 
     @Autowired
@@ -79,6 +85,7 @@ class PostgreSqlAdminAuditAtomicityIT {
 
     @AfterEach
     void removeOnlySyntheticTriggers() {
+        SecurityContextHolder.clearContext();
         removeSuppression();
     }
 
@@ -121,7 +128,9 @@ class PostgreSqlAdminAuditAtomicityIT {
 
     private void suppressAdminAudit(String action) {
         if (!"administrator.bootstrap".equals(action)
-                && !"admin.sessions.revoke".equals(action)) {
+                && !"admin.sessions.revoke".equals(action)
+                && !"admin.role.it_operator.grant".equals(action)
+                && !"admin.audit.read".equals(action)) {
             throw new IllegalArgumentException("Unexpected synthetic audit action");
         }
         // Constant test-only actions; no production SQL identifier/input interpolation.
@@ -131,7 +140,9 @@ class PostgreSqlAdminAuditAtomicityIT {
                     RETURNS trigger LANGUAGE plpgsql AS $$
                     BEGIN
                       IF NEW.action = 'administrator.bootstrap'
-                        OR NEW.action = 'admin.sessions.revoke' THEN
+                        OR NEW.action = 'admin.sessions.revoke'
+                        OR NEW.action = 'admin.role.it_operator.grant'
+                        OR NEW.action = 'admin.audit.read' THEN
                         RETURN NULL;
                       END IF;
                       RETURN NEW;
@@ -209,6 +220,139 @@ class PostgreSqlAdminAuditAtomicityIT {
         return ((Number) manager.createNativeQuery("""
                 SELECT COUNT(*) FROM admin_access_log WHERE action=:action
                 """).setParameter("action", action).getSingleResult()).longValue();
+    }
+
+    private void authenticate(UUID id, long version) {
+        var principal = new AdminPrincipal(id, "synthetic-admin", "synthetic-test-only", true, version);
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of()));
+    }
+
+    @Test
+    void ordinaryManagementScopesPagesAndAuditAndRejectsCrossGroup() {
+        var owner = firstOwner();
+        UUID target = insertSyntheticUser();
+        UUID hidden = insertSyntheticUser();
+        UUID other = insertGroup();
+        assign(target, owner.groupId(), "security_auditor");
+        assign(hidden, other, "it_operator");
+        authenticate(owner.userId(), 0);
+        assertEquals(List.of(owner.groupId()), management.groups(null, 1).items().stream()
+                .map(AdminManagementService.Group::id).toList());
+        var first = management.members(owner.groupId(), null, 1);
+        assertEquals(1, first.items().size());
+        assertTrue(first.nextCursor() != null);
+        var second = management.members(owner.groupId(), first.nextCursor(), 1);
+        assertEquals(1, second.items().size());
+        assertEquals(null, second.nextCursor());
+        assertEquals(2, management.members(owner.groupId(), null, 100).items().size());
+        assertThrows(AccessDeniedException.class, () -> management.members(other, null, 50));
+        assertThrows(AccessDeniedException.class, () -> management.audit(other, null, 50));
+        assertThrows(AccessDeniedException.class, () -> management.changeRole(owner.groupId(), hidden, "it_operator", true));
+        assertThrows(AccessDeniedException.class, () -> management.changeRole(owner.groupId(), target, "owner_security_admin", true));
+        management.changeRole(owner.groupId(), target, "it_operator", true);
+        management.changeRole(owner.groupId(), target, "it_operator", true);
+        assertEquals(1L, auditCount("admin.role.it_operator.grant"));
+        management.changeRole(owner.groupId(), target, "it_operator", false);
+        assertEquals(1L, auditCount("admin.role.it_operator.revoke"));
+        assertThrows(AccessDeniedException.class, () -> management.changeRole(owner.groupId(), target, "security_auditor", false));
+        var audit = management.audit(owner.groupId(), null, 100);
+        assertTrue(audit.items().stream().anyMatch(row -> row.action().equals("admin.role.it_operator.revoke")));
+        assertEquals(1L, auditCount("admin.audit.read"));
+        authenticate(target, 0);
+        assertTrue(management.groups(null, 10).items().isEmpty());
+        assertThrows(AccessDeniedException.class, () -> management.members(owner.groupId(), null, 50));
+        authenticate(owner.userId(), 9);
+        assertTrue(management.groups(null, 10).items().isEmpty());
+        assertThrows(AccessDeniedException.class, () -> management.changeRole(owner.groupId(), target, "it_operator", true));
+        assertEquals(1L, auditCount("admin.role.it_operator.grant"));
+    }
+
+    @Test
+    void managementRoleChangeDeniesRotatedOwnerAfterActualUserLockWait() throws Exception {
+        var owner = firstOwner();
+        UUID target = insertSyntheticUser();
+        assign(target, owner.groupId(), "security_auditor");
+        var locked = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var workerStarted = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var holder = pool.submit(() -> inTransaction(() -> {
+                manager.createNativeQuery("""
+                        SELECT id FROM users WHERE id=:actor FOR UPDATE
+                        """).setParameter("actor", owner.userId()).getSingleResult();
+                locked.countDown();
+                try {
+                    if (!release.await(25, TimeUnit.SECONDS))
+                        throw new IllegalStateException("Synthetic owner lock timed out");
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(error);
+                }
+                assertEquals(1, manager.createNativeQuery("""
+                        UPDATE users SET session_version=session_version+1 WHERE id=:actor
+                        """).setParameter("actor", owner.userId()).executeUpdate());
+            }));
+            try {
+                assertTrue(locked.await(15, TimeUnit.SECONDS));
+                var worker = pool.submit(() -> {
+                    authenticate(owner.userId(), 0);
+                    try {
+                        workerStarted.countDown();
+                        return assertThrows(AccessDeniedException.class, () ->
+                                management.changeRole(owner.groupId(), target, "it_operator", true));
+                    } finally {
+                        SecurityContextHolder.clearContext();
+                    }
+                });
+                assertTrue(workerStarted.await(15, TimeUnit.SECONDS));
+                boolean waiting = false;
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+                while (System.nanoTime() < deadline) {
+                    long waits = ((Number) manager.createNativeQuery("""
+                            SELECT COUNT(*) FROM pg_stat_activity
+                            WHERE datname=current_database()
+                              AND wait_event_type='Lock'
+                              AND query LIKE '%ORDER BY id FOR UPDATE%'
+                            """).getSingleResult()).longValue();
+                    if (waits > 0) {
+                        waiting = true;
+                        break;
+                    }
+                    Thread.sleep(50);
+                }
+                assertTrue(waiting, "Must observe actual PostgreSQL user-row lock wait");
+                release.countDown();
+                holder.get(25, TimeUnit.SECONDS);
+                worker.get(25, TimeUnit.SECONDS);
+            } finally {
+                release.countDown();
+            }
+        }
+        assertEquals(1L, sessionVersion(owner.userId()));
+        assertEquals(0L, auditCount("admin.role.it_operator.grant"));
+        authenticate(owner.userId(), 1);
+        assertEquals(List.of("security_auditor"), management.members(owner.groupId(), null, 50)
+                .items().stream().filter(member -> member.id().equals(target))
+                .findFirst().orElseThrow().roles());
+    }
+
+    @Test
+    void managementAuditSuppressionRollsBackRoleAndRefusesAuditRead() {
+        var owner = firstOwner();
+        UUID target = insertSyntheticUser();
+        assign(target, owner.groupId(), "security_auditor");
+        authenticate(owner.userId(), 0);
+        suppressAdminAudit("admin.role.it_operator.grant");
+        assertThrows(AccessDeniedException.class, () -> management.changeRole(owner.groupId(), target, "it_operator", true));
+        assertEquals(0L, auditCount("admin.role.it_operator.grant"));
+        assertEquals(List.of("security_auditor"), management.members(owner.groupId(), null, 50).items().stream()
+                .filter(member -> member.id().equals(target)).findFirst().orElseThrow().roles());
+        assertThrows(AccessDeniedException.class, () -> management.audit(owner.groupId(), null, 50));
+        assertEquals(0L, auditCount("admin.audit.read"));
+        removeSuppression();
+        management.changeRole(owner.groupId(), target, "it_operator", true);
+        assertEquals(1L, auditCount("admin.role.it_operator.grant"));
     }
 
     @Test

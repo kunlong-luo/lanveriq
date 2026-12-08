@@ -80,7 +80,9 @@ permissions:
 
 concurrency:
   group: lanveriq-linux-batch-a-real-synthetic-${{ github.ref }}
-  cancel-in-progress: true
+  # Preserve required main acceptance evidence during cohesive PF delivery.
+  # A new main run queues behind the active one instead of cancelling it.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   linux-caddy-spring-tls13:

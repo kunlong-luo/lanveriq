@@ -56,3 +56,6 @@ For sensitive actions: authenticate principal -> check role permission -> check 
 
 ## Test matrix
 Anonymous read denied; wrong-group device read denied; operator event export denied; auditor playback denied; reviewer without case denied; expired case denied; owner without recording approval denied; requester attempting to approve own review case denied; device credential cannot call admin API; old/revoked credential denied; modified cursor cannot access another group.
+
+
+**PF-06 ordinary management implementation candidate (2026-12-07; default OFF; CI pending):** Only a current same-group owner may list managed groups and members, adjust the existing non-owner members' `it_operator` / `security_auditor` roles, and read explicit group-scoped management transaction metadata. No self-grant, owner change, cross-group onboarding, final-role removal, data-category grant, or protected development pairing scope mutation. Recheck the actor epoch and live grant under ordered user/group locks; role mutation and success audit are atomic. Audit read requires explicit management header and commit of its own audit before returning. This narrower implemented candidate does not activate the broader delegated/auditor policies above, any real grant, or activity/recording access. Group create/rename/move and complete membership lifecycle remain open in ACTIVE PLAN.

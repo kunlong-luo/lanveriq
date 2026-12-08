@@ -46,12 +46,15 @@ import org.springframework.test.web.servlet.MockMvc;
         ConsoleCsrfController.class,
         ConsoleSessionStatusController.class,
         DeviceDirectoryRestController.class,
-        DeviceRevocationRestController.class
+        DeviceRevocationRestController.class,
+        AdminManagementRestController.class
 })
 @Import({
         ConsoleSessionSecurityConfiguration.class,
         DeviceDirectoryHttpSecurityConfiguration.class,
         DeviceRevocationHttpSecurityConfiguration.class,
+        AdminManagementHttpSecurityConfiguration.class,
+        AdminManagementRestController.class,
         DeviceRevocationRestController.class,
         // @WebMvcTest can omit package-private conditional controllers during
         // slice scanning; explicitly register real production beans here.
@@ -66,7 +69,8 @@ import org.springframework.test.web.servlet.MockMvc;
         "lanveriq.device-directory.enabled=true",
         "lanveriq.device-directory.http-enabled=true",
         "lanveriq.device-revocation.enabled=true",
-        "lanveriq.device-revocation.http-enabled=true"
+        "lanveriq.device-revocation.http-enabled=true",
+        "lanveriq.admin-management.http-enabled=true"
 })
 class ConsoleSessionBrowserFlowWebMvcTest {
     @TestConfiguration(proxyBeanMethods = false)
@@ -80,6 +84,7 @@ class ConsoleSessionBrowserFlowWebMvcTest {
     @MockitoBean private AdminAuthenticationAudit audit;
     @MockitoBean private DeviceDirectoryService directory;
     @MockitoBean private DeviceRevocationService revocation;
+    @MockitoBean private AdminManagementService management;
 
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder consoleGet(String path) {
         return get(path)
@@ -402,6 +407,45 @@ class ConsoleSessionBrowserFlowWebMvcTest {
                         .header(confirm, target.toString()))
                 .andExpect(status().isUnauthorized());
         verify(revocation, Mockito.times(3)).revoke(target);
+    }
+
+    @Test
+    void managementRequiresCsrfExactConfirmationAndExplicitAuditRead() throws Exception {
+        configureSyntheticLogin(0);
+        var state = bootstrap();
+        login(state);
+        var current = csrf(state.session());
+        UUID group = UUID.randomUUID(), target = UUID.randomUUID();
+        String path = "/api/v1/admin/groups/" + group + "/members/" + target + "/roles/it_operator/grant";
+        String confirmation = group + "/" + target + "/it_operator/grant";
+        mvc.perform(consoleGet("/api/v1/admin/groups/" + group + "/audit")
+                        .session(current.session()).secure(true))
+                .andExpect(status().isBadRequest());
+        mvc.perform(consolePost(path, current.session(), current.token()).secure(true))
+                .andExpect(status().isBadRequest());
+        mvc.perform(consolePost(path, current.session(), current.token()).secure(true)
+                        .header("X-Lanveriq-Confirm-Role", confirmation, confirmation))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post(path).session(current.session()).secure(true)
+                        .header("Host", "console.lanveriq.internal")
+                        .header("Origin", "https://console.lanveriq.internal")
+                        .header("X-Lanveriq-Confirm-Role", confirmation))
+                .andExpect(status().isForbidden());
+        mvc.perform(consolePost(path, current.session(), current.token()).secure(true)
+                        .header("Origin", "https://evil.example")
+                        .header("X-Lanveriq-Confirm-Role", confirmation))
+                .andExpect(status().isForbidden());
+        Mockito.verifyNoInteractions(management);
+        mvc.perform(consolePost(path, current.session(), current.token()).secure(true)
+                        .header("X-Lanveriq-Confirm-Role", confirmation))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string("Cache-Control", "no-store"));
+        verify(management).changeRole(group, target, "it_operator", true);
+        when(management.audit(group, null, 50)).thenReturn(new AdminManagementService.Page<>(List.of(), null));
+        mvc.perform(consoleGet("/api/v1/admin/groups/" + group + "/audit")
+                        .session(current.session()).secure(true).header("X-Lanveriq-Audit-Read", "management"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items").isArray());
+        verify(management).audit(group, null, 50);
     }
 
     @Test
