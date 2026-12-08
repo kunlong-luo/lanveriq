@@ -10,7 +10,9 @@ import org.springframework.stereotype.Repository;
 /**
  * PostgreSQL atomically requires an active owner assigned to the SAME group
  * as the target user, increments the target session_version and writes an
- * accountable audit entry inside the caller's Spring transaction.
+ * accountable audit entry inside the caller's Spring transaction. Because
+ * session_version is account-wide, this group-scoped operation refuses
+ * targets assigned to any other group; it grants no global authority.
  */
 @Repository
 class JpaAdminSessionRevocationRepository implements AdminSessionRevocationRepository {
@@ -62,6 +64,12 @@ class JpaAdminSessionRevocationRepository implements AdminSessionRevocationRepos
             throw denied();
         }
 
+        // A group-local grant must not invalidate sessions for another group.
+        // The target user FOR UPDATE lock fences new FK-backed assignments;
+        // the selected-group grants are held FOR SHARE until commit.
+        // Check other memberships in the fresh mutation statement, not a
+        // stale principal or a pre-lock count. Multiple roles in this group
+        // remain valid. Multi-group targets require a separately authorized path.
         List<?> updated = entityManager.createNativeQuery("""
                 UPDATE users AS target
                    SET session_version = target.session_version + 1
@@ -71,6 +79,11 @@ class JpaAdminSessionRevocationRepository implements AdminSessionRevocationRepos
                        SELECT 1 FROM user_role_scopes AS assigned
                         WHERE assigned.user_id = target.id
                           AND assigned.device_group_id = :group_id
+                   )
+                   AND NOT EXISTS (
+                       SELECT 1 FROM user_role_scopes AS other_scope
+                        WHERE other_scope.user_id = target.id
+                          AND other_scope.device_group_id <> :group_id
                    )
                    AND EXISTS (
                        SELECT 1 FROM users AS issuer

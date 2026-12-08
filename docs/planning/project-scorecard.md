@@ -33,4 +33,4 @@ V2.1 评估基线 `6faf6d6a`，仅重核性能子项；其余沿用 V2.0 证据�
 
 ## 生产发布能力：NO-GO（0/10 已关闭）
 
-G-01～10 全部 OPEN，G-05 FROZEN；PF-01～05 限定 DONE、PF-06 TODO。真实 MFA/CA、独立 WORM/KMS/物理恢复、发行签名/Polkit broker、COSMIC L3、法务/隐私/许可仍由[唯一发布门禁](release-gap-register.md)约束。不因评分或开发结项改变；生产联网/采集/自动恢复/远控/CA 签发 OFF。无正式发行件，v0.1 NOT RELEASE READY。
+G-01～10 全部 OPEN，G-05 FROZEN；PF-01～05 限定 DONE、PF-06 IN PROGRESS（CI待验，未加分）。真实 MFA/CA、独立 WORM/KMS/物理恢复、发行签名/Polkit broker、COSMIC L3、法务/隐私/许可仍由[唯一发布门禁](release-gap-register.md)约束。不因评分或开发结项改变；生产联网/采集/自动恢复/远控/CA 签发 OFF。无正式发行件，v0.1 NOT RELEASE READY。

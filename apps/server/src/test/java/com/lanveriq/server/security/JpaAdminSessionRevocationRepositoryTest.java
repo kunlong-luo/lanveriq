@@ -69,6 +69,9 @@ class JpaAdminSessionRevocationRepositoryTest {
         assertTrue(statements.get(1).contains("FOR SHARE OF issuer_scope, target_scope"));
         assertTrue(statements.get(2).contains("session_version + 1"));
         assertTrue(statements.get(2).contains("assigned.device_group_id = :group_id"));
+        assertTrue(statements.get(2).contains("AND NOT EXISTS ("));
+        assertTrue(statements.get(2).contains("other_scope.user_id = target.id"));
+        assertTrue(statements.get(2).contains("other_scope.device_group_id <> :group_id"));
         assertTrue(statements.get(3).contains("admin.sessions.revoke"));
         verify(fixture.userLocks).setParameter("issuer_id", fixture.issuer);
         verify(fixture.userLocks).setParameter("target_id", fixture.target);

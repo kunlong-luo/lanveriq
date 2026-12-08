@@ -292,6 +292,11 @@ class PostgreSqlAdminAuditAtomicityIT {
                 ignored -> sessions.rotateAllSessions(
                         owner.userId(), target, owner.groupId())));
         assertEquals(0L, sessionVersion(target));
+        // Isolate the disabled-issuer check from the multi-group denial.
+        inTransaction(() -> assertEquals(1, manager.createNativeQuery("""
+                DELETE FROM user_role_scopes WHERE user_id=:target AND device_group_id=:group
+                """).setParameter("target", target).setParameter("group", unrelated)
+                .executeUpdate()));
         assign(target, owner.groupId(), "it_operator");
         inTransaction(() -> manager.createNativeQuery("""
                 UPDATE users SET disabled_at=clock_timestamp() WHERE id=:owner
@@ -301,6 +306,41 @@ class PostgreSqlAdminAuditAtomicityIT {
                         owner.userId(), target, owner.groupId())));
         assertEquals(0L, sessionVersion(target));
         assertEquals(0L, auditCount("admin.sessions.revoke"));
+    }
+
+    @Test
+    void groupScopedRevocationRejectsMultiGroupTargetWithoutMutationOrAudit() {
+        var owner = firstOwner();
+        UUID target = insertSyntheticUser();
+        UUID otherGroup = insertGroup();
+        assign(target, owner.groupId(), "it_operator");
+        assign(target, owner.groupId(), "security_auditor");
+        assign(target, otherGroup, "it_operator");
+
+        assertThrows(AccessDeniedException.class, () -> transaction().executeWithoutResult(
+                ignored -> sessions.rotateAllSessions(
+                        owner.userId(), target, owner.groupId())));
+        assertEquals(0L, sessionVersion(target));
+        assertEquals(0L, auditCount("admin.sessions.revoke"));
+
+        // Even ownership of both groups does not convert this group-scoped
+        // operation into a global administrator action.
+        assign(owner.userId(), otherGroup, "owner_security_admin");
+        assertThrows(AccessDeniedException.class, () -> transaction().executeWithoutResult(
+                ignored -> sessions.rotateAllSessions(
+                        owner.userId(), target, owner.groupId())));
+        assertEquals(0L, sessionVersion(target));
+        assertEquals(0L, auditCount("admin.sessions.revoke"));
+
+        inTransaction(() -> assertEquals(1, manager.createNativeQuery("""
+                DELETE FROM user_role_scopes WHERE user_id=:target AND device_group_id=:group
+                """).setParameter("target", target).setParameter("group", otherGroup)
+                .executeUpdate()));
+        long next = transaction().execute(ignored ->
+                sessions.rotateAllSessions(owner.userId(), target, owner.groupId()));
+        assertEquals(1L, next);
+        assertEquals(1L, sessionVersion(target));
+        assertEquals(1L, auditCount("admin.sessions.revoke"));
     }
 
     @Test
