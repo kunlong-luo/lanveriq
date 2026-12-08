@@ -318,6 +318,17 @@ class PostgreSqlDeviceRevocationIT {
     @Test
     void disablingAdminWhileRevocationWaitsForDeviceLockDeniesWithoutMutation()
             throws Exception {
+        assertAdminChangeDuringLockWaitDenies("UPDATE users SET disabled_at=clock_timestamp() WHERE id=:admin");
+    }
+
+    @Test
+    void rotatingSessionWhileRevocationWaitsForDeviceLockDeniesWithoutMutation()
+            throws Exception {
+        assertAdminChangeDuringLockWaitDenies("UPDATE users SET session_version=session_version+1 WHERE id=:admin");
+    }
+
+    private void assertAdminChangeDuringLockWaitDenies(String adminChange)
+            throws Exception {
         var holderHasLock = new CountDownLatch(1);
         var releaseHolder = new CountDownLatch(1);
         var workerStarted = new CountDownLatch(1);
@@ -373,10 +384,8 @@ class PostgreSqlDeviceRevocationIT {
                 }
                 assertTrue(blocked, "Must observe real PostgreSQL lock wait");
                 new TransactionTemplate(transactions).executeWithoutResult(ignored ->
-                        manager.createNativeQuery("""
-                                UPDATE users SET disabled_at=clock_timestamp()
-                                WHERE id=:admin
-                                """).setParameter("admin", adminId).executeUpdate());
+                        manager.createNativeQuery(adminChange)
+                                .setParameter("admin", adminId).executeUpdate());
                 releaseHolder.countDown();
                 holder.get(25, TimeUnit.SECONDS);
                 revokeAttempt.get(25, TimeUnit.SECONDS);

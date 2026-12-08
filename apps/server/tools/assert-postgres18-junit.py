@@ -39,7 +39,7 @@ MIN_COUNTS = {
     "PostgreSqlDeviceInventoryIT": 11,
     "PostgreSqlCertificateRegistrationIT": 5,
     "PostgreSqlFirstPinDoubleReviewIT": 14,
-    "PostgreSqlDeviceRevocationIT": 6,
+    "PostgreSqlDeviceRevocationIT": 7,
     "PostgreSqlDeviceDirectoryIT": 4,
     "PostgreSqlAdminAuditAtomicityIT": 8,
     "PostgreSqlConsoleSecurityWiringIT": 65,
@@ -145,6 +145,7 @@ REQUIRED_CASES = {
         "failedAuditInsertRollsBackBothCredentialAndDeviceRevocation",
         "silentlyDroppedAuditInsertRollsBackRevocationAndPermitsRetry",
         "disablingAdminWhileRevocationWaitsForDeviceLockDeniesWithoutMutation",
+        "rotatingSessionWhileRevocationWaitsForDeviceLockDeniesWithoutMutation",
     },
     "PostgreSqlDeviceDirectoryIT": {
         "groupScopedKeysetAndDetailDoNotLeakOtherGroupOrPrivateNetwork",

@@ -1,0 +1,63 @@
+package com.lanveriq.server.security;
+
+import com.lanveriq.server.enrollment.DevelopmentEnrollmentHttpMode;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.core.env.Environment;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
+import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
+import org.springframework.security.web.savedrequest.NullRequestCache;
+
+/** Dedicated exact console POST; no general device write authorization. */
+@Configuration(proxyBeanMethods = false)
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+@ConditionalOnProperty(name = {"lanveriq.console.auth.enabled",
+        "lanveriq.device-directory.enabled", "lanveriq.device-directory.http-enabled",
+        "lanveriq.device-revocation.enabled", "lanveriq.device-revocation.http-enabled"},
+        havingValue = "true")
+public class DeviceRevocationHttpSecurityConfiguration {
+    @Bean
+    @Order(Ordered.HIGHEST_PRECEDENCE + 9)
+    SecurityFilterChain scopedDeviceRevocation(HttpSecurity http, Environment environment,
+                                               AdminAccountRepository accounts) throws Exception {
+        var origin = new ConsoleOriginPolicy(environment.getProperty("lanveriq.console.auth.origin"));
+        return http
+                .securityMatcher("/api/v1/devices/*/revoke")
+                .addFilterBefore(new ConsoleRequestGuardFilter(origin), CsrfFilter.class)
+                .addFilterAfter(new ConsoleSessionRevalidationFilter(accounts), SecurityContextHolderFilter.class)
+                .authorizeHttpRequests(auth -> {
+                    // Independent PF-01 uses a separately approved close path.
+                    if (!DevelopmentEnrollmentHttpMode.enabled(environment)) {
+                        auth.requestMatchers(HttpMethod.POST, "/api/v1/devices/*/revoke").authenticated();
+                    }
+                    auth.anyRequest().denyAll();
+                })
+                .csrf(csrf -> csrf.csrfTokenRepository(new HttpSessionCsrfTokenRepository()))
+                .requestCache(cache -> cache.requestCache(new NullRequestCache()))
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint((request, response, error) -> {
+                            response.setHeader("Cache-Control", "no-store");
+                            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                        })
+                        .accessDeniedHandler((request, response, error) -> {
+                            response.setHeader("Cache-Control", "no-store");
+                            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                        }))
+                .httpBasic(AbstractHttpConfigurer::disable)
+                .formLogin(AbstractHttpConfigurer::disable)
+                .logout(AbstractHttpConfigurer::disable)
+                .build();
+    }
+}

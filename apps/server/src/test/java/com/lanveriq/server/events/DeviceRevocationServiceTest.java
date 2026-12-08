@@ -32,7 +32,10 @@ class DeviceRevocationServiceTest {
     private void authenticatedAdmin(boolean enabled) {
         AdminPrincipal principal = Mockito.mock(AdminPrincipal.class);
         when(principal.isEnabled()).thenReturn(enabled);
-        if (enabled) when(principal.userId()).thenReturn(adminId);
+        if (enabled) {
+            when(principal.userId()).thenReturn(adminId);
+            when(principal.sessionVersion()).thenReturn(7L);
+        }
         SecurityContextHolder.getContext().setAuthentication(
                 UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of()));
     }
@@ -42,7 +45,7 @@ class DeviceRevocationServiceTest {
         assertThrows(AccessDeniedException.class, () -> service.revoke(deviceId));
         authenticatedAdmin(false);
         assertThrows(AccessDeniedException.class, () -> service.revoke(deviceId));
-        verify(repository, never()).revoke(Mockito.any(), Mockito.any());
+        verify(repository, never()).revoke(Mockito.any(), Mockito.any(), Mockito.anyLong());
     }
 
     @Test
@@ -53,7 +56,7 @@ class DeviceRevocationServiceTest {
         SecurityContextHolder.getContext().setAuthentication(
                 UsernamePasswordAuthenticationToken.authenticated("untrusted-user", null, List.of()));
         assertThrows(AccessDeniedException.class, () -> service.revoke(deviceId));
-        verify(repository, never()).revoke(Mockito.any(), Mockito.any());
+        verify(repository, never()).revoke(Mockito.any(), Mockito.any(), Mockito.anyLong());
     }
 
     @Test
@@ -62,24 +65,24 @@ class DeviceRevocationServiceTest {
         assertThrows(IllegalArgumentException.class, () -> service.revoke(null));
         assertThrows(IllegalArgumentException.class,
                 () -> service.revoke(new UUID(0, 0)));
-        verify(repository, never()).revoke(Mockito.any(), Mockito.any());
+        verify(repository, never()).revoke(Mockito.any(), Mockito.any(), Mockito.anyLong());
     }
 
     @Test
     void authenticatedAdministratorStillNeedsFreshDatabaseRoleAndGroupScope() {
         authenticatedAdmin(true);
-        when(repository.revoke(adminId, deviceId))
+        when(repository.revoke(adminId, deviceId, 7L))
                 .thenThrow(new AccessDeniedException("not authorized"));
         assertThrows(AccessDeniedException.class, () -> service.revoke(deviceId));
-        verify(repository).revoke(adminId, deviceId);
+        verify(repository).revoke(adminId, deviceId, 7L);
     }
 
     @Test
     void firstRevocationIsDistinctFromAuthorizedIdempotentRetry() {
         authenticatedAdmin(true);
-        when(repository.revoke(adminId, deviceId)).thenReturn(true, false);
+        when(repository.revoke(adminId, deviceId, 7L)).thenReturn(true, false);
         assertTrue(service.revoke(deviceId));
         assertFalse(service.revoke(deviceId));
-        verify(repository, Mockito.times(2)).revoke(adminId, deviceId);
+        verify(repository, Mockito.times(2)).revoke(adminId, deviceId, 7L);
     }
 }

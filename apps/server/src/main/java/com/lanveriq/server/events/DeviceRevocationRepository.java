@@ -8,5 +8,5 @@ interface DeviceRevocationRepository {
      * @return true only for a first successful transition; false for an
      * authorized idempotent retry on an already-revoked device.
      */
-    boolean revoke(UUID authenticatedAdminId, UUID deviceId);
+    boolean revoke(UUID authenticatedAdminId, UUID deviceId, long sessionVersion);
 }

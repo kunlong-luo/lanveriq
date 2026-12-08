@@ -49,7 +49,7 @@ class JpaDeviceRevocationRepositoryTest {
         when(currentGrant.getResultList()).thenReturn(List.of(adminId));
         when(audit.executeUpdate()).thenReturn(1);
         when(revokeDevice.executeUpdate()).thenReturn(1);
-        assertTrue(new JpaDeviceRevocationRepository(manager).revoke(adminId, deviceId));
+        assertTrue(new JpaDeviceRevocationRepository(manager).revoke(adminId, deviceId, 7L));
 
         var sql = ArgumentCaptor.forClass(String.class);
         verify(manager, Mockito.times(5)).createNativeQuery(sql.capture());
@@ -57,6 +57,8 @@ class JpaDeviceRevocationRepositoryTest {
         assertTrue(statements.get(0).contains("FOR UPDATE OF d"));
         assertTrue(statements.get(1).contains("FOR SHARE OF u, s"));
         assertTrue(statements.get(1).contains("u.disabled_at IS NULL"));
+        assertTrue(statements.get(1).contains("u.session_version=:session_version"));
+        verify(currentGrant).setParameter("session_version", 7L);
         assertTrue(statements.get(1).contains("owner_security_admin"));
         assertTrue(statements.get(1).contains("d.group_id=s.device_group_id"));
         assertTrue(statements.get(2).contains("status='revoked'"));
@@ -75,7 +77,7 @@ class JpaDeviceRevocationRepositoryTest {
         wire();
         when(authorizedLock.getResultList()).thenReturn(List.of());
         assertThrows(AccessDeniedException.class,
-                () -> new JpaDeviceRevocationRepository(manager).revoke(adminId, deviceId));
+                () -> new JpaDeviceRevocationRepository(manager).revoke(adminId, deviceId, 7L));
         verify(revokeCertificates, never()).executeUpdate();
         verify(revokeDevice, never()).executeUpdate();
         verify(audit, never()).executeUpdate();
@@ -86,7 +88,7 @@ class JpaDeviceRevocationRepositoryTest {
         wire();
         when(authorizedLock.getResultList()).thenReturn(List.of("revoked"));
         when(currentGrant.getResultList()).thenReturn(List.of(adminId));
-        assertFalse(new JpaDeviceRevocationRepository(manager).revoke(adminId, deviceId));
+        assertFalse(new JpaDeviceRevocationRepository(manager).revoke(adminId, deviceId, 7L));
         verify(revokeCertificates, never()).executeUpdate();
         verify(revokeDevice, never()).executeUpdate();
         verify(audit, never()).executeUpdate();
@@ -98,7 +100,7 @@ class JpaDeviceRevocationRepositoryTest {
         when(authorizedLock.getResultList()).thenReturn(List.of("retired"));
         when(currentGrant.getResultList()).thenReturn(List.of(adminId));
         assertThrows(AccessDeniedException.class,
-                () -> new JpaDeviceRevocationRepository(manager).revoke(adminId, deviceId));
+                () -> new JpaDeviceRevocationRepository(manager).revoke(adminId, deviceId, 7L));
         verify(revokeCertificates, never()).executeUpdate();
     }
 
@@ -108,7 +110,7 @@ class JpaDeviceRevocationRepositoryTest {
         when(authorizedLock.getResultList()).thenReturn(List.of("active"));
         when(currentGrant.getResultList()).thenReturn(List.of());
         assertThrows(AccessDeniedException.class,
-                () -> new JpaDeviceRevocationRepository(manager).revoke(adminId, deviceId));
+                () -> new JpaDeviceRevocationRepository(manager).revoke(adminId, deviceId, 7L));
         verify(currentGrant).getResultList();
         verify(revokeCertificates, never()).executeUpdate();
         verify(revokeDevice, never()).executeUpdate();
@@ -123,7 +125,7 @@ class JpaDeviceRevocationRepositoryTest {
         when(revokeDevice.executeUpdate()).thenReturn(1);
         when(audit.executeUpdate()).thenReturn(0);
         assertThrows(AccessDeniedException.class,
-                () -> new JpaDeviceRevocationRepository(manager).revoke(adminId, deviceId));
+                () -> new JpaDeviceRevocationRepository(manager).revoke(adminId, deviceId, 7L));
         verify(revokeCertificates).executeUpdate();
         verify(revokeDevice).executeUpdate();
         verify(audit).executeUpdate();
@@ -137,7 +139,7 @@ class JpaDeviceRevocationRepositoryTest {
         when(currentGrant.getResultList()).thenReturn(List.of(adminId));
         when(revokeDevice.executeUpdate()).thenReturn(0);
         assertThrows(AccessDeniedException.class,
-                () -> new JpaDeviceRevocationRepository(manager).revoke(adminId, deviceId));
+                () -> new JpaDeviceRevocationRepository(manager).revoke(adminId, deviceId, 7L));
         verify(audit, never()).executeUpdate();
     }
 }

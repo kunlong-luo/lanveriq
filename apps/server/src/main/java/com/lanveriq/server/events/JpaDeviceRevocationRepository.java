@@ -10,7 +10,7 @@ import org.springframework.stereotype.Repository;
  * The device row is the serialization gate shared with event, heartbeat,
  * inventory and activation. Every call rechecks a current enabled user's
  * security-admin role and exact device group AFTER the device lock. The
- * current user and role/group grant stay row-locked until commit.
+ * current user and role/group grant stay row-locked until commit, including session epoch.
  *
  * Revocation is terminal for this device ID: an already-revoked device is
  * idempotent for an authorized admin, never reactivated by this path.
@@ -24,7 +24,7 @@ class JpaDeviceRevocationRepository implements DeviceRevocationRepository {
     }
 
     @Override
-    public boolean revoke(UUID authenticatedAdminId, UUID deviceId) {
+    public boolean revoke(UUID authenticatedAdminId, UUID deviceId, long sessionVersion) {
         Objects.requireNonNull(authenticatedAdminId);
         Objects.requireNonNull(deviceId);
 
@@ -64,11 +64,13 @@ class JpaDeviceRevocationRepository implements DeviceRevocationRepository {
                 JOIN devices AS d ON d.group_id=s.device_group_id
                 WHERE d.id=:device_id AND u.id=:admin_id
                   AND u.disabled_at IS NULL
+                  AND u.session_version=:session_version
                   AND r.code='owner_security_admin'
                 FOR SHARE OF u, s
                 """)
                 .setParameter("admin_id", authenticatedAdminId)
                 .setParameter("device_id", deviceId)
+                .setParameter("session_version", sessionVersion)
                 .getResultList();
         if (currentGrant.size() != 1) {
             throw denied();

@@ -12,7 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Default OFF, internal console-admin-only revocation; no HTTP controller.
+ * Default OFF, console-admin-only revocation; HTTP has a separate opt-in.
  * Must be enabled only after the organizational and Caddy/DB acceptance gates.
  * Never accepts a client-supplied admin UUID or raw bearer credential.
  */
@@ -45,7 +45,7 @@ public class DeviceRevocationService {
                 || !admin.isEnabled()) {
             throw denied();
         }
-        boolean changed = repository.revoke(admin.userId(), deviceId);
+        boolean changed = repository.revoke(admin.userId(), deviceId, admin.sessionVersion());
         if (changed && monitoring != null) monitoring.afterCommit(deviceId);
         return changed;
     }

@@ -16,6 +16,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.lanveriq.server.devices.DeviceDirectoryPage;
 import com.lanveriq.server.devices.DeviceDirectoryRestController;
 import com.lanveriq.server.devices.DeviceDirectoryService;
+import com.lanveriq.server.events.DeviceRevocationRestController;
+import com.lanveriq.server.events.DeviceRevocationService;
+import org.springframework.security.access.AccessDeniedException;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -42,11 +45,14 @@ import org.springframework.test.web.servlet.MockMvc;
 @WebMvcTest(controllers = {
         ConsoleCsrfController.class,
         ConsoleSessionStatusController.class,
-        DeviceDirectoryRestController.class
+        DeviceDirectoryRestController.class,
+        DeviceRevocationRestController.class
 })
 @Import({
         ConsoleSessionSecurityConfiguration.class,
         DeviceDirectoryHttpSecurityConfiguration.class,
+        DeviceRevocationHttpSecurityConfiguration.class,
+        DeviceRevocationRestController.class,
         // @WebMvcTest can omit package-private conditional controllers during
         // slice scanning; explicitly register real production beans here.
         ConsoleCsrfController.class,
@@ -58,7 +64,9 @@ import org.springframework.test.web.servlet.MockMvc;
         "lanveriq.console.auth.enabled=true",
         "lanveriq.console.auth.origin=https://console.lanveriq.internal",
         "lanveriq.device-directory.enabled=true",
-        "lanveriq.device-directory.http-enabled=true"
+        "lanveriq.device-directory.http-enabled=true",
+        "lanveriq.device-revocation.enabled=true",
+        "lanveriq.device-revocation.http-enabled=true"
 })
 class ConsoleSessionBrowserFlowWebMvcTest {
     @TestConfiguration(proxyBeanMethods = false)
@@ -71,6 +79,7 @@ class ConsoleSessionBrowserFlowWebMvcTest {
     @MockitoBean private AdminAccountRepository accounts;
     @MockitoBean private AdminAuthenticationAudit audit;
     @MockitoBean private DeviceDirectoryService directory;
+    @MockitoBean private DeviceRevocationService revocation;
 
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder consoleGet(String path) {
         return get(path)
@@ -338,6 +347,61 @@ class ConsoleSessionBrowserFlowWebMvcTest {
         mvc.perform(consolePost("/api/v1/auth/webauthn/step-up",
                         renewed.session(), renewed.token()))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void deviceRevocationRequiresLiveSessionCsrfOriginAndExactConfirmation() throws Exception {
+        UUID actor = configureSyntheticLogin(4);
+        UUID target = UUID.randomUUID();
+        String path = "/api/v1/devices/" + target + "/revoke";
+        String confirm = "X-Lanveriq-Confirm-Device";
+        var state = bootstrap();
+        login(state);
+        var loggedIn = csrf(state.session());
+
+        mvc.perform(consoleGet(path).session(loggedIn.session()).secure(true))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).session(loggedIn.session()).secure(true)
+                        .header("Host", "console.lanveriq.internal")
+                        .header("Origin", "https://console.lanveriq.internal")
+                        .header(confirm, target.toString()))
+                .andExpect(status().isForbidden());
+        mvc.perform(consolePost(path, loggedIn.session(), loggedIn.token()).secure(true)
+                        .header("Origin", "https://evil.example").header(confirm, target.toString()))
+                .andExpect(status().isForbidden());
+        mvc.perform(consolePost(path, loggedIn.session(), loggedIn.token()).secure(true))
+                .andExpect(status().isBadRequest());
+        mvc.perform(consolePost(path, loggedIn.session(), loggedIn.token()).secure(true)
+                        .header(confirm, UUID.randomUUID().toString()))
+                .andExpect(status().isBadRequest());
+        mvc.perform(consolePost(path, loggedIn.session(), loggedIn.token()).secure(true)
+                        .header(confirm, target.toString(), target.toString()))
+                .andExpect(status().isBadRequest());
+        mvc.perform(consolePost(path, loggedIn.session(), loggedIn.token()).secure(true)
+                        .header(confirm, target.toString()).content("unexpected"))
+                .andExpect(status().isBadRequest());
+        Mockito.verifyNoInteractions(revocation);
+
+        when(revocation.revoke(target)).thenReturn(true, false);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(consolePost(path, loggedIn.session(), loggedIn.token()).secure(true)
+                            .header(confirm, target.toString()))
+                    .andExpect(status().isNoContent())
+                    .andExpect(header().string("Cache-Control", "no-store"));
+        }
+        when(revocation.revoke(target)).thenThrow(new AccessDeniedException("internal denial"));
+        mvc.perform(consolePost(path, loggedIn.session(), loggedIn.token()).secure(true)
+                        .header(confirm, target.toString()))
+                .andExpect(status().isForbidden())
+                .andExpect(header().string("Cache-Control", "no-store"));
+        verify(revocation, Mockito.times(3)).revoke(target);
+
+        when(accounts.findById(actor)).thenReturn(Optional.of(
+                new AdminAccount(actor, "synthetic-owner", "synthetic-hash", null, 5)));
+        mvc.perform(consolePost(path, loggedIn.session(), loggedIn.token()).secure(true)
+                        .header(confirm, target.toString()))
+                .andExpect(status().isUnauthorized());
+        verify(revocation, Mockito.times(3)).revoke(target);
     }
 
     @Test
