@@ -15,7 +15,7 @@ python3 apps/web/tools/local-owner-web.py configure \
 
 如系统信任库缺少既有 Console CA，可在首次配置时添加 `--ca /absolute/path/to/approved-ca.crt`。保存位置为 `$XDG_CONFIG_HOME/lanveriq/web-local/connection.json`（默认 ~/.config，目录 0700/文件 0600，拒绝覆盖）；仅路径、容器名及在线 frozen 依赖许可。未配置时拒绝启动。 已知关闭站点支持空行、注释、Tab、CRLF 等格式差异；实际 bind、TLS 证书路径、TLS 1.3、503 及无额外路由仍严格核对。 已有 Console 的三项固定安全响应头（no-store、nosniff、no-referrer）允许并原样保留；拒绝其他或降级头部，保持 Agent/Enroll 和全局配置不变。configure 只读核对宿主/容器配置一致并 validate，失败指出差异项，不打印配置或写入 profile。无固定个人路径进入仓库。
 
-1. IDEA 复制已验收运行配置，命名 Lanveriq Local Web，仅此配置三项 Console/directory flags true，其余 OFF；默认运行配置始终 false。启动该专用配置，不修改默认值。
+1. IDEA 复用已验收 Lanveriq Local Web 专用配置。2026-12-08 维护者要求文件驱动：按 [Server README](../../apps/server/README.md#本机配置文件驱动维护者要求-2026-12-08) 使用 dev,mtls 与 XDG 私有 application-dev.yml（普通 dev 不激活 mtls）；也保留原已验 test,mtls 方式的兼容性。旧 agent-upstream-mtls-acceptance 禁止使用。仅此专用配置三项 Console/directory flags true，其余 OFF；默认运行配置始终 false。迁移现有值，不创建新秘密或信任。
 2. 首次按下方迁移节执行 `pnpm dev:setup`；以后 `cd apps/web && pnpm dev`（`dev:local` 别名），从实际工作树原生 Next dev 热更新，Ctrl+C 只停 Next，不重写 Caddy。`pnpm dev:preview` 仍断开真实数据。
 3. `cd apps/desktop && cargo +1.100.0 run --locked --offline`，现有 GPUI 窗口；不代表 Agent 自动联网或注册。
 

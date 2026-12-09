@@ -52,9 +52,47 @@ Gradle 在 `apps/server` 下，不在仓库根目录。需要带数据库启动 
 | [application-prod.yml](src/main/resources/application-prod.yml) | 保留配置；无 HTTP listener、Flyway/SQL init 关闭，代码在正常 bean 创建前拒绝 prod 启动，直到独立生产批准 |
 | [application-mtls.yml](src/main/resources/application-mtls.yml) | 显式专项 overlay；必须最后激活 mtls，支持 dev,mtls / test,mtls 或隔离 CI mtls；TLS1.3、loopback:8443、client-auth=need、外部秘密及原 pin |
 
-普通环境仅 dev/test/prod；专项 mtls 可最后叠加到 dev 或 test。其他组合（含反序、prod,mtls、dev,test）拒绝启动。隔离 CI 单独使用 mtls，继续显式提供临时 DB/PKI 参数。dev 与 test 固定同一专用 loopback DB/角色，不是两个隔离数据库；dev 密码使用 LANVERIQ_DB_PASSWORD，不继承 test fixture。旧 application-local.yml、local/local-test 与两个旧 acceptance profile 已退休，旧名称拒绝启动；旧 upstream-mtls.yml 已删除，不再用 spring.config.additional-location 加载它。数据库角色隔离仍由 PostgreSqlRoleSeparationIT 显式 runtime-only 参数验证。
+普通环境仅 dev/test/prod；专项 mtls 可最后叠加到 dev 或 test。其他组合（含反序、prod,mtls、dev,test）拒绝启动。隔离 CI 单独使用 mtls，继续显式提供临时 DB/PKI 参数。dev 与 test 固定同一专用 loopback DB/角色，不是两个隔离数据库；dev 密码使用受保护外部 YAML 的 spring.datasource.password（兼容 LANVERIQ_DB_PASSWORD），不继承 test fixture。旧 application-local.yml、local/local-test 与两个旧 acceptance profile 已退休，旧名称拒绝启动；旧 upstream-mtls.yml 已删除，不再用 spring.config.additional-location 加载它。数据库角色隔离仍由 PostgreSqlRoleSeparationIT 显式 runtime-only 参数验证。
 
 **prod 不是可部署模板，选择 prod 不构成生产许可；不得移除拒绝保护以尝试运行。** 任何正式生产配置、独立秘密/迁移角色、信任和网络审批另行实施。依据 [Spring Boot profiles](https://docs.spring.io/spring-boot/reference/features/profiles.html) 与 [外部化配置](https://docs.spring.io/spring-boot/reference/features/external-config.html)。
+
+### 本机配置文件驱动（维护者要求 2026-12-08）
+
+日常 Server 使用 `dev`，现有获批 Local Web 使用 `dev,mtls`。不再要求 IDEA 逐个维护 LANVERIQ_* 环境变量。保留五份打包配置和原有 CI/脚本兼容占位符、固定数据库/监听/Redis/TLS guard、全部默认关闭门禁；不新增打包 profile 或仓库配置目录。真实秘密只存私有外部文件，不能写入 src/main/resources 或 Git。使用 Spring Boot 原生 ConfigData，无自研 loader。
+
+- 在 `$XDG_CONFIG_HOME/lanveriq/server/application-dev.yml`（默认 `~/.config/lanveriq/server/application-dev.yml`）手动创建或编辑现有文件，目录 0700、文件 0600。保留已有文件，不覆盖、打印、上传真实值。迁移原已批准的设置后再移除 IDEA 环境变量；未实际确认的设置不猜测。
+- IDEA Working directory=`$PROJECT_DIR$/apps/server`，Active profiles=`dev` 或 `dev,mtls`；Program arguments 仅保留非秘密路径 `--spring.config.additional-location=file:/home/USER/.config/lanveriq/server/`（替换为实际绝对 XDG 路径，目录末尾 / 必须保留；不得使用 optional 掩盖文件缺失）。清除重复的旧 profile/配置位置及已迁移变量，保留未迁移的既有有效安全覆盖直至核实。不要把真正秘密放 VM options/Program arguments。
+- 下例为结构示意（不是可直接运行的证书或凭据）；将原 IDEA 已批准的实际值在本机复制到相应字段。第二个 YAML document 仅在 mtls 激活时加载，普通 dev 不开启 Console：
+
+```yaml
+spring:
+  datasource:
+    password: 'REPLACE_WITH_EXISTING_DB_PASSWORD'
+---
+spring:
+  config:
+    activate:
+      on-profile: mtls
+server:
+  ssl:
+    key-store: 'REPLACE_WITH_EXISTING_KEYSTORE_LOCATION'
+    key-store-password: 'REPLACE_WITH_EXISTING_KEYSTORE_PASSWORD'
+    trust-store: 'REPLACE_WITH_EXISTING_TRUSTSTORE_LOCATION'
+    trust-store-password: 'REPLACE_WITH_EXISTING_TRUSTSTORE_PASSWORD'
+lanveriq:
+  agent:
+    ingress:
+      trusted-proxy-cert-sha256: 'REPLACE_WITH_EXISTING_APPROVED_PIN'
+  console:
+    auth:
+      enabled: true
+      origin: https://console.lanveriq.internal
+  device-directory:
+    enabled: true
+    http-enabled: true
+```
+
+上例仅用于已批准的本机只读 Console 入口，普通 dev 的 Console/directory 仍 OFF。现有已批准 Flyway/DB 覆盖必须逐项迁移为同名 Spring 属性，不能改变现有 V35 或默认目标34、自动执行迁移、变更角色或重发证书。Redis 默认 OFF；已有独立批准的 Redis 才迁移其原密码及启用设置。禁止把旧注册/心跳/库存/管理写入/远控开关复制到此只读配置。迁移不等于本机验收；当前 PF-07 仅观察、登出及既有专用入口收尾。若私有文件或证书不可用，停止并报告脱敏错误，不启用 insecure 或自动恢复。实际属性绑定及拒绝逻辑继续由 OrdinaryEnvironmentConfigurationTest 等覆盖。
 
 ### 本机测试配置（显式 test）
 

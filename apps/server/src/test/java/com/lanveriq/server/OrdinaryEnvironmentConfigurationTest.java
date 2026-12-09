@@ -216,6 +216,81 @@ class OrdinaryEnvironmentConfigurationTest {
     }
 
     @Test
+    void privateDevYamlSuppliesLocalSettingsWithoutEnvironmentVariables(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
+        // Same external profile file for plain dev and explicit dev,mtls.
+        // Synthetic values only; no actual key store, database or listener.
+        var file = directory.resolve("application-dev.yml");
+        var yaml = """
+                spring:
+                  datasource:
+                    password: synthetic-only
+                ---
+                spring:
+                  config:
+                    activate:
+                      on-profile: mtls
+                server:
+                  ssl:
+                    key-store: synthetic-key.p12
+                    key-store-password: synthetic-only
+                    trust-store: synthetic-trust.p12
+                    trust-store-password: synthetic-only
+                lanveriq:
+                  agent:
+                    ingress:
+                      trusted-proxy-cert-sha256: "%s"
+                  console:
+                    auth:
+                      enabled: true
+                      origin: https://console.lanveriq.internal
+                  device-directory:
+                    enabled: true
+                    http-enabled: true
+                """.formatted("a".repeat(64));
+        java.nio.file.Files.writeString(file, yaml);
+        var runner = new ApplicationContextRunner()
+                .withInitializer(context -> {
+                    context.getEnvironment().getPropertySources().remove("systemEnvironment");
+                    new org.springframework.boot.test.context.ConfigDataApplicationContextInitializer()
+                            .initialize(context);
+                })
+                .withUserConfiguration(OrdinaryEnvironmentConfiguration.class, LocalTestProfileConfiguration.class)
+                .withPropertyValues("spring.config.location=classpath:/",
+                        "spring.config.additional-location=" + directory.toUri());
+        runner.withPropertyValues("spring.profiles.active=dev").run(context -> {
+            assertThat(context).hasNotFailed();
+            var env = context.getEnvironment();
+            assertThat(env.getProperty("spring.datasource.password")).isEqualTo("synthetic-only");
+            assertThat(env.getProperty("server.port", Integer.class)).isEqualTo(18081);
+            assertThat(env.getProperty("server.ssl.enabled", Boolean.class, false)).isFalse();
+            assertThat(env.getProperty("lanveriq.console.auth.enabled", Boolean.class)).isFalse();
+            assertThat(env.getProperty("lanveriq.device-directory.http-enabled", Boolean.class)).isFalse();
+        });
+        runner.withPropertyValues("spring.profiles.active=dev,mtls").run(context -> {
+            assertThat(context).hasNotFailed();
+            var env = context.getEnvironment();
+            assertThat(env.getProperty("spring.datasource.password")).isEqualTo("synthetic-only");
+            assertThat(env.getProperty("server.port", Integer.class)).isEqualTo(8443);
+            assertThat(env.getProperty("server.ssl.key-store")).isEqualTo("synthetic-key.p12");
+            assertThat(env.getProperty("server.ssl.trust-store")).isEqualTo("synthetic-trust.p12");
+            assertThat(env.getProperty("server.ssl.key-store-password")).isEqualTo("synthetic-only");
+            assertThat(env.getProperty("server.ssl.trust-store-password")).isEqualTo("synthetic-only");
+            assertThat(env.getProperty("server.ssl.client-auth")).isEqualTo("need");
+            assertThat(env.getProperty("lanveriq.agent.ingress.trusted-proxy-cert-sha256")).isEqualTo("a".repeat(64));
+            assertThat(env.getProperty("lanveriq.console.auth.enabled", Boolean.class)).isTrue();
+            assertThat(env.getProperty("lanveriq.device-directory.http-enabled", Boolean.class)).isTrue();
+            assertThat(env.getProperty("lanveriq.enrollment.console-http-enabled", Boolean.class)).isFalse();
+            assertThat(env.getProperty("lanveriq.redis.enabled", Boolean.class)).isFalse();
+        });
+        // External YAML must not become an alternate enrollment or TLS grant.
+        java.nio.file.Files.writeString(file, yaml.replace("key-store: synthetic-key.p12",
+                "client-auth: want\n    key-store: synthetic-key.p12"));
+        runner.withPropertyValues("spring.profiles.active=dev,mtls")
+                .run(context -> assertThat(context).hasFailed());
+    }
+
+    @Test
     void sharedDatabaseRedisAndLoggingDefaultsAreInherited() throws Exception {
         var loader = new YamlPropertySourceLoader();
         for (String profile : new String[]{"dev", "test", "mtls"}) {
