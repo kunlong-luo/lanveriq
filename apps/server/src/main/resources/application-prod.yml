@@ -10,9 +10,7 @@ spring:
     password: ${LANVERIQ_DB_PASSWORD}
   flyway:
     enabled: false
-  sql:
-    init:
-      mode: never
+  # SQL initialization remains disabled by the common application.yml.
 
 # Reserved production log format only. This does not authorize prod startup.
 logging:

@@ -23,23 +23,7 @@ server:
     enabled-protocols: TLSv1.3
     key-store-type: PKCS12
     trust-store-type: PKCS12
-
-lanveriq:
-  agent:
-    ingress:
-      assertions-enabled: true
-      expected-host: agent.lanveriq.internal
-
----
-# dev,mtls reads its material from application-dev.yml. Keep the previous
-# environment-compatible material for test,mtls and standalone isolated CI.
-spring:
-  config:
-    activate:
-      on-profile: "mtls & !dev"
-
-server:
-  ssl:
+    # One source for all explicit mTLS selections; use existing approved values.
     key-store: ${LANVERIQ_BACKEND_TLS_KEYSTORE}
     key-store-password: ${LANVERIQ_BACKEND_TLS_KEYSTORE_PASSWORD}
     trust-store: ${LANVERIQ_BACKEND_TLS_CADDY_CLIENT_TRUSTSTORE}
@@ -48,4 +32,6 @@ server:
 lanveriq:
   agent:
     ingress:
+      assertions-enabled: true
+      expected-host: agent.lanveriq.internal
       trusted-proxy-cert-sha256: ${LANVERIQ_CADDY_UPSTREAM_CLIENT_DER_SHA256}

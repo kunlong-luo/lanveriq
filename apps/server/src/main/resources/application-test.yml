@@ -8,9 +8,8 @@ server:
 spring:
   # Same database and role as dev; only the approved disposable password differs.
   datasource:
+    # Boot's Hikari datasource inherits this password; do not duplicate it.
     password: ${LANVERIQ_DB_PASSWORD:lanveriq}
-    hikari:
-      password: ${spring.datasource.password}
 
 # Public disposable administrator fixture, not the existing database secret.
 # The password is an operator reference only; real authentication checks the DB.

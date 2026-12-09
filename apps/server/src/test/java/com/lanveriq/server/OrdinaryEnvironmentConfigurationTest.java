@@ -227,17 +227,18 @@ class OrdinaryEnvironmentConfigurationTest {
         }
         var file = directory.resolve("application-dev.yml");
         String yaml = java.nio.file.Files.readString(file)
-                .replace("${LANVERIQ_DB_PASSWORD:}", "synthetic-only")
+                .replace("# spring:\n#   datasource:\n#     password: 'REPLACE_WITH_EXISTING_DISPOSABLE_DEV_PASSWORD'",
+                        "spring:\n  datasource:\n    password: synthetic-only")
+                .replace("# lanveriq:\n#   console:\n#     auth:\n#       enabled: true\n#       origin: https://console.lanveriq.internal\n#   device-directory:\n#     enabled: true\n#     http-enabled: true",
+                        "lanveriq:\n  console:\n    auth:\n      enabled: true\n      origin: https://console.lanveriq.internal\n  device-directory:\n    enabled: true\n    http-enabled: true");
+        java.nio.file.Files.writeString(file, yaml);
+        var overlay = directory.resolve("application-mtls.yml");
+        java.nio.file.Files.writeString(overlay, java.nio.file.Files.readString(overlay)
                 .replace("${LANVERIQ_BACKEND_TLS_KEYSTORE}", "synthetic-key.p12")
                 .replace("${LANVERIQ_BACKEND_TLS_KEYSTORE_PASSWORD}", "synthetic-only")
                 .replace("${LANVERIQ_BACKEND_TLS_CADDY_CLIENT_TRUSTSTORE}", "synthetic-trust.p12")
                 .replace("${LANVERIQ_BACKEND_TLS_CADDY_CLIENT_TRUSTSTORE_PASSWORD}", "synthetic-only")
-                .replace("${LANVERIQ_CADDY_UPSTREAM_CLIENT_DER_SHA256}", "a".repeat(64))
-                .replace("${LANVERIQ_CONSOLE_AUTH_ENABLED:false}", "true")
-                .replace("${LANVERIQ_CONSOLE_ORIGIN:}", "https://console.lanveriq.internal")
-                .replace("${LANVERIQ_DEVICE_DIRECTORY_ENABLED:false}", "true")
-                .replace("${LANVERIQ_DEVICE_DIRECTORY_HTTP_ENABLED:false}", "true");
-        java.nio.file.Files.writeString(file, yaml);
+                .replace("${LANVERIQ_CADDY_UPSTREAM_CLIENT_DER_SHA256}", "a".repeat(64)));
         var runner = new ApplicationContextRunner()
                 .withInitializer(context -> {
                     context.getEnvironment().getPropertySources().remove("systemEnvironment");
@@ -281,7 +282,6 @@ class OrdinaryEnvironmentConfigurationTest {
         java.nio.file.Files.writeString(file, yaml.replace("password: synthetic-only", "password: ''"));
         runner.run(context -> assertThat(context).hasFailed());
         java.nio.file.Files.writeString(file, yaml);
-        var overlay = directory.resolve("application-mtls.yml");
         java.nio.file.Files.writeString(overlay, java.nio.file.Files.readString(overlay)
                 .replace("client-auth: need", "client-auth: want"));
         runner.withPropertyValues("spring.profiles.active=dev,mtls")
@@ -343,14 +343,14 @@ class OrdinaryEnvironmentConfigurationTest {
                 assertThat(source).isInstanceOf(org.springframework.core.env.EnumerablePropertySource.class);
                 var names = ((org.springframework.core.env.EnumerablePropertySource<?>) source).getPropertyNames();
                 assertThat(names).noneMatch(name -> name.startsWith("spring.profiles."));
+                assertThat(names).noneMatch(name -> name.startsWith("lanveriq."));
                 if (profile.equals("dev")) {
-                    var allowed = java.util.Set.of("lanveriq.agent.ingress.trusted-proxy-cert-sha256",
-                            "lanveriq.console.auth.enabled", "lanveriq.console.auth.origin",
-                            "lanveriq.device-directory.enabled", "lanveriq.device-directory.http-enabled");
-                    assertThat(names).noneMatch(name -> name.startsWith("lanveriq.") && !allowed.contains(name));
-                } else {
-                    assertThat(names).noneMatch(name -> name.startsWith("lanveriq."));
+                    assertThat(names).doesNotContain("spring.datasource.password",
+                            "server.ssl.key-store", "server.ssl.trust-store");
                 }
+            }
+            for (var source : loader.load("base", new ClassPathResource("application.yml"))) {
+                env.getPropertySources().addLast(source);
             }
             assertThat(env.getProperty("spring.datasource.password")).isEqualTo("external-synthetic");
             if (profile.equals("dev")) {
@@ -362,7 +362,47 @@ class OrdinaryEnvironmentConfigurationTest {
             if (profile.equals("prod")) {
                 assertThat(env.getProperty("spring.main.web-application-type")).isEqualTo("none");
                 assertThat(env.getProperty("spring.flyway.enabled", Boolean.class)).isFalse();
+                assertThat(env.getProperty("spring.sql.init.mode")).isEqualTo("never");
             }
         }
+    }
+
+    @Test
+    void commonAndSpecializedConfigurationHaveOnlyIntentionalOverrides() throws Exception {
+        var loader = new YamlPropertySourceLoader();
+        var common = new java.util.HashSet<String>();
+        var tls = new java.util.HashSet<String>();
+        for (String profile : new String[]{"application.yml", "application-dev.yml",
+                "application-test.yml", "application-prod.yml", "application-mtls.yml"}) {
+            var keys = new java.util.HashSet<String>();
+            for (var source : loader.load(profile, new ClassPathResource(profile))) {
+                var names = ((org.springframework.core.env.EnumerablePropertySource<?>) source).getPropertyNames();
+                for (String name : names) {
+                    assertThat(keys.add(name)).as("Repeated property in %s: %s", profile, name).isTrue();
+                }
+            }
+            if (profile.equals("application.yml")) {
+                common.addAll(keys);
+            } else {
+                var intersection = new java.util.HashSet<>(keys);
+                intersection.retainAll(common);
+                var expected = switch (profile) {
+                    case "application-dev.yml" -> java.util.Set.of("server.address", "server.port");
+                    case "application-test.yml" -> java.util.Set.of("server.address", "server.port", "spring.datasource.password");
+                    case "application-prod.yml" -> java.util.Set.of("spring.datasource.url",
+                            "spring.datasource.username", "spring.datasource.password", "spring.flyway.enabled");
+                    default -> java.util.Set.of("server.address", "server.port",
+                            "lanveriq.agent.ingress.assertions-enabled", "lanveriq.agent.ingress.expected-host");
+                };
+                assertThat(intersection).containsExactlyInAnyOrderElementsOf(expected);
+                if (profile.equals("application-mtls.yml")) {
+                    tls.addAll(keys);
+                }
+            }
+            assertThat(keys).doesNotContain("spring.datasource.hikari.password");
+        }
+        assertThat(tls).contains("server.ssl.key-store", "server.ssl.key-store-password",
+                "server.ssl.trust-store", "server.ssl.trust-store-password",
+                "lanveriq.agent.ingress.trusted-proxy-cert-sha256");
     }
 }

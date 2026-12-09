@@ -1,44 +1,33 @@
-# Local development: edit this existing resources file, not IDEA environment variables.
-# Only disposable development values may be stored here. Never commit real secrets
-# or package/distribute a locally edited file. CI retains environment compatibility.
+# Local developer overrides only. Common settings are inherited from application.yml.
+# Do not commit actual secrets or locally enabled capability flags.
 server:
+  # Fixed loopback and a development-specific port, not redundant common defaults.
   address: 127.0.0.1
   port: ${LANVERIQ_HTTP_PORT:18081}
 
-spring:
-  # The common JDBC URL and role are fixed by the dedicated-target guard.
-  datasource:
-    # Set the existing approved disposable development password here locally.
-    # Empty is rejected by the dev guard before opening a DB connection.
-    password: ${LANVERIQ_DB_PASSWORD:}
-  # If an existing local Flyway target override was independently approved,
-  # migrate that exact value here; never change the schema as part of setup.
+# Optional local-only overrides: uncomment only the required existing values.
+# The common datasource password is inherited; the dev guard rejects an empty one.
+# spring:
+#   datasource:
+#     password: 'REPLACE_WITH_EXISTING_DISPOSABLE_DEV_PASSWORD'
+#   flyway:
+#     target: 'REPLACE_WITH_EXISTING_APPROVED_TARGET'
 
 ---
-# Only explicit dev,mtls: local credentials and Console options in this same file.
-# application-mtls.yml retains the common mandatory TLS connector and ingress guards.
+# Only explicitly selected dev,mtls. TLS material and transport constraints are
+# defined once in application-mtls.yml. Common Console/directory defaults are OFF.
 spring:
   config:
     activate:
       on-profile: mtls
 
-server:
-  ssl:
-    key-store: ${LANVERIQ_BACKEND_TLS_KEYSTORE}
-    key-store-password: ${LANVERIQ_BACKEND_TLS_KEYSTORE_PASSWORD}
-    trust-store: ${LANVERIQ_BACKEND_TLS_CADDY_CLIENT_TRUSTSTORE}
-    trust-store-password: ${LANVERIQ_BACKEND_TLS_CADDY_CLIENT_TRUSTSTORE_PASSWORD}
-
-lanveriq:
-  agent:
-    ingress:
-      trusted-proxy-cert-sha256: ${LANVERIQ_CADDY_UPSTREAM_CLIENT_DER_SHA256}
-  # Defaults remain OFF. Only the already approved local Web observation may
-  # explicitly enable these three Console/directory switches in a local edit.
-  console:
-    auth:
-      enabled: ${LANVERIQ_CONSOLE_AUTH_ENABLED:false}
-      origin: ${LANVERIQ_CONSOLE_ORIGIN:}
-  device-directory:
-    enabled: ${LANVERIQ_DEVICE_DIRECTORY_ENABLED:false}
-    http-enabled: ${LANVERIQ_DEVICE_DIRECTORY_HTTP_ENABLED:false}
+# During an approved local Web observation, uncomment these local-only overrides
+# and restore the closed state after use. Never commit enabled capability flags.
+# lanveriq:
+#   console:
+#     auth:
+#       enabled: true
+#       origin: https://console.lanveriq.internal
+#   device-directory:
+#     enabled: true
+#     http-enabled: true
