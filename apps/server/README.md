@@ -60,8 +60,8 @@ Gradle 在 `apps/server` 下，不在仓库根目录。需要带数据库启动 
 
 日常 Server 使用 `dev`，现有获批 Local Web 使用 `dev,mtls`。不再要求 IDEA 逐个维护 LANVERIQ_* 环境变量。保留五份打包配置和原有 CI/脚本兼容占位符、固定数据库/监听/Redis/TLS guard、全部默认关闭门禁；不新增打包 profile 或仓库配置目录。真实秘密只存私有外部文件，不能写入 src/main/resources 或 Git。使用 Spring Boot 原生 ConfigData，无自研 loader。
 
-- 在 `$XDG_CONFIG_HOME/lanveriq/server/application-dev.yml`（默认 `~/.config/lanveriq/server/application-dev.yml`）手动创建或编辑现有文件，目录 0700、文件 0600。保留已有文件，不覆盖、打印、上传真实值。迁移原已批准的设置后再移除 IDEA 环境变量；未实际确认的设置不猜测。
-- IDEA Working directory=`$PROJECT_DIR$/apps/server`，Active profiles=`dev` 或 `dev,mtls`；Program arguments 仅保留非秘密路径 `--spring.config.additional-location=file:/home/USER/.config/lanveriq/server/`（替换为实际绝对 XDG 路径，目录末尾 / 必须保留；不得使用 optional 掩盖文件缺失）。清除重复的旧 profile/配置位置及已迁移变量，保留未迁移的既有有效安全覆盖直至核实。不要把真正秘密放 VM options/Program arguments。
+- **维护者最终选择（2026-12-08）：** 仅在现有项目 `apps/server/application-dev.yml` 直接编辑本机私有配置（文件0600），仓库根 `.gitignore` 精确忽略此路径；不新建 config 目录，不使用 XDG 额外 Server 配置文件。不要将真实秘密填入同名但被 Git 跟踪并打包的 `src/main/resources/application-dev.yml`。已有私有文件不得覆盖；创建前确认未被 Git 跟踪，迁移已批准的实际值，不打印、上传或强制添加到 Git。已有 XDG 文件如曾创建，保留原件，停止引用，不自动删除。
+- IDEA 只需 Working directory=`$PROJECT_DIR$/apps/server`（不能用仓库根），Active profiles=`dev` 或 `dev,mtls`；迁移所有实际必要值后 Environment variables、VM options、Program arguments 无须项目专用设置。Spring Boot 原生默认搜索当前工作目录并加载 profile 文件，外部同名 YAML 覆盖打包默认值，无需 `spring.config.additional-location`、额外 import 或自研 loader。移除旧 profile/配置位置参数及已迁移变量；未确认值保留，不盲删。避免在工作目录放其他 application*.yml/properties 或 config/ 下冲突配置；不自动移动或删除旧文件。普通 dev 缺少有效 DB 密码、mtls 缺少有效 TLS 参数时仍拒绝启动，不回退至不安全模式。
 - 下例为结构示意（不是可直接运行的证书或凭据）；将原 IDEA 已批准的实际值在本机复制到相应字段。第二个 YAML document 仅在 mtls 激活时加载，普通 dev 不开启 Console：
 
 ```yaml

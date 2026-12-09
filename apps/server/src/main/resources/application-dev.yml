@@ -1,7 +1,7 @@
 # Explicit developer environment; no bundled test password or administrator fixture.
 # Existing test/CI commands continue to use test. For file-only personal dev,
-# override the password directly in the private external application-dev.yml
-# (see Server README); environment variables remain a compatible fallback.
+# edit apps/server/application-dev.yml (Git-ignored, default working-directory
+# ConfigData search; see Server README). Environment variables remain compatible.
 server:
   address: 127.0.0.1
   port: ${LANVERIQ_HTTP_PORT:18081}
