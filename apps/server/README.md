@@ -46,8 +46,8 @@ Gradle 在 `apps/server` 下，不在仓库根目录。需要带数据库启动 
 
 | 配置 | 使用范围 |
 | --- | --- |
-| [application.yml](src/main/resources/application.yml) | 公共安全基线；无默认激活的普通环境 |
-| [application-dev.yml](src/main/resources/application-dev.yml) | 显式单独选择 dev；固定专用 loopback DB/角色、127.0.0.1 监听、默认 18081；数据库密码由外部配置提供，不继承 test fixture |
+| [application.yml](src/main/resources/application.yml) | 公共安全基线；源码默认 active=dev，其他环境显式替换 |
+| [application-dev.yml](src/main/resources/application-dev.yml) | 默认 dev 或显式选择；固定专用 loopback DB/角色、127.0.0.1 监听、默认 18081；在现有 dev YAML 填写已批准可丢弃密码，兼容外部变量，不继承 test fixture |
 | [application-test.yml](src/main/resources/application-test.yml) | 现有个人开发/验收 fixture；IDEA 当前入口不变 |
 | [application-prod.yml](src/main/resources/application-prod.yml) | 保留配置；无 HTTP listener、Flyway/SQL init 关闭，代码在正常 bean 创建前拒绝 prod 启动，直到独立生产批准 |
 | [application-mtls.yml](src/main/resources/application-mtls.yml) | 显式专项 overlay；必须最后激活 mtls，支持 dev,mtls / test,mtls 或隔离 CI mtls；TLS1.3、loopback:8443、client-auth=need、外部秘密及原 pin |
@@ -58,7 +58,7 @@ Gradle 在 `apps/server` 下，不在仓库根目录。需要带数据库启动 
 
 ### 本机配置文件驱动（维护者要求 2026-12-08）
 
-**最终选择：直接修改现有 [src/main/resources/application-dev.yml](src/main/resources/application-dev.yml)。** 不创建 XDG Server 配置、工作目录同名覆盖、config 目录或额外 profile。IDEA Working directory=`$PROJECT_DIR$/apps/server`，Active profiles=`dev`（普通）或 `dev,mtls`（已批准的 Local Web）；迁移实际必要值后 Environment variables、VM options、Program arguments 均不需要项目专用设置。
+**最终选择：直接修改现有 [src/main/resources/application-dev.yml](src/main/resources/application-dev.yml)。** 不创建 XDG Server 配置、工作目录同名覆盖、config 目录或额外 profile。IDEA Working directory=`$PROJECT_DIR$/apps/server`；`application.yml` 的 `spring.profiles.active: dev` 默认加载普通开发配置，无须在 IDEA 设置 Active profiles。需要已批准 Local Web 时，仅在本机将同一值改为 `dev,mtls`；迁移实际必要值后 Active profiles、Environment variables、VM options、Program arguments 均留空。不要把本机联调开关/秘密提交 Git。Gradle 测试及隔离的无 profile 合成启动显式选择 `default` 公共基线；原 test/mtls CI 显式覆盖默认值；prod 仍拒绝启动。
 
 同一 dev YAML 第一段为 DB 密码与本机 HTTP，第二段仅在 mtls 激活时提供 TLS 路径/密码/pin 与 Console/directory 开关；application-mtls.yml 继续固定 loopback:8443、TLS1.3、client-auth=need、原规范 host 与其他安全限制。test,mtls 和独立合成 mtls 仍使用原兼容占位符；CI 可继续使用环境变量。直接将 dev 文件中的占位符替换为已有的经批准的本机值即可，无需额外 import 或路径参数。普通 dev 仍不激活 Console，提交的三个联调开关全部默认 false；仅在获批的本机只读观察期间手工设为 true，并恢复关闭。保留已批准的 Flyway 覆盖，不改变现有 V35 或打包默认目标34、不新增迁移/权限/证书。Redis 默认 OFF；不复制历史心跳、注册、库存、管理写入或远控开关。
 
@@ -66,7 +66,7 @@ Gradle 在 `apps/server` 下，不在仓库根目录。需要带数据库启动 
 
 ### 本机测试配置（显式 test）
 
-维护者批准的公开、可丢弃测试数据库默认值已集中在 [application-test.yml](src/main/resources/application-test.yml)，仅适用于本机个人开发库，不是秘密或生产凭据。IDEA Working directory 为 `apps/server`，Active profiles 为 `test`，移除重复的数据库环境变量和 VM 参数。无需额外创建 YAML 或输入数据库密码。仅已获批准的双跳 mTLS 测试：Active profiles 改为 `test,mtls`，移除旧 Program arguments 中的 `--spring.config.additional-location` 指向旧文件的参数；保留原 TLS 秘密环境变量和验证参数。普通 IDEA 仍用 `test`；使用 dev 时可显式 `dev,mtls`。旧本机 `config/application-local.yml` 未被 Git 跟踪；先确认私有值已迁移至 IDEA 环境变量或受限外部秘密存储，再由维护者删除；保留 ignore 防误提交。不得移除 TLS 验证或重新生成未批准 pin。离线 `initialize-local-device.sh prepare|register` 使用同一 profile；固定 loopback JDBC、角色及监听地址，拒绝其他库、角色和生产 profile 混用。所有业务能力默认 OFF。数据库密码如需改为独立秘密，使用环境变量/受限外部配置覆盖；禁止将任何真实秘密提交 Git，退出测试阶段必须更换公开测试凭据。
+维护者批准的公开、可丢弃测试数据库默认值已集中在 [application-test.yml](src/main/resources/application-test.yml)，仅适用于本机个人开发库，不是秘密或生产凭据。IDEA Working directory 为 `apps/server`，Active profiles 为 `test`，移除重复的数据库环境变量和 VM 参数。无需额外创建 YAML 或输入数据库密码。仅已获批准的双跳 mTLS 测试：Active profiles 改为 `test,mtls`，移除旧 Program arguments 中的 `--spring.config.additional-location` 指向旧文件的参数；保留原 TLS 秘密环境变量和验证参数。上述仅为兼容的测试方式；日常 IDEA 由 application.yml 默认 dev，需要联调仅本机改 dev,mtls。旧本机 `config/application-local.yml` 未被 Git 跟踪；先确认私有值已迁移至 IDEA 环境变量或受限外部秘密存储，再由维护者删除；保留 ignore 防误提交。不得移除 TLS 验证或重新生成未批准 pin。离线 `initialize-local-device.sh prepare|register` 使用同一 profile；固定 loopback JDBC、角色及监听地址，拒绝其他库、角色和生产 profile 混用。所有业务能力默认 OFF。数据库密码如需改为独立秘密，使用环境变量/受限外部配置覆盖；禁止将任何真实秘密提交 Git，退出测试阶段必须更换公开测试凭据。
 
 同一 `application-test.yml` 中的 `lanveriq.test-credentials.admin` 记录公开可丢弃的管理员测试用户名、初始密码和设备组；bootstrap.login/group 复用配置，bootstrap.enabled=false，初始密码只供操作者查看和手动输入，不被认证服务作为万能密码使用。已有数据库账号及 Argon2id 哈希不被自动创建、覆盖或重置；若之前设置不同密码，仍以实际密码为准。真正秘密只允许环境变量或受限外部配置，禁止提交。离开个人测试阶段必须轮换公开 fixture。旧 profile 名称 `local-test` 已移除。
 

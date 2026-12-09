@@ -8,7 +8,9 @@ server:
 spring:
   # The common JDBC URL and role are fixed by the dedicated-target guard.
   datasource:
-    password: ${LANVERIQ_DB_PASSWORD}
+    # Set the existing approved disposable development password here locally.
+    # Empty is rejected by the dev guard before opening a DB connection.
+    password: ${LANVERIQ_DB_PASSWORD:}
   # If an existing local Flyway target override was independently approved,
   # migrate that exact value here; never change the schema as part of setup.
 

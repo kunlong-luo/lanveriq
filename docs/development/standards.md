@@ -103,7 +103,7 @@ No hardcoded secrets, private employee data in fixtures, hidden monitoring, inse
 | 范围 | 当前规则 |
 | --- | --- |
 | Java/Gradle | 自动用实际解析依赖的 Spring 配置元数据检查已知弃用 YAML 键（不检查所有未知键）；Java 25 toolchain、UTF-8、BOM、Wrapper JAR/发行版 SHA-256、Maven Central 集中管理 FAIL_ON_PROJECT_REPOS；插件入口保留 Gradle Plugin Portal；弃用警告全量输出。依赖候选未独立审信，不将自动生成摘要当成信任。 |
-| 环境 | 公共 application.yml + dev/test/prod 三种普通 Profile；不默认激活 test；dev/test 限定个人 loopback 目标，prod 拒绝启动。专项 application-mtls.yml 位于主资源，显式 mtls 最后叠加 dev/test，隔离 CI 可单独 mtls；拒绝反序、生产组合、local/local-test 与旧 acceptance profile；数据库角色测试仍传入隔离参数。运行方式以 [server README](../../apps/server/README.md) 为准。 |
+| 环境 | 公共 application.yml + dev/test/prod 三种普通 Profile；源码默认 active=dev，不默认激活 test；Gradle/隔离合成基线显式 default，独立测试按既有显式 profile；dev/test 限定个人 loopback 目标，prod 拒绝启动。专项 application-mtls.yml 位于主资源，显式 mtls 最后叠加 dev/test，隔离 CI 可单独 mtls；拒绝反序、生产组合、local/local-test 与旧 acceptance profile；数据库角色测试仍传入隔离参数。运行方式以 [server README](../../apps/server/README.md) 为准。 |
 | HTTP 安全 | loopback、graceful shutdown、Boot 4.2 server.request.header.forwarded.strategy=none；不信任任意转发头。Secure/HttpOnly/SameSite cookie；请求详情和异常/堆栈默认不输出；Actuator 仅显式只读 health，无细节；OpenAPI/Swagger 默认关闭。 |
 | 持久化 | Flyway 唯一迁移、validate-on-migrate、SQL init never、JPA ddl-auto validate、open-in-view=false、show-sql=false、统计默认关闭、集合 fetch 分页保护；原生 JPA SQL 参数绑定、事务回滚与明确 flush/clear；禁止平行 JDBC DAO。 |
 | HikariCP / 性能 | 稳定池名、JMX/暂停关闭；连接池容量和超时保持框架默认，不能用临时两连接池证明业务容量。按 [性能测试](../testing/strategy.md#performance) 测量后再调池、索引、原生 DML 批处理和事务/HTTP 超时；不缓存身份、RBAC 或会话撤销。 |

@@ -305,9 +305,10 @@ class PostgreSqlRoleSeparationIT {
         var context=new SpringApplicationBuilder(LanveriqServerApplication.class)
                 .web(WebApplicationType.NONE)
                 // In-process synthetic arguments have higher precedence than
-                // application.yml and ordinary environment defaults. No external
-                // process command line, profile, or migration secret is needed.
+                // application.yml and ordinary environment defaults. Explicitly
+                // retain the isolated default context, not the local dev profile.
                 .run(
+                        "--spring.profiles.active=default",
                         "--spring.main.web-application-type=none",
                         "--spring.flyway.enabled=false",
                         "--spring.sql.init.mode=never",

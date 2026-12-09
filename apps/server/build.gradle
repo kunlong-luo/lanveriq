@@ -62,6 +62,9 @@ jacoco {
 // Local compilation may opt into Build Cache without caching any Test suite.
 tasks.withType(Test).configureEach {
     outputs.doNotCacheIf('Lanveriq test evidence requires execution') { true }
+    // Tests are isolated from application.yml's interactive dev entry;
+    // explicit profile-selection tests override or remove this setting.
+    systemProperty 'spring.profiles.active', 'default'
 }
 
 tasks.named('test') {

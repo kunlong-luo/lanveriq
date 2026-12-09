@@ -227,7 +227,7 @@ class OrdinaryEnvironmentConfigurationTest {
         }
         var file = directory.resolve("application-dev.yml");
         String yaml = java.nio.file.Files.readString(file)
-                .replace("${LANVERIQ_DB_PASSWORD}", "synthetic-only")
+                .replace("${LANVERIQ_DB_PASSWORD:}", "synthetic-only")
                 .replace("${LANVERIQ_BACKEND_TLS_KEYSTORE}", "synthetic-key.p12")
                 .replace("${LANVERIQ_BACKEND_TLS_KEYSTORE_PASSWORD}", "synthetic-only")
                 .replace("${LANVERIQ_BACKEND_TLS_CADDY_CLIENT_TRUSTSTORE}", "synthetic-trust.p12")
@@ -241,14 +241,18 @@ class OrdinaryEnvironmentConfigurationTest {
         var runner = new ApplicationContextRunner()
                 .withInitializer(context -> {
                     context.getEnvironment().getPropertySources().remove("systemEnvironment");
+                    // Ignore Gradle's isolated test profile for this particular
+                    // test of the real no-argument source launch configuration.
+                    context.getEnvironment().getPropertySources().remove("systemProperties");
                     new org.springframework.boot.test.context.ConfigDataApplicationContextInitializer()
                             .initialize(context);
                 })
                 .withUserConfiguration(OrdinaryEnvironmentConfiguration.class, LocalTestProfileConfiguration.class)
                 .withPropertyValues("spring.config.location=" + directory.toUri());
-        runner.withPropertyValues("spring.profiles.active=dev").run(context -> {
+        runner.run(context -> {
             assertThat(context).hasNotFailed();
             var env = context.getEnvironment();
+            assertThat(env.getActiveProfiles()).containsExactly("dev");
             assertThat(env.getProperty("spring.datasource.password")).isEqualTo("synthetic-only");
             assertThat(env.getProperty("server.port", Integer.class)).isEqualTo(18081);
             assertThat(env.getProperty("server.ssl.enabled", Boolean.class, false)).isFalse();
@@ -272,6 +276,11 @@ class OrdinaryEnvironmentConfigurationTest {
             assertThat(env.getProperty("lanveriq.enrollment.console-http-enabled", Boolean.class)).isFalse();
             assertThat(env.getProperty("lanveriq.redis.enabled", Boolean.class)).isFalse();
         });
+        // A local file edit is necessary if no password was supplied; no
+        // fallback to the public test fixture or unguarded default context.
+        java.nio.file.Files.writeString(file, yaml.replace("password: synthetic-only", "password: ''"));
+        runner.run(context -> assertThat(context).hasFailed());
+        java.nio.file.Files.writeString(file, yaml);
         var overlay = directory.resolve("application-mtls.yml");
         java.nio.file.Files.writeString(overlay, java.nio.file.Files.readString(overlay)
                 .replace("client-auth: need", "client-auth: want"));

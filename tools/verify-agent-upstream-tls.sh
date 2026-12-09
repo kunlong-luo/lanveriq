@@ -633,6 +633,7 @@ if [[ "$CONSOLE_MODE" == 1 ]]; then
     # The private transcript is never copied to GitHub Actions artifacts.
     if ! timeout --signal=TERM --kill-after=5s 75s \
         java -jar "$ROOT/apps/server/build/libs/lanveriq-server-0.1.0-SNAPSHOT.jar" \
+        --spring.profiles.active=default \
         --spring.main.web-application-type=none \
         --lanveriq.bootstrap.enabled=false \
         >"$TMP/console-offline-context.log" 2>&1; then
@@ -656,7 +657,7 @@ if [[ "$CONSOLE_MODE" == 1 ]]; then
     # --echo never ensures PTY input is not reproduced in the captured log.
     if ! (printf '%s\n%s\n' "$SYNTHETIC_PASSWORD" "$SYNTHETIC_PASSWORD" |
         script --quiet --return --echo never --command \
-        "java -jar $ROOT/apps/server/build/libs/lanveriq-server-0.1.0-SNAPSHOT.jar --spring.main.web-application-type=none --lanveriq.bootstrap.enabled=true --lanveriq.bootstrap.login=$SYNTHETIC_LOGIN --lanveriq.bootstrap.group=SyntheticQA" \
+        "java -jar $ROOT/apps/server/build/libs/lanveriq-server-0.1.0-SNAPSHOT.jar --spring.profiles.active=default --spring.main.web-application-type=none --lanveriq.bootstrap.enabled=true --lanveriq.bootstrap.login=$SYNTHETIC_LOGIN --lanveriq.bootstrap.group=SyntheticQA" \
         /dev/null >"$TMP/console-bootstrap.log" 2>&1); then
         echo "FAIL: isolated offline first-admin bootstrap failed" >&2
         # Classify from private runner-only output using a fixed set of
@@ -1991,6 +1992,7 @@ PY
                     LANVERIQ_DB_USER=lanveriq LANVERIQ_DB_PASSWORD="$DB_PASS" \
                     timeout --signal=TERM --kill-after=5s 90s \
                     java -jar "$ROOT/apps/server/build/libs/lanveriq-server-0.1.0-SNAPSHOT.jar" \
+                    --spring.profiles.active=default \
                     --spring.main.web-application-type=none \
                     --spring.flyway.enabled=false \
                     --lanveriq.bootstrap.enabled=false \

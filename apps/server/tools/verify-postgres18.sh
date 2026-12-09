@@ -82,6 +82,8 @@ echo "Starting Spring Boot / Flyway against isolated PostgreSQL..."
     LANVERIQ_DB_PASSWORD="$(cat "$TMP/postgres_password")"
     export LANVERIQ_HTTP_BIND="127.0.0.1"
     export LANVERIQ_HTTP_PORT="$SMOKE_HTTP_PORT"
+    # Isolated disposable smoke uses the common baseline, not interactive dev.
+    export SPRING_PROFILES_ACTIVE=default
     exec ./gradlew bootRun > "$TMP/boot.log" 2>&1
 ) &
 RUN_PID=$!

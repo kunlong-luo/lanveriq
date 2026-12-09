@@ -34,7 +34,8 @@ class DbRoleSeparationProfileTest(unittest.TestCase):
         ):
             self.assertIn(option, launch)
         self.assertNotIn("MIGRATOR", launch)
-        self.assertNotIn("spring.profiles.active", launch)
+        self.assertIn("--spring.profiles.active=default", launch)
+        self.assertNotIn("--spring.profiles.active=dev", launch)
         self.assertNotIn("spring.flyway.password", launch)
 
     def test_mtls_overlay_is_profile_specific_and_explicit(self):
@@ -57,7 +58,9 @@ class DbRoleSeparationProfileTest(unittest.TestCase):
         self.assertIn("remote:\n    enabled: false", text)
         self.assertIn("LANVERIQ_DB_USER:lanveriq", text)
         self.assertNotIn("application-mtls.yml", text)
-        self.assertNotIn("spring.profiles.active", text)
+        self.assertIn("profiles:\n    active: dev", text)
+        self.assertNotIn("active: test", text)
+        self.assertNotIn("active: prod", text)
         self.assertFalse((ROOT / "config/acceptance/upstream-mtls.yml").exists())
         self.assertNotIn("db-runtime-separation-acceptance", text)
 

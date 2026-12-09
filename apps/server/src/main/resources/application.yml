@@ -1,6 +1,10 @@
 spring:
   application:
     name: lanveriq-server
+  # Local source development entry; explicit test/mtls/prod selections override it.
+  # This selects a profile only, never grants a capability or production approval.
+  profiles:
+    active: dev
   # Spring Boot 4 defaults made explicit for every ordinary/acceptance profile.
   # Do not disclose framework exception details or sensitive request fields.
   mvc:

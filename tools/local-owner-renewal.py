@@ -281,7 +281,7 @@ def java_commit(stage, ca, password):
     env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "USER", "LOGNAME",
             "JAVA_HOME", "LANG", "LC_ALL", "TERM", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME")}
     env["LANVERIQ_DB_PASSWORD"] = password
-    opts = ["--spring.main.web-application-type=none",
+    opts = ["--spring.profiles.active=default", "--spring.main.web-application-type=none",
             "--spring.datasource.url=jdbc:postgresql://127.0.0.1:5432/lanveriq",
             "--spring.datasource.username=lanveriq",
             "--spring.datasource.hikari.jdbc-url=jdbc:postgresql://127.0.0.1:5432/lanveriq",
