@@ -11,10 +11,14 @@ import time
 from package_audit import ROOT, NAME, check, digest
 from window_smoke import main as smoke, command, wait_for
 from ui_interaction_smoke import stable_pixels, distance
+from runtime_evidence import system_library
 
 PROFILES = ("debug", "release")
 SAMPLES = 3
 MAX_SMAPS = 65536
+MAX_MAPPING_BYTES = 8 * 1024 * 1024
+MAPPING_GROUPS = ("candidate_elf", "graphics_libraries", "fonts", "other_system_libraries",
+                  "other_file", "anonymous_or_special")
 
 def parse_memory(raw):
     check(len(raw) <= MAX_SMAPS, "smaps_rollup bound")
@@ -42,6 +46,70 @@ def parse_status(raw):
             values[key] = int(value)
     check(set(values) == set(fields) and values["VmHWM"] > 0, "incomplete status sample")
     return {fields[key]: value for key, value in values.items()}
+
+
+def mapping_group(path, executable):
+    if path == executable:
+        return "candidate_elf"
+    if system_library(path):
+        name = pathlib.PurePosixPath(path).name
+        if "/dri/" in path or name.startswith(("libLLVM", "libGL", "libEGL",
+                                                "libgbm", "libvulkan", "libdrm", "libgallium")):
+            return "graphics_libraries"
+        return "other_system_libraries"
+    if path.startswith(("/usr/share/fonts/", "/usr/local/share/fonts/")):
+        return "fonts"
+    if path.startswith("/"):
+        return "other_file"
+    return "anonymous_or_special"
+
+
+def parse_mapping_memory(raw, executable):
+    """Aggregate only fixed categories; never retain paths or virtual addresses."""
+    check(len(raw) <= MAX_MAPPING_BYTES, "smaps mapping bound")
+    totals = {group: {"rss_kib": 0, "pss_kib": 0} for group in MAPPING_GROUPS}
+    group = None
+    fields = {}
+    count = 0
+
+    def finish():
+        if group is None:
+            return
+        check(set(fields) == {"Rss", "Pss"} and fields["Pss"] <= fields["Rss"],
+              "incomplete mapping memory")
+        totals[group]["rss_kib"] += fields["Rss"]
+        totals[group]["pss_kib"] += fields["Pss"]
+
+    for line in raw.splitlines():
+        header = re.fullmatch(r"[0-9a-f]+-[0-9a-f]+ [r-][w-][x-][ps] [0-9a-f]+ [0-9a-f]+:[0-9a-f]+ +[0-9]+(?: +(.*))?", line)
+        if header:
+            finish()
+            group = mapping_group(header.group(1) or "", executable)
+            fields = {}
+            count += 1
+            continue
+        match = re.fullmatch(r"(Rss|Pss):\s+(\d+)\s+kB", line)
+        if match:
+            key, value = match.groups()
+            check(group is not None and key not in fields and 0 <= int(value) < 2**32,
+                  "invalid mapping memory")
+            fields[key] = int(value)
+    finish()
+    check(0 < count <= 16384 and totals["candidate_elf"]["rss_kib"] > 0,
+          "missing exact ELF or excessive mapping count")
+    return totals
+
+
+def observe_mapping_memory(process, binary):
+    proc = pathlib.Path("/proc") / str(process.pid)
+    expected = binary.resolve(strict=True)
+    check(process.poll() is None and (proc / "exe").resolve(strict=True) == expected,
+          "unexpected mapping child")
+    with (proc / "smaps").open("r", encoding="utf-8", errors="replace") as stream:
+        totals = parse_mapping_memory(stream.read(MAX_MAPPING_BYTES + 1), str(expected))
+    check(process.poll() is None and (proc / "exe").resolve(strict=True) == expected,
+          "mapping child changed")
+    return totals
 
 
 def process_memory(process, binary):
@@ -85,6 +153,7 @@ def configuration_observation(process, binary, wid, env, geometry):
         if index:
             time.sleep(1.0)
         samples.append(process_memory(process, binary))
+    mapping_memory = observe_mapping_memory(process, binary)
     # Focus validation (four remaining sidebar items, then first control).
     command(["/usr/bin/xdotool", "key", "--clearmodifiers", "--delay", "160",
              "Tab", "Tab", "Tab", "Tab", "Tab"], env)
@@ -97,6 +166,7 @@ def configuration_observation(process, binary, wid, env, geometry):
     check(0 < elapsed <= 20_000_000_000, "invalid interaction observation")
     final = process_memory(process, binary)
     return {"configuration_memory_samples": samples,
+            "configuration_mapping_memory": mapping_memory,
             "configuration_rss_kib": statistics.median(x["rss_kib"] for x in samples),
             "configuration_pss_kib": statistics.median(x["pss_kib"] for x in samples),
             "configuration_rss_anon_kib": statistics.median(x["rss_anon_kib"] for x in samples),
@@ -147,14 +217,21 @@ def main():
             print("PERF", profile, index + 1, json.dumps(sample, sort_keys=True), flush=True)
     for profile in PROFILES:
         rows[profile]["summary"] = summary(rows[profile]["samples"])
+        rows[profile]["mapping_medians_kib"] = {
+            group: {metric: statistics.median(s["configuration_mapping_memory"][group][metric]
+                                              for s in rows[profile]["samples"])
+                    for metric in ("rss_kib", "pss_kib")}
+            for group in MAPPING_GROUPS}
+        print("PERF mapping medians", profile, json.dumps(rows[profile]["mapping_medians_kib"], sort_keys=True))
         print("PERF summary", profile, json.dumps(rows[profile]["summary"], sort_keys=True))
-    report = {"schema": "lanveriq.gpui.untrusted-x11-performance-v2",
+    report = {"schema": "lanveriq.gpui.untrusted-x11-performance-v3",
               "source_sha": os.environ["GITHUB_SHA"], "lock_sha256": digest(ROOT / "Cargo.lock"),
               "profile_settings": "Cargo dev debug=0 versus default Cargo release",
               "scope": "SAME_RUNNER_X11_SOFTWARE_RENDERED_SINGLE_PROCESS_WARM_CACHE_UNCONTROLLED",
               "startup_metric": "Popen to first positive nonuniform-window-pixel probe including polling overhead",
               "memory_metric": "legacy one-second RSS/PSS; three configuration-page samples one second apart; /proc/status RSS categories and VmHWM before exit, single process only",
               "interaction_metric": "offline draft Return injection to stable changed pixels, includes X11 capture, sleep and polling; not spawn-to-interactive, frame time or input latency alone",
+              "mapping_metric": "one bounded child smaps snapshot after three configuration samples; fixed pathname classes, numeric RSS/PSS only, not allocation or exact driver attribution",
               "cold_cache_control": "NOT_RUN", "process_tree_memory": "NOT_RUN",
               "samples_per_profile": SAMPLES, "profiles": rows,
               "tauri_comparison": "NOT_RUN", "physical_cosmic": "NOT_RUN",

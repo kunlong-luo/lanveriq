@@ -139,6 +139,27 @@ def exercise(app, wid, env, geometry, result):
     result["resize_observed"] = [[900,620],[680,620],[900,620]]
     result["left_region_rgb_delta"] = [round(distance(wide,narrow),3),round(distance(narrow,expanded),3)]
     print("PASS: narrow/wide window geometry and left-region pixel changes",flush=True)
+    return views[2]["heading"]
+
+
+def shortcut_exercise(app, wid, env, geometry, expected_heading, result):
+    # Fresh ordinary window: first sidebar destination, six remaining
+    # sidebar buttons, refresh, then the first workflow shortcut.
+    command(["/usr/bin/xdotool", "windowsize", wid, "900", "620"], env)
+    wait_for(lambda: geometry() == (900, 620))
+    command(["/usr/bin/xdotool", "windowactivate", "--sync", wid], env)
+    command(["/usr/bin/xdotool", "mousemove", "5", "5"], env)
+    overview = stable_pixels(wid, env, REGIONS["heading"])
+    command(["/usr/bin/xdotool", "key", "--clearmodifiers", "--delay", "160",
+             "Tab", "Return", *(["Tab"] * 8), "Return"], env)
+    target = stable_pixels(wid, env, REGIONS["heading"])
+    changed = distance(overview, target)
+    matches_sidebar = distance(expected_heading, target)
+    if app.poll() is not None or changed <= VIEW_DELTA or matches_sidebar > VIEW_DELTA:
+        raise RuntimeError(f"workflow shortcut did not match configuration heading: {changed}, {matches_sidebar}")
+    result["workflow_shortcut_heading_delta"] = round(matches_sidebar, 3)
+    print("PASS: overview workflow shortcut keyboard activation matches configuration sidebar destination", flush=True)
+
 
 def main():
     binary = ROOT/"target/debug"/NAME
@@ -150,7 +171,11 @@ def main():
         "system_appearance_event":"NOT_RUN","accessibility_tree":"NOT_RUN",
         "install_authorized":False,"release_approved":False}
     try:
-        smoke(binary=binary,evidence=False,interaction=lambda *args:exercise(*args,result))
+        reference = {}
+        def observe(*args):
+            reference["configuration"] = exercise(*args, result)
+        smoke(binary=binary,evidence=False,interaction=observe)
+        smoke(binary=binary,evidence=False,interaction=lambda *args:shortcut_exercise(*args,reference["configuration"],result))
         if digest(binary) != result["elf_sha256"]:
             raise RuntimeError("candidate ELF changed")
         result["status"]="PASS"

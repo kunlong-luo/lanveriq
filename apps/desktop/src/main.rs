@@ -184,9 +184,10 @@ impl Desktop {
                     .context_menu(false)))
             } else { None };
         }
-        let changed = this.workspace.page() != destination;
+        // Re-selecting the current page has no state transition to render.
+        if this.workspace.page() == destination { return; }
         this.workspace.navigate(destination);
-        if changed && destination == Page::Setup { this.refresh_broker(cx); }
+        if destination == Page::Setup { this.refresh_broker(cx); }
         cx.notify();
     }
 
@@ -1027,7 +1028,19 @@ impl Render for Desktop {
                         .child(Label::new(value).text_color(cx.theme().muted_foreground)))
                 });
             let service_rows = self.workspace.runtime_metadata().rows();
-            content = content.child(metrics)
+            content = content
+                .child(panel(cx)
+                    .child(section_title("本机操作指引"))
+                    .child(hint("按需进入各页面。打开页面不代表已连接、已注册或已获授权。", cx))
+                    .child(Page::LOCAL_WORKFLOW.into_iter().fold(
+                        div().flex().flex_wrap().gap_2(), |group, (destination, id)| {
+                            group.child(Button::new(id).label(destination.label()).tab_stop(true)
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.navigate_to(destination, window, cx);
+                                })))
+                        }))
+                    .child(hint("设备管理使用已授权 Web 控制台；本机诊断不上传。安装及默认自动恢复仍关闭。", cx)))
+                .child(metrics)
                 .child(panel(cx)
                     .child(section_title("本机系统信息"))
                     .child(Label::new(self.workspace.host_identity().label()))
@@ -1038,18 +1051,8 @@ impl Render for Desktop {
                     .child(Label::new(format!("Agent 软件包：{}", state_label(service_rows[0].1))))
                     .child(Label::new(format!("后台服务：{}", state_label(service_rows[1].1))))
                     .child(Label::new("服务器：未核验 · 设备注册：未核验"))
-                    .child(hint("未核验不代表离线、未安装或已停止。", cx)))
-                .child(panel(cx)
-                    .child(section_title("本机操作指引"))
-                    .child(hint("按需进入各页面。打开页面不代表已连接、已注册或已获授权。", cx))
-                    .child(Page::LOCAL_WORKFLOW.into_iter().fold(
-                        div().flex().flex_wrap().gap_2(), |group, (destination, id)| {
-                            group.child(Button::new(id).label(destination.label())
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.navigate_to(destination, window, cx);
-                                })))
-                        }))
-                    .child(hint("设备管理使用已授权 Web 控制台；本机诊断不上传。安装及默认自动恢复仍关闭。", cx)));
+                    .child(hint("未核验不代表离线、未安装或已停止。", cx)));
+
         }
         if page == Page::Service {
             let rows = self.workspace.runtime_metadata().rows().into_iter().fold(

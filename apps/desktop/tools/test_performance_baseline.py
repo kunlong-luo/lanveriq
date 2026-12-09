@@ -1,5 +1,6 @@
 import unittest
-from performance_baseline import parse_memory, parse_status, summary, MAX_SMAPS
+from performance_baseline import (parse_memory, parse_status, parse_mapping_memory, summary,
+                                  MAX_SMAPS, MAX_MAPPING_BYTES)
 
 class PerformanceBaseline(unittest.TestCase):
     def test_memory_units_and_keys(self):
@@ -18,6 +19,31 @@ class PerformanceBaseline(unittest.TestCase):
                     raw + "RssAnon: 1 kB\n", "x" * (MAX_SMAPS + 1)):
             with self.assertRaises(ValueError):
                 parse_status(bad)
+
+    def test_mapping_attribution_is_bounded_and_redacted(self):
+        def mapping(path, rss, pss):
+            return f"1000-2000 r-xp 00000000 08:01 1 {path}\nRss: {rss} kB\nPss: {pss} kB\n"
+        elf = "/tmp/synthetic-candidate"
+        raw = (mapping(elf, 100, 100) +
+               mapping("/usr/lib/x86_64-linux-gnu/libLLVM.so.1", 80, 40) +
+               mapping("/usr/lib/x86_64-linux-gnu/dri/swrast_dri.so", 20, 10) +
+               mapping("/usr/share/fonts/test.ttf", 10, 5) +
+               mapping("/usr/lib/x86_64-linux-gnu/libc.so.6", 30, 15) +
+               mapping("/private/synthetic-name", 7, 4) +
+               mapping("[heap]", 11, 11))
+        totals = parse_mapping_memory(raw, elf)
+        self.assertEqual(totals["candidate_elf"], {"rss_kib":100, "pss_kib":100})
+        self.assertEqual(totals["graphics_libraries"], {"rss_kib":100, "pss_kib":50})
+        self.assertEqual(totals["fonts"]["rss_kib"], 10)
+        self.assertEqual(totals["other_system_libraries"]["rss_kib"], 30)
+        self.assertEqual(totals["other_file"]["rss_kib"], 7)
+        self.assertEqual(totals["anonymous_or_special"]["rss_kib"], 11)
+        self.assertNotIn("/private", str(totals))
+        for bad in ("", raw.replace("Pss: 100 kB", "Pss: 101 kB"),
+                    raw.replace("Rss: 100 kB", "Rss: 100 MB"),
+                    raw + "Rss: 1 kB\n", "x" * (MAX_MAPPING_BYTES + 1)):
+            with self.assertRaises(ValueError):
+                parse_mapping_memory(bad, elf)
 
     def test_summary_three_samples(self):
         samples = [{"spawn_to_nonuniform_pixel_probe_ms": v, "rss_kib": v*2, "pss_kib": v,

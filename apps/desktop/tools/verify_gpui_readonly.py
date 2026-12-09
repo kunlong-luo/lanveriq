@@ -169,6 +169,7 @@ def validate(root=DESKTOP):
     assert main.count("icon: Some(candidate_assets::window_icon()),") == 1
     navigation = main.split("fn navigate_to(", 1)[1].split("fn clear_prepared_handoff(", 1)[0]
     assert main.count("this.workspace.navigate(destination);") == 1
+    assert "if this.workspace.page() == destination { return; }" in navigation
     assert main.count("this.navigate_to(destination, window, cx);") == 2
     for anchor in ("this.local_probe.invalidate()", "this.heartbeat.consent(false)",
                    "this.heartbeat.stop()", "this.recovery.invalidate()",
