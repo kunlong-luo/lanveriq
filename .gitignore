@@ -15,7 +15,7 @@
 **/credentials/
 # Retired local Spring secret file: keep ignored to prevent accidental secret commits
 /apps/server/config/application-local.yml
-# Private developer overrides in the Server working directory (Boot default search path)
+# Retired proposed working-directory override: keep ignored to avoid leaking any existing local file
 /apps/server/application-dev.yml
 
 # Editor / OS

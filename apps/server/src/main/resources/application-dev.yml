@@ -1,12 +1,42 @@
-# Explicit developer environment; no bundled test password or administrator fixture.
-# Existing test/CI commands continue to use test. For file-only personal dev,
-# edit apps/server/application-dev.yml (Git-ignored, default working-directory
-# ConfigData search; see Server README). Environment variables remain compatible.
+# Local development: edit this existing resources file, not IDEA environment variables.
+# Only disposable development values may be stored here. Never commit real secrets
+# or package/distribute a locally edited file. CI retains environment compatibility.
 server:
   address: 127.0.0.1
   port: ${LANVERIQ_HTTP_PORT:18081}
 
 spring:
-  # Inherit the common database URL and role; the dedicated-target guard remains fixed.
+  # The common JDBC URL and role are fixed by the dedicated-target guard.
   datasource:
     password: ${LANVERIQ_DB_PASSWORD}
+  # If an existing local Flyway target override was independently approved,
+  # migrate that exact value here; never change the schema as part of setup.
+
+---
+# Only explicit dev,mtls: local credentials and Console options in this same file.
+# application-mtls.yml retains the common mandatory TLS connector and ingress guards.
+spring:
+  config:
+    activate:
+      on-profile: mtls
+
+server:
+  ssl:
+    key-store: ${LANVERIQ_BACKEND_TLS_KEYSTORE}
+    key-store-password: ${LANVERIQ_BACKEND_TLS_KEYSTORE_PASSWORD}
+    trust-store: ${LANVERIQ_BACKEND_TLS_CADDY_CLIENT_TRUSTSTORE}
+    trust-store-password: ${LANVERIQ_BACKEND_TLS_CADDY_CLIENT_TRUSTSTORE_PASSWORD}
+
+lanveriq:
+  agent:
+    ingress:
+      trusted-proxy-cert-sha256: ${LANVERIQ_CADDY_UPSTREAM_CLIENT_DER_SHA256}
+  # Defaults remain OFF. Only the already approved local Web observation may
+  # explicitly enable these three Console/directory switches in a local edit.
+  console:
+    auth:
+      enabled: ${LANVERIQ_CONSOLE_AUTH_ENABLED:false}
+      origin: ${LANVERIQ_CONSOLE_ORIGIN:}
+  device-directory:
+    enabled: ${LANVERIQ_DEVICE_DIRECTORY_ENABLED:false}
+    http-enabled: ${LANVERIQ_DEVICE_DIRECTORY_HTTP_ENABLED:false}

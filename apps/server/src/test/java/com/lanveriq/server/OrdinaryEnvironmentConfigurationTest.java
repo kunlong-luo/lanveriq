@@ -216,38 +216,27 @@ class OrdinaryEnvironmentConfigurationTest {
     }
 
     @Test
-    void privateDevYamlSuppliesLocalSettingsWithoutEnvironmentVariables(
+    void editedBundledDevYamlSuppliesLocalSettingsWithoutEnvironmentVariables(
             @org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
-        // Same external profile file for plain dev and explicit dev,mtls.
-        // Synthetic values only; no actual key store, database or listener.
+        // Edit synthetic copies of the real resources, not an alternate local
+        // profile or developer secret file. No database, listener or PKI access.
+        for (String name : new String[]{"application.yml", "application-dev.yml", "application-mtls.yml"}) {
+            try (var input = new ClassPathResource(name).getInputStream()) {
+                java.nio.file.Files.copy(input, directory.resolve(name));
+            }
+        }
         var file = directory.resolve("application-dev.yml");
-        var yaml = """
-                spring:
-                  datasource:
-                    password: synthetic-only
-                ---
-                spring:
-                  config:
-                    activate:
-                      on-profile: mtls
-                server:
-                  ssl:
-                    key-store: synthetic-key.p12
-                    key-store-password: synthetic-only
-                    trust-store: synthetic-trust.p12
-                    trust-store-password: synthetic-only
-                lanveriq:
-                  agent:
-                    ingress:
-                      trusted-proxy-cert-sha256: "%s"
-                  console:
-                    auth:
-                      enabled: true
-                      origin: https://console.lanveriq.internal
-                  device-directory:
-                    enabled: true
-                    http-enabled: true
-                """.formatted("a".repeat(64));
+        String yaml = java.nio.file.Files.readString(file)
+                .replace("${LANVERIQ_DB_PASSWORD}", "synthetic-only")
+                .replace("${LANVERIQ_BACKEND_TLS_KEYSTORE}", "synthetic-key.p12")
+                .replace("${LANVERIQ_BACKEND_TLS_KEYSTORE_PASSWORD}", "synthetic-only")
+                .replace("${LANVERIQ_BACKEND_TLS_CADDY_CLIENT_TRUSTSTORE}", "synthetic-trust.p12")
+                .replace("${LANVERIQ_BACKEND_TLS_CADDY_CLIENT_TRUSTSTORE_PASSWORD}", "synthetic-only")
+                .replace("${LANVERIQ_CADDY_UPSTREAM_CLIENT_DER_SHA256}", "a".repeat(64))
+                .replace("${LANVERIQ_CONSOLE_AUTH_ENABLED:false}", "true")
+                .replace("${LANVERIQ_CONSOLE_ORIGIN:}", "https://console.lanveriq.internal")
+                .replace("${LANVERIQ_DEVICE_DIRECTORY_ENABLED:false}", "true")
+                .replace("${LANVERIQ_DEVICE_DIRECTORY_HTTP_ENABLED:false}", "true");
         java.nio.file.Files.writeString(file, yaml);
         var runner = new ApplicationContextRunner()
                 .withInitializer(context -> {
@@ -256,14 +245,14 @@ class OrdinaryEnvironmentConfigurationTest {
                             .initialize(context);
                 })
                 .withUserConfiguration(OrdinaryEnvironmentConfiguration.class, LocalTestProfileConfiguration.class)
-                .withPropertyValues("spring.config.location=classpath:/",
-                        "spring.config.additional-location=" + directory.toUri());
+                .withPropertyValues("spring.config.location=" + directory.toUri());
         runner.withPropertyValues("spring.profiles.active=dev").run(context -> {
             assertThat(context).hasNotFailed();
             var env = context.getEnvironment();
             assertThat(env.getProperty("spring.datasource.password")).isEqualTo("synthetic-only");
             assertThat(env.getProperty("server.port", Integer.class)).isEqualTo(18081);
             assertThat(env.getProperty("server.ssl.enabled", Boolean.class, false)).isFalse();
+            assertThat(env.getProperty("server.ssl.key-store")).isNull();
             assertThat(env.getProperty("lanveriq.console.auth.enabled", Boolean.class)).isFalse();
             assertThat(env.getProperty("lanveriq.device-directory.http-enabled", Boolean.class)).isFalse();
         });
@@ -283,9 +272,9 @@ class OrdinaryEnvironmentConfigurationTest {
             assertThat(env.getProperty("lanveriq.enrollment.console-http-enabled", Boolean.class)).isFalse();
             assertThat(env.getProperty("lanveriq.redis.enabled", Boolean.class)).isFalse();
         });
-        // External YAML must not become an alternate enrollment or TLS grant.
-        java.nio.file.Files.writeString(file, yaml.replace("key-store: synthetic-key.p12",
-                "client-auth: want\n    key-store: synthetic-key.p12"));
+        var overlay = directory.resolve("application-mtls.yml");
+        java.nio.file.Files.writeString(overlay, java.nio.file.Files.readString(overlay)
+                .replace("client-auth: need", "client-auth: want"));
         runner.withPropertyValues("spring.profiles.active=dev,mtls")
                 .run(context -> assertThat(context).hasFailed());
     }
@@ -344,9 +333,23 @@ class OrdinaryEnvironmentConfigurationTest {
                 env.getPropertySources().addLast(source);
                 assertThat(source).isInstanceOf(org.springframework.core.env.EnumerablePropertySource.class);
                 var names = ((org.springframework.core.env.EnumerablePropertySource<?>) source).getPropertyNames();
-                assertThat(names).noneMatch(name -> name.startsWith("lanveriq.") || name.startsWith("spring.profiles."));
+                assertThat(names).noneMatch(name -> name.startsWith("spring.profiles."));
+                if (profile.equals("dev")) {
+                    var allowed = java.util.Set.of("lanveriq.agent.ingress.trusted-proxy-cert-sha256",
+                            "lanveriq.console.auth.enabled", "lanveriq.console.auth.origin",
+                            "lanveriq.device-directory.enabled", "lanveriq.device-directory.http-enabled");
+                    assertThat(names).noneMatch(name -> name.startsWith("lanveriq.") && !allowed.contains(name));
+                } else {
+                    assertThat(names).noneMatch(name -> name.startsWith("lanveriq."));
+                }
             }
             assertThat(env.getProperty("spring.datasource.password")).isEqualTo("external-synthetic");
+            if (profile.equals("dev")) {
+                for (String gate : new String[]{"lanveriq.console.auth.enabled",
+                        "lanveriq.device-directory.enabled", "lanveriq.device-directory.http-enabled"}) {
+                    assertThat(env.getProperty(gate, Boolean.class, false)).isFalse();
+                }
+            }
             if (profile.equals("prod")) {
                 assertThat(env.getProperty("spring.main.web-application-type")).isEqualTo("none");
                 assertThat(env.getProperty("spring.flyway.enabled", Boolean.class)).isFalse();
