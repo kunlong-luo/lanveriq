@@ -75,6 +75,36 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         timeout-minutes: 15
         run: cargo +1.100.0 test --locked --release --lib store::tests::synthetic_outbox_load_baseline -- --ignored --exact --nocapture
+      - name: PF-07 pinned same-runner outbox A/B
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && github.sha != ''
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          fixture=$(mktemp -d "$RUNNER_TEMP/pf07-ab.XXXXXXXX")
+          trap 'rm -rf -- "$fixture"' EXIT
+          # Fetch immutable comparison sources without changing the checkout.
+          git fetch --no-tags --depth=1 origin 25d91e269047c0e8b4d979bfddeb0ccffb661c3b d8df08870fc7c7697a39268a78b12d1c6d823756
+          export CARGO_TARGET_DIR="$fixture/target"
+          for variant in before after; do
+            if [ "$variant" = before ]; then
+              revision=25d91e269047c0e8b4d979bfddeb0ccffb661c3b
+            else
+              revision=d8df08870fc7c7697a39268a78b12d1c6d823756
+            fi
+            mkdir "$fixture/$variant"
+            git archive "$revision" apps/agent | tar -x -C "$fixture/$variant"
+            cargo +1.100.0 test --manifest-path "$fixture/$variant/apps/agent/Cargo.toml" --locked --release --lib --no-run --message-format=json > "$fixture/$variant.json"
+            executable=$(python3 -c 'import json,sys; a=[x["executable"] for x in map(json.loads,open(sys.argv[1])) if x.get("reason")=="compiler-artifact" and x.get("profile",{}).get("test") and x.get("executable")]; assert len(a)==1; print(a[0])' "$fixture/$variant.json")
+            install -m 0755 "$executable" "$fixture/$variant-test"
+          done
+          uname -sr
+          rustc +1.100.0 --version
+          for variant in before after after before; do
+            echo "PF07_AB variant=$variant"
+            /usr/bin/time -f 'PF07_AB_RESOURCE user_s=%U system_s=%S max_rss_kib=%M elapsed_s=%e' "$fixture/$variant-test" store::tests::synthetic_outbox_load_baseline --ignored --exact --nocapture
+          done
       - name: Test nonrelease local heartbeat session profile
         run: cargo +1.100.0 test --locked --example local_heartbeat_session
       - name: PF-01 actual Agent and ordinary desktop query (networkless disposable OCI)
