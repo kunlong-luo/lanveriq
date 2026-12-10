@@ -1,6 +1,7 @@
 name: Agent unit tests
 
 on:
+  workflow_dispatch:
   push:
     paths:
       - 'apps/agent/**'
@@ -409,3 +410,133 @@ jobs:
           name: agent-cargo-lockfile
           path: apps/agent/Cargo.lock
           retention-days: 7
+
+  agent-idle-resource-baseline:
+    # Reuse this workflow; do not put a 15-minute measurement on every PR.
+    # Run when idle runtime/build inputs changed, or on explicit main dispatch.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apps/agent
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Select the relevant idle resource checkpoint
+        id: scope
+        env:
+          BEFORE: ${{ github.event.before }}
+          EVENT: ${{ github.event_name }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          # If the prior push SHA is not locally available, measure instead
+          # of silently assuming no relevant change.
+          if [[ "$EVENT" == push && "$BEFORE" =~ ^[0-9a-f]{40}$ ]] &&
+             git cat-file -e "$BEFORE^{commit}" 2>/dev/null &&
+             git diff --quiet "$BEFORE" HEAD -- ../../.github/workflows/agent-unit.yml \
+               src/main.rs src/runtime.rs src/config.rs Cargo.toml Cargo.lock \
+               rust-toolchain.toml config/agent.example.toml; then
+            echo 'measure=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'measure=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build actual pinned Release Agent (no install)
+        if: steps.scope.outputs.measure == 'true'
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          rustup toolchain install 1.100.0 --profile minimal
+          rustc +1.100.0 --version | grep -E '^rustc 1\.100\.0 '
+          cargo +1.100.0 build --release --locked --bin lanveriq-agent
+      - name: Measure three real idle Release runs (networkless disposable OCI)
+        if: steps.scope.outputs.measure == 'true'
+        timeout-minutes: 25
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(id -u)" -ne 0
+          target=$(cargo +1.100.0 metadata --locked --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
+          binary="$target/release/lanveriq-agent"
+          config="$PWD/config/agent.example.toml"
+          test -x "$binary"
+          test -f "$config"
+          printf 'PF07_AGENT_IDLE_ENV sha=%s os=%s image=%s kernel=%s logical_cpus=%s rust=%s rounds=3 warmup_seconds=10 interval_seconds=10 samples=31 network=none\n' \
+            "$GITHUB_SHA" "$RUNNER_OS" "${ImageVersion:-unknown}" "$(uname -r)" "$(nproc)" "$(rustc +1.100.0 --version)"
+          sha256sum "$binary" | awk '{print "PF07_AGENT_IDLE_BINARY_SHA256=" $1}'
+          name="lanveriq-idle-perf-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          if docker container inspect "$name" >/dev/null 2>&1; then
+            echo 'FAIL: unexpected existing performance container'
+            exit 1
+          fi
+          trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
+          timeout --kill-after=10s 1100s docker run --rm -i --name "$name" \
+            --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" --pids-limit 128 --memory 512m \
+            --mount "type=bind,src=$binary,dst=/mnt/agent,readonly" \
+            --mount "type=bind,src=$config,dst=/mnt/agent.toml,readonly" \
+            ubuntu@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b /bin/bash -s <<'OCI'
+          set -Eeuo pipefail
+          test "$(id -u)" -ne 0
+          test ! -e /etc/lanveriq-agent
+          test ! -d /run/systemd/system
+          pid=
+          cleanup() {
+            if [[ -n "$pid" ]]; then
+              kill -TERM "$pid" 2>/dev/null || true
+              wait "$pid" || true
+            fi
+          }
+          trap cleanup EXIT
+          ticks=$(getconf CLK_TCK)
+          test "$ticks" -gt 0
+          for round in 1 2 3; do
+            env -i PATH=/usr/bin:/bin /mnt/agent --config /mnt/agent.toml &
+            pid=$!
+            sleep 10
+            rss_max=0
+            pss_max=0
+            hwm_max=0
+            for sample in $(seq 0 30); do
+              kill -0 "$pid"
+              read -r uptime _ < /proc/uptime
+              cpu=$(awk '{print $14+$15}' "/proc/$pid/stat")
+              read -r rss pss < <(awk '/^Rss:/{r=$2} /^Pss:/{p=$2} END{if(r>0 && p>0)print r,p;else exit 1}' "/proc/$pid/smaps_rollup")
+              read -r hwm threads < <(awk '/^VmHWM:/{h=$2} /^Threads:/{t=$2} END{if(h>0 && t>0)print h,t;else exit 1}' "/proc/$pid/status")
+              # Sample the complete thread group for child processes. This
+              # is not continuous process-tree or aggregate cgroup sampling.
+              for child_file in /proc/"$pid"/task/*/children; do
+                test -r "$child_file"
+                test -z "$(cat "$child_file")"
+              done
+              if [[ "$sample" == 0 ]]; then
+                start_cpu=$cpu
+                start_uptime=$uptime
+              fi
+              (( rss <= rss_max )) || rss_max=$rss
+              (( pss <= pss_max )) || pss_max=$pss
+              (( hwm <= hwm_max )) || hwm_max=$hwm
+              printf 'PF07_AGENT_IDLE_SAMPLE round=%s sample=%s uptime=%s cpu_ticks=%s rss_kib=%s pss_kib=%s hwm_kib=%s threads=%s sampled_children=0\n' \
+                "$round" "$sample" "$uptime" "$cpu" "$rss" "$pss" "$hwm" "$threads"
+              if [[ "$sample" != 30 ]]; then sleep 10; fi
+            done
+            # One logical CPU, actual elapsed monotonic /proc/uptime window.
+            # No performance threshold is substituted for functional safety.
+            awk -v r="$round" -v a="$start_uptime" -v b="$uptime" \
+              -v c="$start_cpu" -v d="$cpu" -v hz="$ticks" \
+              -v rss="$rss_max" -v pss="$pss_max" -v hwm="$hwm_max" 'BEGIN{
+                elapsed=b-a;
+                if(elapsed<300 || d<c || hz<=0)exit 1;
+                printf "PF07_AGENT_IDLE_RESULT round=%d seconds=%.3f cpu_one_core_pct=%.6f max_rss_bytes=%.0f max_pss_bytes=%.0f peak_hwm_bytes=%.0f samples=31\n",r,elapsed,100*(d-c)/hz/elapsed,rss*1024,pss*1024,hwm*1024;
+              }'
+            kill -TERM "$pid"
+            wait "$pid"
+            pid=
+            echo "PF07_AGENT_IDLE_STOP round=$round PASS"
+          done
+          OCI
