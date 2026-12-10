@@ -229,7 +229,8 @@ test('real canonical Next.js typecheck covers source roots', () => {
 });
 
 test('generated contract inherits shared compiler policy without mixing source roots', t => {
-  const {root, write} = typecheckFixture(t);
+  const {root, write} = fixture(t);
+  write('.generated-contract/client.ts', 'export {}');
   const project = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   for (const name of ['tsconfig.json', 'tsconfig.contract.json', 'contract-check/tsconfig.generated.json']) {
     write(name, readFileSync(join(project, name), 'utf8'));
