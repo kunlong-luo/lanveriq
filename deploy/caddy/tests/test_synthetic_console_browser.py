@@ -699,15 +699,37 @@ class SyntheticChromiumGateTest(unittest.TestCase):
         self.assertLess(body.index("pf05_replay_no_hint_or_external_origin"),
                         body.index("    measure_heartbeat_http()"))
         for required in ("ThreadPoolExecutor(max_workers=callers)",
-                         "for round_no in range(1,4)",
-                         "for callers in ((1,4) if round_no%2 else (4,1))",
-                         "range(32)", "range(4)", "post_wire(encoded)",
+                         "for round_no in range(1,HEARTBEAT_HTTP_ROUNDS+1)",
+                         "order = HEARTBEAT_HTTP_CALLERS if round_no%2 else HEARTBEAT_HTTP_CALLERS[::-1]",
+                         "range(HEARTBEAT_HTTP_SAMPLES)", "range(HEARTBEAT_HTTP_WARMUPS)", "post_wire(encoded)",
                          "ack[\"request_id\"]==rid", "durable==len(ids)",
                          'after["count"]==start_receipt["count"]+len(ids)',
                          "pf07_heartbeat_http_exact_durable_receipts"):
             self.assertIn(required, body)
         self.assertNotIn("--retry", body)
         self.assertNotIn("--insecure", body)
+        # Evaluate only the fixed integer workload declarations (no imports,
+        # network or browser execution). The late verifier must include the
+        # exact same count, not relax equality or count observed rows.
+        names = {"HEARTBEAT_HTTP_ROUNDS", "HEARTBEAT_HTTP_CALLERS",
+                 "HEARTBEAT_HTTP_WARMUPS", "HEARTBEAT_HTTP_SAMPLES",
+                 "HEARTBEAT_HTTP_RECEIPTS"}
+        declarations = [node for node in tree.body if isinstance(node, ast.Assign)
+                        and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
+                        and node.targets[0].id in names]
+        self.assertEqual(len(declarations), 5)
+        values = {node.targets[0].id: ast.literal_eval(node.value)
+                  for node in declarations if node.targets[0].id != "HEARTBEAT_HTTP_RECEIPTS"}
+        self.assertEqual(values, {"HEARTBEAT_HTTP_ROUNDS":3,"HEARTBEAT_HTTP_CALLERS":(1,4),
+                                  "HEARTBEAT_HTTP_WARMUPS":4,"HEARTBEAT_HTTP_SAMPLES":32})
+        receipt_expression = next(node.value for node in declarations
+                                  if node.targets[0].id == "HEARTBEAT_HTTP_RECEIPTS")
+        self.assertEqual(ast.dump(receipt_expression), ast.dump(ast.parse(
+            "HEARTBEAT_HTTP_ROUNDS * len(HEARTBEAT_HTTP_CALLERS) * "
+            "(HEARTBEAT_HTTP_WARMUPS + HEARTBEAT_HTTP_SAMPLES)", mode="eval").body))
+        self.assertIn("heartbeat_count += 1 + HEARTBEAT_HTTP_RECEIPTS", browser)
+        self.assertIn("WHERE r.device_id=d.id)={heartbeat_count}", browser)
+        self.assertIn("fields[2] == str(heartbeat_count)", browser)
 
     def test_browser_assertions_import_without_playwright_or_network(self):
         spec = importlib.util.spec_from_file_location("synthetic_browser_gate", BROWSER)

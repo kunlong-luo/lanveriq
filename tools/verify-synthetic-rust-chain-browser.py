@@ -22,6 +22,13 @@ ORIGIN = "https://console.lanveriq.internal"
 DEVICE = "00000000-0000-7000-8000-000000000001"
 UNSCOPED = "00000000-0000-7000-8000-000000000099"
 
+HEARTBEAT_HTTP_ROUNDS = 3
+HEARTBEAT_HTTP_CALLERS = (1, 4)
+HEARTBEAT_HTTP_WARMUPS = 4
+HEARTBEAT_HTTP_SAMPLES = 32
+HEARTBEAT_HTTP_RECEIPTS = (HEARTBEAT_HTTP_ROUNDS * len(HEARTBEAT_HTTP_CALLERS)
+                           * (HEARTBEAT_HTTP_WARMUPS + HEARTBEAT_HTTP_SAMPLES))
+
 
 class BrowserGateFailure(Exception):
     """Only fixed source-authored gate names; never underlying request details."""
@@ -557,8 +564,8 @@ def verify_pf05_committed_heartbeat(root_arg):
             "image_os":os.environ.get("ImageOS","unknown"),
             "image_version":os.environ.get("ImageVersion","unknown"),
             "logical_cpus":os.cpu_count(),"kernel":os.uname().release,
-            "rounds":3,"callers":[1,4],"devices":1,
-            "warmups_per_cell":4,"samples_per_cell":32,
+            "rounds":HEARTBEAT_HTTP_ROUNDS,"callers":list(HEARTBEAT_HTTP_CALLERS),"devices":1,
+            "warmups_per_cell":HEARTBEAT_HTTP_WARMUPS,"samples_per_cell":HEARTBEAT_HTTP_SAMPLES,
             "payload_bytes":len(json.dumps(payload,separators=(",",":")).encode("utf-8")),
             "timing":"wall clock per fresh curl process including TLS and JSON ACK; throughput uses batch wall clock"
         },separators=(",",":")),flush=True)
@@ -584,12 +591,13 @@ def verify_pf05_committed_heartbeat(root_arg):
             return {"status":status,"valid":valid,
                     "elapsed_ms":round((time.monotonic()-start)*1000,3)}
 
-        for round_no in range(1,4):
+        for round_no in range(1,HEARTBEAT_HTTP_ROUNDS+1):
             # Alternate order to reduce systematic warm-cache bias.
-            for callers in ((1,4) if round_no%2 else (4,1)):
+            order = HEARTBEAT_HTTP_CALLERS if round_no%2 else HEARTBEAT_HTTP_CALLERS[::-1]
+            for callers in order:
                 start_receipt = receipt()
-                warm_ids = [str(uuid.uuid4()) for _ in range(4)]
-                sample_ids = [str(uuid.uuid4()) for _ in range(32)]
+                warm_ids = [str(uuid.uuid4()) for _ in range(HEARTBEAT_HTTP_WARMUPS)]
+                sample_ids = [str(uuid.uuid4()) for _ in range(HEARTBEAT_HTTP_SAMPLES)]
                 ids = warm_ids+sample_ids
                 with ThreadPoolExecutor(max_workers=callers) as pool:
                     warmups = list(pool.map(send,warm_ids))
@@ -835,9 +843,11 @@ def main():
     # Require exact counts; duplicates and rejection must add none.
     heartbeat_count = 4 if inventory_mode == "1" else 3
     if os.environ.get("LANVERIQ_SYNTHETIC_PF05_WSS") == "1":
-        # The early, exact mTLS commit probe already asserted one additional
-        # durable request. All legacy queue/coverage values remain unchanged.
-        heartbeat_count += 1
+        # The early mTLS probe accepts one DOM-observed commit and the
+        # fixed benchmark workload. Each cell proves exact ID membership
+        # and ledger delta before the credential expiry/revocation checks.
+        # No replay or rejected request may add a row.
+        heartbeat_count += 1 + HEARTBEAT_HTTP_RECEIPTS
     pressure = None
     if os.environ.get("LANVERIQ_SYNTHETIC_PF02_RUNTIME") == "1":
         require(inventory_mode == "1", "pf02_inventory_source_mode")
