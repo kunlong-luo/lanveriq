@@ -32,6 +32,33 @@ fn activation_wire_is_explicit_and_contains_no_secrets() {
 }
 
 #[test]
+fn owned_json_body_preserves_serialized_bytes_and_bounds() {
+    let attempt = ActivationRequest::synthetic(Uuid::now_v7());
+    let wire = serde_json::to_vec(&attempt).unwrap();
+    let expected = wire.clone();
+    let body = bounded_json_body(wire).unwrap();
+    assert_eq!(body.as_bytes(), Some(expected.as_slice()));
+
+    // A serialized inventory string is not re-serialized as a JSON string.
+    let persisted = "{\"schema_version\":1,\"label\":\"设备\"}".as_bytes();
+    let body = bounded_json_body(persisted.to_vec()).unwrap();
+    assert_eq!(body.as_bytes(), Some(persisted));
+
+    // Accept the exact existing limit, reject empty and one byte over.
+    let mut exact = expected;
+    exact.resize(MAX_BATCH_BYTES, b' ');
+    let body = bounded_json_body(exact.clone()).unwrap();
+    assert_eq!(body.as_bytes(), Some(exact.as_slice()));
+    exact.push(b' ');
+    for rejected in [Vec::new(), exact] {
+        assert!(matches!(
+            bounded_json_body(rejected),
+            Err(TransportError::InvalidEvent)
+        ));
+    }
+}
+
+#[test]
 fn exact_device_attempt_and_active_state_accept_only_real_receipt() {
     let device = Uuid::now_v7();
     let attempt = Uuid::now_v7();

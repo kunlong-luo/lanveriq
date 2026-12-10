@@ -1193,6 +1193,16 @@ mod pairing_receipt_tests {
     }
 }
 
+// Consume the owned serialization buffer; do not allocate a second Vec
+// merely to hand the same bytes to Reqwest. The existing limit still applies
+// before any request is constructed or sent.
+fn bounded_json_body(body: Vec<u8>) -> Result<reqwest::Body, TransportError> {
+    if body.is_empty() || body.len() > MAX_BATCH_BYTES {
+        return Err(TransportError::InvalidEvent);
+    }
+    Ok(reqwest::Body::from(body))
+}
+
 pub struct AgentTlsTransport {
     client: reqwest::Client,
     // Derived once from the first certificate of the exact TLS identity PEM
@@ -1295,19 +1305,17 @@ impl AgentTlsTransport {
         payload: &T,
     ) -> Result<(u16, Vec<u8>, Option<String>), TransportError> {
         let body = serde_json::to_vec(payload)?;
-        self.post_serialized_json(path, &body).await
+        self.post_serialized_json(path, body).await
     }
 
-    /// Pass the already validated persisted inventory bytes unchanged;
-    /// serializing a JSON string again would change its wire digest.
+    /// Pass serialized bytes unchanged, moving the owned buffer into Reqwest.
+    /// Inventory callers retain their validated persisted payload for ACK checks.
     async fn post_serialized_json(
         &self,
         path: &str,
-        body: &[u8],
+        body: Vec<u8>,
     ) -> Result<(u16, Vec<u8>, Option<String>), TransportError> {
-        if body.is_empty() || body.len() > MAX_BATCH_BYTES {
-            return Err(TransportError::InvalidEvent);
-        }
+        let body = bounded_json_body(body)?;
         // All paths are constructed below from a parsed UUID, never supplied
         // by a remote peer. Client is HTTPS-only, redirects and proxies off.
         let url = format!("{AGENT_ORIGIN}{path}");
@@ -1315,7 +1323,7 @@ impl AgentTlsTransport {
             .client
             .post(url)
             .header(CONTENT_TYPE, "application/json")
-            .body(body.to_vec())
+            .body(body)
             .send()
             .await
             .map_err(TransportError::Network)?;
@@ -1457,7 +1465,9 @@ impl AgentTlsTransport {
         };
         let path = format!("/api/v1/devices/{device_id}/inventory");
         let (status, response, retry_after) = self
-            .post_serialized_json(&path, pending.body_json.as_bytes())
+            // Preserve the original pending payload for the exact ACK
+            // classifier. This is the one intentional inventory copy.
+            .post_serialized_json(&path, pending.body_json.as_bytes().to_vec())
             .await?;
         let disposition = classify_inventory_response(
             status,
