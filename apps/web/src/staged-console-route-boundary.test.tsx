@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { StagedConsoleRouteBoundary, invalidateRouteSession, routeRequestSignal, type SyntheticRouteView } from './staged-console-route-boundary';
+import { StagedConsoleRouteBoundary, createRouteOperationScope, invalidateRouteSession, routeRequestSignal, type SyntheticRouteView } from './staged-console-route-boundary';
 
 describe('NXT-08-A isolated App Router multi-page session boundary', () => {
   it.each(['overview', 'devices', 'monitoring'] as const)(
@@ -88,6 +88,61 @@ describe('MVP-13 interrupted route session', () => {
   });
 });
 
+
+describe('route operation lifecycle (no authorization cache)', () => {
+  it('supersedes and aborts the old operation before a new one becomes current', () => {
+    const scope = createRouteOperationScope();
+    expect(scope.isCurrentEpoch(scope.snapshot())).toBe(false);
+    const first = scope.begin();
+    let currentDuringAbort = true;
+    first.controller.signal.addEventListener('abort', () => {
+      currentDuringAbort = scope.current(first.token, first.controller);
+    });
+    const second = scope.begin();
+    expect(currentDuringAbort).toBe(false);
+    expect(first.controller.signal.aborted).toBe(true);
+    expect(scope.owns(first.controller)).toBe(false);
+    expect(scope.isCurrentEpoch(first.token)).toBe(false);
+    expect(scope.current(first.token, second.controller)).toBe(false);
+    expect(scope.current(second.token, first.controller)).toBe(false);
+    expect(scope.current(second.token, second.controller)).toBe(true);
+  });
+
+  it('invalidates child callbacks, late responses and auth cleanup after cancel or unmount', async () => {
+    const scope = createRouteOperationScope();
+    const first = scope.begin();
+    let finish!: () => void;
+    const late = new Promise<void>(resolve => { finish = resolve; });
+    const result = late.then(() => ({
+      publish: scope.current(first.token, first.controller),
+      erase: scope.owns(first.controller),
+      child: scope.isCurrentEpoch(first.token),
+    }));
+    scope.invalidate();
+    expect(first.controller.signal.aborted).toBe(true);
+    expect(scope.isCurrentEpoch(scope.snapshot())).toBe(false);
+    const next = scope.begin();
+    finish();
+    await expect(result).resolves.toEqual({publish:false, erase:false, child:false});
+    expect(scope.current(next.token, next.controller)).toBe(true);
+    scope.invalidate();
+    scope.invalidate();
+    expect(next.controller.signal.aborted).toBe(true);
+    expect(scope.owns(next.controller)).toBe(false);
+    expect(scope.isCurrentEpoch(next.token)).toBe(false);
+  });
+
+  it('does not share operations across route instances', () => {
+    const a = createRouteOperationScope();
+    const b = createRouteOperationScope();
+    const first = a.begin();
+    const other = b.begin();
+    expect(a.current(other.token, other.controller)).toBe(false);
+    a.invalidate();
+    expect(b.current(other.token, other.controller)).toBe(true);
+    expect(first.controller.signal.aborted).toBe(true);
+  });
+});
 
 describe('MVP-13 request deadline', () => {
   it('cancels the request without invalidating the parent operation', async () => {

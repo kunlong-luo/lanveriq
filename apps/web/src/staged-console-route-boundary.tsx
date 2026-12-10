@@ -61,6 +61,42 @@ export function invalidateRouteSession(status: Status): Status {
   return status === 'signed_out' ? 'signed_out' : 'locked';
 }
 
+// One in-memory operation scope per mounted route. No authorization decision
+// is cached here: every caller still performs its original server checks.
+export function createRouteOperationScope() {
+  let epoch = 0;
+  let active: AbortController | null = null;
+
+  function invalidate() {
+    epoch += 1;
+    const previous = active;
+    active = null;
+    previous?.abort();
+  }
+
+  function owns(controller: AbortController): boolean {
+    return active === controller && !controller.signal.aborted;
+  }
+
+  return {
+    begin() {
+      invalidate();
+      const controller = new AbortController();
+      active = controller;
+      return {token: epoch, controller};
+    },
+    invalidate,
+    owns,
+    current(token: number, controller: AbortController): boolean {
+      return epoch === token && owns(controller);
+    },
+    snapshot() { return epoch; },
+    isCurrentEpoch(token: number): boolean {
+      return epoch === token && active !== null && !active.signal.aborted;
+    },
+  };
+}
+
 export function StagedConsoleRouteBoundary({view, localOwner = false, developmentEnrollment=false, monitoringRealtime=false, ownerMonitoring=false, ownerManagement=false}: Readonly<{
   view: SyntheticRouteView | 'login' | 'enrollment'; localOwner?: boolean; developmentEnrollment?:boolean; monitoringRealtime?:boolean; ownerMonitoring?:boolean; ownerManagement?:boolean;
 }>) {
@@ -94,8 +130,8 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
   }, [status]);
   const username = useRef<HTMLInputElement>(null);
   const password = useRef<HTMLInputElement>(null);
-  const epoch = useRef(0);
-  const requestController = useRef<AbortController | null>(null);
+  const [operation] = useState(createRouteOperationScope);
+  const {current} = operation;
 
   function erase() {
     query.clear();
@@ -115,22 +151,22 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
     const sameOrigin = window.location.origin;
     return {
       auth: createStagedNextConsoleAuth(CONSOLE, sameOrigin, browserFetch,
-        async () => {if (requestController.current === controller && !controller.signal.aborted) erase();}),
+        async () => {if (operation.owns(controller)) erase();}),
       reader: createStagedConsoleReader(CONSOLE, sameOrigin, browserFetch),
     };
   }
 
   function startOperation() {
-    epoch.current += 1;
-    requestController.current?.abort();
-    const controller = new AbortController();
-    requestController.current = controller;
+    const started = operation.begin();
     erase();
-    return {token: epoch.current, controller};
+    return started;
   }
 
-  function current(token: number, controller: AbortController) {
-    return epoch.current === token && !controller.signal.aborted;
+  function lockCurrentOperation(token: number) {
+    if (!operation.isCurrentEpoch(token)) return;
+    operation.invalidate();
+    erase();
+    setStatus('locked');
   }
 
   async function loadAuthorized(login: string, token: number, controller: AbortController,
@@ -235,9 +271,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
     }
     void revalidate();
     const lock = () => {
-      epoch.current += 1;
-      controller.abort();
-      requestController.current?.abort();
+      operation.invalidate();
       erase();
       setStatus(invalidateRouteSession);
     };
@@ -252,14 +286,12 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
       document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('pagehide', lock);
       window.removeEventListener('offline', lock);
-      epoch.current += 1;
-      controller.abort();
-      requestController.current?.abort();
+      operation.invalidate();
       query.clear();
     };
     // Each real route page mounts its own isolated component instance.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query]);
+  }, [query, operation]);
 
   async function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -367,8 +399,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
 
   function cancelPending() {
     if (status !== 'checking' && status !== 'working') return;
-    epoch.current += 1;
-    requestController.current?.abort();
+    operation.invalidate();
     focusResult.current = false;
     erase();
     // An aborted browser request is not proof that a server transaction
@@ -461,7 +492,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
       </section>
     </ConsoleShell>;
     if(view==='monitoring'&&ownerMonitoring&&monitoringRealtime){
-      const feedEpoch=epoch.current;
+      const feedEpoch=operation.snapshot();
       return <ConsoleShell localOwner ownerMonitoring ownerMonitoringActive>
         <section className="page bc-monitoring-page" data-local-owner-view={view} data-local-owner-state={status}>
           <header className="bc-assets-workspace-head">
@@ -478,20 +509,15 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
               {status==='signed_out'&&<a className="primary-action" href="/login">前往登录</a>}
             </div>
           </header>
-          {status==='ready'&&<StagedRealtimeMonitoring key={feedEpoch} principal={principal} onLocked={()=>{
-            if(epoch.current!==feedEpoch||requestController.current?.signal.aborted)return;
-            epoch.current+=1;requestController.current?.abort();erase();setStatus('locked');
-          }}/>}
+          {status==='ready'&&<StagedRealtimeMonitoring key={feedEpoch} principal={principal}
+            onLocked={()=>lockCurrentOperation(feedEpoch)}/>}
         </section>
       </ConsoleShell>;
     }
-    const managementEpoch=epoch.current;
-    const lockManagement=()=>{
-      if(epoch.current!==managementEpoch||requestController.current?.signal.aborted)return;
-      epoch.current+=1;requestController.current?.abort();erase();setStatus('locked');
-    };
+    const managementEpoch=operation.snapshot();
+    const lockManagement=()=>lockCurrentOperation(managementEpoch);
     const refreshManagement=()=>{
-      if(epoch.current===managementEpoch&&!requestController.current?.signal.aborted)void refresh();
+      if(operation.isCurrentEpoch(managementEpoch))void refresh();
     };
     return <ConsoleShell localOwner developmentEnrollment={developmentEnrollment} ownerMonitoring={ownerMonitoring} ownerManagement={ownerManagement}>
       <section className="page bc-assets-page" data-local-owner-view={view} data-local-owner-state={status}>
@@ -556,7 +582,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
     </ConsoleShell>;
   }
   const currentView = views.find(item => item.id === view)!;
-  const feedEpoch = epoch.current;
+  const feedEpoch = operation.snapshot();
   return <main className="page" data-route-view={view}
     data-route-state={status} data-route-principal={status === 'ready' ? principal : ''}>
     <div className="title-row">
@@ -611,8 +637,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
       {monitoringRealtime ? <StagedRealtimeMonitoring key={feedEpoch} principal={principal} onLocked={()=>{
         // A delayed callback from a disposed feed must not erase a newer
         // login, logout verification, or manually restarted feed.
-        if (epoch.current !== feedEpoch || requestController.current?.signal.aborted) return;
-        epoch.current+=1;requestController.current?.abort();erase();setStatus('locked');
+        lockCurrentOperation(feedEpoch);
       }}/> : <>
       {view !== 'devices' && overview && <ScopedMonitoringMetrics
         overview={overview} testIdPrefix="route-metric-"/>}
