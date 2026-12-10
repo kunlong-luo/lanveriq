@@ -71,6 +71,10 @@ jobs:
           PY
       - name: Core L1 format, unit, examples and Clippy (standard report)
         run: python3 ../../tools/check.py unit agent
+      - name: PF-07 synthetic outbox Release baseline
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        timeout-minutes: 15
+        run: cargo +1.100.0 test --locked --release --lib store::tests::synthetic_outbox_load_baseline -- --ignored --exact --nocapture
       - name: Test nonrelease local heartbeat session profile
         run: cargo +1.100.0 test --locked --example local_heartbeat_session
       - name: PF-01 actual Agent and ordinary desktop query (networkless disposable OCI)

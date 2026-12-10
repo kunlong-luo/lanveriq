@@ -2063,6 +2063,88 @@ mod tests {
         assert_eq!(store.append_synthetic(&event).await.unwrap(), 1);
     }
 
+    // Explicit Release benchmark; ordinary L1 does not repeat this workload.
+    #[tokio::test]
+    #[ignore = "hosted synthetic outbox performance baseline"]
+    async fn synthetic_outbox_load_baseline() {
+        use std::time::Instant;
+
+        fn report(round: usize, phase: &str, samples: &mut [u128]) {
+            samples.sort_unstable();
+            let rank = |percent: usize| samples[(samples.len() * percent).div_ceil(100) - 1];
+            println!(
+                "PF07_OUTBOX round={round} phase={phase} samples={} p50_us={} p95_us={} p99_us={}",
+                samples.len(),
+                rank(50),
+                rank(95),
+                rank(99)
+            );
+        }
+
+        for round in 1..=3 {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("queue.sqlite");
+            let store = OutboxStore::open(&path).await.unwrap();
+            let mut early = Vec::new();
+            let mut late = Vec::new();
+            for index in 0..1024 {
+                let event = SyntheticEvent {
+                    event_id: Uuid::now_v7(),
+                    occurred_at_utc: "2026-10-31T00:00:00Z".into(),
+                    policy_version: 1,
+                    payload: serde_json::json!({"synthetic": "x".repeat(1024)}),
+                    cursor: vec![1],
+                };
+                let start = Instant::now();
+                assert_eq!(store.append_synthetic(&event).await.unwrap(), index + 1);
+                let elapsed = start.elapsed().as_micros();
+                if index < 128 {
+                    early.push(elapsed);
+                } else if index >= 896 {
+                    late.push(elapsed);
+                }
+            }
+            report(round, "append_early", &mut early);
+            report(round, "append_late", &mut late);
+            assert_eq!(store.synthetic_queue_status().await.unwrap().event_count, 1024);
+            let wal = path.with_extension("sqlite-wal");
+            println!(
+                "PF07_OUTBOX round={round} db_bytes={} wal_bytes={}",
+                std::fs::metadata(&path).unwrap().len(),
+                std::fs::metadata(wal).unwrap().len()
+            );
+            store.close().await;
+            let start = Instant::now();
+            let store = OutboxStore::open(&path).await.unwrap();
+            println!(
+                "PF07_OUTBOX round={round} reopen_us={}",
+                start.elapsed().as_micros()
+            );
+            assert_eq!(store.next_sequence().await.unwrap(), 1025);
+            assert_eq!(store.cursor().await.unwrap(), Some((vec![1], 1024)));
+            let mut prepare = Vec::new();
+            let mut ack = Vec::new();
+            let mut removed = 0;
+            while removed < 1024 {
+                let start = Instant::now();
+                let batch = store.prepare_synthetic_batch().await.unwrap().unwrap();
+                prepare.push(start.elapsed().as_micros());
+                assert_eq!(batch.events[0].sequence, removed + 1);
+                let start = Instant::now();
+                store.acknowledge_prepared(&batch).await.unwrap();
+                ack.push(start.elapsed().as_micros());
+                removed += batch.events.len() as i64;
+            }
+            assert_eq!(removed, 1024);
+            assert!(store.pending_batch().await.unwrap().is_empty());
+            assert_eq!(store.synthetic_queue_status().await.unwrap().event_count, 0);
+            assert_eq!(store.gap_count().await.unwrap(), 0);
+            report(round, "prepare", &mut prepare);
+            report(round, "ack", &mut ack);
+            store.close().await;
+        }
+    }
+
     #[tokio::test]
     async fn full_queue_records_bounded_gap_without_advancing_cursor() {
         let dir = tempfile::tempdir().unwrap();
