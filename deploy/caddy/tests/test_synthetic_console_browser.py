@@ -469,7 +469,25 @@ class SyntheticChromiumGateTest(unittest.TestCase):
         self.assertIn("data-route-state={status}", staged_route)
         self.assertIn("auth.session()", staged_route)
         self.assertIn("isConsistentScopedDirectoryPage(page, metrics)", staged_route)
-        self.assertIn("controller.abort()", staged_route)
+        # PF-07: the route owns a single operation scope. Cancellation must
+        # invalidate the old epoch and ownership before abort callbacks run.
+        self.assertIn("useState(createRouteOperationScope)", staged_route)
+        self.assertIn("epoch += 1;\n    const previous = active;\n"
+                      "    active = null;\n    previous?.abort();", staged_route)
+        self.assertIn("return active === controller && !controller.signal.aborted;", staged_route)
+        self.assertIn("return epoch === token && owns(controller);", staged_route)
+        self.assertIn("return epoch === token && active !== null && !active.signal.aborted;", staged_route)
+        self.assertIn("if (operation.owns(controller)) erase();", staged_route)
+        self.assertIn("if (!operation.isCurrentEpoch(token)) return;\n"
+                      "    operation.invalidate();\n    erase();", staged_route)
+        self.assertIn("const lock = () => {\n      operation.invalidate();\n"
+                      "      erase();", staged_route)
+        self.assertIn("function cancelPending() {\n"
+                      "    if (status !== 'checking' && status !== 'working') return;\n"
+                      "    operation.invalidate();", staged_route)
+        self.assertIn("if(operation.isCurrentEpoch(managementEpoch))void refresh();", staged_route)
+        self.assertIn("lockCurrentOperation(feedEpoch)", staged_route)
+        self.assertIn("lockCurrentOperation(managementEpoch)", staged_route)
         self.assertIn('href={ROOT + \'/\' + item.id}', staged_route)
         guard = (ROOT / "apps/web/tools/verify-route-contract.mjs"
                  ).read_text(encoding="utf-8")
