@@ -398,6 +398,97 @@ fn row_title(key: &str) -> &'static str {
     }
 }
 
+// Page-local presentation only: no new entity, state, async task or wrapper.
+// Keep the common render method responsible for sibling order and navigation.
+impl Desktop {
+    fn render_appearance_panels(&self, cx: &mut Context<Self>) -> [Div; 2] {
+        let appearance = self.appearance;
+        let choices = ThemePreference::ALL.into_iter().fold(
+            div().flex().flex_wrap().gap_2(),
+            |group, choice| group.child(Button::new(choice.id())
+                .icon(match choice {
+                    ThemePreference::System => IconName::LayoutDashboard,
+                    ThemePreference::Light => IconName::Sun,
+                    ThemePreference::Dark => IconName::Moon,
+                })
+                .label(choice.label())
+                .selected(appearance == choice).toggled(appearance == choice)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.appearance = choice;
+                    apply_appearance(choice, window, cx);
+                    cx.notify();
+                }))),
+        );
+        [panel(cx)
+            .child(section_title("外观"))
+            .child(choices)
+            .child(Label::new(if cx.theme().is_dark() { "当前界面：深色" } else { "当前界面：浅色" }))
+            .child(hint("仅本次运行有效；退出后恢复跟随系统，不修改系统设置或写入配置。", cx)),
+         panel(cx)
+            .child(section_title("Lanveriq Desktop"))
+            .child(Label::new("0.1.0 · 原生 GPUI 候选"))
+            .child(hint("Rust / GPUI Kit 0.11.0 · 离线 · 非发行版", cx))
+            .child(hint("发行许可及实机兼容性仍待审核。", cx))]
+    }
+
+    fn render_graphics_preflight(&self, cx: &App) -> Div {
+        panel(cx)
+            .child(section_title("图形环境预检"))
+            .child(Label::new(self.workspace.host_identity().label()))
+            .child(self.workspace.runtime_metadata().graphics().rows().into_iter().enumerate().fold(
+                div().flex().flex_col().gap_2(), |group, (i, (key, value))| {
+                    group.child(div().id(format!("graphics-{i}")).flex().flex_wrap().items_center().justify_between().gap_3()
+                        .py_2().border_b_1().border_color(cx.theme().border)
+                        .child(Label::new(key))
+                        .child(Label::new(value).text_color(cx.theme().muted_foreground)))
+                }))
+            .child(hint("仅会话声明及软件包元数据；KDE 不要求 COSMIC 组件。未验证 GPU、实际 ABI、显示连接或窗口启动。", cx))
+    }
+
+    fn render_idle_preview(&self, cx: &mut Context<Self>) -> Div {
+        let current = self.workspace.idle_interval();
+        let choices = IdleInterval::ALL.into_iter().fold(
+            div().flex().flex_wrap().gap_2(),
+            |group, interval| group.child(
+                Button::new(interval.id())
+                    .label(interval.label())
+                    .selected(current == interval).toggled(current == interval)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.workspace.select_idle_interval(interval);
+                        cx.notify();
+                    })),
+            ),
+        );
+        panel(cx)
+                .child(section_title("Agent 空闲运行周期（不授权启动）"))
+                .child(choices)
+                .child(Label::new("只读 TOML 草稿 · 可选择文本"))
+                .child(div().p_3().border_1().border_color(cx.theme().border)
+                    .child(SelectableText::new("idle-config-preview", current.preview())))
+                .child(Label::new("仅内存预览，不写入文件，不修改服务，离开此页即重置。"))
+    }
+
+    fn render_diagnostics(&self, cx: &App) -> Div {
+        panel(cx).child(section_title("本机脱敏诊断 · 部分只读元数据"))
+            .child(Label::new("只读文本，未签名，非安装授权；不保存、不联网、不上传。"))
+            .child(div().p_3().border_1().border_color(cx.theme().border)
+                .child(SelectableText::new("offline-diagnostic", runtime_diagnostic(self.workspace.host_identity(), self.workspace.runtime_metadata()))))
+            .child(hint("向第三方分享前请自行确认内容。", cx))
+    }
+
+    fn render_locked_actions(page: Page, cx: &App) -> Div {
+        let actions = page.locked_actions().iter().copied().fold(
+            div().flex().flex_wrap().gap_2(),
+            |group, action| group.child(Button::new(action).label(action)
+                .disabled(true).tooltip("未获独立授权，当前不可操作")),
+        );
+        panel(cx)
+            .child(section_title("受限操作"))
+            .child(hint("发行、权限或业务门禁未完成；当前操作全部禁用。", cx))
+            .child(actions)
+    }
+}
+
 impl Render for Desktop {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let page = self.workspace.page();
@@ -983,33 +1074,7 @@ impl Render for Desktop {
                     .child(hint("普通启动不可用；清空或离页后不显示旧结果，重新检测须重新启动专用会话。", cx)));
         }
         if page == Page::About {
-            let appearance = self.appearance;
-            let choices = ThemePreference::ALL.into_iter().fold(
-                div().flex().flex_wrap().gap_2(),
-                |group, choice| group.child(Button::new(choice.id())
-                    .icon(match choice {
-                        ThemePreference::System => IconName::LayoutDashboard,
-                        ThemePreference::Light => IconName::Sun,
-                        ThemePreference::Dark => IconName::Moon,
-                    })
-                    .label(choice.label())
-                    .selected(appearance == choice).toggled(appearance == choice)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.appearance = choice;
-                        apply_appearance(choice, window, cx);
-                        cx.notify();
-                    }))),
-            );
-            content = content.child(panel(cx)
-                .child(section_title("外观"))
-                .child(choices)
-                .child(Label::new(if cx.theme().is_dark() { "当前界面：深色" } else { "当前界面：浅色" }))
-                .child(hint("仅本次运行有效；退出后恢复跟随系统，不修改系统设置或写入配置。", cx)))
-                .child(panel(cx)
-                .child(section_title("Lanveriq Desktop"))
-                .child(Label::new("0.1.0 · 原生 GPUI 候选"))
-                .child(hint("Rust / GPUI Kit 0.11.0 · 离线 · 非发行版", cx))
-                .child(hint("发行许可及实机兼容性仍待审核。", cx)));
+            content = content.children(self.render_appearance_panels(cx));
         }
         if page == Page::Overview {
             let metrics = self.system_summary.metrics().into_iter().fold(
@@ -1118,41 +1183,10 @@ impl Render for Desktop {
                     .child(hint("离页或退出停止本次会话；等待最终回执。不将历史 ACK 或已激活身份显示为当前在线；再次开始需新的终端批准。", cx)));
         }
         if matches!(page, Page::Setup | Page::Diagnostics) {
-            content = content.child(panel(cx)
-                .child(section_title("图形环境预检"))
-                .child(Label::new(self.workspace.host_identity().label()))
-                .child(self.workspace.runtime_metadata().graphics().rows().into_iter().enumerate().fold(
-                    div().flex().flex_col().gap_2(), |group, (i, (key, value))| {
-                        group.child(div().id(format!("graphics-{i}")).flex().flex_wrap().items_center().justify_between().gap_3()
-                            .py_2().border_b_1().border_color(cx.theme().border)
-                            .child(Label::new(key))
-                            .child(Label::new(value).text_color(cx.theme().muted_foreground)))
-                    }))
-                .child(hint("仅会话声明及软件包元数据；KDE 不要求 COSMIC 组件。未验证 GPU、实际 ABI、显示连接或窗口启动。", cx)));
+            content = content.child(self.render_graphics_preflight(cx));
         }
         if page == Page::Configuration {
-            let current = self.workspace.idle_interval();
-            let choices = IdleInterval::ALL.into_iter().fold(
-                div().flex().flex_wrap().gap_2(),
-                |group, interval| group.child(
-                    Button::new(interval.id())
-                        .label(interval.label())
-                        .selected(current == interval).toggled(current == interval)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.workspace.select_idle_interval(interval);
-                            cx.notify();
-                        })),
-                ),
-            );
-            content = content.child(
-                panel(cx)
-                    .child(section_title("Agent 空闲运行周期（不授权启动）"))
-                    .child(choices)
-                    .child(Label::new("只读 TOML 草稿 · 可选择文本"))
-                    .child(div().p_3().border_1().border_color(cx.theme().border)
-                        .child(SelectableText::new("idle-config-preview", current.preview())))
-                    .child(Label::new("仅内存预览，不写入文件，不修改服务，离开此页即重置。")),
-            );
+            content = content.child(self.render_idle_preview(cx));
         }
         if page == Page::Setup {
             let selected = self.workspace.package_review();
@@ -1218,12 +1252,7 @@ impl Render for Desktop {
                 })));
         }
         if page == Page::Diagnostics {
-            content = content
-                .child(panel(cx).child(section_title("本机脱敏诊断 · 部分只读元数据"))
-                .child(Label::new("只读文本，未签名，非安装授权；不保存、不联网、不上传。"))
-                .child(div().p_3().border_1().border_color(cx.theme().border)
-                    .child(SelectableText::new("offline-diagnostic", runtime_diagnostic(self.workspace.host_identity(), self.workspace.runtime_metadata()))))
-                .child(hint("向第三方分享前请自行确认内容。", cx)));
+            content = content.child(self.render_diagnostics(cx));
         }
         if page == Page::About {
             if let Some(input) = self.ime_probe.as_ref() {
@@ -1235,15 +1264,7 @@ impl Render for Desktop {
             }
         }
         if !page.locked_actions().is_empty() {
-            let actions = page.locked_actions().iter().copied().fold(
-                div().flex().flex_wrap().gap_2(),
-                |group, action| group.child(Button::new(action).label(action)
-                    .disabled(true).tooltip("未获独立授权，当前不可操作")),
-            );
-            content = content.child(panel(cx)
-                .child(section_title("受限操作"))
-                .child(hint("发行、权限或业务门禁未完成；当前操作全部禁用。", cx))
-                .child(actions));
+            content = content.child(Self::render_locked_actions(page, cx));
         }
         div().size_full().flex().text_size(px(14.))
             .bg(cx.theme().background).text_color(cx.theme().foreground)
