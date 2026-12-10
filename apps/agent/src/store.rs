@@ -589,15 +589,15 @@ impl OutboxStore {
         if rows.len() != prepared.events.len() || parse_batch_rows(rows)? != prepared.events {
             return Err(StoreError::BatchConflict);
         }
-        for event in &prepared.events {
-            let deleted = sqlx::query("DELETE FROM outbox_events WHERE device_sequence=?")
-                .bind(event.sequence)
-                .execute(&mut *tx)
-                .await?
-                .rows_affected();
-            if deleted != 1 {
-                return Err(StoreError::BatchConflict);
-            }
+        // The exact ordered prefix was verified inside this same transaction.
+        // Delete only that prefix, and roll back if its cardinality changes.
+        let deleted = sqlx::query("DELETE FROM outbox_events WHERE device_sequence <= ?")
+            .bind(cutoff)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        if deleted != prepared.events.len() as u64 {
+            return Err(StoreError::BatchConflict);
         }
         sqlx::query("DELETE FROM upload_batches WHERE singleton=1")
             .execute(&mut *tx)
