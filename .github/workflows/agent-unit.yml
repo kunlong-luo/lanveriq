@@ -94,7 +94,7 @@ jobs:
               revision=d8df08870fc7c7697a39268a78b12d1c6d823756
             fi
             mkdir "$fixture/$variant"
-            git archive "$revision" apps/agent | tar -x -C "$fixture/$variant"
+            git -C "$GITHUB_WORKSPACE" archive "$revision" apps/agent | tar -x -C "$fixture/$variant"
             cargo +1.100.0 test --manifest-path "$fixture/$variant/apps/agent/Cargo.toml" --locked --release --lib --no-run --message-format=json > "$fixture/$variant.json"
             executable=$(python3 -c 'import json,sys; a=[x["executable"] for x in map(json.loads,open(sys.argv[1])) if x.get("reason")=="compiler-artifact" and x.get("profile",{}).get("test") and x.get("executable")]; assert len(a)==1; print(a[0])' "$fixture/$variant.json")
             install -m 0755 "$executable" "$fixture/$variant-test"
