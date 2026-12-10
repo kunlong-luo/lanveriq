@@ -601,6 +601,75 @@ async fn different_device_id_and_unbound_legacy_inventory_fail_closed() {
 }
 
 #[tokio::test]
+async fn joined_inventory_read_preserves_all_singleton_states_and_exact_wire() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = OutboxStore::open(&directory.path().join("joined.sqlite"))
+        .await
+        .unwrap();
+    let device = Uuid::now_v7();
+    // Neither row exists.
+    assert_eq!(store.verified_pending_inventory(device).await.unwrap(), None);
+    let first = staged(
+        store
+            .stage_inventory_snapshot(device, OBSERVED, raw())
+            .await
+            .unwrap(),
+    );
+    // Both rows: preserve the exact original JSON, identity and revision.
+    assert_eq!(
+        store.verified_pending_inventory(device).await.unwrap(),
+        Some(first.clone())
+    );
+    assert_eq!(
+        store
+            .stage_inventory_snapshot(device, OBSERVED, raw())
+            .await
+            .unwrap(),
+        InventoryStage::AlreadyPending(first.clone())
+    );
+    assert!(
+        store
+            .acknowledge_inventory_snapshot(device, first.snapshot_id, first.revision)
+            .await
+            .unwrap()
+    );
+    // Latest only: no pending upload, but device ownership survives ACK.
+    assert_eq!(store.verified_pending_inventory(device).await.unwrap(), None);
+    assert!(matches!(
+        store.verified_pending_inventory(Uuid::now_v7()).await,
+        Err(StoreError::InventoryConflict)
+    ));
+    assert_eq!(
+        store
+            .stage_inventory_snapshot(device, OBSERVED, raw())
+            .await
+            .unwrap(),
+        InventoryStage::Unchanged
+    );
+
+    // An isolated pre-V3 legacy pending row has no bound latest state.
+    // Both the read and the exact-ACK path must still fail closed.
+    let legacy = OutboxStore::open(&directory.path().join("orphan.sqlite"))
+        .await
+        .unwrap();
+    let id = Uuid::now_v7();
+    let revision = legacy
+        .stage_synthetic_inventory(id, &serde_json::json!({"synthetic":true}))
+        .await
+        .unwrap();
+    assert!(matches!(
+        legacy.verified_pending_inventory(device).await,
+        Err(StoreError::InventoryConflict)
+    ));
+    assert!(matches!(
+        legacy.acknowledge_inventory_snapshot(device, id, revision).await,
+        Err(StoreError::InventoryConflict)
+    ));
+    assert!(legacy.pending_inventory().await.unwrap().is_some());
+    assert_eq!(legacy.latest_inventory_revision().await.unwrap(), None);
+}
+
+#[tokio::test]
 async fn database_failure_rolls_back_pending_row_digest_and_revision_atomically() {
     let directory = tempfile::tempdir().unwrap();
     let store = OutboxStore::open(&directory.path().join("rollback.sqlite"))

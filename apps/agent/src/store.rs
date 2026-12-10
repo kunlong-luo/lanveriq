@@ -773,18 +773,7 @@ impl OutboxStore {
         if schedule_owner.is_some_and(|owner| owner != device_id.to_string()) {
             return Err(StoreError::InventoryConflict);
         }
-        let latest: Option<(String, String, i64, String)> = sqlx::query_as(
-            "SELECT device_id,snapshot_id,inventory_revision,semantic_digest \
-             FROM inventory_latest_state WHERE singleton=1",
-        )
-        .fetch_optional(&mut *tx)
-        .await?;
-        let pending: Option<(String, i64, String, String)> = sqlx::query_as(
-            "SELECT snapshot_id,inventory_revision,body_json,content_digest \
-             FROM inventory_pending WHERE singleton=1",
-        )
-        .fetch_optional(&mut *tx)
-        .await?;
+        let (latest, pending) = read_inventory_rows(&mut tx).await?;
 
         if let Some((ref owner, ref previous_id, last_revision, ref digest)) = latest {
             if owner != &device_id.to_string() {
@@ -794,7 +783,7 @@ impl OutboxStore {
                 Some((id, revision, json, stored_digest)) => Some(verify_typed_pending(
                     device_id,
                     (previous_id, last_revision, digest),
-                    (&id, revision, &json, &stored_digest),
+                    (&id, revision, json, &stored_digest),
                 )?),
                 None => None,
             };
@@ -1822,6 +1811,48 @@ fn parse_inventory_schedule_checkpoint(
 
 /// SHA-256 detects accidental corruption; it is not a cryptographic MAC.
 /// OS SQLite file custody and server-authenticated transport remain separate.
+type LatestInventoryRow = (String, String, i64, String);
+type PendingInventoryRow = (String, i64, String, String);
+type InventoryRows = (Option<LatestInventoryRow>, Option<PendingInventoryRow>);
+
+// Fetch both singleton rows in one SQLite statement in the caller's existing
+// transaction. The constant anchor keeps an orphan pending row observable;
+// an inner join (or a latest-only left join) would hide that invalid state.
+async fn read_inventory_rows(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+) -> Result<InventoryRows, StoreError> {
+    let row = sqlx::query(
+        "SELECT l.singleton,l.device_id,l.snapshot_id,l.inventory_revision,l.semantic_digest, \
+                p.singleton,p.snapshot_id,p.inventory_revision,p.body_json,p.content_digest \
+         FROM (SELECT 1 AS singleton) AS anchor \
+         LEFT JOIN inventory_latest_state AS l ON l.singleton=anchor.singleton \
+         LEFT JOIN inventory_pending AS p ON p.singleton=anchor.singleton",
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    let latest = if row.try_get::<Option<i64>, _>(0)?.is_some() {
+        Some((
+            row.try_get(1)?,
+            row.try_get(2)?,
+            row.try_get(3)?,
+            row.try_get(4)?,
+        ))
+    } else {
+        None
+    };
+    let pending = if row.try_get::<Option<i64>, _>(5)?.is_some() {
+        Some((
+            row.try_get(6)?,
+            row.try_get(7)?,
+            row.try_get(8)?,
+            row.try_get(9)?,
+        ))
+    } else {
+        None
+    };
+    Ok((latest, pending))
+}
+
 async fn load_verified_pending(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     device_id: Uuid,
@@ -1829,18 +1860,7 @@ async fn load_verified_pending(
     if device_id.is_nil() {
         return Err(StoreError::InventoryConflict);
     }
-    let latest: Option<(String, String, i64, String)> = sqlx::query_as(
-        "SELECT device_id,snapshot_id,inventory_revision,semantic_digest \
-         FROM inventory_latest_state WHERE singleton=1",
-    )
-    .fetch_optional(&mut **tx)
-    .await?;
-    let pending: Option<(String, i64, String, String)> = sqlx::query_as(
-        "SELECT snapshot_id,inventory_revision,body_json,content_digest \
-         FROM inventory_pending WHERE singleton=1",
-    )
-    .fetch_optional(&mut **tx)
-    .await?;
+    let (latest, pending) = read_inventory_rows(tx).await?;
     match (latest, pending) {
         (None, None) => Ok(None),
         (None, Some(_)) => Err(StoreError::InventoryConflict),
@@ -1854,7 +1874,7 @@ async fn load_verified_pending(
         ) => Ok(Some(verify_typed_pending(
             device_id,
             (&id, revision, &semantic_digest),
-            (&pending_id, pending_rev, &body, &digest),
+            (&pending_id, pending_rev, body, &digest),
         )?)),
     }
 }
@@ -1862,7 +1882,7 @@ async fn load_verified_pending(
 fn verify_typed_pending(
     device_id: Uuid,
     latest: (&str, i64, &str),
-    queued: (&str, i64, &str, &str),
+    queued: (&str, i64, String, &str),
 ) -> Result<PendingInventory, StoreError> {
     let (last_id, last_revision, semantic_digest) = latest;
     let (id, revision, body_json, stored_digest) = queued;
@@ -1877,7 +1897,7 @@ fn verify_typed_pending(
         return Err(StoreError::InventoryConflict);
     }
     let parsed: InventorySnapshot =
-        serde_json::from_str(body_json).map_err(|_| StoreError::InventoryConflict)?;
+        serde_json::from_str(&body_json).map_err(|_| StoreError::InventoryConflict)?;
     if parsed.schema_version != 1
         || parsed.device_id != device_id
         || parsed.snapshot_id.to_string() != id
@@ -1919,7 +1939,7 @@ fn verify_typed_pending(
     Ok(PendingInventory {
         snapshot_id: parsed.snapshot_id,
         revision,
-        body_json: body_json.to_owned(),
+        body_json,
     })
 }
 
