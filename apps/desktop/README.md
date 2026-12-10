@@ -20,7 +20,7 @@ A separate CI step launches the exact optimized GUI in a private Weston composit
 
 ## Render responsibility maintenance (2026-12-10)
 
-The existing `src/main.rs` keeps the single `Desktop` entity and shared navigation/cleanup. Five private page-local render methods separate appearance, idle TOML preview, graphics preflight, diagnostics and disabled actions from the shared `Render` orchestration. The existing sibling order, element IDs, labels, handlers, state, permission checks and async lifetimes remain; no additional wrapper entity, runtime configuration, dependency or source file. This is a maintainability candidate, not a measured RSS or rendering improvement. Existing native smoke, keyboard/theme/configuration/diagnostics and read-only boundary checks remain mandatory; CI pending.
+The existing `src/main.rs` keeps the single `Desktop` entity and shared navigation/cleanup. Five private page-local render methods separate appearance, idle TOML preview, graphics preflight, diagnostics and disabled actions from the shared `Render` orchestration. The existing sibling order, element IDs, labels, handlers, state, permission checks and async lifetimes remain; no additional wrapper entity, runtime configuration, dependency or source file. This is a maintainability candidate, not a measured RSS or rendering improvement. Existing native smoke, keyboard/theme/configuration/diagnostics and read-only boundary checks remain mandatory; 980c5d37 final 13/13 CI SUCCESS, including native #48446585968 and Batch A #48446585798.
 
 ## Developer toolchain (not an installer)
 

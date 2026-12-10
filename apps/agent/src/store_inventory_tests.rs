@@ -608,7 +608,10 @@ async fn joined_inventory_read_preserves_all_singleton_states_and_exact_wire() {
         .unwrap();
     let device = Uuid::now_v7();
     // Neither row exists.
-    assert_eq!(store.verified_pending_inventory(device).await.unwrap(), None);
+    assert_eq!(
+        store.verified_pending_inventory(device).await.unwrap(),
+        None
+    );
     let first = staged(
         store
             .stage_inventory_snapshot(device, OBSERVED, raw())
@@ -634,7 +637,10 @@ async fn joined_inventory_read_preserves_all_singleton_states_and_exact_wire() {
             .unwrap()
     );
     // Latest only: no pending upload, but device ownership survives ACK.
-    assert_eq!(store.verified_pending_inventory(device).await.unwrap(), None);
+    assert_eq!(
+        store.verified_pending_inventory(device).await.unwrap(),
+        None
+    );
     assert!(matches!(
         store.verified_pending_inventory(Uuid::now_v7()).await,
         Err(StoreError::InventoryConflict)
@@ -662,7 +668,9 @@ async fn joined_inventory_read_preserves_all_singleton_states_and_exact_wire() {
         Err(StoreError::InventoryConflict)
     ));
     assert!(matches!(
-        legacy.acknowledge_inventory_snapshot(device, id, revision).await,
+        legacy
+            .acknowledge_inventory_snapshot(device, id, revision)
+            .await,
         Err(StoreError::InventoryConflict)
     ));
     assert!(legacy.pending_inventory().await.unwrap().is_some());
