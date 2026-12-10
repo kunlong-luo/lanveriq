@@ -21,6 +21,10 @@
 
 这**不是**真实 Pop!_OS 设备、生产 CA、可信 FIDO 来源、正式管理员 WebAuthn MFA、独立 WORM、员工设备/数据授权，也不等于正式生产 Web 登录或业务端点已开放。系统安全开关默认关闭，未获授权时拒绝。
 
+## 维护性查询优化（2026-12-10）
+
+现有 AdminManagementService.changeRole 在原用户行锁查询同时读取目标 disabled_at IS NULL，去掉授予路径单独的 enabled 查询；保留 actor/target 稳定锁序、组锁、实时 Owner/session epoch 复核、目标成员及开发 lineage 检查、权限拒绝与原子审计。撤销禁用成员权限仍按原限制执行。合成 PG18 既有集成套件新增 9/7 条服务级 SQL 预算（授予/幂等，候选待测）和实际用户锁等待时禁用目标负测，原 Owner 轮换负测复用同一测试协调代码；两新用例为现有 JUnit gate 必选。不改迁移、索引、HTTP、授权范围或生产配置，不声明延迟收益。
+
 ## 开发者使用
 
 要求 JDK 25。**只在开发机/CI 中**运行：

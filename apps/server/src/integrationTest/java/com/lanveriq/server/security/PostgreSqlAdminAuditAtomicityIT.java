@@ -480,34 +480,63 @@ class PostgreSqlAdminAuditAtomicityIT {
         var owner = firstOwner();
         UUID target = insertSyntheticUser();
         assign(target, owner.groupId(), "security_auditor");
+        denyRoleGrantAfterUserLockWait(owner.userId(), owner.groupId(), target,
+                owner.userId(), () -> assertEquals(1, manager.createNativeQuery("""
+                        UPDATE users SET session_version=session_version+1 WHERE id=:actor
+                        """).setParameter("actor", owner.userId()).executeUpdate()));
+        assertEquals(1L, sessionVersion(owner.userId()));
+        assertEquals(0L, auditCount("admin.role.it_operator.grant"));
+        authenticate(owner.userId(), 1);
+        assertEquals(List.of("security_auditor"), management.members(owner.groupId(), null, 50)
+                .items().stream().filter(member -> member.id().equals(target))
+                .findFirst().orElseThrow().roles());
+    }
+
+    @Test
+    void managementRoleGrantDeniesTargetDisabledDuringActualUserLockWait() throws Exception {
+        var owner = firstOwner();
+        UUID target = insertSyntheticUser();
+        assign(target, owner.groupId(), "security_auditor");
+        denyRoleGrantAfterUserLockWait(owner.userId(), owner.groupId(), target,
+                target, () -> assertEquals(1, manager.createNativeQuery("""
+                        UPDATE users SET disabled_at=clock_timestamp() WHERE id=:target
+                        """).setParameter("target", target).executeUpdate()));
+        assertEquals(0L, auditCount("admin.role.it_operator.grant"));
+        authenticate(owner.userId(), 0);
+        var member = management.members(owner.groupId(), null, 50).items().stream()
+                .filter(row -> row.id().equals(target)).findFirst().orElseThrow();
+        assertTrue(!member.enabled());
+        assertEquals(List.of("security_auditor"), member.roles());
+    }
+
+    private void denyRoleGrantAfterUserLockWait(UUID actor, UUID group, UUID target,
+            UUID lockedUser, Runnable changeUnderLock) throws Exception {
         var locked = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var workerStarted = new CountDownLatch(1);
         try (var pool = Executors.newFixedThreadPool(2)) {
             var holder = pool.submit(() -> inTransaction(() -> {
                 manager.createNativeQuery("""
-                        SELECT id FROM users WHERE id=:actor FOR UPDATE
-                        """).setParameter("actor", owner.userId()).getSingleResult();
+                        SELECT id FROM users WHERE id=:lockedUser FOR UPDATE
+                        """).setParameter("lockedUser", lockedUser).getSingleResult();
                 locked.countDown();
                 try {
                     if (!release.await(25, TimeUnit.SECONDS))
-                        throw new IllegalStateException("Synthetic owner lock timed out");
+                        throw new IllegalStateException("Synthetic user lock timed out");
                 } catch (InterruptedException error) {
                     Thread.currentThread().interrupt();
                     throw new IllegalStateException(error);
                 }
-                assertEquals(1, manager.createNativeQuery("""
-                        UPDATE users SET session_version=session_version+1 WHERE id=:actor
-                        """).setParameter("actor", owner.userId()).executeUpdate());
+                changeUnderLock.run();
             }));
             try {
                 assertTrue(locked.await(15, TimeUnit.SECONDS));
                 var worker = pool.submit(() -> {
-                    authenticate(owner.userId(), 0);
+                    authenticate(actor, 0);
                     try {
                         workerStarted.countDown();
                         return assertThrows(AccessDeniedException.class, () ->
-                                management.changeRole(owner.groupId(), target, "it_operator", true));
+                                management.changeRole(group, target, "it_operator", true));
                     } finally {
                         SecurityContextHolder.clearContext();
                     }
@@ -536,9 +565,44 @@ class PostgreSqlAdminAuditAtomicityIT {
                 release.countDown();
             }
         }
-        assertEquals(1L, sessionVersion(owner.userId()));
-        assertEquals(0L, auditCount("admin.role.it_operator.grant"));
-        authenticate(owner.userId(), 1);
+    }
+
+    @Test
+    void managementRoleGrantUsesLockedTargetStateAndBoundedStatements() {
+        var owner = firstOwner();
+        UUID target = insertSyntheticUser();
+        assign(target, owner.groupId(), "security_auditor");
+        authenticate(owner.userId(), 0);
+        var statistics = manager.getEntityManagerFactory()
+                .unwrap(org.hibernate.SessionFactory.class).getStatistics();
+        boolean wasEnabled = statistics.isStatisticsEnabled();
+        try {
+            statistics.setStatisticsEnabled(true);
+            long before = statistics.getPrepareStatementCount();
+            management.changeRole(owner.groupId(), target, "it_operator", true);
+            long grantStatements = statistics.getPrepareStatementCount() - before;
+            assertEquals(9L, grantStatements, "scope, membership, user/group locks, recheck, lineage, roles, write, audit");
+            before = statistics.getPrepareStatementCount();
+            management.changeRole(owner.groupId(), target, "it_operator", true);
+            long idempotentStatements = statistics.getPrepareStatementCount() - before;
+            assertEquals(7L, idempotentStatements);
+            System.out.printf(java.util.Locale.ROOT,
+                    "PF07_ROLE_GRANT_QUERY_BUDGET grant=%d idempotent=%d%n",
+                    grantStatements, idempotentStatements);
+        } finally {
+            statistics.setStatisticsEnabled(wasEnabled);
+        }
+        assertEquals(1L, auditCount("admin.role.it_operator.grant"));
+        inTransaction(() -> assertEquals(1, manager.createNativeQuery("""
+                UPDATE users SET disabled_at=clock_timestamp() WHERE id=:target
+                """).setParameter("target", target).executeUpdate()));
+        // A disabled target cannot acquire a role, even if it already has it.
+        assertThrows(AccessDeniedException.class,
+                () -> management.changeRole(owner.groupId(), target, "it_operator", true));
+        assertEquals(1L, auditCount("admin.role.it_operator.grant"));
+        // Existing restricted revocation is still allowed for a disabled user.
+        management.changeRole(owner.groupId(), target, "it_operator", false);
+        assertEquals(1L, auditCount("admin.role.it_operator.revoke"));
         assertEquals(List.of("security_auditor"), management.members(owner.groupId(), null, 50)
                 .items().stream().filter(member -> member.id().equals(target))
                 .findFirst().orElseThrow().roles());

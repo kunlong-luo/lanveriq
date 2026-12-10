@@ -355,6 +355,8 @@ class PostgresEvidenceGateTest(unittest.TestCase):
             "wrongGroupAndDisabledIssuerCannotChangeSessionVersionOrAudit",
             "successfulSessionRevocationCommitsExactlyOneAuditPerIncrement",
             "revokedOwnerGrantDuringTargetLockWaitDeniesWithoutSessionMutation",
+            "managementRoleGrantDeniesTargetDisabledDuringActualUserLockWait",
+            "managementRoleGrantUsesLockedTargetStateAndBoundedStatements",
         )
         for method in required:
             with self.subTest(method=method), tempfile.TemporaryDirectory() as tmp:

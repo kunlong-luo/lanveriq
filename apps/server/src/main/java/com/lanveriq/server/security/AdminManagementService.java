@@ -125,12 +125,17 @@ public class AdminManagementService {
                 .getSingleResult())) throw denied();
         // Same stable user ordering as session rotation; group follows users
         // as in PF-01. FK key-share conflicts with these parent locks.
-        var locked = manager.createNativeQuery("""
-                SELECT id FROM users WHERE id IN (:actor,:target)
+        List<?> locked = manager.createNativeQuery("""
+                SELECT id,disabled_at IS NULL FROM users WHERE id IN (:actor,:target)
                 ORDER BY id FOR UPDATE
                 """).setParameter("actor", actor.userId()).setParameter("target", target)
                 .getResultList();
         if (locked.size() != 2) throw denied();
+        // The target row remains write-locked until transaction end. Its
+        // enabled state comes from the same lock-acquiring statement, including
+        // any committed disabling update that completed while we waited.
+        boolean targetEnabled = locked.stream().map(row -> (Object[]) row)
+                .anyMatch(row -> target.equals(row[0]) && Boolean.TRUE.equals(row[1]));
         lockGroup(group, true);
         requireLockedOwner(actor, group);
         requireOrdinaryGroup(group);
@@ -141,9 +146,7 @@ public class AdminManagementService {
                 """).setParameter("target", target).setParameter("group", group).getResultList();
         // No onboarding, ownership modification or cross-group user discovery.
         if (roles.isEmpty() || roles.contains("owner_security_admin")) throw denied();
-        if (grant && !Boolean.TRUE.equals(manager.createNativeQuery("""
-                SELECT disabled_at IS NULL FROM users WHERE id=:target
-                """).setParameter("target", target).getSingleResult())) throw denied();
+        if (grant && !targetEnabled) throw denied();
         if (roles.contains(role) == grant) return;
         // Last membership removal is a distinct provisioning operation; do
         // not strand a user or silently authorize a later cross-group add.
