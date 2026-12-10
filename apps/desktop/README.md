@@ -20,7 +20,7 @@ A separate CI step launches the exact optimized GUI in a private Weston composit
 
 ## Developer toolchain (not an installer)
 
-The project-local [rust-toolchain.toml](rust-toolchain.toml) selects Rust 1.100.0, minimal profile, rustfmt and Clippy, matching the Agent toolchain. The existing nonrelease CI explicitly installs and checks that toolchain. Cargo.lock and its SHA-256 remain authoritative; publish=false, native package identity and dependency features are unchanged. With approved development prerequisites already installed, from this directory use:
+The project-local [rust-toolchain.toml](rust-toolchain.toml) selects Rust 1.100.0, minimal profile, rustfmt and Clippy, matching the Agent toolchain. Configuration governance (2026-12-10): retain the independent Cargo manifests/locks (including broker review targets), existing in-memory preferences, and the Agent v1 draft contract; no new runtime configuration file or persistent settings. Desktop-only toolchain changes now also trigger the existing Agent equality check. Agent's example TOML is tested against the real parser and the shared default preview fixture; fixed endpoint/transport rules are not generalized into user-editable trust settings. The existing nonrelease CI explicitly installs and checks that toolchain. Cargo.lock and its SHA-256 remain authoritative; publish=false, native package identity and dependency features are unchanged. With approved development prerequisites already installed, from this directory use:
 
 ```bash
 rustc --version

@@ -74,7 +74,7 @@ impl AgentConfig {
 mod tests {
     use super::*;
 
-    const SYNTHETIC: &str = "schema_version = 1\n[runtime]\ncycle_seconds = 30\n";
+    const SYNTHETIC: &str = include_str!("../config/agent.example.toml");
 
     #[test]
     fn strict_opt_in_config_loads_without_hidden_collection_defaults() {
@@ -93,6 +93,10 @@ mod tests {
         let previews: Vec<_> = fixture.split("---\n").collect();
         let expected = [15, 30, 60, 120, 300];
         assert_eq!(previews.len(), expected.len());
+        assert_eq!(
+            AgentConfig::parse(SYNTHETIC).unwrap(),
+            AgentConfig::parse(previews[1]).unwrap()
+        );
         for (source, seconds) in previews.into_iter().zip(expected) {
             for line_ending in ["\n", "\r\n"] {
                 let parsed = AgentConfig::parse(&source.replace('\n', line_ending)).unwrap();

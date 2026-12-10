@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import ts from 'typescript-ast';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { verifyRuntimeIsolation, verifyTypeScriptCoverage } from './verify-runtime-isolation.mjs';
@@ -227,3 +228,31 @@ test('real canonical Next.js typecheck covers source roots', () => {
   assert.ok(result.checkedSources > 0);
 });
 
+test('generated contract inherits shared compiler policy without mixing source roots', t => {
+  const {root, write} = typecheckFixture(t);
+  const project = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  for (const name of ['tsconfig.json', 'tsconfig.contract.json', 'contract-check/tsconfig.generated.json']) {
+    write(name, readFileSync(join(project, name), 'utf8'));
+  }
+  const configPath = join(root, 'contract-check/tsconfig.generated.json');
+  const raw = ts.readConfigFile(configPath, ts.sys.readFile);
+  assert.equal(raw.error, undefined);
+  assert.equal(raw.config.extends, '../tsconfig.json');
+  const parsed = ts.parseJsonConfigFileContent(raw.config, ts.sys, dirname(configPath), {}, configPath);
+  assert.deepEqual(parsed.errors, []);
+  assert.deepEqual(parsed.fileNames.map(file => resolve(file)), [join(root, '.generated-contract/client.ts')]);
+  const options = parsed.options;
+  assert.equal(options.strict, true);
+  assert.equal(options.noEmit, true);
+  assert.equal(options.isolatedModules, true);
+  assert.equal(options.target, ts.ScriptTarget.ES2023);
+  assert.equal(options.moduleResolution, ts.ModuleResolutionKind.Bundler);
+  assert.equal(options.skipLibCheck, false);
+  assert.equal(options.incremental, false);
+  assert.deepEqual(options.types, ['react']);
+  assert.deepEqual(options.paths, {});
+  assert.deepEqual(options.plugins, []);
+  assert.deepEqual(options.lib, ['lib.es2023.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts']);
+  assert.ok(!Object.hasOwn(raw.config.compilerOptions, 'strict'));
+  assert.ok(!Object.hasOwn(raw.config.compilerOptions, 'target'));
+});

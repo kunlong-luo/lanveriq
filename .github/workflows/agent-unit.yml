@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'apps/agent/**'
+      - 'apps/desktop/rust-toolchain.toml'
       - 'apps/desktop/src/runtime_metadata.rs'
       - 'apps/desktop/src/host_identity.rs'
       - 'apps/desktop/src/enrollment_recovery.rs'
@@ -18,6 +19,7 @@ on:
   pull_request:
     paths:
       - 'apps/agent/**'
+      - 'apps/desktop/rust-toolchain.toml'
       - 'apps/desktop/src/runtime_metadata.rs'
       - 'apps/desktop/src/host_identity.rs'
       - 'apps/desktop/src/enrollment_recovery.rs'

@@ -20,7 +20,7 @@
 
 ## API 契约检查（仅开发与 CI）
 
-后端真实 Springdoc 契约由 `cd apps/server && ./gradlew test` 生成。在 `apps/web` 下执行 `pnpm install --frozen-lockfile`、`pnpm api:verify`（或分别 `pnpm api:generate`、`pnpm api:typecheck`）。Orval 8.44.0 为开发依赖，[配置](contract-check/orval.config.mjs)只读取同仓真实生成 JSON；输出 `.generated-contract/` 已忽略且不挂载到生产路由。严格 generated-only TypeScript 检查保留 skipLibCheck=false，再使用现行 Next.js 依赖和 tsconfig.contract.json 检查跨应用类型；保留 Fetch/TanStack Query、认证 mutation、两个分页 header marker 和敏感字段拒绝。依赖安装构建脚本仅允许现行审查的 esbuild；单一 Web 锁文件。现有 [契约 CI](../../.github/workflows/server-contract-milestone.yml) 负责 Java 与 Web 跨应用验收，产物仅 CI 归档，不发布。原独立后端 Node 工程已退休，真实业务请求实现不改。
+后端真实 Springdoc 契约由 `cd apps/server && ./gradlew test` 生成。在 `apps/web` 下执行 `pnpm install --frozen-lockfile`、`pnpm api:verify`（或分别 `pnpm api:generate`、`pnpm api:typecheck`）。Orval 8.44.0 为开发依赖，[配置](contract-check/orval.config.mjs)只读取同仓真实生成 JSON；输出 `.generated-contract/` 已忽略且不挂载到生产路由。严格 generated-only TypeScript 检查继承唯一 tsconfig.json 的 target/module/strict/noEmit/isolatedModules，明确关闭 skipLibCheck、incremental、业务 alias/Next plugin，仅包含 .generated-contract；再用 tsconfig.contract.json 检查跨应用类型；保留 Fetch/TanStack Query、认证 mutation、两个分页 header marker 和敏感字段拒绝。依赖安装构建脚本仅允许现行审查的 esbuild；单一 Web 锁文件。现有 [契约 CI](../../.github/workflows/server-contract-milestone.yml) 负责 Java 与 Web 跨应用验收，产物仅 CI 归档，不发布。原独立后端 Node 工程已退休，真实业务请求实现不改。
 
 ## 开发者本地预览（不是终端安装）
 
@@ -55,6 +55,6 @@ pnpm dev:preview
 **生产 Web 登录/设备管理 OPEN；v0.1 NOT RELEASE READY。**
 
 
-TypeScript 工程约束：唯一 `tsconfig.json` 包含 `next.config.ts`、所有 `src/**/*.ts`/`tsx`（包括 owner-only 和测试）、Next 生成声明；普通构建不纳入 Orval 生成根，独立契约检查保留。现有 `test_runtime_isolation.mjs` 使用锁定 TypeScript AST 解析器核对实际解析的 root 文件和严格选项，CI 在 typegen/build 后再次核对；实际编译仍由 `pnpm typecheck` 和 Next build 执行。不另建 Vite/Pages TypeScript 配置、不以 exclude 隐藏受保护源码类型错误，不改变运行时隔离。生成物仍不提交。
+TypeScript 工程约束：唯一 `tsconfig.json` 包含 `next.config.ts`、所有 `src/**/*.ts`/`tsx`（包括 owner-only 和测试）、Next 生成声明；普通构建不纳入 Orval 生成根，独立契约检查保留。现有 `test_runtime_isolation.mjs` 使用锁定 TypeScript AST 解析器核对实际解析的 root 文件和严格选项，CI 在 typegen/build 后再次核对；实际编译仍由 `pnpm typecheck` 和 Next build 执行。不另建 Vite/Pages TypeScript 配置、不以 exclude 隐藏受保护源码类型错误，不改变运行时隔离。生成物仍不提交。2026-12-10 配置治理：保留两类独立契约检查，不合并检查范围；现有 runtime isolation 测试解析实际 generated-only 继承与根文件，契约 CI 对主 tsconfig 和 .node-version 变化触发，并核对实际 Node/pnpm 与仓库版本。保留兼容 dev 命令与固定 loopback Caddy/Next 路由，安全参数由现有启动器提供，不新增 .env 或配置文件。
 
 **契约治理补充：** `pnpm api:generate` 先复用 Server Python OpenAPI 校验，再调用唯一 Orval；拒绝外部 `$ref`/`$dynamicRef` 和含匿名/其他认证替代项的受保护操作。契约 CI 删除固定的旧生成 JSON（仅 disposable CI 工作区）、禁用任务输出缓存并重新执行真实 Springdoc 生成，保留严格 generated-only 与跨应用两层实际编译。DTO 必需/可选断言集中在 typecheck.ts，generated-client.ts 复用并额外检查实际 login/logout mutation、directory/session query hook 类型；不调用 hook、不替换运行时请求。生成物只允许忽略及短期归档，不引入生成缓存、独立 Node 工程或真实服务连接。

@@ -1,24 +1,26 @@
 {
+  "extends": "../tsconfig.json",
   "compilerOptions": {
-    "target": "ES2023",
-    "module": "ESNext",
-    "moduleResolution": "Bundler",
     "lib": [
       "ES2023",
       "DOM",
       "DOM.Iterable"
     ],
-    "strict": true,
-    "noEmit": true,
     "skipLibCheck": false,
-    "isolatedModules": true,
-    "jsx": "react-jsx",
+    "incremental": false,
     "types": [
       "react"
     ],
-    "allowSyntheticDefaultImports": true
+    "allowSyntheticDefaultImports": true,
+    "resolveJsonModule": false,
+    "paths": {},
+    "plugins": []
   },
   "include": [
     "../.generated-contract/**/*.ts"
+  ],
+  "exclude": [
+    "../node_modules",
+    "../.next"
   ]
 }
