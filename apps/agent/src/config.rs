@@ -1,5 +1,6 @@
 use serde::Deserialize;
 use std::fs;
+use std::io::{self, Read};
 use std::path::Path;
 use thiserror::Error;
 
@@ -48,11 +49,33 @@ impl AgentConfig {
         if metadata.len() > MAX_CONFIG_BYTES {
             return Err(ConfigError::TooLarge);
         }
-        let source = fs::read_to_string(path).map_err(ConfigError::Read)?;
+        // Also check the opened file, not only the earlier path metadata.
+        let file = fs::File::open(path).map_err(ConfigError::Read)?;
+        let opened = file.metadata().map_err(ConfigError::Read)?;
+        if !opened.is_file() {
+            return Err(ConfigError::InvalidPolicy);
+        }
+        if opened.len() > MAX_CONFIG_BYTES {
+            return Err(ConfigError::TooLarge);
+        }
+        Self::read_bounded(file)
+    }
+
+    fn read_bounded(reader: impl Read) -> Result<Self, ConfigError> {
+        // A regular file may grow after either metadata check. Read at most
+        // one byte beyond the limit to distinguish a full valid file from
+        // a truncated oversized file, and never parse a truncated prefix.
+        let mut source = Vec::new();
+        reader
+            .take(MAX_CONFIG_BYTES + 1)
+            .read_to_end(&mut source)
+            .map_err(ConfigError::Read)?;
         if source.len() as u64 > MAX_CONFIG_BYTES {
             return Err(ConfigError::TooLarge);
         }
-        Self::parse(&source)
+        let text = std::str::from_utf8(&source)
+            .map_err(|_| ConfigError::Read(io::Error::from(io::ErrorKind::InvalidData)))?;
+        Self::parse(text)
     }
 
     pub fn parse(text: &str) -> Result<Self, ConfigError> {
@@ -162,6 +185,48 @@ mod tests {
         let file = dir.path().join("agent.toml");
         fs::write(&file, SYNTHETIC).unwrap();
         assert_eq!(AgentConfig::load(&file).unwrap().runtime.cycle_seconds, 30);
+    }
+
+    #[test]
+    fn bounded_read_refuses_unbounded_input_and_accepts_exact_limit() {
+        // Infinite synthetic source: no filesystem race or timing dependency.
+        assert!(matches!(
+            AgentConfig::read_bounded(io::repeat(b'x')),
+            Err(ConfigError::TooLarge)
+        ));
+
+        let mut exact = SYNTHETIC.as_bytes().to_vec();
+        exact.resize(MAX_CONFIG_BYTES as usize, b' ');
+        assert_eq!(
+            AgentConfig::read_bounded(exact.as_slice()).unwrap(),
+            AgentConfig::parse(SYNTHETIC).unwrap()
+        );
+        // A valid prefix must not be accepted after hitting the byte limit.
+        exact.push(b' ');
+        assert!(matches!(
+            AgentConfig::read_bounded(exact.as_slice()),
+            Err(ConfigError::TooLarge)
+        ));
+    }
+
+    #[test]
+    fn load_rejects_oversized_files_directories_and_invalid_utf8() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(matches!(
+            AgentConfig::load(dir.path()),
+            Err(ConfigError::InvalidPolicy)
+        ));
+        let file = dir.path().join("agent.toml");
+        fs::write(&file, vec![b' '; MAX_CONFIG_BYTES as usize + 1]).unwrap();
+        assert!(matches!(
+            AgentConfig::load(&file),
+            Err(ConfigError::TooLarge)
+        ));
+        fs::write(&file, [0xff_u8]).unwrap();
+        assert!(matches!(
+            AgentConfig::load(&file),
+            Err(ConfigError::Read(error)) if error.kind() == io::ErrorKind::InvalidData
+        ));
     }
 
     #[test]
