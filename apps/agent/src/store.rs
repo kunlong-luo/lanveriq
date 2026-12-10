@@ -2106,7 +2106,10 @@ mod tests {
             }
             report(round, "append_early", &mut early);
             report(round, "append_late", &mut late);
-            assert_eq!(store.synthetic_queue_status().await.unwrap().event_count, 1024);
+            assert_eq!(
+                store.synthetic_queue_status().await.unwrap().event_count,
+                1024
+            );
             let wal = path.with_extension("sqlite-wal");
             println!(
                 "PF07_OUTBOX round={round} db_bytes={} wal_bytes={}",
