@@ -689,6 +689,25 @@ class SyntheticChromiumGateTest(unittest.TestCase):
                          "pf05_replay_no_mutation", "pf05_replay_no_hint_or_external_origin"):
             self.assertIn(required, browser)
         self.assertNotIn("ignore_https_errors=True", browser)
+        # The bounded benchmark stays inside the same guarded early-commit
+        # function, after the original replay negative and browser shutdown.
+        tree = ast.parse(browser)
+        commit = next(node for node in tree.body if isinstance(node, ast.FunctionDef)
+                      and node.name == "verify_pf05_committed_heartbeat")
+        body = ast.get_source_segment(browser, commit)
+        self.assertLess(body.index("pf05_commit_hosted_scope"), body.index("def measure_heartbeat_http"))
+        self.assertLess(body.index("pf05_replay_no_hint_or_external_origin"),
+                        body.index("    measure_heartbeat_http()"))
+        for required in ("ThreadPoolExecutor(max_workers=callers)",
+                         "for round_no in range(1,4)",
+                         "for callers in ((1,4) if round_no%2 else (4,1))",
+                         "range(32)", "range(4)", "post_wire(encoded)",
+                         "ack[\"request_id\"]==rid", "durable==len(ids)",
+                         'after["count"]==start_receipt["count"]+len(ids)',
+                         "pf07_heartbeat_http_exact_durable_receipts"):
+            self.assertIn(required, body)
+        self.assertNotIn("--retry", body)
+        self.assertNotIn("--insecure", body)
 
     def test_browser_assertions_import_without_playwright_or_network(self):
         spec = importlib.util.spec_from_file_location("synthetic_browser_gate", BROWSER)

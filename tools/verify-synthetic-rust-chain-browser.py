@@ -13,6 +13,8 @@ import time
 import uuid
 from pathlib import Path
 from datetime import datetime, timezone
+from concurrent.futures import ThreadPoolExecutor
+import math
 
 from playwright.sync_api import sync_playwright
 
@@ -529,6 +531,9 @@ def verify_pf05_committed_heartbeat(root_arg):
             body = dict(payload, request_id=request_id,
                         sent_at=datetime.now(timezone.utc).isoformat().replace("+00:00","Z"))
             wire = json.dumps(body, separators=(",",":"))
+        return post_wire(wire)
+
+    def post_wire(body):
         response = subprocess.run(
             ["curl","--disable","--silent","--show-error","--noproxy","*","--http2",
              "--tlsv1.3","--tls-max","1.3","--max-time","12","--cacert",str(ca),
@@ -536,11 +541,83 @@ def verify_pf05_committed_heartbeat(root_arg):
              "--cert",str(cert),"--key",str(key),"-H","Content-Type: application/json",
              "--data-binary","@-","--write-out","\n%{http_code}",
              f"https://agent.lanveriq.internal/api/v1/devices/{DEVICE}/heartbeats"],
-            input=wire,text=True,capture_output=True,timeout=15,check=False)
+            input=body,text=True,capture_output=True,timeout=15,check=False)
         require(response.returncode == 0, "pf05_commit_real_mtls")
         content, sep, status = response.stdout.rpartition("\n")
         require(bool(sep) and status in ("200","409"), "pf05_commit_http_status")
         return status, content
+
+    def measure_heartbeat_http():
+        # Same disposable registered device and fixed payload. No new trust,
+        # no direct SQL business write, no retry on ambiguous transport.
+        # A fresh curl process/connection per request is intentionally part
+        # of the latency sample; this is not a pooled Agent benchmark.
+        print("PF07_HEARTBEAT_HTTP_ENV="+json.dumps({
+            "runner_os":os.environ.get("RUNNER_OS","unknown"),
+            "image_os":os.environ.get("ImageOS","unknown"),
+            "image_version":os.environ.get("ImageVersion","unknown"),
+            "logical_cpus":os.cpu_count(),"kernel":os.uname().release,
+            "rounds":3,"callers":[1,4],"devices":1,
+            "warmups_per_cell":4,"samples_per_cell":32,
+            "payload_bytes":len(json.dumps(payload,separators=(",",":")).encode("utf-8")),
+            "timing":"wall clock per fresh curl process including TLS and JSON ACK; throughput uses batch wall clock"
+        },separators=(",",":")),flush=True)
+
+        def send(rid):
+            body = dict(payload, request_id=rid,
+                        sent_at=datetime.now(timezone.utc).isoformat().replace("+00:00","Z"))
+            encoded = json.dumps(body,separators=(",",":"))
+            start = time.monotonic()
+            status, valid = 0, False
+            try:
+                code, content = post_wire(encoded)
+                status = int(code)
+                if status == 200:
+                    ack = json.loads(content)
+                    valid = (isinstance(ack,dict) and set(ack)=={"request_id","server_time"}
+                             and ack["request_id"]==rid and isinstance(ack["server_time"],str)
+                             and ack["server_time"].endswith("Z"))
+            except (BrowserGateFailure, subprocess.TimeoutExpired, ValueError, OSError):
+                # Keep failed attempts in the sample, never print credentials,
+                # request IDs, response bodies or subprocess diagnostics.
+                pass
+            return {"status":status,"valid":valid,
+                    "elapsed_ms":round((time.monotonic()-start)*1000,3)}
+
+        for round_no in range(1,4):
+            # Alternate order to reduce systematic warm-cache bias.
+            for callers in ((1,4) if round_no%2 else (4,1)):
+                start_receipt = receipt()
+                warm_ids = [str(uuid.uuid4()) for _ in range(4)]
+                sample_ids = [str(uuid.uuid4()) for _ in range(32)]
+                ids = warm_ids+sample_ids
+                with ThreadPoolExecutor(max_workers=callers) as pool:
+                    warmups = list(pool.map(send,warm_ids))
+                    start = time.monotonic()
+                    samples = list(pool.map(send,sample_ids))
+                    elapsed = time.monotonic()-start
+                errors = sum(1 for sample in warmups+samples
+                             if sample["status"]!=200 or not sample["valid"])
+                ordered = sorted(sample["elapsed_ms"] for sample in samples)
+                def quantile(p):
+                    return ordered[math.ceil(p*len(ordered))-1]
+                # Exact set membership and count delta, not just HTTP 200.
+                after = receipt()
+                ids_sql = ",".join("'"+rid+"'::uuid" for rid in ids)
+                durable = int(sql("SELECT count(*) FROM device_heartbeat_request_ids "
+                                  f"WHERE device_id='{DEVICE}' AND request_id IN ({ids_sql});"))
+                unchanged = json.loads(sql(projection))==payload
+                record = {"round":round_no,"callers":callers,"n":len(samples),
+                          "errors":errors,"p50_ms":quantile(.50),"p95_ms":quantile(.95),
+                          "p99_ms":quantile(.99),"batch_seconds":round(elapsed,6),
+                          "accepted_per_second":round(sum(x["valid"] for x in samples)/max(elapsed,1e-9),3),
+                          "durable_ids":durable,"ledger_delta":after["count"]-start_receipt["count"],
+                          "telemetry_unchanged":unchanged,"warmups":warmups,"samples":samples}
+                print("PF07_HEARTBEAT_HTTP="+json.dumps(record,separators=(",",":")),flush=True)
+                require(errors==0 and durable==len(ids) and
+                        after["count"]==start_receipt["count"]+len(ids) and
+                        after["time"]>start_receipt["time"] and unchanged,
+                        "pf07_heartbeat_http_exact_durable_receipts")
 
     events = []
     rejected = []
@@ -644,6 +721,9 @@ def verify_pf05_committed_heartbeat(root_arg):
             context.close()
         finally:
             browser.close()
+    # Run only after the original browser/replay proof has closed, before
+    # the shell expires/revokes this isolated credential and refreshes DB_BEFORE.
+    measure_heartbeat_http()
     print("PASS: PF-05 valid synthetic Agent mTLS commit, exact PG18 receipt, real committed "
           "WSS hint -> REST -> new DOM timestamp; replay 409 without mutation/hint",flush=True)
 
