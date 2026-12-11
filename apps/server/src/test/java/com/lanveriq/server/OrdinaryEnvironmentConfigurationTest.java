@@ -229,10 +229,8 @@ class OrdinaryEnvironmentConfigurationTest {
         }
         var file = directory.resolve("application-dev.yml");
         String yaml = java.nio.file.Files.readString(file)
-                .replace("# spring:\n#   datasource:\n#     password: 'REPLACE_WITH_EXISTING_DISPOSABLE_DEV_PASSWORD'",
-                        "spring:\n  datasource:\n    password: synthetic-only")
-                .replace("# lanveriq:\n#   console:\n#     auth:\n#       enabled: true\n#       origin: https://console.lanveriq.internal\n#   device-directory:\n#     enabled: true\n#     http-enabled: true",
-                        "lanveriq:\n  console:\n    auth:\n      enabled: true\n      origin: https://console.lanveriq.internal\n  device-directory:\n    enabled: true\n    http-enabled: true");
+                .replace("\n---\n", "\nspring:\n  datasource:\n    password: synthetic-only\n\n---\n")
+                + "\nlanveriq:\n  console:\n    auth:\n      enabled: true\n      origin: https://console.lanveriq.internal\n  device-directory:\n    enabled: true\n    http-enabled: true\n";
         java.nio.file.Files.writeString(file, yaml);
         var overlay = directory.resolve("application-mtls.yml");
         java.nio.file.Files.writeString(overlay, java.nio.file.Files.readString(overlay)

@@ -19,6 +19,12 @@ class DbRoleSeparationProfileTest(unittest.TestCase):
             {p.name for p in RESOURCES.glob("application*.yml")},
         )
 
+    def test_bundled_profile_yaml_contains_no_comment_lines(self):
+        for path in RESOURCES.glob("application*.yml"):
+            with self.subTest(file=path.name):
+                self.assertFalse(any(line.lstrip().startswith("#")
+                                     for line in path.read_text(encoding="utf-8").splitlines()))
+
     def test_role_acceptance_uses_explicit_runtime_only_arguments(self):
         text = ROLE_IT.read_text(encoding="utf-8")
         launch = text.split("runtimeSpring() {", 1)[1].split("assertEquals(postgres.getJdbcUrl()", 1)[0]
@@ -40,8 +46,9 @@ class DbRoleSeparationProfileTest(unittest.TestCase):
 
     def test_mtls_overlay_is_profile_specific_and_explicit(self):
         text = OVERLAY.read_text(encoding="utf-8")
+        self.assertNotIn("on-profile:", text)
         for setting in (
-            "on-profile: mtls", "address: 127.0.0.1", "port: 8443", "client-auth: need",
+            "address: 127.0.0.1", "port: 8443", "client-auth: need",
             "enabled-protocols: TLSv1.3", "assertions-enabled: true",
             "expected-host: agent.lanveriq.internal",
             "${LANVERIQ_BACKEND_TLS_KEYSTORE_PASSWORD}",

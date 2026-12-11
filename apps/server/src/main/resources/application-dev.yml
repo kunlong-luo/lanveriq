@@ -2,25 +2,8 @@ server:
   address: 127.0.0.1
   port: ${LANVERIQ_HTTP_PORT:18081}
 
-# Local overrides only; never commit secrets.
-# spring:
-#   datasource:
-#     password: 'REPLACE_WITH_EXISTING_DISPOSABLE_DEV_PASSWORD'
-#   flyway:
-#     target: 'REPLACE_WITH_EXISTING_APPROVED_TARGET'
-
 ---
 spring:
   config:
     activate:
       on-profile: mtls
-
-# Approved local Web only; restore OFF after use.
-# lanveriq:
-#   console:
-#     auth:
-#       enabled: true
-#       origin: https://console.lanveriq.internal
-#   device-directory:
-#     enabled: true
-#     http-enabled: true
