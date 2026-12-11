@@ -36,9 +36,9 @@
 
 **PF-06 限定 DONE（2026-12-08，方案 B）：** 2023f0ef 8/8，Batch A #48018731715 3/3；三项授权缺口（新建组/Owner绑定、成员加入、跨组迁移）保留，不批准迁移。
 
-**PF-07 IN PROGRESS（2026-12-11）：** 已获开发授权，方案B保留GPUI RSS221.96MB/物理GPU/冷启动/交互就绪缺口；一次性本机观察获批但仍 NOT_RUN（本机暂不可用）。三入口、Web取消、配置去重及六项定向源码维护已通过，历史功能SHA、失败与修正见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[固定前版状态](https://github.com/kunlong-luo/lanveriq/blob/66473f7d80b1ef44673621c988f975781908c50a/docs/CURRENT_STATUS.md)。隔离性能专项：Server 9390b11b 6/6、Agent 5497a3a0 双job PASS；空闲达标、ACK同Runner未证实延迟收益。Web 02e0edb9 6/6、Batch A #48758019759 3/3，分页API 5 session/3 directory/1 overview符合源码预算，保留独立授权检查。三轮Web候选66473f7d，Batch A #48761265758 原生在途；分页提示b1961da9 L1 PASS、联合待验；下一步审查实际LCP/交互覆盖/权威页面就绪，不重复无收益测量。详见[性能证据](testing/strategy.md#performance)。PF07最终复评及本机观察未完成，不提前 PF-08。
+**PF-07 IN PROGRESS（2026-12-11）：** 已获开发授权，方案B保留GPUI RSS221.96MB/物理GPU/冷启动/交互就绪缺口；一次性本机观察获批但仍 NOT_RUN（本机暂不可用）。三入口、Web取消、配置去重及六项定向源码维护已通过，历史功能SHA、失败与修正见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[固定前版状态](https://github.com/kunlong-luo/lanveriq/blob/66473f7d80b1ef44673621c988f975781908c50a/docs/CURRENT_STATUS.md)。隔离性能专项：Server 9390b11b 6/6、Agent 5497a3a0 双job PASS；空闲达标、ACK同Runner未证实延迟收益。Web 02e0edb9 6/6、Batch A #48758019759 3/3，分页API 5 session/3 directory/1 overview符合源码预算，保留独立授权检查。Web三轮66473f7d 6/6、Batch A #48761265758 3/3，限定渲染达标；分页提示b1961da9 10/11、联合待验；下一步键盘焦点复核，不重复性能专项。详见[性能证据](testing/strategy.md#performance)。PF07最终复评及本机观察未完成，不提前 PF-08。
 
-**工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 79.5/100（性能 5/10），复评78.5→79.5（性能4→5）；V1 71/100、V2.0 70/100 固定留档。PF 6/8（PF-01～06 限定 DONE），PF-07 IN PROGRESS、PF-08 TODO；目标85/100、性能6/10仍未达。Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
+**工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 80/100（性能 5.5/10），复评79.5→80（渲染+0.5）；V1 71/100、V2.0 70/100 固定留档。PF 6/8（PF-01～06 限定 DONE），PF-07 IN PROGRESS、PF-08 TODO；目标85/100、性能6/10仍未达。Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
 
 **工程配置维护（2026-12-03）：** dev/test/prod（prod 拒绝启动）、显式 mTLS profile；40f2f4ee 8/8 CI SUCCESS，45853ec2 配置元数据检查经同源码 b00450ce 单元 #47030501060 SUCCESS。Gradle、Actuator、HikariCP、查询预算及历史失败见[工程标准](development/standards.md)；生产容量/依赖独立审信未验。
 
