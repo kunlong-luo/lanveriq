@@ -181,7 +181,8 @@ describe('MVP-13 local owner pages', () => {
     else {
       expect(html).toContain('重新验证会话');
       expect(html).toContain('正在检测连接');
-      expect(html).toContain('disabled=""');
+      expect(html).not.toContain('>安全登录</button>');
+      expect(html).not.toContain('安全登出并清除数据');
       expect(html).not.toContain('id="local-owner-user"');
       expect(html).not.toContain('IDEA');
       expect(html).not.toContain('<form');

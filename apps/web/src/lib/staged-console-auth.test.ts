@@ -188,6 +188,21 @@ describe('owner login connection presentation', () => {
     expect(ownerLoginPresentation('unavailable').description).toContain('可能');
     expect(ownerLoginPresentation('locked').canRecheck).toBe(false);
   });
+  it('offers only a connection recheck for initial unavailable login', () => {
+    expect(ownerLoginPresentation('unavailable')).toMatchObject({
+      canLogin:false, canLogout:false, canRecheck:true,
+    });
+    expect(ownerLoginPresentation('checking').canLogout).toBe(false);
+  });
+  it('retains safe logout after uncertain login mutation or locked session', () => {
+    expect(ownerLoginPresentation('unavailable', true)).toMatchObject({
+      canLogin:false, canLogout:true, canRecheck:true,
+    });
+    for (const status of ['locked', 'ready', 'forbidden', 'throttled'] as const)
+      expect(ownerLoginPresentation(status).canLogout).toBe(true);
+    for (const status of ['checking', 'working', 'signed_out'] as const)
+      expect(ownerLoginPresentation(status, true).canLogout).toBe(false);
+  });
   it('keeps known permission and rate denials distinct', () => {
     expect(ownerLoginPresentation('forbidden').title).toBe('访问被拒绝');
     expect(ownerLoginPresentation('throttled').title).toBe('请求过于频繁');

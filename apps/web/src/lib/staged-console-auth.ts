@@ -37,7 +37,7 @@ export function consoleSessionGuidance(status: ConsoleSessionViewStatus): string
 
 // Owner login presentation only. An unavailable fetch cannot reliably
 // distinguish a stopped backend, an upstream TLS error or a network failure.
-export function ownerLoginPresentation(status: ConsoleSessionViewStatus) {
+export function ownerLoginPresentation(status: ConsoleSessionViewStatus, sessionMutationAttempted = false) {
   const labels: Readonly<Record<ConsoleSessionViewStatus, readonly [string, string]>> = {
     checking: ['正在检测连接', '正在确认服务连接和当前会话，请稍候。'],
     working: ['正在安全验证', '正在处理当前请求，请稍候。'],
@@ -51,6 +51,9 @@ export function ownerLoginPresentation(status: ConsoleSessionViewStatus) {
   };
   const [title, description] = labels[status];
   return {title, description, canLogin: status === 'signed_out',
+    canLogout: status === 'locked' || status === 'ready' ||
+      status === 'forbidden' || status === 'throttled' ||
+      (status === 'unavailable' && sessionMutationAttempted),
     canRecheck: status === 'checking' || status === 'unavailable' ||
       status === 'forbidden' || status === 'throttled'};
 }

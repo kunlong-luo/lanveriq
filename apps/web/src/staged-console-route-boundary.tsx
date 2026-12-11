@@ -114,6 +114,9 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
   }
   const [query] = useState(createConsoleQueryClient);
   const [status, setStatus] = useState<Status>('checking');
+  // UI-only history for this mounted login page. Never evidence of a
+  // server session, and never persisted or used to grant authorization.
+  const [loginMutationAttempted, setLoginMutationAttempted] = useState(false);
   const [principal, setPrincipal] = useState('');
   const [directory, setDirectory] = useState<DirectoryState>(emptyDirectory);
   const [overview, setOverview] = useState<ScopedConsoleOverview | null>(null);
@@ -299,6 +302,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
         status !== 'signed_out' && status !== 'unavailable') return;
     const name = username.current?.value ?? '';
     const secret = password.current?.value ?? '';
+    if (localOwner && view === 'login') setLoginMutationAttempted(true);
     const {token, controller} = startOperation();
     setStatus('working');
     try {
@@ -410,6 +414,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
   async function logout() {
     if (status !== 'ready' && status !== 'locked' &&
         !(localOwner && (status === 'unavailable' || status === 'forbidden' || status === 'throttled'))) return;
+    if (localOwner && view === 'login') setLoginMutationAttempted(true);
     const {token, controller} = startOperation();
     setStatus('working');
     try {
@@ -428,7 +433,10 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
         }
         erase();
         if (view === 'devices'||view==='enrollment'||view==='monitoring') window.location.replace('/login');
-        else setStatus('signed_out');
+        else {
+          setLoginMutationAttempted(false);
+          setStatus('signed_out');
+        }
         return;
       }
       erase();
@@ -441,9 +449,9 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
   if (localOwner) {
     const isLogin = view === 'login';
     const waiting = status === 'checking' || status === 'working';
-    const loginPresentation = ownerLoginPresentation(status);
+    const loginPresentation = ownerLoginPresentation(status, loginMutationAttempted);
     const canLogin = isLogin && loginPresentation.canLogin;
-    const canLogout = !waiting && status !== 'signed_out';
+    const canLogout = isLogin ? loginPresentation.canLogout : !waiting && status !== 'signed_out';
     const message = status === 'ready' && view === 'enrollment'
       ? '已确认当前会话；注册范围和各项审批仍须服务器验证。'
       : consoleSessionGuidance(status);
@@ -469,9 +477,8 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
             <input id="local-owner-password" ref={password} type="password" required maxLength={4096} autoComplete="new-password"/>
             <button type="submit" className="primary-action">安全登录</button>
           </form>}
-          {!canLogin && <button type="button" className="primary-action" disabled>安全登录</button>}
-          {loginPresentation.canRecheck && <a className="secondary-action" href="/login">
-            <RefreshCcw size={16} aria-hidden="true"/> 重新验证会话</a>}
+          {loginPresentation.canRecheck && <a className={status === 'unavailable' ? 'primary-action' : 'secondary-action'} href="/login">
+            <RefreshCcw size={16} aria-hidden="true"/> {status === 'unavailable' && !loginMutationAttempted ? '重新检测连接' : '重新验证会话'}</a>}
           {cancelButton}
           {logoutButton}
           <noscript>登录需要浏览器 JavaScript。请启用后重新加载页面。</noscript>
