@@ -178,7 +178,14 @@ describe('MVP-13 local owner pages', () => {
     expect(html).not.toContain('/api/v1/');
     expect(html).toContain(view === 'login' ? 'bc-login-frame' : 'bc-console');
     if (view === 'devices') expect(html).not.toContain('href="/overview"');
-    else expect(html).toContain('重新验证会话');
+    else {
+      expect(html).toContain('重新验证会话');
+      expect(html).toContain('正在检测连接');
+      expect(html).toContain('disabled=""');
+      expect(html).not.toContain('id="local-owner-user"');
+      expect(html).not.toContain('IDEA');
+      expect(html).not.toContain('<form');
+    }
   });
   it('mounts only an empty enrollment session shell in separate development mode',()=>{
     const html=renderToStaticMarkup(<StagedConsoleRouteBoundary view="enrollment" localOwner developmentEnrollment/>);

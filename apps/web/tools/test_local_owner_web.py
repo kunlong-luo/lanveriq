@@ -515,6 +515,7 @@ class OwnerTests(unittest.TestCase):
     def test_daily_preflight_online_and_non_loopback_backend(self):
         spec = importlib.util.spec_from_file_location("dev", Path(__file__).with_name("local-dev.py"))
         dev = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(dev)
         with patch.object(dev.owner, "ports", side_effect=lambda p, expected: expected == (p != 3100)), \
              patch.object(dev.owner, "validate"), \
              patch.object(dev.owner, "https_status", return_value=502), \

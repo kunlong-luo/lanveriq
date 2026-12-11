@@ -35,6 +35,26 @@ export function consoleSessionGuidance(status: ConsoleSessionViewStatus): string
   return sessionGuidance[status];
 }
 
+// Owner login presentation only. An unavailable fetch cannot reliably
+// distinguish a stopped backend, an upstream TLS error or a network failure.
+export function ownerLoginPresentation(status: ConsoleSessionViewStatus) {
+  const labels: Readonly<Record<ConsoleSessionViewStatus, readonly [string, string]>> = {
+    checking: ['正在检测连接', '正在确认服务连接和当前会话，请稍候。'],
+    working: ['正在安全验证', '正在处理当前请求，请稍候。'],
+    ready: ['会话已验证', '正在进入工作区。'],
+    signed_out: ['服务已连接', '请输入管理员账号和密码。'],
+    invalid_credentials: ['登录未通过', '请核对账号和密码后重试。'],
+    locked: ['会话已锁定', '已清除本地授权数据。请验证安全登出后继续。'],
+    forbidden: ['访问被拒绝', '请确认账号权限，或重新验证连接。'],
+    throttled: ['请求过于频繁', '请稍后手动重试。'],
+    unavailable: ['服务暂不可用', '后端可能尚未启动，或连接异常。请确认服务后重新检测连接。'],
+  };
+  const [title, description] = labels[status];
+  return {title, description, canLogin: status === 'signed_out',
+    canRecheck: status === 'checking' || status === 'unavailable' ||
+      status === 'forbidden' || status === 'throttled'};
+}
+
 // Preserve known denial and throttling instead of presenting them as outages.
 // Used only for a fresh session check; identity mismatches remain locked.
 export function freshSessionFailure(kind: Exclude<StagedSessionState['kind'], 'authenticated'>):

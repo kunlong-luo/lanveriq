@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { consoleSessionGuidance, createStagedNextConsoleAuth, freshSessionFailure } from './staged-console-auth';
+import { consoleSessionGuidance, createStagedNextConsoleAuth, freshSessionFailure, ownerLoginPresentation } from './staged-console-auth';
 import { clearConsoleSessionState, createConsoleQueryClient } from './console-query-policy';
 import type { BrowserFetch } from './staged-console-read';
 
@@ -173,5 +173,23 @@ describe('PF-07 session diagnostics presentation', () => {
     expect(consoleSessionGuidance('locked')).toContain('取消等待不等于撤销服务端事务');
     expect(consoleSessionGuidance('invalid_credentials')).toContain('凭据无效');
     expect(consoleSessionGuidance('checking')).toContain('旧数据已清除');
+  });
+});
+
+
+describe('owner login connection presentation', () => {
+  it.each(['checking', 'working', 'ready', 'invalid_credentials', 'locked', 'forbidden', 'throttled', 'unavailable'] as const)(
+    'never enables credential entry in %s', status => {
+      expect(ownerLoginPresentation(status).canLogin).toBe(false);
+    });
+  it('only enables login after a confirmed signed-out session', () => {
+    expect(ownerLoginPresentation('signed_out')).toMatchObject({title:'服务已连接', canLogin:true, canRecheck:false});
+    expect(ownerLoginPresentation('unavailable')).toMatchObject({title:'服务暂不可用', canLogin:false, canRecheck:true});
+    expect(ownerLoginPresentation('unavailable').description).toContain('可能');
+    expect(ownerLoginPresentation('locked').canRecheck).toBe(false);
+  });
+  it('keeps known permission and rate denials distinct', () => {
+    expect(ownerLoginPresentation('forbidden').title).toBe('访问被拒绝');
+    expect(ownerLoginPresentation('throttled').title).toBe('请求过于频繁');
   });
 });

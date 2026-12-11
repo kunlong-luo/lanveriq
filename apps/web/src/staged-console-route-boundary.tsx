@@ -12,7 +12,7 @@ import { Input } from './components/ui/input';
 import { ConsoleSelect } from './components/ui/console-select';
 import type { ScopedDirectoryOptions, ScopedDeviceDetail, RestrictedNetworkDetail } from './lib/console-device-projection';
 import { Card, CardHeader, CardDescription, CardTitle } from './components/ui/card';
-import { consoleSessionGuidance, createStagedNextConsoleAuth, freshSessionFailure } from './lib/staged-console-auth';
+import { consoleSessionGuidance, createStagedNextConsoleAuth, freshSessionFailure, ownerLoginPresentation } from './lib/staged-console-auth';
 import { StagedEnrollmentPanel } from './staged-enrollment-panel';
 import { StagedAdminManagementPanel } from './staged-admin-management-panel';
 import { createStagedConsoleReader, type BrowserFetch } from './lib/staged-console-read';
@@ -441,7 +441,8 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
   if (localOwner) {
     const isLogin = view === 'login';
     const waiting = status === 'checking' || status === 'working';
-    const canLogin = isLogin && status === 'signed_out';
+    const loginPresentation = ownerLoginPresentation(status);
+    const canLogin = isLogin && loginPresentation.canLogin;
     const canLogout = !waiting && status !== 'signed_out';
     const message = status === 'ready' && view === 'enrollment'
       ? '已确认当前会话；注册范围和各项审批仍须服务器验证。'
@@ -454,11 +455,12 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
       <LoginFrame>
         <section className="login-card bc-login-form" aria-labelledby="login-title">
           <span className="login-icon"><Fingerprint size={24} aria-hidden="true"/></span>
-          <p className="eyebrow">ADMIN CONSOLE / LOCAL OWNER</p>
+          <p className="eyebrow">ADMIN CONSOLE</p>
           <h1 id="login-title">管理员登录</h1>
-          <p className="login-intro">使用本机授权测试管理员账号登录。</p>
-          <div className="warning-banner" role="status" aria-live="polite">
-            <LockKeyhole size={18} aria-hidden="true"/><span>{message}</span>
+          <p className="login-intro">登录 Lanveriq 管理工作区。</p>
+          <div className="warning-banner" role="status" aria-live="polite" aria-atomic="true">
+            <LockKeyhole size={18} aria-hidden="true"/>
+            <span><strong>{loginPresentation.title}</strong><br/>{loginPresentation.description}</span>
           </div>
           {canLogin && <form className="login-fields" onSubmit={login} autoComplete="off">
             <label htmlFor="local-owner-user">管理员账号</label>
@@ -467,13 +469,13 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
             <input id="local-owner-password" ref={password} type="password" required maxLength={4096} autoComplete="new-password"/>
             <button type="submit" className="primary-action">安全登录</button>
           </form>}
+          {!canLogin && <button type="button" className="primary-action" disabled>安全登录</button>}
+          {loginPresentation.canRecheck && <a className="secondary-action" href="/login">
+            <RefreshCcw size={16} aria-hidden="true"/> 重新验证会话</a>}
           {cancelButton}
           {logoutButton}
-          {(status === 'checking' || status === 'unavailable' || status === 'forbidden' ||
-            status === 'throttled') && <a className="secondary-action" href="/login">
-            <RefreshCcw size={16} aria-hidden="true"/> 重新验证会话</a>}
           <noscript>登录需要浏览器 JavaScript。请启用后重新加载页面。</noscript>
-          <p className="login-footnote">首次连接：先确认 IDEA 本机后端及已授权 Web 开发入口；不自行更换信任材料。仅本机授权验收，生产入口及设备操作关闭。</p>
+          <p className="login-footnote">仅限已授权账号。未确认会话前不会显示设备数据。</p>
         </section>
       </LoginFrame>
     </main>;

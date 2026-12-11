@@ -16,7 +16,7 @@
 
 ## 本机真实联调入口（明确授权）
 
-按[本机执行卡](../../docs/operations/mvp13-local-owner-web.md)保存既有私有连接参数、配置受信 CA；从旧临时入口退出并恢复后，在本目录一次性 `pnpm dev:setup` 启用固定 loopback 开发入口。直接 `pnpm dev`（`dev:local` 为别名；不要求后端先启动）直接运行当前源码的 Next.js dev server，支持热更新，不再构建归档、不在日常启动/退出时改 Caddyfile。后端未监听时仅允许可信 HTTPS 且业务路径 502、未开放路由 404 的离线启动；登录页可用，真实会话/设备数据不可用，后端恢复后主动重新验证。已监听的后端仍须通过原匿名拒绝检查；正式验收和独立注册运行时仍要求完整后端证据。Ctrl+C 只停止前端，空闲时还须停止专用后端；固定 Caddy API 路由在后端运行期间仍可访问且受真实认证/RBAC 保护。需关闭入口、切换安全验收或更新代理契约时先 `pnpm dev:off`，正式报告 `pnpm accept:local`。普通 `pnpm dev:preview` 与 build/Pages 永远断开；`pnpm dev:temporary` 保留旧短时验收启动模式。不得修改生产默认或其他 CA/mTLS。
+按[本机执行卡](../../docs/operations/mvp13-local-owner-web.md)保存既有私有连接参数、配置受信 CA；从旧临时入口退出并恢复后，在本目录一次性 `pnpm dev:setup` 启用固定 loopback 开发入口。直接 `pnpm dev`（`dev:local` 为别名；不要求后端先启动）直接运行当前源码的 Next.js dev server，支持热更新，不再构建归档、不在日常启动/退出时改 Caddyfile。后端未监听时仅允许可信 HTTPS 且业务路径 502、未开放路由 404 的离线启动；登录页可用，显示服务暂不可用，未确认 signed-out 会话前不挂载凭据表单且登录按钮禁用；真实会话/设备数据不可用，后端恢复后主动重新验证。浏览器不能仅凭连接失败确定后端停止、网络或TLS具体原因。已监听的后端仍须通过原匿名拒绝检查；正式验收和独立注册运行时仍要求完整后端证据。Ctrl+C 只停止前端，空闲时还须停止专用后端；固定 Caddy API 路由在后端运行期间仍可访问且受真实认证/RBAC 保护。需关闭入口、切换安全验收或更新代理契约时先 `pnpm dev:off`，正式报告 `pnpm accept:local`。普通 `pnpm dev:preview` 与 build/Pages 永远断开；`pnpm dev:temporary` 保留旧短时验收启动模式。不得修改生产默认或其他 CA/mTLS。
 
 ## API 契约检查（仅开发与 CI）
 
