@@ -680,6 +680,9 @@ class SyntheticChromiumGateTest(unittest.TestCase):
                       "setResourceTimingBufferSize(512)", "resource_overflow",
                       "observer.takeRecords()", "max_observed_interaction_ms"):
             self.assertIn(token, observer)
+        for token in ("api_kinds: apiKinds", "apiKinds[kind]++",
+                      "'session'", "'csrf'", "'directory'", "'overview'", "'detail'", "'other'"):
+            self.assertIn(token, observer)
         for token in ("fetch(", "new WebSocket(", "document.querySelector",
                       "console.log", "entry.element", "entry.target"):
             self.assertNotIn(token, observer)

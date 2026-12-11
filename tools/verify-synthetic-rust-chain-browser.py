@@ -350,10 +350,21 @@ def install_pf07_web_observer(page):
           for (const entry of observer.takeRecords()) consume(entry);
         const resources = performance.getEntriesByType('resource');
         let api = 0, scriptBytes = 0, scriptCount = 0;
+        const apiKinds = {session: 0, csrf: 0, directory: 0, overview: 0,
+          detail: 0, other: 0};
         for (const entry of resources) {
           const url = new URL(entry.name);
           if (url.origin !== location.origin) continue;
-          if (url.pathname.startsWith('/api/v1/')) api++;
+          if (url.pathname.startsWith('/api/v1/')) {
+            api++;
+            const path = url.pathname;
+            const kind = path === '/api/v1/auth/session' ? 'session' :
+              path === '/api/v1/auth/csrf' ? 'csrf' :
+              path === '/api/v1/devices' ? 'directory' :
+              path === '/api/v1/monitoring/overview' ? 'overview' :
+              path.startsWith('/api/v1/devices/') && path.split('/').length === 5 ? 'detail' : 'other';
+            apiKinds[kind]++;
+          }
           if (entry.initiatorType === 'script' ||
               (url.pathname.startsWith('/_next/static/') && url.pathname.endsWith('.js'))) {
             scriptCount++;
@@ -368,7 +379,7 @@ def install_pf07_web_observer(page):
           max_observed_interaction_ms: durations.length ? durations.at(-1) : null,
           interaction_overflow: state.interactionOverflow,
           resource_overflow: state.resourceOverflow,
-          resources: resources.length, api_resources: api,
+          resources: resources.length, api_resources: api, api_kinds: apiKinds,
           script_resources: scriptCount, script_encoded_bytes: scriptBytes,
           dom_content_loaded_ms: nav ? nav.domContentLoadedEventEnd : null};
       };
