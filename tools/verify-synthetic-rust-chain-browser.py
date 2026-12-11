@@ -376,6 +376,7 @@ def install_pf07_web_observer(page):
         return {lcp_ms: state.lcp, cls_window: supported.includes('layout-shift') ? state.cls : null,
           event_timing_supported: supported.includes('event'),
           observed_interactions: durations.length,
+          browser_interaction_count: typeof performance.interactionCount === 'number' ? performance.interactionCount : null,
           max_observed_interaction_ms: durations.length ? durations.at(-1) : null,
           interaction_overflow: state.interactionOverflow,
           resource_overflow: state.resourceOverflow,
@@ -386,7 +387,7 @@ def install_pf07_web_observer(page):
     })()""")
 
 
-def report_pf07_web_observation(page, phase):
+def report_pf07_web_observation(page, phase, round_no, first_authoritative_ms):
     # Two frames allow pending paint/event records to settle, with a fixed
     # fallback so instrumentation cannot wait indefinitely on a hidden page.
     result = page.evaluate("""async () => {
@@ -398,7 +399,8 @@ def report_pf07_web_observation(page, phase):
       });
       return window.__pf07WebMetrics();
     }""")
-    print("PF07_WEB_OBSERVATION="+json.dumps({"phase":phase, **result},
+    print("PF07_WEB_OBSERVATION="+json.dumps({"phase":phase, "round":round_no,
+          "first_authoritative_ms":first_authoritative_ms, **result},
           separators=(",",":"), allow_nan=False), flush=True)
 
 
@@ -458,50 +460,58 @@ def verify_pf05_paginated_scope(page, password, container):
         page.get_by_role("button",name="安全登录并获取授权设备").click()
         page.locator("main[data-candidate-status='ready']").wait_for(timeout=30000)
         install_pf07_web_observer(page)
-        page.goto(ORIGIN+"/synthetic-console-route/monitoring",
-                  wait_until="domcontentloaded",timeout=30000)
-        feed=page.locator("[data-monitoring-feed='synchronized']")
-        labels=page.locator(".device-table tbody th[scope='row'] strong")
-        total=page.get_by_test_id("route-metric-已授权设备总数")
-        first_ids=[DEVICE]+added[:9]
-        first_labels=["RustToConsoleSynthetic"]+[f"PF05Page{i:02d}" for i in range(1,10)]
-        def verify(expected_ids,expected_labels,connection_count):
-            feed.wait_for(timeout=30000)
-            require(accepted and accepted[-1]==expected_ids and
-                    labels.all_text_contents()==expected_labels and total.text_content()=="11",
-                    "pf05_page_exact_subscription_and_dom")
-            page.wait_for_function("""n=>window.__pf05Sockets.length===n&&
-                window.__pf05Sockets.slice(0,-1).every(s=>s.readyState===3)&&
-                window.__pf05Sockets.at(-1).readyState===1""", arg=connection_count, timeout=10000)
-        verify(first_ids,first_labels,1)
-        report_pf07_web_observation(page, "initial_authorized_page")
-        require(page.get_by_role("button",name="上一页").is_disabled() and
-                page.get_by_role("button",name="下一页").is_enabled(),
-                "pf05_page_first_controls")
-        transitions=[]
-        def turn(button, expected_ids, expected_labels, count):
-            start=time.monotonic_ns()
-            page.get_by_role("button",name=button).click()
-            # Wait for the new authoritative page rather than a potentially
-            # still-visible synchronized marker from the old generation.
-            page.wait_for_function("""names=>{
-                const root=document.querySelector('[data-monitoring-feed="synchronized"]');
-                if(!root)return false;
-                const actual=Array.from(root.querySelectorAll(".device-table tbody th[scope='row'] strong"),e=>e.textContent);
-                return JSON.stringify(actual)===JSON.stringify(names);
-            }""",arg=expected_labels,timeout=30000)
-            transitions.append({"direction":button,"rows":len(expected_ids),
-                                "elapsed_ms":round((time.monotonic_ns()-start)/1_000_000,3)})
-            verify(expected_ids,expected_labels,count)
-        turn("下一页",[added[9]],["PF05Page10"],2)
-        require(page.get_by_role("button",name="下一页").is_disabled() and
-                page.get_by_role("button",name="上一页").is_enabled(),
-                "pf05_page_last_controls")
-        turn("上一页",first_ids,first_labels,3)
-        turn("下一页",[added[9]],["PF05Page10"],4)
-        turn("首页",first_ids,first_labels,5)
-        turn("下一页",[added[9]],["PF05Page10"],6)
-        report_pf07_web_observation(page, "after_five_page_turns")
+        # Same browser, session and disposable rows; each navigation resets
+        # document metrics and the native socket instrumentation. No new DB writes.
+        for round_no in range(1,4):
+            accepted.clear()
+            navigation_start=time.monotonic_ns()
+            page.goto(ORIGIN+"/synthetic-console-route/monitoring",
+                      wait_until="domcontentloaded",timeout=30000)
+            feed=page.locator("[data-monitoring-feed='synchronized']")
+            labels=page.locator(".device-table tbody th[scope='row'] strong")
+            total=page.get_by_test_id("route-metric-已授权设备总数")
+            first_ids=[DEVICE]+added[:9]
+            first_labels=["RustToConsoleSynthetic"]+[f"PF05Page{i:02d}" for i in range(1,10)]
+            def verify(expected_ids,expected_labels,connection_count):
+                feed.wait_for(timeout=30000)
+                require(accepted and accepted[-1]==expected_ids and
+                        labels.all_text_contents()==expected_labels and total.text_content()=="11",
+                        "pf05_page_exact_subscription_and_dom")
+                page.wait_for_function("""n=>window.__pf05Sockets.length===n&&
+                    window.__pf05Sockets.slice(0,-1).every(s=>s.readyState===3)&&
+                    window.__pf05Sockets.at(-1).readyState===1""", arg=connection_count, timeout=10000)
+            verify(first_ids,first_labels,1)
+            first_authoritative_ms=round((time.monotonic_ns()-navigation_start)/1_000_000,3)
+            report_pf07_web_observation(page, "initial_authorized_page", round_no, first_authoritative_ms)
+            require(page.get_by_role("button",name="上一页").is_disabled() and
+                    page.get_by_role("button",name="下一页").is_enabled(),
+                    "pf05_page_first_controls")
+            transitions=[]
+            def turn(button, expected_ids, expected_labels, count):
+                start=time.monotonic_ns()
+                page.get_by_role("button",name=button).click()
+                # Wait for the new authoritative page rather than a potentially
+                # still-visible synchronized marker from the old generation.
+                page.wait_for_function("""names=>{
+                    const root=document.querySelector('[data-monitoring-feed="synchronized"]');
+                    if(!root)return false;
+                    const actual=Array.from(root.querySelectorAll(".device-table tbody th[scope='row'] strong"),e=>e.textContent);
+                    return JSON.stringify(actual)===JSON.stringify(names);
+                }""",arg=expected_labels,timeout=30000)
+                transitions.append({"direction":button,"rows":len(expected_ids),
+                                    "elapsed_ms":round((time.monotonic_ns()-start)/1_000_000,3)})
+                verify(expected_ids,expected_labels,count)
+            turn("下一页",[added[9]],["PF05Page10"],2)
+            require(page.get_by_role("button",name="下一页").is_disabled() and
+                    page.get_by_role("button",name="上一页").is_enabled(),
+                    "pf05_page_last_controls")
+            turn("上一页",first_ids,first_labels,3)
+            turn("下一页",[added[9]],["PF05Page10"],4)
+            turn("首页",first_ids,first_labels,5)
+            turn("下一页",[added[9]],["PF05Page10"],6)
+            report_pf07_web_observation(page, "after_five_page_turns", round_no, first_authoritative_ms)
+            print("PF07_WEB_PAGE_TURNS="+json.dumps({"round":round_no,"turns":transitions},
+                  separators=(",",":"),allow_nan=False),flush=True)
         print("PF05_PAGE_TRANSITIONS="+json.dumps(transitions,ensure_ascii=True,separators=(",",":")),flush=True)
         # Three bounded, warm single-caller HTTP rounds, using the very same
         # Chromium cookie/TLS/PG18 path. No additional process, user or DB.

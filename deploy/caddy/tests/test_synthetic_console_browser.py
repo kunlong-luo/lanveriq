@@ -688,6 +688,17 @@ class SyntheticChromiumGateTest(unittest.TestCase):
             self.assertNotIn(token, observer)
         self.assertIn("setTimeout(resolve, 1000)", report)
         self.assertIn("allow_nan=False", report)
+        self.assertIn("browser_interaction_count", observer)
+        self.assertIn("first_authoritative_ms", report)
+        self.assertIn("for round_no in range(1,4):", scope)
+        self.assertIn("accepted.clear()", scope)
+        self.assertIn("PF07_WEB_PAGE_TURNS=", scope)
+        self.assertEqual(scope.count("measure_pf05_authorized_http(page"), 1)
+        self.assertEqual(scope.count('changed=sql("WITH changed AS'), 1)
+        self.assertLess(scope.index("navigation_start=time.monotonic_ns()"),
+                        scope.index('page.goto(ORIGIN+"/synthetic-console-route/monitoring"'))
+        self.assertLess(scope.index("verify(first_ids,first_labels,1)"),
+                        scope.index("first_authoritative_ms=round("))
         self.assertLess(scope.index("pf05_page_disposable_scope"),
                         scope.index("install_pf07_web_observer(page)"))
         self.assertLess(scope.index("install_pf07_web_observer(page)"),
