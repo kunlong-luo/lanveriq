@@ -3,8 +3,6 @@ spring:
     name: lanveriq-server
   profiles:
     active: dev
-  # Spring Boot 4 defaults made explicit for every ordinary/acceptance profile.
-  # Do not disclose framework exception details or sensitive request fields.
   mvc:
     log-request-details: false
   web:
@@ -13,8 +11,6 @@ spring:
       include-message: never
       include-binding-errors: never
       include-stacktrace: never
-  # The shared spark-db Redis remains optional and unused unless explicitly enabled.
-  # No Redis repositories: all canonical state and access control stay in PostgreSQL.
   data:
     redis:
       host: ${LANVERIQ_REDIS_HOST:127.0.0.1}
@@ -29,12 +25,8 @@ spring:
   datasource:
     url: ${LANVERIQ_DB_URL:jdbc:postgresql://127.0.0.1:5432/lanveriq}
     username: ${LANVERIQ_DB_USER:lanveriq}
-    # Shared default; a personal dev-only override belongs in application-dev.yml.
-    # Never commit an actual secret or an enabled local capability.
     password: ${LANVERIQ_DB_PASSWORD:}
     hikari:
-      # Stable, non-sensitive identity for existing in-process pool metrics.
-      # Leave pool sizing and timeouts at upstream defaults until measured.
       pool-name: lanveriq-postgresql
       register-mbeans: false
       allow-pool-suspension: false
@@ -43,25 +35,21 @@ spring:
     show-sql: false
     properties:
       hibernate.generate_statistics: false
-      # Reject collection-fetch pagination that would otherwise load unbounded rows.
       hibernate.query.fail_on_pagination_over_collection_fetch: true
     hibernate:
       ddl-auto: validate
-  # Flyway is the sole schema/data migration mechanism.
   sql:
     init:
       mode: never
   flyway:
     enabled: true
     validate-on-migrate: true
-    # V35 trusted authority is source-only until separately approved deployment.
     target: '34'
 
 server:
   address: ${LANVERIQ_HTTP_BIND:127.0.0.1}
   port: ${LANVERIQ_HTTP_PORT:8080}
   shutdown: graceful
-  # No implicit trust for request-supplied X-Forwarded-* headers.
   request:
     header:
       forwarded:
@@ -79,7 +67,6 @@ server:
 
 management:
   endpoints:
-    # Opt in at the endpoint level, independently of transport exposure.
     access:
       default: none
       max-permitted: read-only
@@ -91,12 +78,9 @@ management:
       access: read-only
       show-details: never
   health:
-    # With Redis disabled, the default-deny server never needs Redis for UP.
     redis:
       enabled: ${lanveriq.redis.enabled}
 
-# One Boot-managed logging baseline, default stdout; optional file via LOGGING_FILE_NAME.
-# Never enable SQL parameter, wire or full request logging for ordinary operation.
 logging:
   level:
     root: INFO
@@ -127,61 +111,36 @@ springdoc:
   swagger-ui:
     enabled: false
 
-# This HTTP auth slice is NOT deployed until console TLS, Caddy/Host isolation,
-# login throttling and manual browser tests have passed. Default is deny-all.
 lanveriq:
   redis:
-    # Optional best-effort device refresh hints, not a durable event queue.
     enabled: ${LANVERIQ_REDIS_ENABLED:false}
-  # This enables ONLY an internal parser bean, never an Agent route. DO NOT
-  # enable before real Caddy mTLS, exclusive upstream and PostgreSQL gates.
   agent:
     ingress:
       assertions-enabled: ${LANVERIQ_AGENT_INGRESS_ASSERTIONS_ENABLED:false}
       expected-host: ${LANVERIQ_AGENT_INGRESS_EXPECTED_HOST:}
-    # Batch A2: activation is a different POST capability from heartbeat.
-    # Require independent explicit approval of ingress mTLS and certificate
-    # lifecycle tests; no activation route is mounted by default.
     activation:
       http-enabled: ${LANVERIQ_AGENT_ACTIVATION_HTTP_ENABLED:false}
-    # Batch A: explicitly default-OFF Agent heartbeat POST, even if the
-    # assertion parser was independently configured for a synthetic test.
     heartbeat:
       http-enabled: ${LANVERIQ_AGENT_HEARTBEAT_HTTP_ENABLED:false}
-    # Separate inventory upload: explicit HTTP capability, OFF even when
-    # heartbeat ingress has independently passed mTLS acceptance.
     inventory:
       http-enabled: ${LANVERIQ_AGENT_INVENTORY_HTTP_ENABLED:false}
-    # Separate third default-OFF mount gate. Not ACK or rotation approval.
     credential-epoch:
       http-enabled: ${LANVERIQ_AGENT_CREDENTIAL_EPOCH_HTTP_ENABLED:false}
-  # This internal-only service has no HTTP route. Keep OFF until reviewed
-  # admin/Caddy/CSRF, PostgreSQL and organizational acceptance.
-  # WEB-01 health-only scoped JPA reads; DEFAULT OFF and NO HTTP endpoint.
   device-directory:
     enabled: ${LANVERIQ_DEVICE_DIRECTORY_ENABLED:false}
     http-enabled: ${LANVERIQ_DEVICE_DIRECTORY_HTTP_ENABLED:false}
-  # An independent default-OFF console-only operational summary route.
   monitoring:
     overview-http-enabled: ${LANVERIQ_MONITORING_OVERVIEW_HTTP_ENABLED:false}
-  # PF-01 synthetic console enrollment only; no pairing ingress or signer.
   enrollment:
     console-http-enabled: false
     pairing-http-enabled: false
-    # Separate independently observed development transport; never enables routes by itself.
     development-http-enabled: false
-    # Explicit offline terminal action; no listener or migration.
     development-close-enabled: false
   device-revocation:
     enabled: ${LANVERIQ_DEVICE_REVOCATION_ENABLED:false}
     http-enabled: ${LANVERIQ_DEVICE_REVOCATION_HTTP_ENABLED:false}
   admin-management:
     http-enabled: ${LANVERIQ_ADMIN_MANAGEMENT_HTTP_ENABLED:false}
-  # RD-2 release lock, not an enableable feature flag. RustDesk OSS is a
-  # synthetic CI-only dependency; no verified server-enforced per-session RBAC.
-  # Spring higher-priority config sources can override literal YAML;
-  # RemoteAccessReleaseLock rejects effective values other than false.
-  # NEVER relax this until data-plane enforcement, consent and revocation pass.
   remote:
     enabled: false
   console:
