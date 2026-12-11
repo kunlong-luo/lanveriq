@@ -19,6 +19,11 @@ class DbRoleSeparationProfileTest(unittest.TestCase):
             {p.name for p in RESOURCES.glob("application*.yml")},
         )
 
+    def test_dev_profile_has_no_empty_conditional_document(self):
+        text = (RESOURCES / "application-dev.yml").read_text(encoding="utf-8")
+        self.assertNotIn("---", text)
+        self.assertNotIn("on-profile:", text)
+
     def test_bundled_profile_yaml_contains_no_comment_lines(self):
         for path in RESOURCES.glob("application*.yml"):
             with self.subTest(file=path.name):

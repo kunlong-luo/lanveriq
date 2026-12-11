@@ -1,9 +1,3 @@
 server:
   address: 127.0.0.1
   port: ${LANVERIQ_HTTP_PORT:18081}
-
----
-spring:
-  config:
-    activate:
-      on-profile: mtls
