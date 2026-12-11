@@ -8,8 +8,6 @@
 server:
   address: 127.0.0.1
   port: 8443
-  # Synthetic TLS-only ALPN fixture. Strict H1/H2 differential checks require
-  # actual Tomcat h2 support; this MUST NOT enable an h2c/plaintext listener.
   http2:
     enabled: true
   ssl:
@@ -18,7 +16,6 @@ server:
     enabled-protocols: TLSv1.3
     key-store-type: PKCS12
     trust-store-type: PKCS12
-    # One source for all explicit mTLS selections; use existing approved values.
     key-store: ${LANVERIQ_BACKEND_TLS_KEYSTORE}
     key-store-password: ${LANVERIQ_BACKEND_TLS_KEYSTORE_PASSWORD}
     trust-store: ${LANVERIQ_BACKEND_TLS_CADDY_CLIENT_TRUSTSTORE}
