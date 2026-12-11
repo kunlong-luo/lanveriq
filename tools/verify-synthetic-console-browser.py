@@ -1208,10 +1208,12 @@ def verify_local_owner_web(browser, password, db_container):
         pending.route(CONSOLE + "/api/v1/auth/session", lambda route: held.append(route))
         pending.goto(CONSOLE + "/login", wait_until="domcontentloaded")
         pending.locator('[data-local-owner-state="unavailable"]').wait_for(timeout=20000)
-        require(bool(held) and pending.locator("#local-owner-password").count() == 0,
+        require(bool(held) and pending.locator("#local-owner-password").count() == 0
+                and pending.get_by_role("button", name="安全登录", exact=True).count() == 0
+                and pending.get_by_role("button", name="安全登出并清除数据", exact=True).count() == 0,
                 "owner_web_timeout_fail_closed")
         pending.unroute(CONSOLE + "/api/v1/auth/session")
-        pending.get_by_role("link", name="重新验证会话").click()
+        pending.get_by_role("link", name="重新检测连接", exact=True).click()
         pending.locator('[data-local-owner-state="signed_out"]').wait_for(timeout=20000)
         require(pending.locator("#local-owner-password").count() == 1,
                 "owner_web_timeout_explicit_recovery")

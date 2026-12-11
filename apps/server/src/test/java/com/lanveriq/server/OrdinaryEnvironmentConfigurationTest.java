@@ -209,6 +209,17 @@ class OrdinaryEnvironmentConfigurationTest {
                 assertThat(env.getProperty("spring.datasource.url"))
                         .isEqualTo("jdbc:postgresql://127.0.0.1:5432/lanveriq");
                 assertThat(env.getProperty("lanveriq.agent.ingress.assertions-enabled", Boolean.class)).isTrue();
+                boolean localWeb = profiles.equals("dev,mtls");
+                for (String gate : new String[]{"lanveriq.console.auth.enabled",
+                        "lanveriq.device-directory.enabled", "lanveriq.device-directory.http-enabled"}) {
+                    assertThat(env.getProperty(gate, Boolean.class)).as("%s: %s", profiles, gate)
+                            .isEqualTo(localWeb);
+                }
+                assertThat(env.getProperty("lanveriq.console.auth.origin"))
+                        .isEqualTo(localWeb ? "https://console.lanveriq.internal" : "");
+                assertThat(env.getProperty("lanveriq.enrollment.console-http-enabled", Boolean.class)).isFalse();
+                assertThat(env.getProperty("lanveriq.admin-management.http-enabled", Boolean.class)).isFalse();
+                assertThat(env.getProperty("lanveriq.remote.enabled", Boolean.class)).isFalse();
             });
         }
         for (String profiles : new String[]{"mtls,test", "prod,mtls", "local"}) {
@@ -229,9 +240,7 @@ class OrdinaryEnvironmentConfigurationTest {
         }
         var file = directory.resolve("application-dev.yml");
         String yaml = java.nio.file.Files.readString(file)
-                + "\nspring:\n  datasource:\n    password: synthetic-only\n"
-                + "\n---\nspring:\n  config:\n    activate:\n      on-profile: mtls\n"
-                + "\nlanveriq:\n  console:\n    auth:\n      enabled: true\n      origin: https://console.lanveriq.internal\n  device-directory:\n    enabled: true\n    http-enabled: true\n";
+                + "\nspring:\n  datasource:\n    password: synthetic-only\n";
         java.nio.file.Files.writeString(file, yaml);
         var overlay = directory.resolve("application-mtls.yml");
         java.nio.file.Files.writeString(overlay, java.nio.file.Files.readString(overlay)
@@ -393,7 +402,9 @@ class OrdinaryEnvironmentConfigurationTest {
                     case "application-prod.yml" -> java.util.Set.of("spring.datasource.url",
                             "spring.datasource.username", "spring.datasource.password", "spring.flyway.enabled");
                     default -> java.util.Set.of("server.address", "server.port",
-                            "lanveriq.agent.ingress.assertions-enabled", "lanveriq.agent.ingress.expected-host");
+                            "lanveriq.agent.ingress.assertions-enabled", "lanveriq.agent.ingress.expected-host",
+                            "lanveriq.console.auth.enabled", "lanveriq.console.auth.origin",
+                            "lanveriq.device-directory.enabled", "lanveriq.device-directory.http-enabled");
                 };
                 assertThat(intersection).containsExactlyInAnyOrderElementsOf(expected);
                 if (profile.equals("application-mtls.yml")) {

@@ -71,9 +71,9 @@ cd apps/server
 
 Ctrl+C 仅停止本次进程。IDEA 内可使用 Terminal 执行相同命令；从 main 类绿色按钮运行可能自动创建临时 Run Configuration，不作为规范入口。IDEA 的 Run → Edit Configurations 中删除本项目所有已保存/临时实例（先停止相关进程，核对旧配置中的必要私有值已安全保留）；不删除 `.idea` 整体、项目 SDK、Gradle 设置、其他项目的配置或真实秘密。根 `.gitignore` 忽略 `.idea/` 与 `.run/`；忽略规则不删除本机文件或已跟踪文件。使用 `git ls-files -- ':(glob)**/.idea/**' ':(glob)**/.run/**' ':(glob)**/*.run.xml'` 核对跟踪情况，不输出私有配置内容。
 
-**最终选择：只修改现有 `src/main/resources/` 的五份 YAML。** 日常入口为 [application.yml](src/main/resources/application.yml) 和 [application-dev.yml](src/main/resources/application-dev.yml)，TLS 专项统一在 [application-mtls.yml](src/main/resources/application-mtls.yml)。 不创建 XDG Server 配置、工作目录同名覆盖、config 目录或额外 profile。`application.yml` 的 `spring.profiles.active: dev` 默认加载普通开发配置；需要已批准 Local Web 时，仅在本机将同一值改为 `dev,mtls`。**2026-12-11 维护者要求不保留任何项目 IDEA Run Configuration：** IDE 仅用于编辑、Gradle 导入及 Terminal；在 `apps/server` 运行 `./gradlew bootRun`，不保存 Spring Boot/Gradle/Application 启动配置，不传额外 profile、VM 或程序参数。旧配置内仍需使用的真实秘密必须先安全保留在受限存储，不能为了清空 IDE 而写入打包资源；若无法安全迁移，停止联调。不要把本机联调开关/秘密提交 Git。Gradle 测试及隔离的无 profile 合成启动显式选择 `default` 公共基线；原 test/mtls CI 显式覆盖默认值；prod 仍拒绝启动。
+**最终选择：只修改现有 `src/main/resources/` 的五份 YAML。** 日常入口为 [application.yml](src/main/resources/application.yml) 和 [application-dev.yml](src/main/resources/application-dev.yml)，TLS 专项统一在 [application-mtls.yml](src/main/resources/application-mtls.yml)。 不创建 XDG Server 配置、工作目录同名覆盖、config 目录或额外 profile。`application.yml` 的 `spring.profiles.active: dev` 默认加载普通开发配置；需要已批准 Local Web 时，仅在本机将同一值改为 `dev,mtls`。**2026-12-11 维护者要求不保留任何项目 IDEA Run Configuration：** IDE 仅用于编辑、Gradle 导入及 Terminal；在 `apps/server` 运行 `./gradlew bootRun`，不保存 Spring Boot/Gradle/Application 启动配置，不传额外 profile、VM 或程序参数。旧配置内仍需使用的真实秘密必须先安全保留在受限存储，不能为了清空 IDE 而写入打包资源；若无法安全迁移，停止联调。除维护者明确批准的 dev & mtls 本机 Web 三项默认覆盖外，不提交本机启用开关或真实秘密。Gradle 测试及隔离的无 profile 合成启动显式选择 `default` 公共基线；原 test/mtls CI 显式覆盖默认值；prod 仍拒绝启动。
 
-公共 application.yml 单一维护 JDBC/角色/密码默认、Redis、Flyway、日志和业务默认开关；dev 只保留 loopback/18081（需要时添加实际已批准可丢弃 DB 密码，注意不要覆盖其他 spring 节点），test 仅覆盖 fixture 密码/端口及测试账户，Hikari 继承 datasource 密码；prod 保留拒绝生产所需覆盖，SQL init 继承公共 never。application-mtls.yml 由文件名选择 mtls，不重复声明 on-profile；仅支持标准 profile 加载，不显式 import 该文件。它单一维护全部 TLS 证书路径、密码、pin、8443、TLS1.3/client-auth=need；dev,mtls、test,mtls 和隔离 mtls 都复用原兼容占位符。仅本机联调时填入已批准可丢弃的对应值，无额外 import/路径参数。dev 默认不保留空条件段；仅获批本机联调时按需追加 mtls 条件段及 Console/directory 覆盖，提交的公共三个开关仍 OFF，观察后恢复关闭。已有本机 dev TLS 覆盖迁入 mTLS 文件前保留原值，不覆盖未提交改动。保留已批准的 Flyway 覆盖，不改变现有 V35 或打包默认目标34、不新增迁移/权限/证书。Redis 默认 OFF；不复制历史心跳、注册、库存、管理写入或远控开关。
+公共 application.yml 单一维护 JDBC/角色/密码默认、Redis、Flyway、日志和业务默认开关；dev 只保留 loopback/18081（需要时添加实际已批准可丢弃 DB 密码，注意不要覆盖其他 spring 节点），test 仅覆盖 fixture 密码/端口及测试账户，Hikari 继承 datasource 密码；prod 保留拒绝生产所需覆盖，SQL init 继承公共 never。application-mtls.yml 的 TLS 主文档由文件名选择 mtls；仅本机 Console/directory 第二文档使用 dev & mtls 条件，不重复声明 TLS；仅支持标准 profile 加载，不显式 import 该文件。它单一维护全部 TLS 证书路径、密码、pin、8443、TLS1.3/client-auth=need；dev,mtls、test,mtls 和隔离 mtls 都复用原兼容占位符。仅本机联调时填入已批准可丢弃的对应值，无额外 import/路径参数。dev 不保留条件段；维护者 2026-12-11 明确要求将已登录验证的本机 Console/directory 覆盖集中到 mtls 文件，第二文档仅 dev & mtls 激活，公共三个开关仍 OFF，test,mtls 与独立 mtls 不改变；观察结束恢复普通 dev 并关闭开发入口。已有本机 dev TLS 覆盖迁入 mTLS 文件前保留原值，不覆盖未提交改动。保留已批准的 Flyway 覆盖，不改变现有 V35 或打包默认目标34、不新增迁移/权限/证书。Redis 默认 OFF；不复制历史心跳、注册、库存、管理写入或远控开关。
 
 五份 Server YAML 不保留注释；说明与本机示例集中于本 README。仅在已批准本机范围添加以下覆盖，不提交这些修改。dev 主文档如需覆盖已批准可丢弃密码或 Flyway 目标，合并进同一 `spring` 节点，仅填写实际已批准值：
 
@@ -85,28 +85,11 @@ spring:
     target: 'REPLACE_WITH_EXISTING_APPROVED_TARGET'
 ```
 
-仅在获批本机 Web 观察时，在 dev 文件末尾追加以下完整条件文档（默认文件中没有空条件段），结束后移除整个追加段并恢复普通 dev：
-
-```yaml
----
-spring:
-  config:
-    activate:
-      on-profile: mtls
-
-lanveriq:
-  console:
-    auth:
-      enabled: true
-      origin: https://console.lanveriq.internal
-  device-directory:
-    enabled: true
-    http-enabled: true
-```
+本机 Web 登录配置已集中在 application-mtls.yml 的有效第二文档（dev & mtls），不再手工追加到 dev 文件或重复编辑。选择 dev,mtls 即加载 Console 认证、规范 Origin 和设备目录三个开关；仍须既有批准的本机 PKI、数据库、Caddy 与管理员账号。单独 mtls、test,mtls、普通 dev 均保持公共默认 OFF；退出本机窗口时恢复 dev 并关闭开发入口。
 
 TLS 约束：仅非生产使用既有批准材料；后端证书 DNS SAN 为 `spring-backend.lanveriq.internal`，信任库使用专用 Caddy 上游客户端 CA 而非 Agent CA，Caddy 客户端私钥仅由 Caddy 持有；Caddy 独立校验后端 CA 和主机名。HTTP/2 只在 TLS 上启用，不允许 h2c/明文。保留原有 pin 与外部秘密，不猜测或重签。
 
-**这些文件被 Git 跟踪且参与打包。** 仓库只保留默认值和兼容占位符，不提交实际秘密或本机启用开关；本机只允许经批准的可丢弃开发值，真实/长期/共享/生产秘密仍不得进入打包资源或 Git，不使用本机修改后的资源制作发行件。已有秘密必须留在受限存储，不能为清空 IDEA 而泄露；未取得实际值或批准时不猜测。已创建的旧私有文件保留原件、停用旧配置来源，禁止自动删除或覆盖；工作目录同名文件仍保留忽略以防误提交，但不再作为推荐入口，需本机确认没有冲突覆盖。此前外部覆盖验证作为历史证据保留；新的同源 ConfigData 回归从实际打包 YAML 的合成副本测试直接编辑、dev/mtls 隔离与拒绝。实际本机启动未验证。配置治理最终 [26f8dcaf](https://github.com/kunlong-luo/lanveriq/commit/26f8dcaf33e983b1cd5f78d8f94a3be93249ca40) 8/8 CI SUCCESS（[Server](https://github.com/kunlong-luo/lanveriq/actions/runs/48212891278)、[Batch A](https://github.com/kunlong-luo/lanveriq/actions/runs/48212891482) 3/3）；前置默认 dev 092cb240 13/13。2026-12-10 核实后冻结五文件配置结构，不再新增或重复整理；实际本机启动与 PF-07 观察仍待所有人报告。
+**这些文件被 Git 跟踪且参与打包。** 仓库只保留公共默认值、已批准的 dev & mtls 本机 Web 覆盖和兼容占位符，不提交实际秘密或其他本机启用开关；本机只允许经批准的可丢弃开发值，真实/长期/共享/生产秘密仍不得进入打包资源或 Git，不使用本机修改后的资源制作发行件。已有秘密必须留在受限存储，不能为清空 IDEA 而泄露；未取得实际值或批准时不猜测。已创建的旧私有文件保留原件、停用旧配置来源，禁止自动删除或覆盖；工作目录同名文件仍保留忽略以防误提交，但不再作为推荐入口，需本机确认没有冲突覆盖。此前外部覆盖验证作为历史证据保留；新的同源 ConfigData 回归从实际打包 YAML 的合成副本测试直接编辑、dev/mtls 隔离与拒绝。实际本机启动未验证。配置治理最终 [26f8dcaf](https://github.com/kunlong-luo/lanveriq/commit/26f8dcaf33e983b1cd5f78d8f94a3be93249ca40) 8/8 CI SUCCESS（[Server](https://github.com/kunlong-luo/lanveriq/actions/runs/48212891278)、[Batch A](https://github.com/kunlong-luo/lanveriq/actions/runs/48212891482) 3/3）；前置默认 dev 092cb240 13/13。2026-12-10 核实后冻结五文件配置结构，不再新增或重复整理；实际本机启动与 PF-07 观察仍待所有人报告。
 
 ### 本机测试配置（显式 test）
 
