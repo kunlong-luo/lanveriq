@@ -196,9 +196,11 @@ class OrdinaryEnvironmentConfigurationTest {
             var env = context.getEnvironment();
             assertThat(env.getProperty("server.port", Integer.class)).isEqualTo(18081);
             assertThat(env.getProperty("server.ssl.enabled", Boolean.class, false)).isFalse();
+            assertThat(env.containsProperty("server.ssl.key-store")).isFalse();
+            assertThat(env.containsProperty("server.ssl.trust-store")).isFalse();
             assertThat(env.getProperty("lanveriq.agent.ingress.assertions-enabled", Boolean.class)).isFalse();
         });
-        for (String profiles : new String[]{"dev,mtls", "test,mtls"}) {
+        for (String profiles : new String[]{"mtls", "dev,mtls", "test,mtls"}) {
             runner.withPropertyValues("spring.profiles.active=" + profiles).run(context -> {
                 assertThat(context).hasNotFailed();
                 var env = context.getEnvironment();

@@ -5,11 +5,6 @@
 # Dedicated Caddy -> Spring client CA in trust-store (NOT the Agent client CA).
 # Caddy -> Spring client key is held by Caddy only; do not put it in this app.
 # Caddy validates backend server CA and hostname independently.
-spring:
-  config:
-    activate:
-      on-profile: mtls
-
 server:
   address: 127.0.0.1
   port: 8443
