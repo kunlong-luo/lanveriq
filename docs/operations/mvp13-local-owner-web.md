@@ -119,3 +119,9 @@ CLEANUP=PASS/FAIL/NOT RUN
 ```
 
 **生产门禁保持关闭。** 任务状态以[任务账本](../planning/local-mvp-tasks.md)为准。
+
+### 2026-12-11 专用本机上游 PKI 恢复（维护者单独授权，待执行）
+
+所有人报告原 `~/.local/share/lanveriq/pki/` 候选 backend/proxy 叶 2026-11-29 UTC 到期，两专用 CA 2026-12-04 UTC 到期；backend 链校验失败，两 PKCS12 密码检查失败且环境参数缺失。实际 Caddy 挂载/运行材料与候选文件是否相同尚未确认；不得把候选 pin 当作当前已核实信任。维护者单独批准仅 Backend/Proxy 本机开发 CA、叶和 PKCS12 轮换，不改变本卡普通观察的禁止签发规则。此次恢复不是 Agent/Enrollment/生产 CA 或设备身份签发许可。
+
+先读现有私有 Web connection.json 确定容器和 Caddyfile，核对 Docker host network、实际 TLS bind/volume、所有引用、宿主和容器配置一致性，以及容器实际 proxy.crt/backend-ca.crt 与本机公有证书 DER 摘要；不输出私钥、密码、proof、容器完整环境或配置全文。若共享其他应用、独立 enrollment 信任、挂载来源不明或不匹配则停止，保留原件。确认范围后先停本次 Server/Web/GPUI 并按既有 dev:off 收尾；不停止共享 PostgreSQL/Redis/Caddy。受限 XDG state 保存原有确切文件、权限、配置和摘要备份；先在私有 staging 生成专用新 CA/叶（建议 CA 365 天、叶 90 天，届满前30天安排人工续期），保留 SAN/EKU 分离、TLS1.3、client-auth need、原拓扑；新 PKCS12 使用独立随机密码，受限外部秘密来源提供，不进 Git/打包/命令参数。验证链、时间、私钥匹配、证书指纹、信任库仅专用 Proxy CA、Caddy 所需 Backend CA；按实际挂载方式受控替换、validate/reload，检查匿名拒绝/错误CA拒绝/8443/可信HTTPS，恢复失败则关闭开发入口并保留备份（回滚到过期证书不表示可用）。不修改其他信任、Agent 私钥/证书/SQLite、DB 或全局 CA，不重建 Docker 卷，不启用生产/发行/自动恢复。密码及真实私钥不得上传或写入仓库；不新增项目配置文件、IDEA Run Configuration。当前仅授权和过期诊断已知，实际备份、签发、安装、验证均 NOT_RUN。
