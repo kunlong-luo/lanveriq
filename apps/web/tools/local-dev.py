@@ -406,7 +406,7 @@ def enable(config, container, state, context, *, independent=False, ca=None):
     if independent:
         print("Independent edge operator only; separate root-approved Web launch required.")
     else:
-        print("Start dedicated IDEA backend, then pnpm dev; stop backend when not in use.")
+        print("Run pnpm dev independently; start the dedicated backend when real data is needed.")
     print("Run pnpm dev:off before formal acceptance or to close the developer edge.")
 
 
@@ -472,6 +472,44 @@ def prepare_launch_handoff(config, container, state, context, ca):
     print("No launch approval was published.")
 
 
+def offline_negative(context):
+    # An absent backend is not an authenticated session. The exact existing
+    # Caddy routes must fail closed; no proof or protected HTML on proxy errors.
+    upstream_get = ("/devices", "/api/v1/auth/session", "/api/v1/auth/csrf",
+                    "/api/v1/devices", owner.DETAIL_PROBE, owner.DETAIL_PROBE + "/network")
+    blocked_get = ("/api/v1/monitoring/overview", "/devices/not-a-device",
+                   "/api/v1/devices/not-a-device", owner.DETAIL_PROBE + "/inventory")
+    document = {"Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}
+    return (all(owner.https_status(context, p) == 502 for p in upstream_get)
+            and all(owner.https_status(context, p) == 404 for p in blocked_get)
+            and owner.https_status(context, "/devices", headers=document) == 502
+            and owner.https_status(context, "/devices", headers={**document, "RSC": "1"}) == 502
+            and owner.https_status(context, "/devices", headers={owner.HEADER: "0" * 64}) == 502
+            and all(owner.https_status(context, p, "POST") == 404
+                    for p in ("/api/v1/devices", owner.DETAIL_PROBE)))
+
+
+def daily_preflight(container, context):
+    owner.require(owner.ports(443, True) and owner.ports(3100, False),
+                  "Expected loopback Caddy and free 3100")
+    # The backend may be absent, but never accept a non-loopback listener.
+    backend_absent = owner.ports(8443, False)
+    owner.require(backend_absent or owner.ports(8443, True),
+                  "Expected absent or loopback backend on 8443")
+    owner.validate(container)
+    owner.require(owner.https_status(context, "/login") == 502,
+                  "Expected trusted developer HTTPS with Next stopped")
+    if backend_absent:
+        owner.require(offline_negative(context),
+                      "Expected unavailable backend and denied unsupported routes; check developer edge")
+        print("PASS: Trusted HTTPS; backend not running; Web starts independently", flush=True)
+        print("Start Server when needed; revalidate the session explicitly before using real data.", flush=True)
+    else:
+        owner.require(owner.negative(context, next_ready=False),
+                      "Expected anonymous session/detail and unsupported route/method denials; check dedicated backend")
+        print("PASS: Trusted HTTPS anonymous device/detail and unsupported route/method denials", flush=True)
+
+
 def serve(config, container, state, context, *, independent=False, ca=None):
     owner.require(not independent, "Independent Web must use its separately approved runtime")
     owner.private_dir(state)
@@ -498,16 +536,7 @@ def serve(config, container, state, context, *, independent=False, ca=None):
     match = re.fullmatch(rb"header_up X-Lanveriq-Local-Probe-Edge ([a-f0-9]{64})\n", content)
     owner.require(match and owner.docker(container, "cat", record["snippet"]) == content,
                   "Development proof mismatch")
-    owner.require(owner.ports(443, True) and owner.ports(8443, True) and
-                  owner.ports(3100, False), "Expected loopback Caddy/IDEA and free 3100")
-    owner.validate(container)
-    # A closed or untrusted edge must not accept administrator credentials.
-    # 502 is the expected login page status before Next starts.
-    owner.require(owner.https_status(context, "/login") == 502,
-                  "Expected trusted developer HTTPS with Next stopped")
-    owner.require(owner.negative(context, next_ready=False),
-                  "Expected anonymous session/detail and unsupported route/method denials; check dedicated backend")
-    print("PASS: Trusted HTTPS anonymous device/detail and unsupported route/method denials", flush=True)
+    daily_preflight(container, context)
     web = Path(__file__).resolve().parent.parent
     owner.require((web / "node_modules/next").is_dir(),
                   "Install dependencies once with pnpm install --frozen-lockfile")

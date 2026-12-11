@@ -479,6 +479,60 @@ class OwnerTests(unittest.TestCase):
             self.assertEqual(p.read_bytes(), changed)
             owner.replace_checked(p, changed, BASE)
 
+    def test_daily_preflight_without_backend_keeps_fail_closed_routes(self):
+        spec = importlib.util.spec_from_file_location("dev", Path(__file__).with_name("local-dev.py"))
+        dev = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(dev)
+        unavailable = {"/login", "/devices", "/api/v1/auth/session",
+                       "/api/v1/auth/csrf", "/api/v1/devices",
+                       owner.DETAIL_PROBE, owner.DETAIL_PROBE + "/network"}
+        overrides = {}
+        def response(_, path, method="GET", headers=None):
+            key = (method, path, tuple(sorted((headers or {}).items())))
+            return overrides.get(key, 502 if method == "GET" and path in unavailable else 404)
+        with patch.object(dev.owner, "ports", side_effect=lambda p, expected: expected == (p == 443)), \
+             patch.object(dev.owner, "validate") as validate, \
+             patch.object(dev.owner, "https_status", side_effect=response), \
+             patch.object(dev.owner, "negative") as online, \
+             patch("builtins.print"):
+            dev.daily_preflight("synthetic", None)
+            validate.assert_called_once_with("synthetic")
+            online.assert_not_called()
+            for key, bad in (
+                (("GET", "/login", ()), 200),
+                (("GET", "/api/v1/auth/session", ()), 200),
+                (("GET", owner.DETAIL_PROBE, ()), 200),
+                (("GET", owner.DETAIL_PROBE + "/inventory", ()), 502),
+                (("POST", "/api/v1/devices", ()), 200),
+                (("GET", "/devices", ((owner.HEADER, "0" * 64),)), 200),
+            ):
+                with self.subTest(key=key):
+                    overrides[key] = bad
+                    with self.assertRaises(RuntimeError):
+                        dev.daily_preflight("synthetic", None)
+                    overrides.clear()
+
+    def test_daily_preflight_online_and_non_loopback_backend(self):
+        spec = importlib.util.spec_from_file_location("dev", Path(__file__).with_name("local-dev.py"))
+        dev = importlib.util.module_from_spec(spec)
+        with patch.object(dev.owner, "ports", side_effect=lambda p, expected: expected == (p != 3100)), \
+             patch.object(dev.owner, "validate"), \
+             patch.object(dev.owner, "https_status", return_value=502), \
+             patch.object(dev.owner, "negative", return_value=True) as online, \
+             patch.object(dev, "offline_negative") as offline, \
+             patch("builtins.print"):
+            dev.daily_preflight("synthetic", None)
+            online.assert_called_once_with(None, next_ready=False)
+            offline.assert_not_called()
+            online.return_value = False
+            with self.assertRaises(RuntimeError):
+                dev.daily_preflight("synthetic", None)
+        with patch.object(dev.owner, "ports", side_effect=lambda p, expected: p != 8443 and expected == (p == 443)), \
+             patch.object(dev.owner, "validate") as validate:
+            with self.assertRaisesRegex(RuntimeError, "absent or loopback"):
+                dev.daily_preflight("synthetic", None)
+            validate.assert_not_called()
+
     def test_anonymous_fail_closed(self):
         expected = {"/login": 200, "/devices": 401, "/api/v1/auth/session": 401,
                     "/api/v1/devices": 401, "/api/v1/auth/csrf": 200, owner.DETAIL_PROBE: 401}
