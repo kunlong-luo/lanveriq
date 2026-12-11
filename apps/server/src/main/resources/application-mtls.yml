@@ -20,14 +20,6 @@ lanveriq:
       assertions-enabled: true
       expected-host: agent.lanveriq.internal
       trusted-proxy-cert-sha256: ${LANVERIQ_CADDY_UPSTREAM_CLIENT_DER_SHA256}
-
----
-spring:
-  config:
-    activate:
-      on-profile: "dev & mtls"
-
-lanveriq:
   console:
     auth:
       enabled: ${LANVERIQ_CONSOLE_AUTH_ENABLED:true}

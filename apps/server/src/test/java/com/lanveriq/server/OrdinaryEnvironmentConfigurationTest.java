@@ -209,19 +209,30 @@ class OrdinaryEnvironmentConfigurationTest {
                 assertThat(env.getProperty("spring.datasource.url"))
                         .isEqualTo("jdbc:postgresql://127.0.0.1:5432/lanveriq");
                 assertThat(env.getProperty("lanveriq.agent.ingress.assertions-enabled", Boolean.class)).isTrue();
-                boolean localWeb = profiles.equals("dev,mtls");
                 for (String gate : new String[]{"lanveriq.console.auth.enabled",
                         "lanveriq.device-directory.enabled", "lanveriq.device-directory.http-enabled"}) {
                     assertThat(env.getProperty(gate, Boolean.class)).as("%s: %s", profiles, gate)
-                            .isEqualTo(localWeb);
+                            .isTrue();
                 }
                 assertThat(env.getProperty("lanveriq.console.auth.origin"))
-                        .isEqualTo(localWeb ? "https://console.lanveriq.internal" : "");
+                        .isEqualTo("https://console.lanveriq.internal");
                 assertThat(env.getProperty("lanveriq.enrollment.console-http-enabled", Boolean.class)).isFalse();
                 assertThat(env.getProperty("lanveriq.admin-management.http-enabled", Boolean.class)).isFalse();
                 assertThat(env.getProperty("lanveriq.remote.enabled", Boolean.class)).isFalse();
             });
         }
+        // Isolated TLS runs retain explicit control of the three Web gates.
+        runner.withPropertyValues("spring.profiles.active=mtls",
+                "LANVERIQ_CONSOLE_AUTH_ENABLED=false",
+                "LANVERIQ_DEVICE_DIRECTORY_ENABLED=false",
+                "LANVERIQ_DEVICE_DIRECTORY_HTTP_ENABLED=false").run(context -> {
+            assertThat(context).hasNotFailed();
+            var env = context.getEnvironment();
+            for (String gate : new String[]{"lanveriq.console.auth.enabled",
+                    "lanveriq.device-directory.enabled", "lanveriq.device-directory.http-enabled"}) {
+                assertThat(env.getProperty(gate, Boolean.class)).isFalse();
+            }
+        });
         for (String profiles : new String[]{"mtls,test", "prod,mtls", "local"}) {
             runner.withPropertyValues("spring.profiles.active=" + profiles)
                     .run(context -> assertThat(context).hasFailed());

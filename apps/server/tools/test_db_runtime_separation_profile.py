@@ -51,15 +51,13 @@ class DbRoleSeparationProfileTest(unittest.TestCase):
 
     def test_mtls_overlay_is_profile_specific_and_explicit(self):
         text = OVERLAY.read_text(encoding="utf-8")
-        base, local_web = text.split("\n---\n")
-        self.assertNotIn("on-profile:", base)
-        self.assertNotIn("console:", base)
-        self.assertNotIn("device-directory:", base)
-        self.assertIn('on-profile: "dev & mtls"', local_web)
-        self.assertIn("${LANVERIQ_CONSOLE_AUTH_ENABLED:true}", local_web)
-        self.assertIn("${LANVERIQ_CONSOLE_ORIGIN:https://console.lanveriq.internal}", local_web)
-        self.assertIn("${LANVERIQ_DEVICE_DIRECTORY_ENABLED:true}", local_web)
-        self.assertIn("${LANVERIQ_DEVICE_DIRECTORY_HTTP_ENABLED:true}", local_web)
+        self.assertNotIn("---", text)
+        self.assertNotIn("on-profile:", text)
+        self.assertEqual(text.count("\nlanveriq:\n"), 1)
+        self.assertIn("${LANVERIQ_CONSOLE_AUTH_ENABLED:true}", text)
+        self.assertIn("${LANVERIQ_CONSOLE_ORIGIN:https://console.lanveriq.internal}", text)
+        self.assertIn("${LANVERIQ_DEVICE_DIRECTORY_ENABLED:true}", text)
+        self.assertIn("${LANVERIQ_DEVICE_DIRECTORY_HTTP_ENABLED:true}", text)
         for setting in (
             "address: 127.0.0.1", "port: 8443", "client-auth: need",
             "enabled-protocols: TLSv1.3", "assertions-enabled: true",
