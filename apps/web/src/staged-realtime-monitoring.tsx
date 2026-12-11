@@ -137,7 +137,8 @@ export function StagedRealtimeMonitoring({principal,onLocked}:Readonly<{principa
       </section>:<>
         <h2>终端健康列表</h2>
         <p className="freshness-note">实时订阅当前页最多 10 台；统计覆盖全部当前授权设备。切页会重新验证权限与订阅。</p>
-        <DeviceDirectory state={snapshot.page} allowDetailNavigation={false} onOpenDetail={id=>detail(id)}/>
+        <DeviceDirectory state={snapshot.page} allowDetailNavigation={false}
+          externalPagination onOpenDetail={id=>detail(id)}/>
         <nav className="staged-view-tabs" aria-label="授权监控分页">
           <button type="button" className="secondary-action" disabled={!navigation.after}
             onClick={()=>navigate(null,[])}>首页</button>

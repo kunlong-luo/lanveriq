@@ -113,9 +113,10 @@ const feedback = {
 } as const;
 
 export function DeviceDirectory({
-  state, allowDetailNavigation = true, scopedControls, onOpenDetail,
+  state, allowDetailNavigation = true, scopedControls, onOpenDetail, externalPagination = false,
 }: Readonly<{ state: DirectoryState; allowDetailNavigation?: boolean;
-  scopedControls?: ReactNode; onOpenDetail?: (id: string) => void }>) {
+  scopedControls?: ReactNode; onOpenDetail?: (id: string) => void;
+  externalPagination?: boolean }>) {
   const [search, setSearch] = useState('');
   const [group, setGroup] = useState('');
   const [sortMode, setSortMode] = useState<DirectorySort>('server');
@@ -262,7 +263,9 @@ export function DeviceDirectory({
     <div className="directory-foot">
       <span>{isReady ? scopedControls ? '服务器按设备 ID 升序返回当前授权页；不推断全局总数' : '仅本次已授权页面：搜索、设备组筛选与排序不会查询或推断其他页面' :
         '等待 PostgreSQL 18 / HTTPS / 浏览器会话验收'}</span>
-      {isReady && state.hasMore && !scopedControls && <span>后续分页待授权接入</span>}
+      {isReady && state.hasMore && !scopedControls && <span>
+        {externalPagination && state.nextCursor ? '使用下方分页控件切换授权页' : '后续分页待授权接入'}
+      </span>}
     </div>
   </Card>;
 }

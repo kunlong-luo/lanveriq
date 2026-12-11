@@ -126,6 +126,36 @@ describe('NXT-02 directory display model (all records test-only)', () => {
     expect(html).not.toContain('发起注册');
   });
 
+  it('describes external authorized pagination without promising unavailable pages', () => {
+    const nextCursor = rows[0].id;
+    const ready = {kind:'ready' as const, rows, hasMore:true, nextCursor};
+    const active = renderToStaticMarkup(<DeviceDirectory state={ready}
+      allowDetailNavigation={false} externalPagination/>);
+    expect(active).toContain('使用下方分页控件切换授权页');
+    expect(active).not.toContain('后续分页待授权接入');
+    expect(active).toContain('搜索、设备组筛选与排序不会查询或推断其他页面');
+
+    const defaultView = render(ready);
+    expect(defaultView).toContain('后续分页待授权接入');
+    expect(defaultView).not.toContain('使用下方分页控件切换授权页');
+
+    const missingCursor = renderToStaticMarkup(<DeviceDirectory
+      state={{...ready,nextCursor:null}} externalPagination/>);
+    expect(missingCursor).toContain('后续分页待授权接入');
+    expect(missingCursor).not.toContain('使用下方分页控件切换授权页');
+
+    const last = renderToStaticMarkup(<DeviceDirectory
+      state={{...ready,hasMore:false,nextCursor:null}} externalPagination/>);
+    expect(last).not.toContain('使用下方分页控件切换授权页');
+    expect(last).not.toContain('后续分页待授权接入');
+
+    const denied = renderToStaticMarkup(<DeviceDirectory
+      state={{kind:'forbidden'}} externalPagination/>);
+    expect(denied).not.toContain('使用下方分页控件切换授权页');
+    expect(denied).not.toContain('后续分页待授权接入');
+    expect(denied).not.toContain('合成测试设备');
+  });
+
   it('labels totals as counts only within the supplied authorized page and keeps native table semantics', () => {
     const html = render({ kind: 'ready', rows, hasMore: false });
     expect(html).toContain('仅本次授权页：匹配 2 / 2 条');
