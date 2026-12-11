@@ -489,7 +489,11 @@ def verify_pf05_paginated_scope(page, password, container):
             transitions=[]
             def turn(button, expected_ids, expected_labels, count):
                 start=time.monotonic_ns()
-                page.get_by_role("button",name=button).click()
+                control=page.get_by_role("button",name=button)
+                if round_no==3:
+                    control.press("Enter")
+                else:
+                    control.click()
                 # Wait for the new authoritative page rather than a potentially
                 # still-visible synchronized marker from the old generation.
                 page.wait_for_function("""names=>{
@@ -501,6 +505,10 @@ def verify_pf05_paginated_scope(page, password, container):
                 transitions.append({"direction":button,"rows":len(expected_ids),
                                     "elapsed_ms":round((time.monotonic_ns()-start)/1_000_000,3)})
                 verify(expected_ids,expected_labels,count)
+                page.wait_for_function("""()=>{
+                    const heading=document.querySelector(\'[data-monitoring-feed="synchronized"] h2\');
+                    return heading?.textContent==="终端健康列表"&&document.activeElement===heading;
+                }""",timeout=10000)
             turn("下一页",[added[9]],["PF05Page10"],2)
             require(page.get_by_role("button",name="下一页").is_disabled() and
                     page.get_by_role("button",name="上一页").is_enabled(),
@@ -513,6 +521,18 @@ def verify_pf05_paginated_scope(page, password, container):
             print("PF07_WEB_PAGE_TURNS="+json.dumps({"round":round_no,"turns":transitions},
                   separators=(",",":"),allow_nan=False),flush=True)
         print("PF05_PAGE_TRANSITIONS="+json.dumps(transitions,ensure_ascii=True,separators=(",",":")),flush=True)
+        # Explicit keyboard detail open/return after the performance samples.
+        # Keep the same subscription and verify the authoritative page again.
+        page.get_by_role("button",name="查看PF05Page10的详情").press("Enter")
+        page.wait_for_function("""()=>document.activeElement?.tagName==='H2'&&
+            document.activeElement.textContent==='PF05Page10'&&
+            !!document.querySelector('[data-monitoring-feed="synchronized"]')""",timeout=30000)
+        page.get_by_role("button",name="返回监控列表").press("Enter")
+        page.wait_for_function("""()=>document.activeElement?.tagName==='H2'&&
+            document.activeElement.textContent==='终端健康列表'&&
+            !!document.querySelector('[data-monitoring-feed="synchronized"]')""",timeout=30000)
+        verify([added[9]],["PF05Page10"],6)
+        print("PASS: PF-07 explicit pagination and detail result keyboard focus",flush=True)
         # Three bounded, warm single-caller HTTP rounds, using the very same
         # Chromium cookie/TLS/PG18 path. No additional process, user or DB.
         # Raw per-attempt times and status retained; p99 at n=30 is max.

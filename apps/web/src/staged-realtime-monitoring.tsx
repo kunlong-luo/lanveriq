@@ -29,9 +29,28 @@ export function StagedRealtimeMonitoring({principal,onLocked}:Readonly<{principa
   const [navigation,setNavigation]=useState<{after:string|null; previous:readonly (string|null)[]; generation:number}>(
     {after:null,previous:[],generation:0});
   const navigationGeneration=useRef(0);
+  const resultHeading=useRef<HTMLHeadingElement>(null);
+  const focusResult=useRef<{principal:string;generation:number;selection:string|null}|null>(null);
   const feed=useRef<ReturnType<typeof startMonitoringFeed<Snapshot>>|null>(null);
   const lock=useRef(onLocked);
   useEffect(()=>{lock.current=onLocked;},[onLocked]);
+  useEffect(()=>{
+    const request=focusResult.current;
+    if(!request||phase!=='synchronized'||!snapshot)return;
+    if(request.principal!==principal||request.generation!==navigationGeneration.current||
+        request.selection!==selected.current){focusResult.current=null;return;}
+    // A dirty refresh can finish an earlier selection before the requested
+    // detail arrives. Never focus an unrelated or stale result.
+    if(request.selection===null ? snapshot.detail!==null :
+        snapshot.detail?.kind!=='ready'||snapshot.detail.row.id!==request.selection)return;
+    focusResult.current=null;
+    // The activating control has been unmounted. Do not steal focus if the
+    // user moved elsewhere during the authorized read or left the document.
+    if(document.visibilityState==='visible'&&document.hasFocus()&&
+        (document.activeElement===document.body||document.activeElement===document.documentElement)){
+      resultHeading.current?.focus();
+    }
+  },[phase,snapshot,principal]);
   useEffect(()=>{
     let active=true;
     const current=()=>active&&navigationGeneration.current===navigation.generation;
@@ -54,6 +73,7 @@ export function StagedRealtimeMonitoring({principal,onLocked}:Readonly<{principa
     }
     function publish(p:FeedPhase,data:Snapshot|null){
       if(!current())return;
+      if(p==='locked'||p==='unavailable'||p==='reconnecting')focusResult.current=null;
       setSnapshot(data);setPhase(p);
       if(p==='locked')lock.current();
     }
@@ -103,7 +123,7 @@ export function StagedRealtimeMonitoring({principal,onLocked}:Readonly<{principa
         },publish,
       });
     }catch{publish('locked',null);}
-    const stop=()=>{active=false;feed.current?.stop();feed.current=null;setSnapshot(null);};
+    const stop=()=>{active=false;focusResult.current=null;feed.current?.stop();feed.current=null;setSnapshot(null);};
     const visibility=()=>{if(document.visibilityState==='hidden')stop();};
     const focus=()=>{if(active&&document.visibilityState==='visible')feed.current?.refresh();};
     document.addEventListener('visibilitychange',visibility);
@@ -117,11 +137,15 @@ export function StagedRealtimeMonitoring({principal,onLocked}:Readonly<{principa
   function navigate(after:string|null,previous:readonly (string|null)[]){
     // Close synchronously before any React effect can publish old rows.
     navigationGeneration.current+=1;
+    focusResult.current={principal,generation:navigationGeneration.current,selection:null};
     feed.current?.stop();feed.current=null;selected.current=null;
     setSnapshot(null);setPhase('connecting');
     setNavigation({after,previous,generation:navigationGeneration.current});
   }
-  function detail(id:string|null){selected.current=id;setSnapshot(null);setPhase('syncing');feed.current?.refresh();}
+  function detail(id:string|null){
+    focusResult.current={principal,generation:navigationGeneration.current,selection:id};
+    selected.current=id;setSnapshot(null);setPhase('syncing');feed.current?.refresh();
+  }
   return <section aria-label="隔离实时监控" data-monitoring-feed={phase}>
     <p role="status" aria-live="polite">{messages[phase]}</p>
     {snapshot&&phase==='synchronized'&&<>
@@ -130,12 +154,12 @@ export function StagedRealtimeMonitoring({principal,onLocked}:Readonly<{principa
       {snapshot.detail?<section aria-label="当前已授权设备详情">
         <button type="button" className="secondary-action" onClick={()=>detail(null)}>返回监控列表</button>
         {snapshot.detail.kind==='ready'?<>
-          <h2>{snapshot.detail.row.label}</h2>
+          <h2 tabIndex={-1} ref={resultHeading}>{snapshot.detail.row.label}</h2>
           <p>连接状态：{statusLabel[snapshot.detail.row.connectivity]}</p>
           <DeviceDetailTabs row={snapshot.detail.row}/>
         </>:<p>设备不存在或当前账号无权访问。</p>}
       </section>:<>
-        <h2>终端健康列表</h2>
+        <h2 tabIndex={-1} ref={resultHeading}>终端健康列表</h2>
         <p className="freshness-note">实时订阅当前页最多 10 台；统计覆盖全部当前授权设备。切页会重新验证权限与订阅。</p>
         <DeviceDirectory state={snapshot.page} allowDetailNavigation={false}
           externalPagination onOpenDetail={id=>detail(id)}/>

@@ -693,6 +693,11 @@ class SyntheticChromiumGateTest(unittest.TestCase):
         self.assertIn("for round_no in range(1,4):", scope)
         self.assertIn("accepted.clear()", scope)
         self.assertIn("PF07_WEB_PAGE_TURNS=", scope)
+        self.assertIn('control.press("Enter")', scope)
+        self.assertIn("document.activeElement===heading", scope)
+        self.assertIn('name="查看PF05Page10的详情").press("Enter")', scope)
+        self.assertIn('name="返回监控列表").press("Enter")', scope)
+        self.assertIn("PASS: PF-07 explicit pagination and detail result keyboard focus", scope)
         self.assertEqual(scope.count("measure_pf05_authorized_http(page"), 1)
         self.assertEqual(scope.count('changed=sql("WITH changed AS'), 1)
         self.assertLess(scope.index("navigation_start=time.monotonic_ns()"),
