@@ -20,6 +20,7 @@
 
 # Editor / OS
 .idea/
+.run/
 .vscode/
 *.iml
 .DS_Store

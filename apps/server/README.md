@@ -52,7 +52,7 @@ Gradle 在 `apps/server` 下，不在仓库根目录。需要带数据库启动 
 | --- | --- |
 | [application.yml](src/main/resources/application.yml) | 公共安全基线；源码默认 active=dev，其他环境显式替换 |
 | [application-dev.yml](src/main/resources/application-dev.yml) | 默认 dev 或显式选择；固定专用 loopback DB/角色、127.0.0.1 监听、默认 18081；继承公共密码，必要时在 dev YAML 取消注释本机已批准可丢弃密码覆盖，不继承 test fixture |
-| [application-test.yml](src/main/resources/application-test.yml) | 现有个人开发/验收 fixture；IDEA 当前入口不变 |
+| [application-test.yml](src/main/resources/application-test.yml) | 现有个人开发/验收 fixture；仅显式选用，不依赖 IDE |
 | [application-prod.yml](src/main/resources/application-prod.yml) | 保留配置；无 HTTP listener、Flyway/SQL init 关闭，代码在正常 bean 创建前拒绝 prod 启动，直到独立生产批准 |
 | [application-mtls.yml](src/main/resources/application-mtls.yml) | 显式专项 overlay；必须最后激活 mtls，支持 dev,mtls / test,mtls 或隔离 CI mtls；TLS1.3、loopback:8443、client-auth=need、外部秘密及原 pin |
 
@@ -62,7 +62,16 @@ Gradle 在 `apps/server` 下，不在仓库根目录。需要带数据库启动 
 
 ### 本机配置文件驱动（维护者要求 2026-12-08）
 
-**最终选择：只修改现有 `src/main/resources/` 的五份 YAML。** 日常入口为 [application.yml](src/main/resources/application.yml) 和 [application-dev.yml](src/main/resources/application-dev.yml)，TLS 专项统一在 [application-mtls.yml](src/main/resources/application-mtls.yml)。 不创建 XDG Server 配置、工作目录同名覆盖、config 目录或额外 profile。IDEA Working directory=`$PROJECT_DIR$/apps/server`；`application.yml` 的 `spring.profiles.active: dev` 默认加载普通开发配置，无须在 IDEA 设置 Active profiles。需要已批准 Local Web 时，仅在本机将同一值改为 `dev,mtls`；迁移实际必要值后 Active profiles、Environment variables、VM options、Program arguments 均留空。不要把本机联调开关/秘密提交 Git。Gradle 测试及隔离的无 profile 合成启动显式选择 `default` 公共基线；原 test/mtls CI 显式覆盖默认值；prod 仍拒绝启动。
+从仓库根目录进入 `apps/server` 后，使用 Gradle Wrapper 启动：
+
+```bash
+cd apps/server
+./gradlew bootRun
+```
+
+Ctrl+C 仅停止本次进程。IDEA 内可使用 Terminal 执行相同命令；从 main 类绿色按钮运行可能自动创建临时 Run Configuration，不作为规范入口。IDEA 的 Run → Edit Configurations 中删除本项目所有已保存/临时实例（先停止相关进程，核对旧配置中的必要私有值已安全保留）；不删除 `.idea` 整体、项目 SDK、Gradle 设置、其他项目的配置或真实秘密。根 `.gitignore` 忽略 `.idea/` 与 `.run/`；忽略规则不删除本机文件或已跟踪文件。使用 `git ls-files -- ':(glob)**/.idea/**' ':(glob)**/.run/**' ':(glob)**/*.run.xml'` 核对跟踪情况，不输出私有配置内容。
+
+**最终选择：只修改现有 `src/main/resources/` 的五份 YAML。** 日常入口为 [application.yml](src/main/resources/application.yml) 和 [application-dev.yml](src/main/resources/application-dev.yml)，TLS 专项统一在 [application-mtls.yml](src/main/resources/application-mtls.yml)。 不创建 XDG Server 配置、工作目录同名覆盖、config 目录或额外 profile。`application.yml` 的 `spring.profiles.active: dev` 默认加载普通开发配置；需要已批准 Local Web 时，仅在本机将同一值改为 `dev,mtls`。**2026-12-11 维护者要求不保留任何项目 IDEA Run Configuration：** IDE 仅用于编辑、Gradle 导入及 Terminal；在 `apps/server` 运行 `./gradlew bootRun`，不保存 Spring Boot/Gradle/Application 启动配置，不传额外 profile、VM 或程序参数。旧配置内仍需使用的真实秘密必须先安全保留在受限存储，不能为了清空 IDE 而写入打包资源；若无法安全迁移，停止联调。不要把本机联调开关/秘密提交 Git。Gradle 测试及隔离的无 profile 合成启动显式选择 `default` 公共基线；原 test/mtls CI 显式覆盖默认值；prod 仍拒绝启动。
 
 公共 application.yml 单一维护 JDBC/角色/密码默认、Redis、Flyway、日志和业务默认开关；dev 只保留 loopback/18081 及本机覆盖注释模板（需要时取消注释实际已批准可丢弃 DB 密码，注意不要覆盖其他 spring 节点），test 仅覆盖 fixture 密码/端口及测试账户，Hikari 继承 datasource 密码；prod 保留拒绝生产所需覆盖，SQL init 继承公共 never。application-mtls.yml 单一维护全部 TLS 证书路径、密码、pin、8443、TLS1.3/client-auth=need；dev,mtls、test,mtls 和隔离 mtls 都复用原兼容占位符。仅本机联调时填入已批准可丢弃的对应值，无额外 import/路径参数。dev 第二段仅在 mtls 激活时允许取消注释 Console/directory 本机覆盖，提交的公共三个开关仍 OFF，观察后恢复关闭。已有本机 dev TLS 覆盖迁入 mTLS 文件前保留原值，不覆盖未提交改动。保留已批准的 Flyway 覆盖，不改变现有 V35 或打包默认目标34、不新增迁移/权限/证书。Redis 默认 OFF；不复制历史心跳、注册、库存、管理写入或远控开关。
 
@@ -70,7 +79,7 @@ Gradle 在 `apps/server` 下，不在仓库根目录。需要带数据库启动 
 
 ### 本机测试配置（显式 test）
 
-维护者批准的公开、可丢弃测试数据库默认值已集中在 [application-test.yml](src/main/resources/application-test.yml)，仅适用于本机个人开发库，不是秘密或生产凭据。IDEA Working directory 为 `apps/server`，Active profiles 为 `test`，移除重复的数据库环境变量和 VM 参数。无需额外创建 YAML 或输入数据库密码。仅已获批准的双跳 mTLS 测试：Active profiles 改为 `test,mtls`，移除旧 Program arguments 中的 `--spring.config.additional-location` 指向旧文件的参数；保留原 TLS 秘密环境变量和验证参数。上述仅为兼容的测试方式；日常 IDEA 由 application.yml 默认 dev，需要联调仅本机改 dev,mtls。旧本机 `config/application-local.yml` 未被 Git 跟踪；先确认私有值已迁移至 IDEA 环境变量或受限外部秘密存储，再由维护者删除；保留 ignore 防误提交。不得移除 TLS 验证或重新生成未批准 pin。离线 `initialize-local-device.sh prepare|register` 使用同一 profile；固定 loopback JDBC、角色及监听地址，拒绝其他库、角色和生产 profile 混用。所有业务能力默认 OFF。数据库密码如需改为独立秘密，使用环境变量/受限外部配置覆盖；禁止将任何真实秘密提交 Git，退出测试阶段必须更换公开测试凭据。
+维护者批准的公开、可丢弃测试数据库默认值已集中在 [application-test.yml](src/main/resources/application-test.yml)，仅适用于本机个人开发库，不是秘密或生产凭据。此为历史兼容测试 profile，不保留 IDEA 运行配置；需要已批准的 test 或 test,mtls 时由现有 profile 选择机制显式选择，真实 TLS 秘密仍由原批准的受限来源提供，不使用已退休 additional-location。日常 `./gradlew bootRun` 由 application.yml 默认 dev，需要已批准联调仅本机改 dev,mtls。旧本机 `config/application-local.yml` 未被 Git 跟踪；先确认私有值已迁移至 IDEA 环境变量或受限外部秘密存储，再由维护者删除；保留 ignore 防误提交。不得移除 TLS 验证或重新生成未批准 pin。离线 `initialize-local-device.sh prepare|register` 使用同一 profile；固定 loopback JDBC、角色及监听地址，拒绝其他库、角色和生产 profile 混用。所有业务能力默认 OFF。数据库密码如需改为独立秘密，使用环境变量/受限外部配置覆盖；禁止将任何真实秘密提交 Git，退出测试阶段必须更换公开测试凭据。
 
 同一 `application-test.yml` 中的 `lanveriq.test-credentials.admin` 记录公开可丢弃的管理员测试用户名、初始密码和设备组；bootstrap.login/group 复用配置，bootstrap.enabled=false，初始密码只供操作者查看和手动输入，不被认证服务作为万能密码使用。已有数据库账号及 Argon2id 哈希不被自动创建、覆盖或重置；若之前设置不同密码，仍以实际密码为准。真正秘密只允许环境变量或受限外部配置，禁止提交。离开个人测试阶段必须轮换公开 fixture。旧 profile 名称 `local-test` 已移除。
 

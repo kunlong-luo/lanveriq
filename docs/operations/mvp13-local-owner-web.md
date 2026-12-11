@@ -15,15 +15,15 @@ python3 apps/web/tools/local-owner-web.py configure \
 
 如系统信任库缺少既有 Console CA，可在首次配置时添加 `--ca /absolute/path/to/approved-ca.crt`。保存位置为 `$XDG_CONFIG_HOME/lanveriq/web-local/connection.json`（默认 ~/.config，目录 0700/文件 0600，拒绝覆盖）；仅路径、容器名及在线 frozen 依赖许可。未配置时拒绝启动。 已知关闭站点支持空行、注释、Tab、CRLF 等格式差异；实际 bind、TLS 证书路径、TLS 1.3、503 及无额外路由仍严格核对。 已有 Console 的三项固定安全响应头（no-store、nosniff、no-referrer）允许并原样保留；拒绝其他或降级头部，保持 Agent/Enroll 和全局配置不变。configure 只读核对宿主/容器配置一致并 validate，失败指出差异项，不打印配置或写入 profile。无固定个人路径进入仓库。
 
-1. IDEA 复用已验收 Lanveriq Local Web 专用配置。2026-12-08 维护者要求文件驱动：按 [Server README](../../apps/server/README.md#本机配置文件驱动维护者要求-2026-12-08) 本机在 application.yml 选择 dev,mtls（源码默认 dev，IDEA Active profiles 留空）并直接编辑 apps/server/src/main/resources 下现有 dev（本机覆盖）与 mtls（TLS 单一配置）YAML（Working directory=apps/server，普通 dev 不激活 mtls；无额外配置文件或启动参数；真实秘密不得写入打包资源/Git）；也保留原已验 test,mtls 方式的兼容性。旧 agent-upstream-mtls-acceptance 禁止使用。仅此专用配置三项 Console/directory flags true，其余 OFF；默认运行配置始终 false。迁移现有值，不创建新秘密或信任。
+1. Server 在 `apps/server` 使用 `./gradlew bootRun`（IDEA Terminal 或普通终端）。2026-12-11 维护者取消所有项目 IDEA Run Configuration，不再复用或新建专用 Run Configuration。2026-12-08 维护者要求文件驱动：按 [Server README](../../apps/server/README.md#本机配置文件驱动维护者要求-2026-12-08) 本机在 application.yml 选择 dev,mtls（源码默认 dev）并直接编辑 apps/server/src/main/resources 下现有 dev（本机覆盖）与 mtls（TLS 单一配置）YAML（命令工作目录=apps/server，普通 dev 不激活 mtls；无额外配置文件或启动参数；真实秘密不得写入打包资源/Git）；也保留原已验 test,mtls 方式的兼容性。旧 agent-upstream-mtls-acceptance 禁止使用。仅已批准本机联调窗口三项 Console/directory flags true，其余 OFF；默认运行配置始终 false。迁移现有值，不创建新秘密或信任。
 2. 首次按下方迁移节执行 `pnpm dev:setup`；以后 `cd apps/web && pnpm dev`（`dev:local` 别名），从实际工作树原生 Next dev 热更新，Ctrl+C 只停 Next，不重写 Caddy。`pnpm dev:preview` 仍断开真实数据。
 3. `cd apps/desktop && cargo +1.100.0 run --locked --offline`，现有 GPUI 窗口；不代表 Agent 自动联网或注册。
 
-退出先 Ctrl+C Web，再停止专用 IDEA 后端与桌面端；普通 IDEA 配置保持 false。固定 Caddy 路由不随前端停止而关闭，后端仍运行时真实本机 API 仍可能可达，受原 Spring 认证与 RBAC 保护。停止使用、正式验收或代理规则变更时，执行 `pnpm dev:off` 恢复原始关闭配置并删除私有 Caddy proof，核对五条 HTTPS 503。正式验收可使用 `pnpm accept:local`（同一连接参数，仍需所有人报告及恢复 false 的有效运行证据）；本次已由所有人确认 native 开发模式业务及关闭入口/默认后端收尾，结合隔离 L2 结项，无须重复开启入口。仅在明确授权本机范围运行；无生产批准。
+退出先 Ctrl+C Web，再停止本次专用 Server（Ctrl+C）与桌面端；普通 dev 配置保持 false。固定 Caddy 路由不随前端停止而关闭，后端仍运行时真实本机 API 仍可能可达，受原 Spring 认证与 RBAC 保护。停止使用、正式验收或代理规则变更时，执行 `pnpm dev:off` 恢复原始关闭配置并删除私有 Caddy proof，核对五条 HTTPS 503。正式验收可使用 `pnpm accept:local`（同一连接参数，仍需所有人报告及恢复 false 的有效运行证据）；本次已由所有人确认 native 开发模式业务及关闭入口/默认后端收尾，结合隔离 L2 结项，无须重复开启入口。仅在明确授权本机范围运行；无生产批准。
 
 ### 从旧临时启动器迁移（一次）
 
-在 apps/web 目录：先 Ctrl+C 停旧前端，检查 3100 无监听。如果报告 Existing session，执行 `python3 tools/local-owner-web.py recover`，待原配置恢复成功。没有旧会话则无需 recover；不要删除恢复记录或残留目录。拉取 main 后执行 `pnpm dev:setup`，它仅在关闭 HTTPS 503、宿主/容器配置一致、443 loopback、3100 空闲、持久化 /data 的条件下写一次固定开发入口。仍保留原配置私有备份，状态位于 XDG_STATE_HOME/lanveriq/web-dev，证明只保存在私有本机状态及 Caddy 持久化卷；不要打印。已有连接 profile、CA、浏览器信任复用，不需重新 configure。若依赖未安装，只需一次 `pnpm install --frozen-lockfile`。之后启动 IDEA 专用后端与 `pnpm dev`。如果 Docker 容器重建、配置/证明改变，拒绝猜测或自动覆盖；需人工确认恢复/重新启用。HMR 只允许固定 HTTPS Origin、GET WebSocket Upgrade 的 /_next/hmr，不新增通用代理。旧固定开发入口误用 /_next/webpack-hmr；拉取 52a49072 或更新版本后先停止 Next，再 `pnpm dev:off && pnpm dev:setup && pnpm dev` 一次更新代理，不手工改 Caddyfile 或重设 CA。普通构建、Pages 与普通 preview 不启用 dev 专属路由，生产 opt-in 报错。日常热更新源代码允许本机未提交编辑，不作为精确 SHA 验收；专项继续 committed archive。
+在 apps/web 目录：先 Ctrl+C 停旧前端，检查 3100 无监听。如果报告 Existing session，执行 `python3 tools/local-owner-web.py recover`，待原配置恢复成功。没有旧会话则无需 recover；不要删除恢复记录或残留目录。拉取 main 后执行 `pnpm dev:setup`，它仅在关闭 HTTPS 503、宿主/容器配置一致、443 loopback、3100 空闲、持久化 /data 的条件下写一次固定开发入口。仍保留原配置私有备份，状态位于 XDG_STATE_HOME/lanveriq/web-dev，证明只保存在私有本机状态及 Caddy 持久化卷；不要打印。已有连接 profile、CA、浏览器信任复用，不需重新 configure。若依赖未安装，只需一次 `pnpm install --frozen-lockfile`。之后使用 `./gradlew bootRun` 启动本次专用后端，再执行 `pnpm dev`。如果 Docker 容器重建、配置/证明改变，拒绝猜测或自动覆盖；需人工确认恢复/重新启用。HMR 只允许固定 HTTPS Origin、GET WebSocket Upgrade 的 /_next/hmr，不新增通用代理。旧固定开发入口误用 /_next/webpack-hmr；拉取 52a49072 或更新版本后先停止 Next，再 `pnpm dev:off && pnpm dev:setup && pnpm dev` 一次更新代理，不手工改 Caddyfile 或重设 CA。普通构建、Pages 与普通 preview 不启用 dev 专属路由，生产 opt-in 报错。日常热更新源代码允许本机未提交编辑，不作为精确 SHA 验收；专项继续 committed archive。
 
 本机所有人随后提供真实授权设备列表截图，正向登录/列表记 OWNER_REPORTED_PASS；实际启动 SHA、浏览器 HMR、其他负例及完整收尾尚待确认。原临时模式保留为 `pnpm dev:temporary`。
 
@@ -45,7 +45,7 @@ tls internal {
 
 ## 推荐：统一交互式验收（本机专用，非部署）
 
-复用已经准备的 IDEA 测试配置（下面第 2 节），先关闭固定开发入口（若启用则停止 Next 后执行 `pnpm dev:off`）；启动 Spring；停止之前手工启动的 Next.js（Ctrl+C），不要自动删除残留目录或旧失败备份。普通用户从 main 仓库根运行：
+复用已经批准的本机 Server 配置及 `./gradlew bootRun`（下面第 2 节），先关闭固定开发入口（若启用则停止 Next 后执行 `pnpm dev:off`）；启动 Spring；停止之前手工启动的 Next.js（Ctrl+C），不要自动删除残留目录或旧失败备份。普通用户从 main 仓库根运行：
 
 ```bash
 python3 apps/web/tools/local-owner-web.py run \
@@ -54,7 +54,7 @@ python3 apps/web/tools/local-owner-web.py run \
   --allow-online-install
 ```
 
-省略最后一项则仅允许离线 frozen lockfile。系统信任库未安装既有 Console CA 时追加 `--ca /absolute/path/to/approved-ca.crt`；不使用 insecure 或自动信任。当前 helper 仅接受已核实的 host-network Caddy 2.11、admin off、精确关闭的 loopback Console 站点、既有 /etc/caddy/tls/lanveriq 证书布局；不适配未知部署。启动、端口、已关闭 HTTPS 基线、私有 proof 正负测、备份、容器 /tmp 私有 snippet、严格路径和方法、validate/SIGUSR1、HTTPS 匿名拒绝及收尾由工具负责。真实登录、列表、刷新、离线清除、登出按第 3 节浏览器操作，在终端逐项输入 p/f/n；真实跨组没有目标填 n。正常退出/Ctrl+C 尝试自动恢复 Caddy 并关闭本次 Next.js；异常杀死时使用相同参数将 run 换成 recover（无需 allow-online-install），再人工停止残留 Next.js。摘要不匹配时拒绝覆盖他人改动；保留私有原始备份。IDEA 三项恢复 false 并重启仍需所有人完成，工具不读取 IDEA 密钥或管理共享后端进程。输出报告中 SPRING_CLEANUP=NOT_RUN 不能替代最终 CLEANUP。
+省略最后一项则仅允许离线 frozen lockfile。系统信任库未安装既有 Console CA 时追加 `--ca /absolute/path/to/approved-ca.crt`；不使用 insecure 或自动信任。当前 helper 仅接受已核实的 host-network Caddy 2.11、admin off、精确关闭的 loopback Console 站点、既有 /etc/caddy/tls/lanveriq 证书布局；不适配未知部署。启动、端口、已关闭 HTTPS 基线、私有 proof 正负测、备份、容器 /tmp 私有 snippet、严格路径和方法、validate/SIGUSR1、HTTPS 匿名拒绝及收尾由工具负责。真实登录、列表、刷新、离线清除、登出按第 3 节浏览器操作，在终端逐项输入 p/f/n；真实跨组没有目标填 n。正常退出/Ctrl+C 尝试自动恢复 Caddy 并关闭本次 Next.js；异常杀死时使用相同参数将 run 换成 recover（无需 allow-online-install），再人工停止残留 Next.js。摘要不匹配时拒绝覆盖他人改动；保留私有原始备份。Server 三项恢复 false 并重启仍需所有人完成，工具不读取私有密钥或管理共享后端进程。输出报告中 SPRING_CLEANUP=NOT_RUN 不能替代最终 CLEANUP。
 
 首次 helper 单元 CI [#46245929950](https://github.com/kunlong-luo/lanveriq/actions/runs/46245929950) SUCCESS（功能 3e86a0bf）；实际主机运行/恢复仍待验。上一轮手工启动和无/伪造 proof 404 为所有人报告；手工写入证书挂载目录失败、原因未证实，保留旧备份，不自动删除。优先使用 helper，不再复制长脚本。
 
