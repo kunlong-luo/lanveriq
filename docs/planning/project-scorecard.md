@@ -34,4 +34,4 @@ G-01～10 全部 OPEN，G-05 FROZEN；PF-01～06 限定 DONE，PF-07 IN PROGRESS
 
 **复评79.5→80：** 66473f7d，Batch A #48761265758，三轮真实授权页面 LCP及有界交互达标，渲染0→0.5，性能5→5.5。非生产INP；GPUI缺口不变。[证据](../testing/strategy.md#performance)。
 
-**远端收尾80→80：** f389fe89 11/11，焦点改善既有能力，不重复计分；本机NOT_RUN。
+**收尾复评80→80：** f389fe89 11/11；所有人四项观察/安全收尾4/4 PASS，现有范围确认不重复计分；38e8b767 Batch A待验、本机SHA待核实，PF07暂不DONE。

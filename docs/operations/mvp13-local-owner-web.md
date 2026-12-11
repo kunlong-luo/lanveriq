@@ -135,3 +135,5 @@ CLEANUP=PASS/FAIL/NOT RUN
 2026-12-11 所有人报告 IDEA dev,mtls 启动（Tomcat 8443、PostgreSQL 18.7、Flyway V35 已存在且无迁移、3.743秒）及在 mtls 文件加入三个 Console/directory 开关后登录成功。维护者要求将该非秘密覆盖集中进现有 application-mtls.yml 的单一 lanveriq 节点（后续明确取消 dev & mtls 条件文档），替代本卡此前临时 dev 条件段/三个环境变量步骤；普通 dev/test 保持关闭，所有显式 mtls 组合共享三项默认，隔离 CI 继续显式覆盖原有授权值。结束后停止专用进程、恢复 dev、关闭入口，保持公共默认 OFF。实际密码/本机 pin 不进入 Git，独立握手负测、设备详情及四项 PF07 观察仍待报告。
 
 2026-12-11 PF07 后续本机报告：普通 GPUI 启动离线，系统/用户级均未发现 Lanveriq unit files，未发现匹配 lanveriq-agent 进程；只读检查 Agent Edge 叶 2026-12-01 03:51:06 UTC、设备叶 2026-12-02 09:34:53 UTC 到期。均过期，保留独立缺口；方案B 四项观察不要求真实 Agent 在线，不开启心跳、不重签/注册、不安装服务。Web 登录及 GPUI 启动为部分观察，不代表四项联合通过；仍需设备列表/详情语义、离线导航/校验与取消清空、安全登出及既有 dev:off 收尾报告，实际功能 SHA 待核对。无需重复证书诊断或本机环境准备。
+
+2026-12-11 维护者明确确认 PF-07 原四项本机观察及安全收尾全部 PASS（4/4，所有人报告，含恢复 dev 及 dev:off）；不重复验收或重新启动。远端功能 SHA 38e8b767，后续 cb338b6c 仅文档；实际本机 checkout SHA 尚未回报，待只读 git rev-parse HEAD 核对。最终同源 Batch A #48791270307 待运行，仍未正式限定结项。不把所有人观察当作独立 L3，不开放 Agent 在线/注册/安装或生产能力。
