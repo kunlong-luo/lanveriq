@@ -306,6 +306,91 @@ def measure_pf05_authorized_http(page, first_ids, cursor, last_id):
         require(all_valid,"pf05_http_baseline_exact_authorized_responses")
 
 
+def install_pf07_web_observer(page):
+    # CI-only, passive observation; never capture DOM content, URLs or payloads.
+    page.add_init_script("""(() => {
+      const supported = PerformanceObserver.supportedEntryTypes || [];
+      const state = {lcp: null, cls: 0, shiftStart: null, shiftLast: null,
+        shiftWindow: 0, interactions: new Map(), interactionOverflow: false,
+        resourceOverflow: false, observers: []};
+      performance.setResourceTimingBufferSize(512);
+      performance.addEventListener('resourcetimingbufferfull',
+        () => { state.resourceOverflow = true; });
+      function observe(type, consume, extra = {}) {
+        if (!supported.includes(type)) return;
+        const observer = new PerformanceObserver(list => {
+          for (const entry of list.getEntries()) consume(entry);
+        });
+        observer.observe({type, buffered: true, ...extra});
+        state.observers.push({observer, consume});
+      }
+      observe('largest-contentful-paint', e => {state.lcp = e.startTime;});
+      observe('layout-shift', e => {
+        if (e.hadRecentInput) return;
+        if (state.shiftStart === null || e.startTime-state.shiftLast >= 1000 ||
+            e.startTime-state.shiftStart >= 5000) {
+          state.shiftStart = e.startTime;
+          state.shiftWindow = 0;
+        }
+        state.shiftLast = e.startTime;
+        state.shiftWindow += e.value;
+        state.cls = Math.max(state.cls, state.shiftWindow);
+      });
+      observe('event', e => {
+        if (!e.interactionId) return;
+        const key = e.interactionId;
+        if (!state.interactions.has(key) && state.interactions.size >= 64) {
+          state.interactionOverflow = true;
+          return;
+        }
+        state.interactions.set(key, Math.max(state.interactions.get(key) || 0, e.duration));
+      }, {durationThreshold: 16});
+      window.__pf07WebMetrics = () => {
+        for (const {observer, consume} of state.observers)
+          for (const entry of observer.takeRecords()) consume(entry);
+        const resources = performance.getEntriesByType('resource');
+        let api = 0, scriptBytes = 0, scriptCount = 0;
+        for (const entry of resources) {
+          const url = new URL(entry.name);
+          if (url.origin !== location.origin) continue;
+          if (url.pathname.startsWith('/api/v1/')) api++;
+          if (entry.initiatorType === 'script' ||
+              (url.pathname.startsWith('/_next/static/') && url.pathname.endsWith('.js'))) {
+            scriptCount++;
+            scriptBytes += entry.encodedBodySize;
+          }
+        }
+        const nav = performance.getEntriesByType('navigation')[0];
+        const durations = [...state.interactions.values()].sort((a,b) => a-b);
+        return {lcp_ms: state.lcp, cls_window: supported.includes('layout-shift') ? state.cls : null,
+          event_timing_supported: supported.includes('event'),
+          observed_interactions: durations.length,
+          max_observed_interaction_ms: durations.length ? durations.at(-1) : null,
+          interaction_overflow: state.interactionOverflow,
+          resource_overflow: state.resourceOverflow,
+          resources: resources.length, api_resources: api,
+          script_resources: scriptCount, script_encoded_bytes: scriptBytes,
+          dom_content_loaded_ms: nav ? nav.domContentLoadedEventEnd : null};
+      };
+    })()""")
+
+
+def report_pf07_web_observation(page, phase):
+    # Two frames allow pending paint/event records to settle, with a fixed
+    # fallback so instrumentation cannot wait indefinitely on a hidden page.
+    result = page.evaluate("""async () => {
+      await new Promise(resolve => {
+        const timer = setTimeout(resolve, 1000);
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          clearTimeout(timer); resolve();
+        }));
+      });
+      return window.__pf07WebMetrics();
+    }""")
+    print("PF07_WEB_OBSERVATION="+json.dumps({"phase":phase, **result},
+          separators=(",",":"), allow_nan=False), flush=True)
+
+
 def verify_pf05_paginated_scope(page, password, container):
     """Real page transitions and same-count scope replacement.
     Only extra pending-certificate synthetic rows; no identity, telemetry,
@@ -361,6 +446,7 @@ def verify_pf05_paginated_scope(page, password, container):
         page.locator("#candidate-password").fill(password)
         page.get_by_role("button",name="安全登录并获取授权设备").click()
         page.locator("main[data-candidate-status='ready']").wait_for(timeout=30000)
+        install_pf07_web_observer(page)
         page.goto(ORIGIN+"/synthetic-console-route/monitoring",
                   wait_until="domcontentloaded",timeout=30000)
         feed=page.locator("[data-monitoring-feed='synchronized']")
@@ -377,6 +463,7 @@ def verify_pf05_paginated_scope(page, password, container):
                 window.__pf05Sockets.slice(0,-1).every(s=>s.readyState===3)&&
                 window.__pf05Sockets.at(-1).readyState===1""", arg=connection_count, timeout=10000)
         verify(first_ids,first_labels,1)
+        report_pf07_web_observation(page, "initial_authorized_page")
         require(page.get_by_role("button",name="上一页").is_disabled() and
                 page.get_by_role("button",name="下一页").is_enabled(),
                 "pf05_page_first_controls")
@@ -403,6 +490,7 @@ def verify_pf05_paginated_scope(page, password, container):
         turn("下一页",[added[9]],["PF05Page10"],4)
         turn("首页",first_ids,first_labels,5)
         turn("下一页",[added[9]],["PF05Page10"],6)
+        report_pf07_web_observation(page, "after_five_page_turns")
         print("PF05_PAGE_TRANSITIONS="+json.dumps(transitions,ensure_ascii=True,separators=(",",":")),flush=True)
         # Three bounded, warm single-caller HTTP rounds, using the very same
         # Chromium cookie/TLS/PG18 path. No additional process, user or DB.

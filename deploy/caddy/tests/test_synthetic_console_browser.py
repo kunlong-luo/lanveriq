@@ -667,6 +667,38 @@ class SyntheticChromiumGateTest(unittest.TestCase):
                         result)
         self.assertEqual(REFERENCE.read_text(encoding="utf-8"), original)
 
+    def test_pf07_web_observation_preserves_disposable_scope_and_exact_pages(self):
+        browser = (ROOT / "tools/verify-synthetic-rust-chain-browser.py").read_text(encoding="utf-8")
+        tree = ast.parse(browser)
+        functions = {node.name: ast.get_source_segment(browser, node) for node in tree.body
+                     if isinstance(node, ast.FunctionDef)}
+        observer = functions["install_pf07_web_observer"]
+        report = functions["report_pf07_web_observation"]
+        scope = functions["verify_pf05_paginated_scope"]
+        for token in ("largest-contentful-paint", "layout-shift", "hadRecentInput",
+                      "durationThreshold: 16", "interactionId", "size >= 64",
+                      "setResourceTimingBufferSize(512)", "resource_overflow",
+                      "observer.takeRecords()", "max_observed_interaction_ms"):
+            self.assertIn(token, observer)
+        for token in ("fetch(", "new WebSocket(", "document.querySelector",
+                      "console.log", "entry.element", "entry.target"):
+            self.assertNotIn(token, observer)
+        self.assertIn("setTimeout(resolve, 1000)", report)
+        self.assertIn("allow_nan=False", report)
+        self.assertLess(scope.index("pf05_page_disposable_scope"),
+                        scope.index("install_pf07_web_observer(page)"))
+        self.assertLess(scope.index("install_pf07_web_observer(page)"),
+                        scope.index('page.goto(ORIGIN+"/synthetic-console-route/monitoring"'))
+        self.assertLess(scope.index("verify(first_ids,first_labels,1)"),
+                        scope.index('"initial_authorized_page"'))
+        self.assertLess(scope.index('"after_five_page_turns"'),
+                        scope.index("measure_pf05_authorized_http(page"))
+        for token in ("pf05_page_exact_subscription_and_dom",
+                      "pf05_page_same_count_revoked_subscription_erases",
+                      "pf05_page_no_automatic_retry_after_replacement",
+                      "pf05_page_exact_cleanup"):
+            self.assertIn(token, scope)
+
     def test_pf05_early_commit_probe_precedes_credential_expiry(self):
         script = HARNESS.read_text(encoding="utf-8")
         browser = (ROOT / "tools/verify-synthetic-rust-chain-browser.py").read_text(encoding="utf-8")
