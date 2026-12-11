@@ -24,12 +24,7 @@ V2.1 基线 `6faf6d6a`；历史 L1/L2、断网/恢复/查询池证据见 [ACTIVE
 
 0=无证据，部分分=有界证据，满分=约定能力及必要验证成立。检查点退出或证据实质变化时复评，记录功能 SHA/CI/环境、旧→新、理由及缺口；允许扣分，PENDING/NOT RUN 不计新分，不重复计分，不为提分扩大 PF。口径调整须维护者批准、固定前版；90/100 仅愿景。
 
-**复评 71→73：** [固定前版及 PF-02 证据](https://github.com/kunlong-luo/lanveriq/blob/d69fe309b5a03715e4836f56cccf84ca0f91fc01/docs/planning/project-scorecard.md)，心跳/资产+1、治理+1。
-
-**复评 75.5→76.5：** PF05恢复/监控+0.5、API+0.5，见[固定前版及证据](https://github.com/kunlong-luo/lanveriq/blob/b9dd158302292305670478c62f2bfc1ce9ae121b/docs/planning/project-scorecard.md)。
-**2026-12-08 复评 76.5→77.5：** b9dd1583，[真实管理L2](https://github.com/kunlong-luo/lanveriq/actions/runs/48017360172)、PG18 #48017360192、契约 #48017360096 PASS；管理/诊断2→3，新增授权缺口保留。性能4/10不变。方案B结项：2023f0ef 8/8、Batch A 3/3；77.5不变，未达85/6。
-
-**2026-12-10 复评 77.5→78.5：** 六项优化通过，详见 ACTIVE PLAN。GPUI 980c5d37 原生 #48446585968、SQLite 7f0beb50 #48452647709，复用4→4.5；Web dd85d83b #48446991088 双模式、Agent 392ac19b 有界读，生命周期3→3.5；最终 d4e9d418 6/6（Server #48459379338、Agent #48459379358）。架构/其余不变；无可比性能样本，4/10；本机观察未验，不是 PF07 结项。
+**历史复评 71→73、75.5→76.5、76.5→77.5、77.5→78.5：** 见[固定前版 5497a3a0](https://github.com/kunlong-luo/lanveriq/blob/5497a3a07a86385ca45c5c7415dc35a1548ca8e2/docs/planning/project-scorecard.md)及 ACTIVE PLAN；各项证据与差值保留，不重复计分。
 
 ## 生产发布能力：NO-GO（0/10 已关闭）
 
