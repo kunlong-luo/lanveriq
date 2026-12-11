@@ -1,6 +1,6 @@
 # Lanveriq 当前状态 / Current status
 
-**LIVE-FACT · 2026-12-08 · `main` · v0.1 NOT RELEASE READY。** 本页只保留**目前有效的项目事实与下一步决策**；每次 CI 的详细失败、修复、确切命令留在[有日期的验收报告](README.md)和 [GitHub Actions](https://github.com/kunlong-luo/lanveriq/actions)，不在此反复追加整段历史。
+**LIVE-FACT · 2026-12-11 · `main` · v0.1 NOT RELEASE READY。** 本页只保留**目前有效的项目事实与下一步决策**；每次 CI 的详细失败、修复、确切命令留在[有日期的验收报告](README.md)和 [GitHub Actions](https://github.com/kunlong-luo/lanveriq/actions)，不在此反复追加整段历史。
 
 > **未获批准的生产能力全部关闭：** 生产联网、设备/员工采集、自动恢复、远控、官方 FIDO 来源提升信任和 CA 证书签发均为 **OFF**。目前无正式签名的一键 Agent 安装包、有效的用户端 root 安装 broker、获许可 Pop!_OS 24.04 COSMIC 实机 L3、管理员 WebAuthn MFA、生产 CA、独立外部 WORM/可信时间与法务/SRE 签收。**G-01–G-10 OPEN。**
 
@@ -36,7 +36,7 @@
 
 **PF-06 限定 DONE（2026-12-08，方案 B）：** 2023f0ef 8/8，Batch A #48018731715 3/3；三项授权缺口（新建组/Owner绑定、成员加入、跨组迁移）保留，不批准迁移。
 
-**PF-07 IN PROGRESS：** 已获独立开发授权；[8192fb42](https://github.com/kunlong-luo/lanveriq/commit/8192fb42ea5e9bf005697d74069fec6f3de0c55f) 导航源码原生/Batch A PASS；历史文档超限 FAIL 经 b88952b2 4/4 修复。f47dbba2 13/13、e2f37a45 11/11，Web 取消双模式 PASS；8c9a17f2 14/14、原生4/4、Batch A3/3、bfa3cf7d 4/4；V3 RSS221.96MB未达标，图形库约42.7%；维护者已批准方案B，保留RSS/物理GPU/冷启动/交互就绪缺口；一次性本机观察获批待结果（旧 IDEA profile 被拒绝；文件驱动两轮5/5，resources/dev整合8/8；无Profile启动失败，默认dev 13/13；五份YAML去重8/8，Batch A3/3；文档5/5；跨端配置维护12/14，测试修正7/7，治理完成；四端源码审计4/4；Agent配置有界读取10/10；传输10/11、1取消由后续APT通过覆盖；GPUI13/13；Web会话10/10；SQLite修正9/9；Server PG18/Batch A PASS、跨端修正6/6；六项源码优化结项；获批隔离性能专项，Server最终6/6、Batch A恢复PASS；Agent 5497a3a0双job PASS，空闲达标、ACK无确定延迟收益；Web d01d52d1 4/4 PASS，首轮LCP64ms，API分类PASS、三轮渲染候选；本机暂不可用），见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。维护复评完成；本机观察及 PF07 结项复评未完成，不提前 PF-08。
+**PF-07 IN PROGRESS（2026-12-11）：** 已获开发授权，方案B保留GPUI RSS221.96MB/物理GPU/冷启动/交互就绪缺口；一次性本机观察获批但仍 NOT_RUN（本机暂不可用）。三入口、Web取消、配置去重及六项定向源码维护已通过，历史功能SHA、失败与修正见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[固定前版状态](https://github.com/kunlong-luo/lanveriq/blob/66473f7d80b1ef44673621c988f975781908c50a/docs/CURRENT_STATUS.md)。隔离性能专项：Server 9390b11b 6/6、Agent 5497a3a0 双job PASS；空闲达标、ACK同Runner未证实延迟收益。Web 02e0edb9 6/6、Batch A #48758019759 3/3，分页API 5 session/3 directory/1 overview符合源码预算，保留独立授权检查。三轮Web候选66473f7d，Batch A #48761265758 尚未最终核实；下一步审查实际LCP/交互覆盖/权威页面就绪，不重复无收益测量。详见[性能证据](testing/strategy.md#performance)。PF07最终复评及本机观察未完成，不提前 PF-08。
 
 **工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 79.5/100（性能 5/10），复评78.5→79.5（性能4→5）；V1 71/100、V2.0 70/100 固定留档。PF 6/8（PF-01～06 限定 DONE），PF-07 IN PROGRESS、PF-08 TODO；目标85/100、性能6/10仍未达。Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
 
