@@ -186,5 +186,80 @@ class CrossRunnerBindingTests(unittest.TestCase):
                 self.assertEqual(result.stdout, "")
                 self.assertNotIn("DOCKER_MUST_NOT_RUN", result.stderr)
 
+
+@unittest.skipUnless(sys.platform.startswith("linux"), "Linux CI shell contract")
+class CleanupContractTests(unittest.TestCase):
+    def _contract(self, script, name):
+        source = (Path(__file__).resolve().parent / script).read_text()
+        return source.split("# BEGIN " + name, 1)[1].split("# END " + name, 1)[0].split("\n", 1)[1]
+
+    def test_batch_cleanup_reports_failure_and_still_cleans_private_workspace(self):
+        contract = self._contract("verify-agent-upstream-tls.sh", "PF08_BATCH_CLEANUP_CONTRACT")
+        for mode, expected in (("ok", 0), ("container", 1), ("volume", 1), ("network", 1)):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as folder:
+                workspace = Path(folder) / "private"
+                workspace.mkdir()
+                setup = r"""
+set -eu
+TMP="$1"
+mode="$2"
+DB_CID=db; PF01_DB_VOLUME=primary
+RESTORE_CID=restore; RESTORE_DB_VOLUME=restored
+RESTORE_NET=net; APP_PID=123; CADDY_CID=caddy
+CADDY_CONFIG_VOLUME=config; CADDY_DATA_VOLUME=data
+pf01_remove_container() { [[ "$mode" != container ]]; }
+pf01_volume_absent() { [[ "$mode" != volume ]]; }
+pf01_stop_spring() { return 0; }
+pf01_remove_volume() { return 0; }
+"""
+                # No real Docker or service signals. Exercise the aggregate
+                # cleanup after replacing only the network boundary.
+                exercise = r"""
+pf08_remove_network() { [[ "$mode" != network ]]; }
+pf08_batch_cleanup
+"""
+                result = subprocess.run(["bash", "-c", setup + contract + exercise,
+                                         "test", str(workspace), mode],
+                                        capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, expected, result.stderr)
+                self.assertFalse(workspace.exists())
+                self.assertEqual("PASS: PF-08" in result.stdout, expected == 0)
+
+    def test_receiver_cleanup_requires_exact_removal_and_volume_absence(self):
+        contract = self._contract("verify-pg18-cross-runner-recovery.sh", "PF08_RECEIVER_CLEANUP_CONTRACT")
+        for mode, expected in (("ok", 0), ("query", 1), ("remove", 1),
+                               ("retained", 1), ("volume", 1), ("wrong-id", 1)):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as folder:
+                workspace = Path(folder) / "private"
+                workspace.mkdir()
+                setup = r"""
+set -eu
+tmp="$1"; mode="$2"
+cid=$(printf '%064d' 1); db_volume=$(printf '%064d' 2)
+timeout() { shift; "$@"; }
+docker() {
+    case "$1 $2" in
+        'container ls')
+            [[ "$mode" != query ]] || return 7
+            if [[ "$mode" == wrong-id ]]; then printf '%064d\n' 3
+            elif [[ ! -e "$tmp/removed" || "$mode" == retained ]]; then printf '%s\n' "$cid"
+            fi ;;
+        'container rm')
+            [[ "$mode" != remove ]] || return 9
+            [[ "$3" == --force && "$4" == --volumes && "$5" == "$cid" ]] || return 10
+            touch "$tmp/removed" ;;
+        'volume ls')
+            if [[ "$mode" == volume ]]; then printf '%s\n' "$db_volume"; fi ;;
+        *) return 11 ;;
+    esac
+}
+"""
+                result = subprocess.run(["bash", "-c", setup + contract + "\ncleanup\n",
+                                         "test", str(workspace), mode],
+                                        capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, expected, result.stderr)
+                self.assertFalse(workspace.exists())
+                self.assertEqual("PASS: PF-08" in result.stdout, expected == 0)
+
 if __name__ == "__main__":
     unittest.main()

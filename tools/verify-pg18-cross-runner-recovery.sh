@@ -72,11 +72,44 @@ python3 "$ROOT/tools/pg_backup_evidence.py" verify \
 
 tmp="$(mktemp -d)"
 cid=""
+db_volume=""
+# BEGIN PF08_RECEIVER_CLEANUP_CONTRACT
 cleanup() {
-    [[ -z "$cid" ]] || docker rm -f "$cid" >/dev/null 2>&1 || true
-    rm -rf "$tmp"
+    local failed=0 rows
+    if [[ -n "$cid" ]]; then
+        if [[ "$cid" =~ ^[0-9a-f]{64}$ ]]; then
+            if rows="$(timeout 15 docker container ls --all --no-trunc --filter "id=$cid" --format '{{.ID}}')"; then
+                if [[ -n "$rows" ]]; then
+                    if [[ "$rows" == "$cid" ]]; then
+                        timeout 30 docker container rm --force --volumes "$cid" >/dev/null 2>&1 || failed=1
+                    else
+                        failed=1
+                    fi
+                fi
+                rows="$(timeout 15 docker container ls --all --no-trunc --filter "id=$cid" --format '{{.ID}}')" || failed=1
+                [[ -z "$rows" ]] || failed=1
+            else
+                failed=1
+            fi
+        else
+            failed=1
+        fi
+        if [[ "$db_volume" =~ ^[0-9a-f]{64}$ ]]; then
+            rows="$(timeout 15 docker volume ls --filter "name=$db_volume" --format '{{.Name}}')" || failed=1
+            [[ -z "$rows" ]] || failed=1
+        else
+            failed=1
+        fi
+    fi
+    if ! timeout 30 rm -rf -- "$tmp" || [[ -e "$tmp" || -L "$tmp" ]]; then failed=1; fi
+    if [[ "$failed" != 0 ]]; then
+        echo "FAIL: PF-08 receiver resource cleanup not verified" >&2
+        return 1
+    fi
+    echo "PASS: PF-08 receiver recorded container, anonymous volume and private workspace absent"
 }
-trap cleanup EXIT
+# END PF08_RECEIVER_CLEANUP_CONTRACT
+trap 'rc=$?; trap - EXIT; if ! cleanup; then exit 1; fi; exit "$rc"' EXIT
 openssl rand -hex 32 > "$tmp/postgres-password"
 chmod 600 "$tmp/postgres-password"
 cid="$(docker run --detach --network none \
@@ -85,6 +118,8 @@ cid="$(docker run --detach --network none \
     --env POSTGRES_PASSWORD_FILE=/run/secrets/synthetic-password \
     --volume "$tmp/postgres-password:/run/secrets/synthetic-password:ro" \
     postgres:18.7)"
+db_volume="$(timeout 15 docker inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}' "$cid")"
+[[ "$db_volume" =~ ^[0-9a-f]{64}$ ]] || { echo "FAIL: receiver anonymous volume identity not confirmed" >&2; exit 1; }
 [[ -n "$cid" && "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$cid")" == none &&
    -z "$(docker port "$cid")" ]] || {
     echo "FAIL: receiver PostgreSQL network or published-port boundary violated" >&2

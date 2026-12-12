@@ -355,9 +355,60 @@ pf01_cleanup() {
 }
 # END PF01_CLEANUP_CONTRACT
 
+# BEGIN PF08_BATCH_CLEANUP_CONTRACT
+# The full-chain hosted run reuses PF-01's exact recorded-resource helpers,
+# but also owns a separate restored database and its private bridge.
+pf08_remove_network() {
+    local id="$1" rows
+    [[ "$id" =~ ^[0-9a-f]{64}$ ]] || return 1
+    rows="$(timeout 15 docker network ls --no-trunc --filter "id=$id" --format '{{.ID}}')" || return 1
+    if [[ -n "$rows" ]]; then
+        [[ "$rows" == "$id" ]] || return 1
+        timeout 30 docker network rm "$id" >/dev/null 2>&1 || return 1
+    fi
+    rows="$(timeout 15 docker network ls --no-trunc --filter "id=$id" --format '{{.ID}}')" || return 1
+    [[ -z "$rows" ]]
+}
+pf08_remove_restore() {
+    [[ -n "$RESTORE_CID" && -n "$RESTORE_DB_VOLUME" ]] || return 1
+    pf01_remove_container "$RESTORE_CID" || return 1
+    pf01_volume_absent "$RESTORE_DB_VOLUME" || return 1
+    RESTORE_CID=""
+    RESTORE_DB_VOLUME=""
+}
+pf08_batch_cleanup() {
+    local failed=0 volume
+    if [[ -n "$CADDY_CID" ]]; then
+        pf01_remove_container "$CADDY_CID" || failed=1
+    fi
+    if [[ -n "$APP_PID" ]]; then
+        pf01_stop_spring "$APP_PID" || failed=1
+    fi
+    if [[ -n "$RESTORE_CID$RESTORE_DB_VOLUME" ]]; then
+        pf08_remove_restore || failed=1
+    fi
+    if [[ -n "$RESTORE_NET" ]]; then
+        pf08_remove_network "$RESTORE_NET" || failed=1
+    fi
+    if [[ -n "$DB_CID" ]]; then
+        pf01_remove_container "$DB_CID" || failed=1
+        pf01_volume_absent "$PF01_DB_VOLUME" || failed=1
+    fi
+    for volume in "$CADDY_CONFIG_VOLUME" "$CADDY_DATA_VOLUME"; do
+        if [[ -n "$volume" ]]; then pf01_remove_volume "$volume" || failed=1; fi
+    done
+    if ! timeout 30 rm -rf -- "$TMP" || [[ -e "$TMP" || -L "$TMP" ]]; then failed=1; fi
+    if [[ "$failed" != 0 ]]; then
+        echo "FAIL: PF-08 recorded Batch A resource cleanup not verified" >&2
+        return 1
+    fi
+    echo "PASS: PF-08 recorded Batch A service resources and private workspace absent"
+}
+# END PF08_BATCH_CLEANUP_CONTRACT
+
 stop_caddy() {
     if [[ -n "$CADDY_CID" ]]; then
-        if [[ "$PAIRING_MODE" == 1 ]]; then
+        if [[ "$PAIRING_MODE" == 1 || "$CHAIN_UI_MODE" == 1 ]]; then
             pf01_remove_container "$CADDY_CID" || return 1
         else
             docker rm -f "$CADDY_CID" >/dev/null 2>&1 || true
@@ -386,10 +437,13 @@ cleanup() {
     rm -rf "$TMP"
 }
 PF01_DB_VOLUME=""
+RESTORE_DB_VOLUME=""
 if [[ "$PAIRING_MODE" == 1 ]]; then
     # Preserve the original failure even if teardown succeeds. Cleanup
     # failure also makes an otherwise successful business run fail.
     trap 'rc=$?; trap - EXIT; if ! pf01_cleanup; then exit 1; fi; exit "$rc"' EXIT
+elif [[ "$CHAIN_UI_MODE" == 1 ]]; then
+    trap 'rc=$?; trap - EXIT; if ! pf08_batch_cleanup; then exit 1; fi; exit "$rc"' EXIT
 else
     trap cleanup EXIT
 fi
@@ -584,9 +638,9 @@ DB_CID="$(docker run --detach \
     --env POSTGRES_PASSWORD_FILE=/run/secrets/synthetic-password \
     --volume "$TMP/postgres-password:/run/secrets/synthetic-password:ro" \
     postgres:18.7)"
-if [[ "$PAIRING_MODE" == 1 ]]; then
+if [[ "$PAIRING_MODE" == 1 || "$CHAIN_UI_MODE" == 1 ]]; then
     PF01_DB_VOLUME="$(timeout 15 docker inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}' "$DB_CID")"
-    [[ "$PF01_DB_VOLUME" =~ ^[0-9a-f]{64}$ ]] || { echo "FAIL: PF-01 anonymous database volume identity not confirmed" >&2; exit 1; }
+    [[ "$PF01_DB_VOLUME" =~ ^[0-9a-f]{64}$ ]] || { echo "FAIL: anonymous database volume identity not confirmed" >&2; exit 1; }
 fi
 [[ "$(docker port "$DB_CID" 5432/tcp | awk -F: 'NR==1 {print $NF}')" == "$PG_PORT" ]] || {
     echo "Isolated Docker PostgreSQL port mapping not pinned" >&2
@@ -1829,6 +1883,10 @@ PY
                     echo "FAIL: no isolated restore container" >&2
                     exit 1
                 }
+                if [[ "$CHAIN_UI_MODE" == 1 ]]; then
+                    RESTORE_DB_VOLUME="$(timeout 15 docker inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}' "$RESTORE_CID")"
+                    [[ "$RESTORE_DB_VOLUME" =~ ^[0-9a-f]{64}$ ]] || { echo "FAIL: restore database volume identity not confirmed" >&2; exit 1; }
+                fi
                 restore_ready=0
                 for _ in $(seq 1 60); do
                     if docker exec "$RESTORE_CID" pg_isready -U lanveriq -d lanveriq >/dev/null 2>&1; then
@@ -2007,7 +2065,11 @@ PY
                     exit 1
                 }
                 docker network disconnect "$RESTORE_NET" "$RESTORE_CID"
-                docker network rm "$RESTORE_NET" >/dev/null
+                if [[ "$CHAIN_UI_MODE" == 1 ]]; then
+                    pf08_remove_network "$RESTORE_NET"
+                else
+                    docker network rm "$RESTORE_NET" >/dev/null
+                fi
                 RESTORE_NET=""
                 echo "PASS: actual non-web Spring Boot/Hibernate started on recovered PG18 after independent restart; full rows unchanged, no exposed DB port (CI-only)."
                 # Optional actual cross-runner handoff: CI-only synthetic
@@ -2194,8 +2256,12 @@ PY
                     exit 1
                 }
                 echo "PASS: full-row restore verification rejects equal-count, unchanged-snapshot-tuple JSONB tamper; source unaffected (CI-only)."
-                docker rm -f "$RESTORE_CID" >/dev/null
-                RESTORE_CID=""
+                if [[ "$CHAIN_UI_MODE" == 1 ]]; then
+                    pf08_remove_restore
+                else
+                    docker rm -f "$RESTORE_CID" >/dev/null
+                    RESTORE_CID=""
+                fi
                 echo "PASS: custom pg_dump from WAL recovered PG18 -> fresh internal-only PG18 restore has identical inventory, child counts and Flyway history; CI-only, not independent DR."
 
                 # Rust never saw that first HTTP ACK. The original verified

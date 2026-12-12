@@ -144,6 +144,7 @@ jobs:
           java -version
           bash -n tools/verify-agent-upstream-tls.sh
           bash -n tools/verify-synthetic-console-session.sh
+          python3 -m unittest discover -s tools -p test_pg_backup_evidence.py -k CleanupContractTests -v
       - name: Install isolated Playwright/Chromium with private NSS trust
         run: |
           set -euo pipefail
