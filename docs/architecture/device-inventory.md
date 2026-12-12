@@ -50,13 +50,17 @@ c65389e9 Batch A #47637706519 three jobs SUCCESS (PG18 146044621638, real Rust/C
 | Sensitive asset identifiers | serial number, TPM/BIOS ID, Windows SID, Linux machine-id | **OFF by default** | Collect only with separate approved asset-reconciliation requirement; do not use for authentication |
 | Personal/network content | logged-in username, precise Wi-Fi location/BSSID/SSID, browsing URLs, command arguments | **Not in basic inventory** | Requires a separate lawful purpose and field policy; no keylogging/clipboard/private content |
 
+## PF-08 independent lightweight host metrics candidate (2026-12-12)
+
+[88382a51](https://github.com/kunlong-luo/lanveriq/commit/88382a51b99b0bb3ec9840eafca143d46782c69a) adds an optional heartbeat `host_metrics` summary and explicit, monotonic 60-second cadence in the existing Agent inventory platform. No source is invoked if disabled; failed or empty attempts consume the cadence. The callback is not wired to a real OS sampler, installed runtime, timer or automatic inventory reconciliation. Whitelist: UTC `sampled_at`, whole-percent CPU (0–100), nonnegative signed-64-bit-compatible used RAM, uptime and system-volume free bytes. Missing fields are omitted, zero is not unknown. Server `lanveriq.agent.host-metrics.enabled` defaults false and prod is denied, strict numeric/field/timestamp policy rejects unrelated fields, samples older than 120s or future beyond 5s, and the sample cannot postdate the heartbeat. V36 adds `device_host_metrics_latest`, one row per device in the same PG DB, written under the existing credential and replay transaction; both server receive and sample timestamps must advance at least 60s before updating. No sample history, no extra statement for ordinary heartbeat, no inventory revision change. ACK remains a heartbeat receipt, not per-metric acceptance. No local DB migration authorized; do not start newer Server against owner V35. Server and integration compilation L1 passed; original Rustfmt FAIL corrected by 796ab73a, actual Rust/PG18 L2 pending. Scoped reading, honest stale/missing presentation, actual approved sampler and runtime scheduling remain open; see [FR evidence](../product/functional-closure.md).
+
 ## Sampling and publication — pilot defaults (not measured)
 | Data | Acquire | Upload/storage | Suggested history |
 |---|---|---|---|
 | Device identity | enrollment; explicit re-enrollment | current record | registration and audit lifecycle |
 | CPU model, installed RAM, OS build, manufacturer/model | enrollment, Agent startup, every 24h **or on detected change** | `POST /devices/{id}/inventory`; update current inventory if changed | current value; optional 30-day change log later |
 | IP/MAC/NIC and mounted volume list | startup, link/mount change, every 24h reconciliation | same inventory endpoint; current set replaces previous set atomically | current list; proposed **7-day** network-change diagnostic history only where justified |
-| CPU/memory/volume free + uptime | local sampling about every **60–120s** | piggyback most recent summary in 30s heartbeat; server persists metric samples at most once per sampling period | proposed **7 days**, bounded by retention policy |
+| CPU/memory/system volume free + uptime | candidate explicit cadence **≥60s** | optional fresh heartbeat summary, latest-only V36 under independent server rate bound | latest only; 7-day history is a future proposal |
 | Agent heartbeat/queue/capability | **30s** | heartbeat; server stamps receipt | existing heartbeat retention proposal 7 days |
 | Security/GPU/battery extras | v0.2 on verified compatible platforms | versioned optional fields | retention decided before enabling |
 
