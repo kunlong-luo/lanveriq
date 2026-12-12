@@ -24,14 +24,10 @@ V2.1 基线 `6faf6d6a`；历史 L1/L2、断网/恢复/查询池证据见 [ACTIVE
 
 0=无证据，部分分=有界证据，满分=约定能力及必要验证成立。检查点退出或证据实质变化时复评，记录功能 SHA/CI/环境、旧→新、理由及缺口；允许扣分，PENDING/NOT RUN 不计新分，不重复计分，不为提分扩大 PF。口径调整须维护者批准、固定前版；90/100 仅愿景。
 
-**历史复评 71→73、75.5→76.5、76.5→77.5、77.5→78.5：** 见[固定前版 5497a3a0](https://github.com/kunlong-luo/lanveriq/blob/5497a3a07a86385ca45c5c7415dc35a1548ca8e2/docs/planning/project-scorecard.md)及 ACTIVE PLAN；各项证据与差值保留，不重复计分。
+**历史复评与实测明细：** [PF-07 结项固定版](https://github.com/kunlong-luo/lanveriq/blob/a4a369ee3a0b252bdd4799fff75a57cd5bdfc626/docs/planning/project-scorecard.md) 及 ACTIVE PLAN；保留历次差值和失败，不重复计分。
 
 ## 生产发布能力：NO-GO（0/10 已关闭）
 
 G-01～10 全部 OPEN，G-05 FROZEN；PF-01～07 限定 DONE，PF-08 TODO。真实 MFA/CA、独立 WORM/KMS/物理恢复、发行签名/Polkit broker、COSMIC L3、法务/隐私/许可仍由[唯一发布门禁](release-gap-register.md)约束。不因评分或开发结项改变；生产联网/采集/自动恢复/远控/CA 签发 OFF。无正式发行件，v0.1 NOT RELEASE READY。
 
-**2026-12-11 复评 78.5→79.5：** 性能4→5，CPU/RSS 0→0.5、API/吞吐0.5→1；9390b11b Batch A #48493733119、5497a3a0 Agent #48555253910 双 job PASS。仅有界心跳与空闲资源证据；同 runner ACK 未证实延迟收益，查询/存储不加分。详见[性能策略](../testing/strategy.md#performance)。其余维度不变，非 PF07 结项或发行许可。
-
-**复评79.5→80：** 66473f7d，Batch A #48761265758，三轮真实授权页面 LCP及有界交互达标，渲染0→0.5，性能5→5.5。非生产INP；GPUI缺口不变。[证据](../testing/strategy.md#performance)。
-
-**PF-07结项复评80→80（2026-12-11）：** f389fe89 11/11；38e8b767 9/9、Batch A #48791270307 3/3、本机四项4/4及HEAD 8910b7a7所有人报告；现有范围不重复计分。性能5.5/10、GPUI与独立L3缺口保留，PF07方案B限定DONE，非发行许可。
+**PF-07 结项复评（2026-12-11）：** 80→80，性能5.5/10；38e8b767 9/9、Batch A #48791270307 3/3、所有人4/4。GPUI与独立L3缺口不变；非发行许可。
