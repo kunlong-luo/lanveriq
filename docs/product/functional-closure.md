@@ -1,6 +1,6 @@
 ## PF-08 Loop A FR 证据复核（2026-12-11）
 
-**源码与历史CI复核，非结项：** PRD [requirements](requirements.md) 的 v0.1 13项（FR01～06/14/16～20/22），功能 SHA 38e8b767，实际 [Batch A #48791270307](https://github.com/kunlong-luo/lanveriq/actions/runs/48791270307) 三 jobs SUCCESS；PG18 job150012885332 的强制JUnit gate 至少163 PASS，Rust/GPUI/Chromium job150012884786，跨runner恢复 job150025716020。至 e78e53fa 仅文档；后续 9a137abb 仅验收工具/测试/CI，产品源码不变。复用不重复计分。以下按开发范围与仍欠证据分层，不替代真实许可。
+**源码与历史CI复核，非结项：** PRD [requirements](requirements.md) 的 v0.1 13项（FR01～06/14/16～20/22），功能 SHA 38e8b767，实际 [Batch A #48791270307](https://github.com/kunlong-luo/lanveriq/actions/runs/48791270307) 三 jobs SUCCESS；PG18 job150012885332 的强制JUnit gate 至少163 PASS，Rust/GPUI/Chromium job150012884786，跨runner恢复 job150025716020。至 e78e53fa 仅文档；后续 9a137abb 仅验收工具/测试/CI；d3e21d8c 新增默认关闭的Server事件批次HTTP候选，尚未通过CI。复用不重复计分。以下按开发范围与仍欠证据分层，不替代真实许可。
 
 | FR | 已核证的开发证据 | 剩余证据/范围 |
 | --- | --- | --- |
@@ -9,7 +9,7 @@
 | 03 认证心跳/健康 | 同源Rust TLS1.3、精确ACK、GPUI显式运行/停/离页 | 独立宿主、真实在线未验 |
 | 04 在线/延迟/离线 | 同设备server time自然跨阈值，scoped REST及DOM | 非生产设备 |
 | 05 SQLite有界队列/断网重送 | 实际Caddy outage/SQLite revision retained/恢复ACK、GPUI队列压力/不写入 | 默认自动恢复OFF、真实LAN故障未验 |
-| 06 幂等事件批次/ACK | PG18 EventIngestionIT 20项最低门槛；Rust outbox 8/8、传输契约9/9（#48555253910/job149182747807）；精确全批ACK、重启、冲突/回滚/证书拒绝分层PASS | `send_next_synthetic_batch` 仅库入口；`DeviceEventIngestionService` 内部事务未挂接事件批次HTTP controller，正式Agent入口也未接通；真实批次mTLS全链NOT_RUN，不以库存ACK代替 |
+| 06 幂等事件批次/ACK | PG18 EventIngestionIT 20项最低门槛；Rust outbox 8/8、传输契约9/9（#48555253910/job149182747807）；精确全批ACK、重启、冲突/回滚/证书拒绝分层PASS | d3e21d8c新增默认关闭的非生产HTTP候选（原始512KiB、严格JSON、mTLS+事务），L1 PENDING；Agent仅合成库/SQLite白名单、缺持久设备绑定，正式入口与事件批次真实mTLS L2仍NOT_RUN；不冒充库存ACK |
 | 14 缺口/不支持 | PF04 同源pressure receipt→JSON→DOM；PF03受限来源证据 | 真实采集与v0.3录制缺口不验 |
 | 16 WSS/REST重同步 | 实际订阅/重连、REST、跨组拒绝、撤权1008/清空、logout | 非生产规模 |
 | 17 资产CPU/RAM/磁盘/OS/NIC/IP/MAC | 实际Linux OS/CPU/RAM；合成child rows、授权审计及事务回滚 | 磁盘/NIC真实主机采集未验，不宣称全字段实采 |
