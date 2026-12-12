@@ -57,7 +57,7 @@ PF-01 分阶段完整历史与失败、审批见[固定原文](https://github.co
 | PF-05 | Monitoring Center 和设备详情完整业务体验 | PF-02～04 | 复用 MonitoringOverview/Directory service、Web 设计系统；真实隔离 REST/WSS 授权、断开重连 REST 重同步、在线/过期/离线、队列和覆盖；跨组订阅/详情拒绝；不伪造推送或监控数据 | DONE（2026-12-07 限定开发；c495b69f 5/5、Batch A #47976163007 3/3，真实多页/同数量撤权/HTTP 360+60 PASS；独立 L3/生产 NOT RUN） |
 | PF-06 | 管理员日常设备管理、组/权限、撤销、诊断与审计 | PF-01/05 | 复用 AdminScope、DeviceRevocationService、session/audit；核对现有 UI/API 缺口，隔离有权操作、越权/CSRF/Origin/撤销后接入拒绝及事务审计；不赋生产 MFA/管理员权限 | DONE（2026-12-08 方案B限定开发；2023f0ef 8/8、Batch A 3/3；管理L2/退组/契约PASS；新增授权三项未实现） |
 | PF-07 | 本机统一操作与故障可见性 | PF-01～06 | 复用 IDEA/Web/GPUI 三入口，提供首次连接→状态→管理→诊断的完整引导；取消/失败可恢复且不覆盖数据；同源合成链与必要的一次性获批本机观察，安装器禁用状态诚实展示 | DONE（2026-12-11 方案B限定开发；38e8b767 9/9、Batch A #48791270307 3/3、本机4/4；性能及独立验收缺口保留） |
-| PF-08 | v0.1 Loop A 联合开发验收与差距复核 | PF-01～07 | 隔离真实 Rust/SQLite→Caddy mTLS→Spring/PG18→Chromium 联合流程、负测、清理及逐项 FR 证据；更新评分和 G-01～10 差距；没有独立许可不转正式发行 | TODO |
+| PF-08 | v0.1 Loop A 联合开发验收与差距复核 | PF-01～07 | 隔离真实 Rust/SQLite→Caddy mTLS→Spring/PG18→Chromium 联合流程、负测、清理及逐项 FR 证据；更新评分和 G-01～10 差距；没有独立许可不转正式发行 | IN PROGRESS |
 
 ### 2026-12-05 维护者批准：集中产品交付与范围冻结（现行执行规则）
 
@@ -69,7 +69,7 @@ PF-01 分阶段完整历史与失败、审批见[固定原文](https://github.co
 
 **执行与证据纪律：** 一个检查点以实际产品模块的成组可审查提交和必要安全负测为目标，而不是每个小发现都重新规划、重新验收。测试复用以代码/依赖/配置/信任/范围未变为前提，任何相关变化都补测，必需失败必须修复；昂贵联合验收集中于里程碑，不禁用既有必需自动测试。每个有意义的功能交付及结项更新现有权威文档，事实变化及时同步；当前交接覆盖更新、用固定 SHA/CI 链接追溯历史，保留所有失败、审批与未运行项。不新增重复日志文档、任务账本、工具工程或路径；文档提交和原型通过不增加工程评分。
 
-**安全硬边界不变：** PF-01～07 限定开发 DONE，PF-08 TODO，G-05 FROZEN，生产/正式发行 OFF。保护本机唯一已迁移 V35 PostgreSQL、既有 Redis、设备身份及 PKI；不得重复迁移，任何新增迁移执行、实际权限授予、真实 CA 签发、设备注册、信任变更及写入验收仍须原独立批准。不得要求通过降低安全约束换取阶段 DONE。
+**安全硬边界不变：** PF-01～07 限定开发 DONE，PF-08 IN PROGRESS，G-05 FROZEN，生产/正式发行 OFF。保护本机唯一已迁移 V35 PostgreSQL、既有 Redis、设备身份及 PKI；不得重复迁移，任何新增迁移执行、实际权限授予、真实 CA 签发、设备注册、信任变更及写入验收仍须原独立批准。不得要求通过降低安全约束换取阶段 DONE。
 
 ### 单任务协议与范围
 
@@ -101,11 +101,12 @@ PF-01 分阶段完整历史与失败、审批见[固定原文](https://github.co
 
 ### 当前交接（覆盖更新，不累积日志）
 
-**2026-12-11 PF-07 正式限定开发 DONE（原方案B）：** 最终功能 [38e8b767](https://github.com/kunlong-luo/lanveriq/commit/38e8b7675778729ad98341dc6efe127bbe1db5a3) 9/9 push SUCCESS；[Batch A #48791270307](https://github.com/kunlong-luo/lanveriq/actions/runs/48791270307) 三 jobs SUCCESS（PG18 150012885332、真实 Rust/双mTLS/Chromium 150012884786、第二同管理域PG18.7恢复150025716020）。Server #48791270111、PG18 #48791270077、PF01 TLS #48791270201、browser #48791270224、Next #48791270136、docs #48791270114、RD2 #48791270071、preview #48791270042 均 SUCCESS。前置 owner HTTPS #48790892593 SUCCESS；保留1a8f8553定位失败及后续修正历史。后续 cb338b6c 与 8910b7a7 仅文档，分别4/4 SUCCESS；维护者回报本机 HEAD 为 8910b7a73bb9cd336f1436d87182a8907b591bc4，与已验功能的提交版本一致；不独立检查本机未提交修改/二进制。此前明确回报四项本机观察及安全收尾4/4 PASS，按所有人证据记录，非独立L3。不再重复观察或测试旧任务。
+**2026-12-11 PF-08 启动（IN PROGRESS，维护者本次授权）：** PF-07 限定 DONE，历史结项与所有人4/4原报告见[固定前版](https://github.com/kunlong-luo/lanveriq/blob/a4a369ee3a0b252bdd4799fff75a57cd5bdfc626/docs/planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。实际 main 启动 a4a369ee，最终功能 38e8b767 的 push 9/9 SUCCESS；8910b7a7 4/4 SUCCESS；compare 显示功能后至 a4a369ee 三提交仅四份文档，无产品/锁/配置变化。a4a369ee docs #48906992903 与 Next #48906992907 同因 scorecard 5528B 超 5500B FAIL；保留失败。修复 [8bf6c239](https://github.com/kunlong-luo/lanveriq/commit/8bf6c239ba9e5c5a283bdffb327e4668db2833cf) 4784B，评分表不变，已返回 docs #48907660501、RD2 #48907660572 SUCCESS；未返回该SHA Next run，不称重跑通过。
 
-- **交付及复评：** 三入口导航/取消/清理、Web独立启动/登录、现有五份Server配置治理、定向源码与有界性能优化完成。V2.1 80→80，性能5.5→5.5；阶段目标85/6未达，保留GPUI RSS221.96MB/100MB目标、物理GPU、真实冷启动及交互就绪缺口。已有评分证据不重复计分。
-- **保留边界：** Agent Edge/设备叶过期、实际Agent在线及独立L3 NOT_RUN；不需要为PF07重新签发、注册、安装或联网。PF06新增组/成员/跨组迁移授权缺口保持。G-05 FROZEN、A-03 BLOCKED、G-01～10 OPEN；默认自动恢复、生产及正式发行 OFF。没有新权限或发行批准。
-- **交接：** PF-01～07 限定 DONE（7/8），PF-08 TODO。唯一PF07写入会话在本次结项文档提交后停止；无本会话未提交产品候选、无本机操作请求。结项文档CI按现有路径触发，不能代替已验功能CI。下一会话须另获维护者授权，按最新main/AGENTS/CURRENT_STATUS及本账本实施PF-08 Loop A联合开发验收、逐项FR证据和差距复核；复用已验L1/L2，针对实际缺口集中验收，不重开PF01～07或G05，不自动发行。
+- **冻结范围：** 复用 PF01～07 成熟组件和同范围证据，Loop A 四端隔离联合、13项 v0.1 FR 逐项追溯、异常/清理及 G01～10 差距复核；仅修复实际阻塞或有测量的相关热点。不实施 Loop B/C、真实采集、安装、信任/权限变更、重新签发或注册。
+- **检查点1（证据复核）：** 直接核实 [Batch A #48791270307](https://github.com/kunlong-luo/lanveriq/actions/runs/48791270307) 三 jobs SUCCESS；150012885332 实际 JUnit gate 12类、至少163 PASS、无失败/错误/跳过；150012884786 实际 Rust/SQLite→双mTLS→Spring/PG18→Chromium 同设备、原生 GPUI 两次显式同意/停止/离页、三态自然老化、精确 ACK/断网/冲突、WSS重连/撤权1008/清空及登出401；150025716020 第二 disposable runner PG18.7 完整内容恢复、无宿主端口，同GitHub管理域，非独立DR。原本机4/4只复用所有人报告，未独立检查工作树。FR 初审见[功能闭环](../product/functional-closure.md#pf-08-loop-a-fr-证据复核2026-12-11)；FR06实际批次传输、FR18轻量样本、FR19可选替换链等剩余精确范围待核，不把库存 ACK 冒充事件批次。
+- **检查点2（待完成）：** 审查现有产品源码/测试与上述部分FR的确切L1/L2证据、联合脚本异常及清理断言，只有实际缺口补定向验证；无本机信任操作。不新增性能分；80/100、5.5/10 沿用上次已验基线，GPUI RSS221.96MB、物理GPU/冷启动/交互、证书过期/真实在线及 PF06三项授权缺口保留。
+- **检查点3（退出）：** 复核最终同源 CI、逐项 FR/清理、八维及全部 Gate；完整限定开发条件满足后才 DONE，必要证据失败则明确 BLOCKED。当前未结项；新文档CI尚未验证，不把其当产品验收。无本机操作要求。G-05 FROZEN/A-03 BLOCKED、G01～10 OPEN；默认自动恢复、生产、正式发行 OFF。
 
 ### PF-07 历史实施与退出检查点（已结项，非当前指令）
 

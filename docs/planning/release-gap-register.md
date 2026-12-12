@@ -13,13 +13,13 @@
 | **G-03 管理员 WebAuthn 双审** | 未可信凭据候选与反例 | 不同真人管理员的合法 RP/Origin/硬件 MFA、撤销/审计与拒绝自审 | 身份安全 | **OPEN** |
 | **G-04 生产设备 CA** | 隔离 CSR/PKIX/TLS1.3 mTLS | 正式 CA/HSM/KMS、根托管、身份、签发/撤销/轮换和恢复 | PKI/安全 | **OPEN** |
 | **G-05 签名 Agent 与 GUI 安装** | 2026-12-01 专项 FROZEN，A-03 BLOCKED（图形 VM NOT RUN）；[现行专项及证据](../product/linux-desktop-installer-v01.md)：同仓双签名、真实不同 ELF 产品单账本及保留树 OCI、GPUI CI PASS | 独立发行/见证/可信时间/撤销/高水位、产品 broker 与逐次授权、真实 systemd/完整锁边界及 Pop!_OS L3 | 发行/安全/产品 | **OPEN** |
-| **G-06 正式业务端到端** | PF-04 同源缺口/ACK PASS；PF-05 [#47976163007](https://github.com/kunlong-luo/lanveriq/actions/runs/47976163007) 真实隔离WSS/撤权/多页/HTTP PASS；[完整前版](https://github.com/kunlong-luo/lanveriq/blob/41e589f8d5fb6a1ebd9067947f89d5068a015325/docs/planning/release-gap-register.md) | 合法真实设备、生产 CA/MFA、真实用户登录/RBAC 与隐私/网络/业务全链授权；PF-06限定DONE（[管理L2/退组 #48017360172](https://github.com/${repo}/actions/runs/48017360172)，新增组/成员/跨组迁移授权缺口保留）；实际本机入口未批准 | 全栈/安全 | **OPEN** |
+| **G-06 正式业务端到端** | PF-04 同源缺口/ACK PASS；PF-05 [#47976163007](https://github.com/kunlong-luo/lanveriq/actions/runs/47976163007) 真实隔离WSS/撤权/多页/HTTP PASS；[完整前版](https://github.com/kunlong-luo/lanveriq/blob/41e589f8d5fb6a1ebd9067947f89d5068a015325/docs/planning/release-gap-register.md) | 合法真实设备、生产 CA/MFA、真实用户登录/RBAC 与隐私/网络/业务全链授权；PF-06限定DONE（[管理L2/退组 #48017360172](https://github.com/kunlong-luo/lanveriq/actions/runs/48017360172)，新增组/成员/跨组迁移授权缺口保留）；实际本机入口未批准 | 全栈/安全 | **OPEN** |
 | **G-07 法务/隐私/许可证** | 隐私设计和第三方素材审查 | 终端与员工明确告知/授权、数据保留删除、RustDesk AGPL/Pro、产品权属及发行依赖书面批准；RUSTSEC-2026-0649 RustSec/组合锁验证 PASS | 法务/隐私 | **OPEN** |
 | **G-08 生产 SRE/灾备** | 隔离 PG18/Caddy/备份验证；PF-04 同管理域恢复 PASS | 独立密钥、运维、真实升级回滚、监控、灾备恢复、应急签收 | SRE/安全 | **OPEN** |
 | **G-09 真实 UX/Pop!_OS L3** | GPUI 唯一桌面、KDE/X11 限定本机 MVP [证据](local-mvp-tasks.md) | 独立许可 COSMIC/Wayland 实机 GUI、权限、键盘/无障碍、取消/升级/卸载与后台可发现性 | UX/设备所有人 | **OPEN** |
 | **G-10 Windows/RustDesk 范围** | Windows CI、RustDesk 合成协议 RD-2 默认拒绝 | 独立许可证/用户许可/L3，或书面批准 v0.1 OUT OF SCOPE | 产品/法务 | **OPEN / OUT OF SCOPE 待决定** |
 
-**G-06：** [恢复后重送/乱序仍保持 PG18 当前行](../development/linux-inventory-post-reconnect-idempotency-l2-2026-11-25.md) `9ba85399` / [#45571463449 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45571463449)；生产身份/授权 **OPEN**。
+**PF-08 启动复核：** 38e8b767 [Batch A #48791270307](https://github.com/kunlong-luo/lanveriq/actions/runs/48791270307) 3/3（四端/PG18/同管理域恢复）；[FR证据](../product/functional-closure.md)。G-06/G-08仍OPEN；[此前恢复证据](https://github.com/kunlong-luo/lanveriq/blob/a4a369ee3a0b252bdd4799fff75a57cd5bdfc626/docs/planning/release-gap-register.md)。
 
 **G-06/G-08 补充证据：** [ACK 未送达 Rust、PG18 已提交的原请求重送](../development/linux-inventory-ack-withheld-replay-l2-2026-11-25.md) 功能 f83aeab6 / [Linux #45581861955 两 jobs SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45581861955)；[PG18 SIGKILL/WAL 恢复后重送](../development/linux-inventory-pg18-crash-wal-replay-l2-2026-11-25.md) 功能 3e5b7009 / [Linux #45583968475](https://github.com/kunlong-luo/lanveriq/actions/runs/45583968475) **两 jobs SUCCESS**。没有真实跨机备份、法务许可、真实设备 CA/MFA、L3 或 RPO/RTO，两个 Gate 均 OPEN。
 
@@ -27,7 +27,7 @@
 
 **预览发布 ≠ 正式 Agent 发行：** `v0.1.0-dev.1` [源码预览候选](../operations/source-preview-v0.1.0-dev.1.md) 的 [L1 #45557337790 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45557337790) 只证明本地合约拒绝虚假批准和安装包附件，**未创建 Release/tag，不能视为 G-05/G-07 或任何 Gate 签收。**
 
-**PF-01/02 限定开发 DONE：** PF-01 #47611656722、PF-02 1c7b7768 [#47628437515](https://github.com/kunlong-luo/lanveriq/actions/runs/47628437515) SUCCESS；隔离启停/重启/凭据拒绝/Web三态 PASS。G-03/04/05/06/08/09 独立保管/审批、PKI/transport、OS/DB/ACL、真实六动作/关闭、宿主安装/启停/自启/恢复、普通独立 GPUI/L3 均 NOT RUN。见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)，开发结项非真实信任/发行批准，全部 Gate OPEN。
+**PF-01～07 限定开发 DONE，PF-08 IN PROGRESS：** 历史功能CI及独立保管/审批、OS/DB/ACL、PKI/transport、真实六动作、宿主安装/恢复、独立L3的NOT RUN见[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)；开发非发行批准，全部Gate OPEN。
 
 ## 最近实测 ≠ Gate 放行
 

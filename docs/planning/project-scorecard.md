@@ -28,6 +28,8 @@ V2.1 基线 `6faf6d6a`；历史 L1/L2、断网/恢复/查询池证据见 [ACTIVE
 
 ## 生产发布能力：NO-GO（0/10 已关闭）
 
-G-01～10 全部 OPEN，G-05 FROZEN；PF-01～07 限定 DONE，PF-08 TODO。真实 MFA/CA、独立 WORM/KMS/物理恢复、发行签名/Polkit broker、COSMIC L3、法务/隐私/许可仍由[唯一发布门禁](release-gap-register.md)约束。不因评分或开发结项改变；生产联网/采集/自动恢复/远控/CA 签发 OFF。无正式发行件，v0.1 NOT RELEASE READY。
+G-01～10 全部 OPEN，G-05 FROZEN；PF-01～07 限定 DONE，PF-08 IN PROGRESS。真实 MFA/CA、独立 WORM/KMS/物理恢复、发行签名/Polkit broker、COSMIC L3、法务/隐私/许可仍由[唯一发布门禁](release-gap-register.md)约束。不因评分或开发结项改变；生产联网/采集/自动恢复/远控/CA 签发 OFF。无正式发行件，v0.1 NOT RELEASE READY。
 
 **PF-07 结项复评（2026-12-11）：** 80→80，性能5.5/10；38e8b767 9/9、Batch A #48791270307 3/3、所有人4/4。GPUI与独立L3缺口不变；非发行许可。
+
+**PF-08 启动复核：** 80→80、5.5→5.5（沿用已验基线；同源证据不重复计分，新文档CI不加分）。相关FR/清理与实际优化证据待复核，最终评分尚未结项。

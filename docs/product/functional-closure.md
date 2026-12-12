@@ -1,3 +1,25 @@
+## PF-08 Loop A FR 证据复核（2026-12-11）
+
+**初审，非结项：** PRD [requirements](requirements.md) 的 v0.1 13项（FR01～06/14/16～20/22），功能 SHA 38e8b767，实际 [Batch A #48791270307](https://github.com/kunlong-luo/lanveriq/actions/runs/48791270307) 三 jobs SUCCESS；PG18 job150012885332 的强制JUnit gate 至少163 PASS，Rust/GPUI/Chromium job150012884786，跨runner恢复 job150025716020。其后仅文档；复用不重复计分。以下按开发范围与仍欠证据分层，不替代真实许可。
+
+| FR | 已核证的开发证据 | 剩余证据/范围 |
+| --- | --- | --- |
+| 01 单LAN Server/管理员启动 | 单Spring/PG18、默认回环/default-deny、真实隔离登录/CSRF | 正式管理员bootstrap、真实授权LAN与独立部署未验 |
+| 02 一次性注册/撤销 | JUnit六动作/事务审计及PF01 TLS成功；实际凭据过期/吊销拒绝 | 独立审批/信任、真实注册未验 |
+| 03 认证心跳/健康 | 同源Rust TLS1.3、精确ACK、GPUI显式运行/停/离页 | 独立宿主、真实在线未验 |
+| 04 在线/延迟/离线 | 同设备server time自然跨阈值，scoped REST及DOM | 非生产设备 |
+| 05 SQLite有界队列/断网重送 | 实际Caddy outage/SQLite revision retained/恢复ACK、GPUI队列压力/不写入 | 默认自动恢复OFF、真实LAN故障未验 |
+| 06 幂等事件批次/ACK | PG18 EventIngestionIT 20项最低门槛，冲突/回滚/证书越权/撤销负例强制通过 | Rust事件批次HTTP/精确ACK的确切产品L1/L2范围待核；库存ACK不等于事件批次 |
+| 14 缺口/不支持 | PF04 同源pressure receipt→JSON→DOM；PF03受限来源证据 | 真实采集与v0.3录制缺口不验 |
+| 16 WSS/REST重同步 | 实际订阅/重连、REST、跨组拒绝、撤权1008/清空、logout | 非生产规模 |
+| 17 资产CPU/RAM/磁盘/OS/NIC/IP/MAC | 实际Linux OS/CPU/RAM；合成child rows、授权审计及事务回滚 | 磁盘/NIC真实主机采集未验，不宣称全字段实采 |
+| 18 库存快照/轻量健康分离 | 心跳、库存各自实际请求与持久修订 | 轻量样本完整字段/非每心跳全量的确切回归待核 |
+| 19 UUIDv7/可选替换关联 | PG18 JUnit native UUIDv7 强制用例；同UUID跨端呈现 | 可选审计替换关联确切实现/验收待核 |
+| 20 Monitoring Center | 同源scope、queue/gap、三态、WSS/REST及实际分页 | 独立物理设备及生产负载未验 |
+| 22 基础登录/RBAC/WSS | Cookie/CSRF、session fixation、跨组404/匿名拒绝、撤权、logout401 | PF06新组/成员加入/跨组迁移授权缺口；真实MFA未验 |
+
+隔离日志已见GPUI退出、会话撤销、精确fixture grant cleanup、跨runner恢复无宿主端口；联合异常路径与整体清理断言仍待针对性审查，不将runner自动清理等同产品清理。真实本机操作不重复；已有PF07四项所有人报告非独立L3。所有G门禁OPEN、G05 FROZEN，生产/自动恢复/发行OFF。当前交接见[ACTIVE PLAN](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。
+
 **2026-12-01 当前计划覆盖旧状态叙述：** [CURRENT_STATUS](../CURRENT_STATUS.md) 是唯一现行功能事实，[ACTIVE PLAN PF-01～08](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 是唯一当前任务顺序。MVP-01～16 已限定结项；隔离 Linux 业务 L2 已通过，完整连续宿主流程与独立 L3 未验。G-05 专项 FROZEN、发行 Gate OPEN。先完成 v0.1 Loop A 隔离产品闭环；Loop B/C 及真实采集、远控、录制仍另行授权。下方旧状态矩阵仅历史，不作现状判断。
 
 **2026-12-06 PF-02 现行范围：** 显式批准的回环前台 Agent/GPUI 会话，固定 30s/最多 12 ACK/600s 停止预算；精确 ACK 和 SQLite 持久化后才显示计数，停止/离页不自动恢复，重启遵守既有 cadence。历史 ACK 不等于在线；Web 以 Server receive time 投影健康状态。正式 CLI [53620f4d / #47625540524](https://github.com/kunlong-luo/lanveriq/actions/runs/47625540524) 三 jobs SUCCESS，真实隔离连续、停止、取消重启、恢复、过期/吊销及 scoped Chromium 同设备 PASS；350113f4 16/16 CI SUCCESS，[#47626347985](https://github.com/kunlong-luo/lanveriq/actions/runs/47626347985) 三 jobs SUCCESS，实际 Agent 父进程 GPUI 明确同意/ACK/停止/离页两会话无额外写入 PASS；最终 1c7b7768 5/5、[联合 #47628437515](https://github.com/kunlong-luo/lanveriq/actions/runs/47628437515) 三 jobs SUCCESS：同一真实服务器回执自然跨越90s/300s，授权 list/detail/overview 与 DOM 在线/延迟/离线、退出清除均 PASS，无新增写入或时间改写。PF-02 限定开发 DONE；独立宿主/发行仍 NOT RUN。安装、systemd 启动、自启、生产联网/采集授权继续分离。
