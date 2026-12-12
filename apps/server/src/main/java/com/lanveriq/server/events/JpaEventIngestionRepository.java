@@ -16,7 +16,7 @@ import tools.jackson.databind.json.JsonMapper;
  * fingerprint is a value from an independently verified mTLS peer, never
  * request JSON/X-Forwarded-Client-Cert. All statements share one Spring TX.
  *
- * One INSERT .. ON CONFLICT DO NOTHING plus per-event identity/digest
+ * One INSERT .. ON CONFLICT DO NOTHING plus one set-based identity/digest
  * verification gives atomic identical duplicate ACK and full rollback on
  * conflict. PostgreSQL uniqueness protects both event_id and sequence.
  */
@@ -81,29 +81,28 @@ class JpaEventIngestionRepository implements EventIngestionRepository {
                 .setParameter("events_json", json)
                 .executeUpdate();
 
-        // Ignored conflicts are safe ONLY if both independent unique keys
-        // resolve to the same immutable row with exactly the same digest.
-        // If any comparison fails, @Transactional rolls back all new inserts.
-        for (var event : events) {
-            List<?> matches = entityManager.createNativeQuery("""
-                    SELECT device_sequence, event_id, TRIM(content_digest)
-                    FROM endpoint_events
-                    WHERE device_id = :device_id
-                      AND (device_sequence = :device_sequence OR event_id = :event_id)
-                    """)
-                    .setParameter("device_id", identity.deviceId())
-                    .setParameter("device_sequence", event.deviceSequence())
-                    .setParameter("event_id", event.eventId())
-                    .getResultList();
-            if (matches.size() != 1) {
-                throw new DeviceBatchRejection(DeviceBatchRejection.Reason.SEQUENCE_CONFLICT);
-            }
-            Object[] stored = (Object[]) matches.getFirst();
-            if (((Number) stored[0]).longValue() != event.deviceSequence()
-                    || !event.eventId().equals(stored[1])
-                    || !event.digest().equals(stored[2])) {
-                throw new DeviceBatchRejection(DeviceBatchRejection.Reason.SEQUENCE_CONFLICT);
-            }
+        // Both device-scoped unique keys are enforced by PostgreSQL. A
+        // requested row matches only when sequence AND event ID resolve to
+        // the same immutable row with exactly the same canonical digest.
+        // The input policy guarantees unique sequences and IDs in the batch.
+        // Keep this a separate statement after INSERT (fresh TX snapshot).
+        // Any missing or conflicting row rolls back ALL inserts in this TX.
+        long verified = ((Number) entityManager.createNativeQuery("""
+                SELECT COUNT(*)
+                FROM jsonb_to_recordset(CAST(:events_json AS jsonb)) AS e (
+                    device_sequence bigint, event_id uuid, content_digest text
+                )
+                JOIN endpoint_events AS stored
+                  ON stored.device_id = :device_id
+                 AND stored.device_sequence = e.device_sequence
+                 AND stored.event_id = e.event_id
+                 AND TRIM(stored.content_digest) = e.content_digest
+                """)
+                .setParameter("device_id", identity.deviceId())
+                .setParameter("events_json", json)
+                .getSingleResult()).longValue();
+        if (verified != events.size()) {
+            throw new DeviceBatchRejection(DeviceBatchRejection.Reason.SEQUENCE_CONFLICT);
         }
     }
 }

@@ -124,7 +124,7 @@ class PostgreSqlEventIngestionIT {
     }
 
     /**
-     * EQ-02 diagnostic baseline: actual service transactions on disposable PG18,
+     * EQ-02 comparable diagnostic: actual service transactions on disposable PG18,
      * one caller, fixed batch sizes, no HTTP/TLS or capacity claim.
      * Three rounds of ten measured append/replay pairs per size; p95/p99 at
      * n=10 are the observed maximum. Correctness and SQL counts are hard gates,
@@ -160,9 +160,9 @@ class PostgreSqlEventIngestionIT {
                             var ack = ingestion.ingest(credential, deviceId, batch);
                             long elapsed = System.nanoTime() - start;
                             assertEquals(expected, ack.acceptedSequences());
-                            // Current baseline: two authorization locks, one
-                            // batch INSERT and one verification SELECT per event.
-                            assertEquals(size + 3L,
+                            // Two authorization locks, one batch INSERT and
+                            // one set-based verification SELECT at every size.
+                            assertEquals(4L,
                                     statistics.getPrepareStatementCount() - before);
                             (attempt == 0 ? append : replay)[sample] = elapsed;
                         }
@@ -185,12 +185,50 @@ class PostgreSqlEventIngestionIT {
         java.util.Arrays.sort(samples);
         int last = samples.length - 1;
         System.out.printf(java.util.Locale.ROOT,
-                "EQ02_EVENT_BASELINE batch=%d round=%d operation=%s samples=%d statementsPerBatch=%d p50Us=%d p95Us=%d p99Us=%d minUs=%d maxUs=%d errors=0%n",
-                size, round, operation, samples.length, size + 3,
+                "EQ02_EVENT_SET_VERIFY batch=%d round=%d operation=%s samples=%d statementsPerBatch=%d p50Us=%d p95Us=%d p99Us=%d minUs=%d maxUs=%d errors=0%n",
+                size, round, operation, samples.length, 4,
                 samples[(samples.length - 1) / 2] / 1000,
                 samples[(int) Math.ceil(samples.length * 0.95) - 1] / 1000,
                 samples[(int) Math.ceil(samples.length * 0.99) - 1] / 1000,
                 samples[0] / 1000, samples[last] / 1000);
+    }
+
+    @Test
+    void mixedFullBatchReplayAndAppendRejectsLateConflictAndRecovers() {
+        var full = new DeviceEventBatch.Event[100];
+        var replay = new DeviceEventBatch.Event[50];
+        for (int i = 0; i < full.length; i++) {
+            full[i] = event(UUID.randomUUID(), i + 1L, "2026-10-30T08:00:00Z");
+            if (i % 2 == 1) {
+                replay[i / 2] = full[i];
+            }
+        }
+        ingestion.ingest(credential, deviceId, request(replay));
+        var expected = java.util.stream.LongStream.rangeClosed(1, 100).boxed().toList();
+        assertEquals(expected, ingestion.ingest(credential, deviceId, request(full))
+                .acceptedSequences());
+        assertEquals(100L, deviceEventCount());
+
+        var tail = new DeviceEventBatch.Event[100];
+        for (int i = 0; i < tail.length; i++) {
+            tail[i] = event(UUID.randomUUID(), i + 101L, "2026-10-30T08:00:00Z");
+        }
+        var committed = tail[99];
+        ingestion.ingest(credential, deviceId, request(committed));
+        tail[99] = event(committed.eventId(), committed.deviceSequence(),
+                "2026-10-30T08:01:00Z");
+        var rejection = assertThrows(DeviceBatchRejection.class,
+                () -> ingestion.ingest(credential, deviceId, request(tail)));
+        assertEquals(DeviceBatchRejection.Reason.SEQUENCE_CONFLICT, rejection.reason());
+        assertEquals(101L, deviceEventCount());
+
+        tail[99] = committed;
+        var expectedTail = java.util.stream.LongStream.rangeClosed(101, 200).boxed().toList();
+        assertEquals(expectedTail, ingestion.ingest(credential, deviceId, request(tail))
+                .acceptedSequences());
+        assertEquals(expectedTail, ingestion.ingest(credential, deviceId, request(tail))
+                .acceptedSequences());
+        assertEquals(200L, deviceEventCount());
     }
 
     @Test
