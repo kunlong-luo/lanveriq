@@ -35,8 +35,21 @@ public class DeviceHeartbeatService {
     DeviceHeartbeatService(DeviceHeartbeatRepository repository, JsonMapper mapper,
                            Environment environment) {
         this(repository, new DeviceHeartbeatPolicy(mapper, Clock.systemUTC(),
-                environment.getProperty("lanveriq.agent.host-metrics.enabled", Boolean.class, false)
-                        && !environment.acceptsProfiles(Profiles.of("prod"))), Clock.systemUTC());
+                hostMetricsEnabled(environment)), Clock.systemUTC());
+    }
+
+    // The existing Flyway target is deliberately pinned to V34. Never
+    // silently advance it (or V35 owner custody) merely to enable a feature.
+    static boolean hostMetricsEnabled(Environment environment) {
+        if (!environment.getProperty("lanveriq.agent.host-metrics.enabled", Boolean.class, false)
+                || environment.acceptsProfiles(Profiles.of("prod"))) {
+            return false;
+        }
+        if (!"36".equals(environment.getProperty("spring.flyway.target"))
+                || !environment.getProperty("spring.flyway.enabled", Boolean.class, true)) {
+            throw new IllegalStateException("Host metrics require an explicitly approved V36 schema target");
+        }
+        return true;
     }
 
     DeviceHeartbeatService(DeviceHeartbeatRepository repository, JsonMapper mapper) {

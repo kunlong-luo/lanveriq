@@ -1,6 +1,8 @@
 package com.lanveriq.server.events;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -13,6 +15,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
@@ -30,6 +33,26 @@ class DeviceHeartbeatTransactionProxyTest {
         return new DeviceHeartbeat(1, id, "2026-10-30T09:00:00Z", "0.1.0", 1,
                 "running", Map.of("hardware_inventory", "not_collected"),
                 0, 0, null, null, 0, false, List.of(), UUID.randomUUID());
+    }
+
+    @Test
+    void hostMetricsNeverRaiseDefaultSchemaTargetOrEnableProduction() {
+        var environment = new MockEnvironment()
+                .withProperty("spring.flyway.target", "34");
+        assertFalse(DeviceHeartbeatService.hostMetricsEnabled(environment));
+        environment.setProperty("lanveriq.agent.host-metrics.enabled", "true");
+        assertThrows(IllegalStateException.class,
+                () -> DeviceHeartbeatService.hostMetricsEnabled(environment));
+        environment.setProperty("spring.flyway.target", "35");
+        assertThrows(IllegalStateException.class,
+                () -> DeviceHeartbeatService.hostMetricsEnabled(environment));
+        environment.setProperty("spring.flyway.target", "36");
+        assertTrue(DeviceHeartbeatService.hostMetricsEnabled(environment));
+        environment.setProperty("spring.flyway.enabled", "false");
+        assertThrows(IllegalStateException.class,
+                () -> DeviceHeartbeatService.hostMetricsEnabled(environment));
+        environment.setActiveProfiles("prod");
+        assertFalse(DeviceHeartbeatService.hostMetricsEnabled(environment));
     }
 
     @Test

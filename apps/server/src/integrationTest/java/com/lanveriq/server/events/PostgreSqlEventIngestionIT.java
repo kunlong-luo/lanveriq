@@ -26,7 +26,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Opt-in ONLY: executes Flyway V1-V7 and the real JPA/Hibernate PostgreSQL
+ * Opt-in ONLY: executes Flyway through V36 and the real JPA/Hibernate PostgreSQL
  * statements against an isolated synthetic Testcontainers PostgreSQL 18.7.
  * Not included in ./gradlew test or automatic CI integration execution.
  */
@@ -34,7 +34,10 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
         "lanveriq.bootstrap.enabled=false",
         "lanveriq.console.auth.enabled=false",
-        "lanveriq.agent.host-metrics.enabled=true"
+        "lanveriq.agent.host-metrics.enabled=true",
+        // Explicit disposable public-schema migration only; never raise the
+        // application's default Flyway target or the owner's database.
+        "spring.flyway.target=36"
 })
 class PostgreSqlEventIngestionIT {
 
