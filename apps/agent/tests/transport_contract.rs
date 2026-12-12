@@ -98,7 +98,11 @@ fn host_metrics_are_optional_and_independent_of_heartbeat_cadence() {
     let wire = serde_json::to_value(&heartbeat).unwrap();
     assert_eq!(wire["host_metrics"]["cpu_usage_percent"], 17);
     assert_eq!(wire["host_metrics"]["uptime_seconds"], 0);
-    assert!(wire["host_metrics"].get("system_volume_free_bytes").is_none());
+    assert!(
+        wire["host_metrics"]
+            .get("system_volume_free_bytes")
+            .is_none()
+    );
     assert!(wire.get("hardware").is_none());
     assert!(wire.get("interfaces").is_none());
     assert!(wire.get("volumes").is_none());
