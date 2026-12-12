@@ -19,7 +19,7 @@
 | **G-09 真实 UX/Pop!_OS L3** | GPUI 唯一桌面、KDE/X11 限定本机 MVP [证据](local-mvp-tasks.md) | 独立许可 COSMIC/Wayland 实机 GUI、权限、键盘/无障碍、取消/升级/卸载与后台可发现性 | UX/设备所有人 | **OPEN** |
 | **G-10 Windows/RustDesk 范围** | Windows CI、RustDesk 合成协议 RD-2 默认拒绝 | 独立许可证/用户许可/L3，或书面批准 v0.1 OUT OF SCOPE | 产品/法务 | **OPEN / OUT OF SCOPE 待决定** |
 
-**PF-08 复核：** 6b7d205b #48913123872、7e4fef79 #48954270458、647531cb [#48955585783](https://github.com/kunlong-luo/lanveriq/actions/runs/48955585783)均Batch A 3/3（事件、固定指标mTLS/HTTPS撤权、库存/Flyway恢复、精确清理）；DOM在途，真实采集/独立L3/指标专项恢复未验；[FR证据](../product/functional-closure.md)。G-06/G-08仍OPEN；[历史恢复证据](https://github.com/kunlong-luo/lanveriq/blob/a4a369ee3a0b252bdd4799fff75a57cd5bdfc626/docs/planning/release-gap-register.md)。
+**PF-08 限定DONE：** 647531cb 9/9、1f2a7128 3/3，[最终Batch A #48957100266](https://github.com/kunlong-luo/lanveriq/actions/runs/48957100266)三jobs PASS（固定指标mTLS/HTTPS/DOM撤权、事件负测、库存/Flyway恢复、精确清理）；真实采集/独立L3/指标专项恢复未验。[FR证据](../product/functional-closure.md)，G-06/G-08仍OPEN；[历史恢复](https://github.com/kunlong-luo/lanveriq/blob/a4a369ee3a0b252bdd4799fff75a57cd5bdfc626/docs/planning/release-gap-register.md)。
 
 **G-06/G-08 补充证据：** [ACK 未送达 Rust、PG18 已提交的原请求重送](../development/linux-inventory-ack-withheld-replay-l2-2026-11-25.md) 功能 f83aeab6 / [Linux #45581861955 两 jobs SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45581861955)；[PG18 SIGKILL/WAL 恢复后重送](../development/linux-inventory-pg18-crash-wal-replay-l2-2026-11-25.md) 功能 3e5b7009 / [Linux #45583968475](https://github.com/kunlong-luo/lanveriq/actions/runs/45583968475) **两 jobs SUCCESS**。没有真实跨机备份、法务许可、真实设备 CA/MFA、L3 或 RPO/RTO，两个 Gate 均 OPEN。
 
@@ -27,7 +27,7 @@
 
 **预览发布 ≠ 正式 Agent 发行：** `v0.1.0-dev.1` [源码预览候选](../operations/source-preview-v0.1.0-dev.1.md) 的 [L1 #45557337790 SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45557337790) 只证明本地合约拒绝虚假批准和安装包附件，**未创建 Release/tag，不能视为 G-05/G-07 或任何 Gate 签收。**
 
-**PF-01～07 限定开发 DONE，PF-08 IN PROGRESS：** 历史功能CI及独立保管/审批、OS/DB/ACL、PKI/transport、真实六动作、宿主安装/恢复、独立L3的NOT RUN见[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)；开发非发行批准，全部Gate OPEN。
+**PF-01～08 限定开发 DONE：** 历史功能CI及独立保管/审批、OS/DB/ACL、PKI/transport、真实六动作、宿主安装/恢复、独立L3的NOT RUN见[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)；开发非发行批准，全部Gate OPEN。
 
 ## 最近实测 ≠ Gate 放行
 

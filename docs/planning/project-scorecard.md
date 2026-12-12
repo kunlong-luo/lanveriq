@@ -1,6 +1,6 @@
 # Lanveriq 工程成熟度自评（非发布许可）
 
-**ACTIVE · 2026-12-12 · main · 评分 V2.1：80/100 · PF 7/8（PF-01～07 限定 DONE）· 发布 Gate 0/10 已关闭 · v0.1 NOT RELEASE READY。** 非发布许可。
+**ACTIVE · 2026-12-12 · main · 评分 V2.1：80/100 · PF 8/8（PF-01～08 限定 DONE）· 发布 Gate 0/10 已关闭 · v0.1 NOT RELEASE READY。** 非发布许可。
 
 ## 评分 V2.1（100 分；2026-12-05 维护者批准）
 
@@ -28,8 +28,8 @@ V2.1 基线 `6faf6d6a`；历史 L1/L2、断网/恢复/查询池证据见 [ACTIVE
 
 ## 生产发布能力：NO-GO（0/10 已关闭）
 
-G-01～10 全部 OPEN，G-05 FROZEN；PF-01～07 限定 DONE，PF-08 IN PROGRESS。真实 MFA/CA、独立 WORM/KMS/物理恢复、发行签名/Polkit broker、COSMIC L3、法务/隐私/许可仍由[唯一发布门禁](release-gap-register.md)约束。不因评分或开发结项改变；生产联网/采集/自动恢复/远控/CA 签发 OFF。无正式发行件，v0.1 NOT RELEASE READY。
+G-01～10 全部 OPEN，G-05 FROZEN；PF-01～08 限定 DONE。真实 MFA/CA、独立 WORM/KMS/物理恢复、发行签名/Polkit broker、COSMIC L3、法务/隐私/许可仍由[唯一发布门禁](release-gap-register.md)约束。不因评分或开发结项改变；生产联网/采集/自动恢复/远控/CA 签发 OFF。无正式发行件，v0.1 NOT RELEASE READY。
 
 **PF-07 结项复评（2026-12-11）：** 80→80，性能5.5/10；38e8b767 9/9、Batch A #48791270307 3/3、所有人4/4。GPUI与独立L3缺口不变；非发行许可。
 
-**PF-08 复评（2026-12-12）：** 80→80、性能5.5→5.5。6b7d205b及7e4fef79两轮Batch A各3/3、PG18≥165/Web183、1746fa4e契约4/4；647531cb核心128 PASS/Clippy、idle三轮峰RSS6.18–6.33MiB/零可观测CPU tick/stop PASS，647531cb 9/9及#48955585783 3/3实际固定指标TLS/HTTPS/撤权PASS；1f2a7128 2/3、DOM联合在途。6180627e文档4/4；冻结功能，必要CI未结束。无新增可比活动资源实测，不重复计分，结项待定。
+**PF-08 结项复评（2026-12-12）：** 80→80、性能5.5→5.5，PF8/8限定DONE。647531cb 9/9、#48955585783 3/3；1f2a7128 3/3、#48957100266三jobs真实固定指标mTLS/HTTPS/DOM撤权/事件负测/恢复清理PASS，PG18≥165/Web183、Agent128及idle三轮6.18–6.33MiB PASS。复用已计心跳/资产、恢复/监控与L2分，无可比活动资源实测，不重复加分；85/6目标未达。真实采集/独立L3/GPUI性能缺口保留，非发行许可。
