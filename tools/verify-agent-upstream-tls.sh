@@ -53,6 +53,18 @@ PF08_EVENT_MODE="${LANVERIQ_SYNTHETIC_PF08_EVENTS:-0}"
 }
 EVENTS_ENABLED=false
 if [[ "$PF08_EVENT_MODE" == 1 ]]; then EVENTS_ENABLED=true; fi
+PF08_METRIC_MODE="${LANVERIQ_SYNTHETIC_PF08_METRICS:-0}"
+[[ "$PF08_METRIC_MODE" == 0 || ( "$PF08_METRIC_MODE" == 1 &&
+    "$PF08_EVENT_MODE" == 1 && "$PF03_ASSET_MODE" == 1 ) ]] || {
+    echo "FAIL: PF-08 metrics require explicit disposable hosted Batch A mode" >&2
+    exit 1
+}
+METRICS_ENABLED=false
+BUSINESS_FLYWAY_TARGET=34
+if [[ "$PF08_METRIC_MODE" == 1 ]]; then
+    METRICS_ENABLED=true
+    BUSINESS_FLYWAY_TARGET=36
+fi
 INVENTORY_ENABLED=false
 if [[ "$INVENTORY_CHAIN_MODE" == 1 ]]; then INVENTORY_ENABLED=true; fi
 CONSOLE_MODE="${LANVERIQ_SYNTHETIC_CONSOLE_SESSION:-0}"
@@ -1499,6 +1511,8 @@ SQL
             --lanveriq.agent.inventory.http-enabled="$INVENTORY_ENABLED" \
             --lanveriq.agent.credential-epoch.http-enabled=true \
             --lanveriq.agent.event-batches.http-enabled="$EVENTS_ENABLED" \
+            --spring.flyway.target="$BUSINESS_FLYWAY_TARGET" \
+            --lanveriq.agent.host-metrics.enabled="$METRICS_ENABLED" \
             --lanveriq.console.auth.enabled="$CONSOLE_ENABLED" \
             --lanveriq.console.auth.origin=https://console.lanveriq.internal \
             --lanveriq.device-directory.enabled="$CONSOLE_ENABLED" \
@@ -2680,6 +2694,20 @@ PY
                 DB_BEFORE="$(db_latest)"
             fi
         fi
+        if [[ "$PF08_METRIC_MODE" == 1 ]]; then
+            metric_state() {
+                docker exec "$DB_CID" psql -U lanveriq -d lanveriq -XAtqc "
+                    SELECT concat_ws('|',cpu_usage_percent,memory_used_bytes,
+                        uptime_seconds,system_volume_free_bytes,sampled_at,received_at)
+                    FROM device_host_metrics_latest WHERE device_id='$DEVICE_ID'"
+            }
+            METRIC_BEFORE="$(metric_state)"
+            [[ "$METRIC_BEFORE" == 17\|4096\|0\|0\|* ]] || {
+                echo "FAIL: fixed Rust session metric did not persist" >&2
+                exit 1
+            }
+            echo "PASS: PF-08 actual Rust foreground fixed metric -> PG18; ordinary heartbeat preserves sample."
+        fi
         if [[ "$PF08_EVENT_MODE" == 1 ]]; then
             event_state() {
                 docker exec "$DB_CID" psql -U lanveriq -d lanveriq -XAtqc "
@@ -2931,6 +2959,12 @@ PY
                 exit 1
             }
             echo "PASS: actual inventory expired/revoked certificate POST denied; exact pending SQLite revision retained after restart."
+        fi
+        if [[ "$PF08_METRIC_MODE" == 1 ]]; then
+            [[ "$(metric_state)" == "$METRIC_BEFORE" ]] || {
+                echo "FAIL: plain/replay/denied heartbeats mutated the metric sample" >&2
+                exit 1
+            }
         fi
         echo "PASS: one real Rust Reqwest TLS1.3 Agent->Caddy->Tomcat->PG18 activation/heartbeat/strict ACK chain, 409 replay and three credential negatives."
     else

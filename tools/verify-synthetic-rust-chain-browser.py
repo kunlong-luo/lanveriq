@@ -1202,6 +1202,12 @@ def main():
                         asset.get("desktop_state") == "permission_denied" and
                         "inventory" not in rows[0],
                         "pf03_default_denied_operational_detail_and_provenance")
+                metric_mode = os.environ.get("LANVERIQ_SYNTHETIC_PF08_METRICS", "0")
+                require(metric_mode in ("0", "1"), "pf08_metric_mode_bounded")
+                if metric_mode == "1":
+                    require("host_metrics" not in rows[0] and
+                            snapshot["detail"]["body"].get("host_metrics") is None,
+                            "pf08_metrics_default_category_denial")
                 def grant_sql(sql, operation):
                     # Fixed stage labels only; never print SQL or values.
                     result = subprocess.run(
@@ -1216,7 +1222,7 @@ def main():
                     " WHERE u.normalized_login='synthetic-owner' AND u.disabled_at IS NULL"
                     " AND r.code='it_operator' AND d.id='" + DEVICE + "'"
                     " AND d.device_label='RustToConsoleSynthetic'")
-                def read_asset():
+                def read_detail():
                     response = page.evaluate("""async path => {
                       const r = await fetch(path, {credentials:'same-origin', cache:'no-store',
                         redirect:'error', mode:'same-origin'});
@@ -1225,13 +1231,25 @@ def main():
                     }""", "/api/v1/devices/" + DEVICE)
                     require(response["status"] == 200 and "no-store" in response["cache"].lower(),
                             "pf03_live_asset_no_store")
-                    return response["body"]["inventory"]
+                    return response["body"]
+                def read_asset():
+                    return read_detail()["inventory"]
                 grant_sql("WITH inserted AS (INSERT INTO user_data_grants"
                           "(user_id,device_group_id,classification,granted_by)"
                           " SELECT u.id,s.device_group_id,'internal_operational',u.id" + actor_scope +
                           " RETURNING user_id) SELECT count(*) FROM inserted", "insert")
                 try:
                     visible = read_asset()
+                    if metric_mode == "1":
+                        metric = read_detail().get("host_metrics")
+                        require(isinstance(metric, dict) and metric.get("source") == "agent_reported" and
+                                metric.get("cpu_usage_percent") == 17 and
+                                metric.get("memory_used_bytes") == "4096" and
+                                metric.get("uptime_seconds") == "0" and
+                                metric.get("system_volume_free_bytes") == "0" and
+                                metric.get("sampled_at") and metric.get("received_at") and
+                                metric.get("freshness") in ("fresh", "stale"),
+                                "pf08_exact_authorized_metric")
                     operational = visible.get("operational")
                     require(visible.get("revision") == asset["revision"] and
                             visible.get("observed_at") == asset["observed_at"] and
@@ -1258,6 +1276,10 @@ def main():
                               " SELECT count(*) FROM revoked", "revoke")
                     require(read_asset().get("operational") is None,
                             "pf03_revoked_grant_same_session_denied")
+                    if metric_mode == "1":
+                        require(read_detail().get("host_metrics") is None,
+                                "pf08_revoked_metric_category_denied")
+                        print("PASS: PF-08 actual fixed metric scoped HTTPS read and category revocation.", flush=True)
                 finally:
                     grant_sql("WITH removed AS (DELETE FROM user_data_grants g"
                               " WHERE g.classification='internal_operational'"

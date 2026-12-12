@@ -48,6 +48,9 @@ enum AgentCommand {
         /// Open the fixed local source-build desktop for this approved session.
         #[arg(long)]
         desktop_session: bool,
+        /// Separately approve minimal CPU/RAM/uptime/root capacity for this foreground session.
+        #[arg(long, requires = "approve_local_session", conflicts_with = "desktop_session")]
+        approve_host_metrics: bool,
     },
     /// Inspect the standard user-owned enrollment store, offline and read-only.
     EnrollmentStatus,
@@ -127,6 +130,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 approve_local_session,
                 profile,
                 desktop_session,
+                approve_host_metrics,
             } => {
                 if desktop_session {
                     lanveriq_agent::runtime::run_local_heartbeat_desktop(
@@ -135,9 +139,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     )
                     .await?;
                 } else {
-                    lanveriq_agent::runtime::run_local_heartbeat_session(
+                    lanveriq_agent::runtime::run_local_heartbeat_session_with_metrics(
                         &profile,
                         approve_local_session,
+                        approve_host_metrics,
                     )
                     .await?;
                 }

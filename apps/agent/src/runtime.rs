@@ -167,6 +167,14 @@ mod local_heartbeat {
     }
 
     pub async fn run(profile_path: &Path, approved: bool) -> Result<(), &'static str> {
+        run_with_metrics(profile_path, approved, false).await
+    }
+
+    pub async fn run_with_metrics(
+        profile_path: &Path,
+        approved: bool,
+        approved_metrics: bool,
+    ) -> Result<(), &'static str> {
         let uid = owner_uid(approved)?;
         let mut interrupt =
             tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())
@@ -185,6 +193,7 @@ mod local_heartbeat {
             },
             |_| true,
             || println!("ACKNOWLEDGED"),
+            approved_metrics,
         )
         .await
         .map(|_| ())
@@ -196,6 +205,7 @@ mod local_heartbeat {
         stop: S,
         queue_observed: Q,
         observed: F,
+        approved_metrics: bool,
     ) -> Result<HeartbeatSessionEnd, &'static str>
     where
         S: std::future::Future<Output = ()>,
@@ -245,6 +255,7 @@ mod local_heartbeat {
             return Err("STATE_SCHEMA_OR_OWNER_REJECTED");
         }
         println!("SESSION: foreground only; Ctrl+C stops after the current attempt");
+        let mut sampler = crate::inventory_platform::LinuxHostMetricSampler::default();
         let result = run_local_development_heartbeat_session_observed(
             &store,
             Some(&profile.approved_ca_sha256),
@@ -252,7 +263,11 @@ mod local_heartbeat {
             &identity,
             profile.device_id,
             profile.policy_version,
-            (stop, observed),
+            (
+                stop,
+                observed,
+                |sent_at: &str| sampler.poll(approved_metrics, std::time::Instant::now(), sent_at),
+            ),
         )
         .await;
         store.close().await;
@@ -381,6 +396,7 @@ mod local_heartbeat {
                 }
                 println!("ACKNOWLEDGED");
             },
+            false,
         )
         .await;
         let _ = send(match result {
@@ -459,4 +475,5 @@ mod local_heartbeat {
 #[cfg(target_os = "linux")]
 pub use local_heartbeat::{
     desktop as run_local_heartbeat_desktop, run as run_local_heartbeat_session,
+    run_with_metrics as run_local_heartbeat_session_with_metrics,
 };

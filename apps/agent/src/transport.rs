@@ -462,26 +462,55 @@ where
         identity_pem,
         device_id,
         policy_version,
-        (stop, || {}),
+        (stop, || {}, |_: &str| Ok(None)),
     )
     .await
 }
 
-/// Observation follows the exact ACK and durable checkpoint commit.
-pub(crate) async fn run_local_development_heartbeat_session_observed<S, F>(
+/// Explicit source injection for the existing approved foreground session.
+/// The caller owns approval for the supplied values; no automatic sampler.
+pub async fn run_local_development_heartbeat_session_with_metrics<S, M>(
     store: &OutboxStore,
     approved_ca_sha256: Option<&str>,
     ca_pem: &[u8],
     identity_pem: &[u8],
     device_id: Uuid,
     policy_version: i64,
-    control: (S, F),
+    control: (S, M),
+) -> Result<HeartbeatSessionReport, HeartbeatDriverError>
+where
+    S: std::future::Future<Output = ()>,
+    M: FnMut(&str) -> Result<Option<HostMetricSample>, TransportError>,
+{
+    let (stop, source) = control;
+    run_local_development_heartbeat_session_observed(
+        store,
+        approved_ca_sha256,
+        ca_pem,
+        identity_pem,
+        device_id,
+        policy_version,
+        (stop, || {}, source),
+    )
+    .await
+}
+
+/// Observation follows the exact ACK and durable checkpoint commit.
+pub(crate) async fn run_local_development_heartbeat_session_observed<S, F, M>(
+    store: &OutboxStore,
+    approved_ca_sha256: Option<&str>,
+    ca_pem: &[u8],
+    identity_pem: &[u8],
+    device_id: Uuid,
+    policy_version: i64,
+    control: (S, F, M),
 ) -> Result<HeartbeatSessionReport, HeartbeatDriverError>
 where
     S: std::future::Future<Output = ()>,
     F: Fn(),
+    M: FnMut(&str) -> Result<Option<HostMetricSample>, TransportError>,
 {
-    let (stop, observed) = control;
+    let (stop, observed, source) = control;
     let Some(ca_sha256) = approved_ca_sha256 else {
         return Ok(HeartbeatSessionReport {
             accepted: 0,
@@ -505,6 +534,7 @@ where
         local_restart_delay(prior.as_ref().map(|(_, checkpoint, _)| checkpoint), now)?;
     let transport = AgentTlsTransport::build(AGENT_ORIGIN, ca_pem, identity_pem, true)?;
     let client = &transport;
+    let metric_source = std::cell::RefCell::new(source);
     run_bounded_heartbeat_session_after(
         || async {
             let mut heartbeat = store
@@ -522,7 +552,14 @@ where
                 |id| client.observe_current_credential_epoch(id),
                 |id| {
                     heartbeat.request_id = id;
-                    async move { client.send_heartbeat(&heartbeat).await }
+                    // Only after current epoch and durable pending CAS.
+                    // Use this attempt's UTC timestamp as the start of the
+                    // observation; no independent wall-clock trust.
+                    let metrics = metric_source.borrow_mut()(&heartbeat.sent_at);
+                    async move {
+                        heartbeat.host_metrics = metrics?;
+                        client.send_heartbeat(&heartbeat).await
+                    }
                 },
             )
             .await?;
@@ -562,6 +599,27 @@ mod local_connection_tests {
             Uuid::nil(),
             || async { panic!("disabled session must not build telemetry") },
             std::future::pending(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(report.accepted, 0);
+        assert_eq!(report.end, HeartbeatSessionEnd::Disabled);
+    }
+
+    #[tokio::test]
+    async fn disabled_metric_session_never_invokes_source() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = OutboxStore::open(&dir.path().join("disabled.sqlite"))
+            .await
+            .unwrap();
+        let report = run_local_development_heartbeat_session_with_metrics(
+            &store,
+            None,
+            b"invalid",
+            b"invalid",
+            Uuid::nil(),
+            1,
+            (std::future::pending(), |_: &str| panic!("disabled source")),
         )
         .await
         .unwrap();

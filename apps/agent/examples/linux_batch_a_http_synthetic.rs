@@ -24,9 +24,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     use lanveriq_agent::transport::{
         ActivationRequest, AgentTlsTransport, CredentialEpochDisposition, DeliveryDisposition,
-        Heartbeat, HeartbeatLookupDisposition, LocalConnectionOutcome, LocalHeartbeatApproval,
+        Heartbeat, HeartbeatLookupDisposition, HostMetricSample, LocalConnectionOutcome,
+        LocalHeartbeatApproval,
         TransportError, probe_local_connection, run_local_development_heartbeat_session,
-        run_local_reviewed_heartbeat_session, send_local_operational_batch,
+        run_local_development_heartbeat_session_with_metrics, run_local_reviewed_heartbeat_session,
+        send_local_operational_batch,
     };
     use ring::rand::SystemRandom;
     use ring::signature::{Ed25519KeyPair, KeyPair};
@@ -874,14 +876,34 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             )
             .await?;
             assert_eq!(no_approval.end, HeartbeatSessionEnd::Disabled);
-            let plan_a = run_local_development_heartbeat_session(
+            let metric_mode = env::var("LANVERIQ_SYNTHETIC_PF08_METRICS").as_deref() == Ok("1");
+            if metric_mode
+                && (!pf03_assets || env::var("RUNNER_ENVIRONMENT").as_deref() != Ok("github-hosted"))
+            {
+                return Err("PF-08 fixed metric fixture requires hosted full chain".into());
+            }
+            let mut cadence = lanveriq_agent::inventory_platform::HostMetricCadence::default();
+            let plan_a = run_local_development_heartbeat_session_with_metrics(
                 &reopened,
                 Some(&ca_pin),
                 &ca,
                 &identity,
                 device,
                 2,
-                tokio::time::sleep(std::time::Duration::from_secs(2)),
+                (
+                    tokio::time::sleep(std::time::Duration::from_secs(2)),
+                    |sent_at: &str| {
+                        cadence.poll(metric_mode, std::time::Instant::now(), || {
+                            Some(HostMetricSample {
+                                sampled_at: sent_at.into(),
+                                cpu_usage_percent: Some(17),
+                                memory_used_bytes: Some(4096),
+                                uptime_seconds: Some(0),
+                                system_volume_free_bytes: Some(0),
+                            })
+                        })
+                    },
+                ),
             )
             .await?;
             assert_eq!(plan_a.accepted, 1);

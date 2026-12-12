@@ -239,6 +239,103 @@ impl HostMetricCadence {
     }
 }
 
+/// Explicit Linux foreground source. No OS access until poll is approved
+/// and due. Keep one System instance for the CPU delta; never sleep, scan
+/// processes, or retain paths/names in the wire sample.
+#[cfg(target_os = "linux")]
+#[derive(Default)]
+pub struct LinuxHostMetricSampler {
+    cadence: HostMetricCadence,
+    system: Option<System>,
+}
+
+#[cfg(target_os = "linux")]
+impl LinuxHostMetricSampler {
+    pub fn poll(
+        &mut self,
+        approved: bool,
+        now: std::time::Instant,
+        sampled_at: &str,
+    ) -> Result<Option<crate::transport::HostMetricSample>, crate::transport::TransportError> {
+        let system = &mut self.system;
+        self.cadence.poll(approved, now, || {
+            let warmed = system.is_some();
+            let system = system.get_or_insert_with(System::new);
+            system.refresh_cpu_usage();
+            system.refresh_memory_specifics(MemoryRefreshKind::nothing().with_ram());
+            let cpu = if warmed && !system.cpus().is_empty() {
+                bounded_cpu_percent(system.global_cpu_usage())
+            } else {
+                None
+            };
+            let memory = observed_used_memory(system.total_memory(), system.available_memory());
+            // sysinfo returns zero when uptime is unavailable; do not invent
+            // a freshly booted host from that ambiguous platform sentinel.
+            let uptime = System::uptime();
+            // Reuse existing disk metadata adapter, but select only a unique
+            // root mount. No paths or names are retained or transmitted.
+            let disks = Disks::new_with_refreshed_list();
+            let mut roots = disks
+                .iter()
+                .filter(|disk| disk.mount_point() == std::path::Path::new("/"));
+            let volume = roots.next().and_then(|disk| {
+                let free = disk.available_space();
+                let total = disk.total_space();
+                (total > 0 && free <= total && free <= i64::MAX as u64).then_some(free)
+            });
+            let volume = if roots.next().is_some() { None } else { volume };
+            let sample = crate::transport::HostMetricSample {
+                sampled_at: sampled_at.into(),
+                cpu_usage_percent: cpu,
+                memory_used_bytes: memory,
+                uptime_seconds: (uptime > 0 && uptime <= i64::MAX as u64).then_some(uptime),
+                system_volume_free_bytes: volume,
+            };
+            if cpu.is_some() || memory.is_some() || sample.uptime_seconds.is_some() || volume.is_some()
+            {
+                Some(sample)
+            } else {
+                None
+            }
+        })
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn bounded_cpu_percent(value: f32) -> Option<u8> {
+    (value.is_finite() && (0.0..=100.0).contains(&value)).then(|| value.round() as u8)
+}
+
+#[cfg(target_os = "linux")]
+fn observed_used_memory(total: u64, available: u64) -> Option<u64> {
+    if total == 0 || available > total {
+        return None;
+    }
+    let used = total - available;
+    (used <= i64::MAX as u64).then_some(used)
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn host_metric_source_is_lazy_and_preserves_unavailable_values() {
+    let mut sampler = LinuxHostMetricSampler::default();
+    assert!(
+        sampler
+            .poll(false, std::time::Instant::now(), "2026-12-12T00:00:00Z")
+            .unwrap()
+            .is_none()
+    );
+    assert!(sampler.system.is_none());
+    assert_eq!(bounded_cpu_percent(0.0), Some(0));
+    assert_eq!(bounded_cpu_percent(16.6), Some(17));
+    assert_eq!(bounded_cpu_percent(f32::NAN), None);
+    assert_eq!(bounded_cpu_percent(101.0), None);
+    assert_eq!(observed_used_memory(0, 0), None);
+    assert_eq!(observed_used_memory(8, 9), None);
+    assert_eq!(observed_used_memory(8, 8), Some(0));
+    assert_eq!(observed_used_memory(8, 3), Some(5));
+}
+
 fn normalize_interface(value: OsNetworkInterface) -> NetworkInterface {
     let mut addresses = Vec::new();
     for addr in value.addr {
