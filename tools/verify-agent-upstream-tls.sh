@@ -2818,7 +2818,11 @@ def inflight_stop(before):
                 time.sleep(0.1)
             # Read only the already persisted request ID, without immutable
             # mode (the live writer has a WAL). No ID is printed.
-            with sqlite3.connect(state.as_uri() + "?mode=ro", uri=True, timeout=1) as db:
+            # A sqlite3 Connection context manager commits/rolls back but
+            # does not close. Close the live reader before releasing the
+            # blocker so the Agent remains the last WAL connection.
+            from contextlib import closing
+            with closing(sqlite3.connect(state.as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
                 row = db.execute("SELECT state_json,generation FROM local_development_heartbeat "
                                  "WHERE singleton=1").fetchone()
             assert row and row[1] == before[5] + 1
