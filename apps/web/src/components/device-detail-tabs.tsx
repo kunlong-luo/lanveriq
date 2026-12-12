@@ -3,7 +3,7 @@
 import { Tabs } from '@base-ui/react/tabs';
 import { Activity, Cpu, Network, Stethoscope } from 'lucide-react';
 import { EvidenceNotice, EvidenceValue, type EvidenceStatus } from './ui/evidence-state';
-import { statusLabel, type CollectionState, type DirectoryRow } from './device-directory';
+import { statusLabel, type CollectionState, type DirectoryRow, type HostMetricDetail } from './device-directory';
 import type { RestrictedNetworkDetail } from '../lib/console-device-projection';
 import { Card, CardHeader, CardTitle, CardDescription } from './ui/card';
 
@@ -55,6 +55,24 @@ function DetailFields({fields}: {fields: readonly (readonly [string, string | nu
       <dt>{label}</dt><dd>{value === '' || value == null ? <EvidenceValue status="unverified" context={label}/> : value}</dd>
     </div>)}
   </dl>;
+}
+
+/** Latest authorized snapshot only. Server determines freshness at query time. */
+export function HostMetricSummary({sample}: {sample?: HostMetricDetail}) {
+  if (!sample) return <EvidenceNotice status="unverified" title="暂无授权主机运行指标"
+    description="未收到当前授权的轻量指标；未知不等于零。"/>;
+  return <section aria-label="主机运行指标">
+    <h3>主机运行指标</h3>
+    <p>{sample.freshness === 'fresh' ? '查询时为近期样本' : '样本已过期，仅供历史参考'} · Agent 报告，非实时探测</p>
+    <DetailFields fields={[
+      ['CPU 使用率',sample.cpu_usage_percent == null ? null : sample.cpu_usage_percent + '%'],
+      ['已使用内存',bytes(sample.memory_used_bytes)],
+      ['运行时长',sample.uptime_seconds == null ? null : BigInt(sample.uptime_seconds).toLocaleString('zh-CN') + ' 秒'],
+      ['系统卷剩余空间',bytes(sample.system_volume_free_bytes)],
+      ['指标采样时间（UTC）',sample.sampled_at],
+      ['服务器指标接收时间（UTC）',sample.received_at],
+    ]}/>
+  </section>;
 }
 
 /** Pure snapshot interpretation: no timers, network probes or inferred root causes. */
@@ -154,7 +172,7 @@ export function DeviceDetailTabs({row,networkDetail,onReadNetwork,onHideNetwork}
                 {nic.addresses.length===0 && <p>本次快照无已报告地址。</p>}
               </section>)}
             </section>}
-          </> : row && id === 'health' ? <DetailFields fields={[
+          </> : row && id === 'health' ? <><DetailFields fields={[
             ['连接状态（查询时）', statusLabel[row.connectivity]],
             ['服务器最近接收心跳（UTC）', row.heartbeat ?? '尚无已接收心跳'],
             ['最近上报待发送队列', row.queue == null ? null : `${row.queue} 条`],
@@ -167,7 +185,7 @@ export function DeviceDetailTabs({row,networkDetail,onReadNetwork,onHideNetwork}
             ['采集覆盖', collectionLabel(inventory?.hardware_state)],
             ['制造商型号采集', collectionLabel(inventory?.manufacturer_state)],
             ['桌面会话采集', collectionLabel(inventory?.desktop_state)],
-          ]}/> : row && id === 'diagnostics' ? <>
+          ]}/><HostMetricSummary sample={row.hostMetrics}/></> : row && id === 'diagnostics' ? <>
             <h3>授权快照诊断</h3>
             <p>仅依据本次服务器授权数据；不是实时探测或根因确认。</p>
             <DetailFields fields={deviceDiagnosticSummary(row)}/>

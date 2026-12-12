@@ -39,7 +39,10 @@ public final class DeviceDirectoryRestResponse {
             @JsonProperty("data_gap_status") String dataGapStatus,
             @JsonInclude(JsonInclude.Include.NON_NULL)
             @Schema(description = "Single-device detail only; operational fields require a current data grant")
-            @JsonProperty("inventory") DeviceDirectoryEntry.AssetDetail inventory) {
+            @JsonProperty("inventory") DeviceDirectoryEntry.AssetDetail inventory,
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(description = "Latest sample, detail only, current operational grant required")
+            @JsonProperty("host_metrics") DeviceDirectoryEntry.HostMetricDetail hostMetrics) {
 
         public static DeviceItem from(DeviceDirectoryEntry source) {
             return new DeviceItem(
@@ -49,7 +52,7 @@ public final class DeviceDirectoryRestResponse {
                     source.queueCount(), source.queueBytes(), source.osFamily(),
                     source.osName(), source.osVersion(), source.cpuModel(), source.memoryTotalBytes(),
                     source.inventoryReceivedAt(), source.connectivityStatus(), source.dataGapStatus(),
-                    source.inventory());
+                    source.inventory(), source.hostMetrics());
         }
     }
 

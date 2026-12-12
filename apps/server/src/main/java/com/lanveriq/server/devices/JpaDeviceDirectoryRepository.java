@@ -1,6 +1,7 @@
 package com.lanveriq.server.devices;
 
 import com.lanveriq.server.security.AdminAction;
+import com.lanveriq.server.events.DeviceHeartbeatService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import java.time.Instant;
@@ -10,6 +11,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Repository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -183,10 +186,55 @@ class JpaDeviceDirectoryRepository implements DeviceDirectoryRepository {
               AND r.outcome='allowed'
             """;
 
+    // Only appended to detail SQL when the shared V36 opt-in is active.
+    // Reuse the existing operational category/role gate; never read metrics
+    // for a revoked/pending device, a list row, or an unauthorized category.
+    private static final String METRIC_COLUMNS = """
+            , CASE WHEN d.enrollment_state='active' AND d.revoked_at IS NULL
+                AND EXISTS (
+                    SELECT 1 FROM users AS au
+                    JOIN user_role_scopes AS ars ON ars.user_id=au.id
+                    JOIN roles AS ar ON ar.id=ars.role_id
+                    JOIN user_data_grants AS ag ON ag.user_id=au.id
+                      AND ag.device_group_id=d.group_id
+                    WHERE au.id=:admin_id AND au.disabled_at IS NULL
+                      AND ars.device_group_id=d.group_id
+                      AND ar.code IN (:network_roles)
+                      AND ag.classification='internal_operational' AND ag.revoked_at IS NULL
+                )
+              THEN (SELECT CAST(jsonb_build_object(
+                'source','agent_reported',
+                'sampled_at', to_char(m.sampled_at AT TIME ZONE 'UTC',
+                    'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+                'received_at', to_char(m.received_at AT TIME ZONE 'UTC',
+                    'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+                'freshness', CASE WHEN m.sampled_at BETWEEN
+                    statement_timestamp()-INTERVAL '120 seconds' AND statement_timestamp()+INTERVAL '5 seconds'
+                    AND m.received_at BETWEEN statement_timestamp()-INTERVAL '120 seconds'
+                    AND statement_timestamp() THEN 'fresh' ELSE 'stale' END,
+                'cpu_usage_percent', m.cpu_usage_percent,
+                'memory_used_bytes', CAST(m.memory_used_bytes AS text),
+                'uptime_seconds', CAST(m.uptime_seconds AS text),
+                'system_volume_free_bytes', CAST(m.system_volume_free_bytes AS text)
+              ) AS text) FROM device_host_metrics_latest m WHERE m.device_id=d.id)
+              ELSE NULL END
+            """;
+
     private final EntityManager manager;
+    private final boolean metricsEnabled;
 
     JpaDeviceDirectoryRepository(EntityManager manager) {
+        this(manager, false);
+    }
+
+    @Autowired
+    JpaDeviceDirectoryRepository(EntityManager manager, Environment environment) {
+        this(manager, DeviceHeartbeatService.hostMetricsEnabled(environment));
+    }
+
+    private JpaDeviceDirectoryRepository(EntityManager manager, boolean metricsEnabled) {
         this.manager = Objects.requireNonNull(manager);
+        this.metricsEnabled = metricsEnabled;
     }
 
     @Override
@@ -232,6 +280,7 @@ class JpaDeviceDirectoryRepository implements DeviceDirectoryRepository {
         Objects.requireNonNull(authenticatedAdminId);
         Objects.requireNonNull(deviceId);
         Query query = manager.createNativeQuery(HEALTH_COLUMNS + ASSET_COLUMNS
+                + (metricsEnabled ? METRIC_COLUMNS : "")
                 + SCOPED_FROM + " AND d.id=:device_id");
         scope(query, authenticatedAdminId);
         query.setParameter("network_roles", AdminAction.VIEW_NETWORK.allowedRoleCodes());
@@ -280,28 +329,31 @@ class JpaDeviceDirectoryRepository implements DeviceDirectoryRepository {
         return value == null ? null : ((Number) value).longValue();
     }
 
-    private static DeviceDirectoryEntry mapDetail(Object[] row) {
-        if (row.length != 19) {
+    private DeviceDirectoryEntry mapDetail(Object[] row) {
+        if (row.length != (metricsEnabled ? 20 : 19)) {
             throw new IllegalStateException("Unexpected asset projection shape");
         }
         var asset = row[18] == null ? null
                 : ASSET_JSON.readValue((String) row[18], DeviceDirectoryEntry.AssetDetail.class);
-        return map(row, asset);
+        var metrics = !metricsEnabled || row[19] == null ? null
+                : ASSET_JSON.readValue((String) row[19], DeviceDirectoryEntry.HostMetricDetail.class);
+        return map(row, asset, metrics);
     }
 
     private static DeviceDirectoryEntry map(Object[] row) {
         if (row.length != 18) {
             throw new IllegalStateException("Unexpected device projection shape");
         }
-        return map(row, null);
+        return map(row, null, null);
     }
 
-    private static DeviceDirectoryEntry map(Object[] row, DeviceDirectoryEntry.AssetDetail asset) {
+    private static DeviceDirectoryEntry map(Object[] row, DeviceDirectoryEntry.AssetDetail asset,
+                                            DeviceDirectoryEntry.HostMetricDetail metrics) {
         return new DeviceDirectoryEntry(
                 (UUID) row[0], (UUID) row[1], (String) row[2], (String) row[3],
                 (String) row[4], asInstant(row[5]), asInstant(row[6]),
                 (String) row[7], asLong(row[8]), asLong(row[9]),
                 (String) row[10], (String) row[11], (String) row[12], (String) row[13],
-                asLong(row[14]), asInstant(row[15]), (String) row[16], asset, (String) row[17]);
+                asLong(row[14]), asInstant(row[15]), (String) row[16], asset, (String) row[17], metrics);
     }
 }

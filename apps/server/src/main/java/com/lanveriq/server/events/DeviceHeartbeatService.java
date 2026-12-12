@@ -40,7 +40,7 @@ public class DeviceHeartbeatService {
 
     // The existing Flyway target is deliberately pinned to V34. Never
     // silently advance it (or V35 owner custody) merely to enable a feature.
-    static boolean hostMetricsEnabled(Environment environment) {
+    public static boolean hostMetricsEnabled(Environment environment) {
         if (!environment.getProperty("lanveriq.agent.host-metrics.enabled", Boolean.class, false)
                 || environment.acceptsProfiles(Profiles.of("prod"))) {
             return false;

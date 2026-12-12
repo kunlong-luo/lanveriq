@@ -40,7 +40,7 @@ MIN_COUNTS = {
     "PostgreSqlCertificateRegistrationIT": 5,
     "PostgreSqlFirstPinDoubleReviewIT": 14,
     "PostgreSqlDeviceRevocationIT": 7,
-    "PostgreSqlDeviceDirectoryIT": 4,
+    "PostgreSqlDeviceDirectoryIT": 5,
     "PostgreSqlAdminAuditAtomicityIT": 17,
     "PostgreSqlConsoleSecurityWiringIT": 65,
     "PostgreSqlRoleSeparationIT": 6,
@@ -151,6 +151,7 @@ REQUIRED_CASES = {
     "PostgreSqlDeviceDirectoryIT": {
         "groupScopedKeysetAndDetailDoNotLeakOtherGroupOrPrivateNetwork",
         "scopedDirectoryReadUsesOneSqlStatementAcrossPageSizes",
+        "hostMetricDetailRequiresLiveOperationalGrantAndNeverEntersList",
         "restrictedNetworkReadRequiresLiveGrantAndCommittedMetadataAudit",
         "scopedInventoryReadBaselineAtRepresentativeCardinalities",
         "transactionLocalStatementTimeoutRollsBackAndDoesNotLeak",

@@ -1,9 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { DeviceDetailTabs } from './device-detail-tabs';
+import { DeviceDetailTabs, HostMetricSummary } from './device-detail-tabs';
 import { ActivityTrend, ConnectivityBreakdown, InventoryFreshness, ScopedMonitoringMetrics, UnconnectedMetrics } from './health-sections';
 
 describe('NXT-02 read-only monitoring and detail presentation', () => {
+  it('shows stale sample evidence and actual zero without inventing missing fields', () => {
+    const empty = renderToStaticMarkup(<HostMetricSummary/>);
+    expect(empty).toContain('暂无授权主机运行指标');
+    expect(empty).not.toContain('0%');
+    const sample = renderToStaticMarkup(<HostMetricSummary sample={{
+      source:'agent_reported',sampled_at:'2026-12-12T00:00:00Z',
+      received_at:'2026-12-12T00:00:01Z',freshness:'stale',
+      cpu_usage_percent:0,memory_used_bytes:null,uptime_seconds:'0',
+      system_volume_free_bytes:'0',
+    }}/>);
+    expect(sample).toContain('样本已过期，仅供历史参考');
+    expect(sample).toContain('0%');
+    expect(sample).toContain('0 秒');
+    expect(sample).toContain('0 B');
+    expect(sample).toContain('已使用内存：尚未核验');
+  });
+
   it('renders all metrics as unavailable rather than as fabricated zeros', () => {
     const html = renderToStaticMarkup(<UnconnectedMetrics />);
     expect(html).toContain('在线设备');

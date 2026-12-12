@@ -33,7 +33,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
         "lanveriq.bootstrap.enabled=false",
         "lanveriq.console.auth.enabled=false",
-        "lanveriq.device-directory.enabled=true"
+        "lanveriq.device-directory.enabled=true",
+        "lanveriq.agent.host-metrics.enabled=true",
+        "spring.flyway.target=36"
 })
 class PostgreSqlDeviceDirectoryIT {
     @Container
@@ -257,6 +259,55 @@ class PostgreSqlDeviceDirectoryIT {
                         WHERE user_id=:actor
                         """).setParameter("actor", scopedAdmin).executeUpdate());
         assertNull(directory.find(first).orElseThrow().inventory().operational());
+    }
+
+    @Test
+    void hostMetricDetailRequiresLiveOperationalGrantAndNeverEntersList() {
+        var tx = new TransactionTemplate(managerTx);
+        tx.executeWithoutResult(ignored -> manager.createNativeQuery("""
+                INSERT INTO device_host_metrics_latest(device_id,sampled_at,cpu_usage_percent,memory_used_bytes)
+                VALUES (:device,clock_timestamp(),0,9223372036854775807)
+                """).setParameter("device", first).executeUpdate());
+        assertNull(directory.find(first).orElseThrow().hostMetrics());
+        assertTrue(directory.find(outsider).isEmpty());
+
+        tx.executeWithoutResult(ignored -> manager.createNativeQuery("""
+                INSERT INTO user_data_grants(user_id,device_group_id,classification,granted_by)
+                SELECT :actor,group_id,'internal_operational',:actor FROM devices WHERE id=:device
+                """).setParameter("actor", scopedAdmin).setParameter("device", first).executeUpdate());
+        var statistics = manager.getEntityManagerFactory()
+                .unwrap(org.hibernate.SessionFactory.class).getStatistics();
+        boolean wasEnabled = statistics.isStatisticsEnabled();
+        DeviceDirectoryEntry.HostMetricDetail detail;
+        try {
+            statistics.setStatisticsEnabled(true);
+            long before = statistics.getPrepareStatementCount();
+            detail = directory.find(first).orElseThrow().hostMetrics();
+            assertEquals(1L, statistics.getPrepareStatementCount() - before);
+        } finally {
+            statistics.setStatisticsEnabled(wasEnabled);
+        }
+        assertNotNull(detail);
+        assertEquals("agent_reported", detail.source());
+        assertEquals("fresh", detail.freshness());
+        assertEquals(0, detail.cpuUsagePercent().intValue());
+        assertEquals("9223372036854775807", detail.memoryUsedBytes());
+        assertNull(detail.uptimeSeconds());
+        assertTrue(directory.list(null, 100).items().stream().allMatch(row -> row.hostMetrics() == null));
+        assertNull(directory.find(second).orElseThrow().hostMetrics());
+        login(otherAdmin);
+        assertTrue(directory.find(first).isEmpty());
+        login(scopedAdmin);
+        tx.executeWithoutResult(ignored -> manager.createNativeQuery("""
+                UPDATE device_host_metrics_latest SET sampled_at=sampled_at-INTERVAL '121 seconds'
+                WHERE device_id=:device
+                """).setParameter("device", first).executeUpdate());
+        assertEquals("stale", directory.find(first).orElseThrow().hostMetrics().freshness());
+        tx.executeWithoutResult(ignored -> manager.createNativeQuery("""
+                UPDATE user_data_grants SET revoked_at=clock_timestamp()
+                WHERE user_id=:actor
+                """).setParameter("actor", scopedAdmin).executeUpdate());
+        assertNull(directory.find(first).orElseThrow().hostMetrics());
     }
 
     private long networkReadAuditCount() {

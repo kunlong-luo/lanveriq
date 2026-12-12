@@ -18,7 +18,18 @@ public record DeviceDirectoryEntry(
         Long queueCount, Long queueBytes,
         String osFamily, String osName, String osVersion, String cpuModel,
         Long memoryTotalBytes, Instant inventoryReceivedAt, String connectivityStatus,
-        AssetDetail inventory, String dataGapStatus) {
+        AssetDetail inventory, String dataGapStatus, HostMetricDetail hostMetrics) {
+    public DeviceDirectoryEntry(UUID deviceId, UUID groupId, String groupName, String label,
+            String enrollmentState, Instant lastSeenAt, Instant heartbeatReceivedAt,
+            String agentVersion, Long queueCount, Long queueBytes, String osFamily,
+            String osName, String osVersion, String cpuModel, Long memoryTotalBytes,
+            Instant inventoryReceivedAt, String connectivityStatus, AssetDetail inventory,
+            String dataGapStatus) {
+        this(deviceId, groupId, groupName, label, enrollmentState, lastSeenAt,
+                heartbeatReceivedAt, agentVersion, queueCount, queueBytes, osFamily,
+                osName, osVersion, cpuModel, memoryTotalBytes, inventoryReceivedAt,
+                connectivityStatus, inventory, dataGapStatus, null);
+    }
     public DeviceDirectoryEntry(UUID deviceId, UUID groupId, String groupName, String label,
             String enrollmentState, Instant lastSeenAt, Instant heartbeatReceivedAt,
             String agentVersion, Long queueCount, Long queueBytes, String osFamily,
@@ -50,6 +61,18 @@ public record DeviceDirectoryEntry(
                 heartbeatReceivedAt, agentVersion, queueCount, queueBytes, osFamily,
                 osName, osVersion, cpuModel, memoryTotalBytes, inventoryReceivedAt, "unknown");
     }
+
+    /** Detail-only, authorization-gated latest sample, not live OS probing. */
+    @Schema(name = "DeviceHostMetricDetail")
+    public record HostMetricDetail(
+            String source,
+            @JsonProperty("sampled_at") String sampledAt,
+            @JsonProperty("received_at") String receivedAt,
+            @Schema(allowableValues = {"fresh", "stale"}) String freshness,
+            @JsonProperty("cpu_usage_percent") Integer cpuUsagePercent,
+            @JsonProperty("memory_used_bytes") String memoryUsedBytes,
+            @JsonProperty("uptime_seconds") String uptimeSeconds,
+            @JsonProperty("system_volume_free_bytes") String systemVolumeFreeBytes) {}
 
     /** Explicit wire whitelist; decimal strings preserve BIGINT precision in JS. */
     @Schema(name = "DeviceAssetDetail")

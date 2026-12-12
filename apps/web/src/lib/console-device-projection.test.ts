@@ -14,6 +14,29 @@ const device = (device_id = one) => ({
 const page = (items: unknown[], next_cursor: string | null = null) => ({ items, next_cursor });
 
 describe('NXT-03 authorized REST response -> Next.js display state', () => {
+  it('keeps latest metrics detail-only, exact, and separate from connectivity', () => {
+    const host_metrics = {source:'agent_reported', sampled_at:'2026-12-12T00:00:00Z',
+      received_at:'2026-12-12T00:00:01Z', freshness:'stale', cpu_usage_percent:0,
+      memory_used_bytes:'9223372036854775807', uptime_seconds:null,
+      system_volume_free_bytes:'0', private_path:'SECRET-PATH'};
+    const response = {kind:'ok' as const,data:{...device(),host_metrics}};
+    const detail = projectConsoleDetail(response, one);
+    expect(detail).toMatchObject({kind:'ready',row:{connectivity:'unknown',
+      hostMetrics:{freshness:'stale',cpu_usage_percent:0,
+        memory_used_bytes:'9223372036854775807',system_volume_free_bytes:'0'}}});
+    expect(JSON.stringify(detail)).not.toContain('SECRET-PATH');
+    expect(JSON.stringify(validateScopedDirectoryPage(page([response.data])))).not.toContain('hostMetrics');
+    expect(projectConsoleDetail({kind:'ok',data:device()},one)).toMatchObject({kind:'ready'});
+    expect(JSON.stringify(projectConsoleDetail({kind:'ok',data:device()},one))).not.toContain('hostMetrics');
+    for (const patch of [{cpu_usage_percent:101},{memory_used_bytes:9007199254740992},
+      {sampled_at:'yesterday'},{freshness:'live'},{uptime_seconds:'-1'}]) {
+      expect(projectConsoleDetail({kind:'ok',data:{...device(),
+        host_metrics:{...host_metrics,...patch}}},one)).toEqual({kind:'unavailable'});
+    }
+    expect(projectConsoleDetail({kind:'ok',data:{...response.data,enrollment_state:'revoked'}},one))
+      .toEqual({kind:'unavailable'});
+  });
+
   it('keeps an authenticated empty page distinct from missing or invalid payload', () => {
     expect(validateScopedDirectoryPage(page([]))).toEqual({
       kind: 'ready', rows: [], hasMore: false, nextCursor: null,

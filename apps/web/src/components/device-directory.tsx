@@ -40,6 +40,13 @@ export type InventoryDetail = Readonly<{
   }> | null;
 }>;
 
+export type HostMetricDetail = Readonly<{
+  source: 'agent_reported'; sampled_at: string; received_at: string;
+  freshness: 'fresh' | 'stale'; cpu_usage_percent: number | null;
+  memory_used_bytes: string | null; uptime_seconds: string | null;
+  system_volume_free_bytes: string | null;
+}>;
+
 export type DirectoryRow = Readonly<{
   id: string;
   label: string;
@@ -51,6 +58,7 @@ export type DirectoryRow = Readonly<{
   memoryBytes?: number | null;
   // Detail-only data. The list validator never retains it.
   inventory?: InventoryDetail | null;
+  hostMetrics?: HostMetricDetail;
   group: string;
   groupId?: string;
   enrollment: 'pending_certificate' | 'active' | 'revoked' | 'retired';

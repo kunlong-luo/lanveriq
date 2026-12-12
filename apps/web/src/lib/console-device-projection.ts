@@ -1,4 +1,4 @@
-import type { AssetInterface, AssetVolume, CollectionState, DirectoryRow, DirectoryState, InventoryDetail } from '../components/device-directory';
+import type { AssetInterface, AssetVolume, CollectionState, DirectoryRow, DirectoryState, HostMetricDetail, InventoryDetail } from '../components/device-directory';
 import { isCanonicalUuid } from './uuid';
 
 /**
@@ -228,6 +228,23 @@ export type ScopedDeviceDetail =
   | Readonly<{ kind: 'ready'; row: DirectoryRow }>
   | Readonly<{ kind: 'signed_out' | 'forbidden' | 'throttled' | 'unavailable' | 'not_found' }>;
 
+function parseHostMetrics(raw: unknown): HostMetricDetail | null {
+  if (!isObject(raw) || raw.source !== 'agent_reported' ||
+      (raw.freshness !== 'fresh' && raw.freshness !== 'stale') ||
+      typeof raw.sampled_at !== 'string' || !receivedAt(raw.sampled_at) ||
+      typeof raw.received_at !== 'string' || !receivedAt(raw.received_at) ||
+      !nullableInteger(raw.cpu_usage_percent, 0, 100) ||
+      (raw.memory_used_bytes !== null && !decimal(raw.memory_used_bytes)) ||
+      (raw.uptime_seconds !== null && !decimal(raw.uptime_seconds)) ||
+      (raw.system_volume_free_bytes !== null && !decimal(raw.system_volume_free_bytes)) ||
+      [raw.cpu_usage_percent, raw.memory_used_bytes, raw.uptime_seconds,
+        raw.system_volume_free_bytes].every(value => value === null)) return null;
+  return {source:'agent_reported', sampled_at:raw.sampled_at, received_at:raw.received_at,
+    freshness:raw.freshness, cpu_usage_percent:raw.cpu_usage_percent,
+    memory_used_bytes:raw.memory_used_bytes, uptime_seconds:raw.uptime_seconds,
+    system_volume_free_bytes:raw.system_volume_free_bytes};
+}
+
 /** Project an independently authorized detail response without retaining raw DTOs. */
 export function projectConsoleDetail(response: StagedConsoleResponse, expectedId: string): ScopedDeviceDetail {
   if (!isCanonicalUuid(expectedId)) return { kind: 'unavailable' };
@@ -236,9 +253,13 @@ export function projectConsoleDetail(response: StagedConsoleResponse, expectedId
   if (!row || row.id.toLowerCase() !== expectedId.toLowerCase() || !isObject(response.data)) {
     return {kind:'unavailable'};
   }
-  if (response.data.inventory == null) return {kind:'ready',row};
+  const metrics = response.data.host_metrics == null ? undefined
+    : parseHostMetrics(response.data.host_metrics);
+  if (metrics === null || (metrics && row.enrollment !== 'active')) return {kind:'unavailable'};
+  const detail = metrics ? {...row,hostMetrics:metrics} : row;
+  if (response.data.inventory == null) return {kind:'ready',row:detail};
   const inventory = parseAssetDetail(response.data.inventory);
-  return inventory ? {kind:'ready',row:{...row,inventory}} : {kind:'unavailable'};
+  return inventory ? {kind:'ready',row:{...detail,inventory}} : {kind:'unavailable'};
 }
 
 /** Separate ephemeral restricted read, never retained in DirectoryRow or query cache. */
