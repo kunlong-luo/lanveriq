@@ -23,6 +23,19 @@ import tools.jackson.databind.json.JsonMapper;
 @Repository
 class JpaEventIngestionRepository implements EventIngestionRepository {
 
+    // Package-private so isolated PG18 diagnostics explain the exact product SQL.
+    static final String VERIFY_BATCH_SQL = """
+            SELECT COUNT(*)
+            FROM jsonb_to_recordset(CAST(:events_json AS jsonb)) AS e (
+                device_sequence bigint, event_id uuid, content_digest text
+            )
+            JOIN endpoint_events AS stored
+              ON stored.device_id = :device_id
+             AND stored.device_sequence = e.device_sequence
+             AND stored.event_id = e.event_id
+             AND TRIM(stored.content_digest) = e.content_digest
+            """;
+
     private final EntityManager entityManager;
     private final JsonMapper mapper;
 
@@ -87,17 +100,7 @@ class JpaEventIngestionRepository implements EventIngestionRepository {
         // The input policy guarantees unique sequences and IDs in the batch.
         // Keep this a separate statement after INSERT (fresh TX snapshot).
         // Any missing or conflicting row rolls back ALL inserts in this TX.
-        long verified = ((Number) entityManager.createNativeQuery("""
-                SELECT COUNT(*)
-                FROM jsonb_to_recordset(CAST(:events_json AS jsonb)) AS e (
-                    device_sequence bigint, event_id uuid, content_digest text
-                )
-                JOIN endpoint_events AS stored
-                  ON stored.device_id = :device_id
-                 AND stored.device_sequence = e.device_sequence
-                 AND stored.event_id = e.event_id
-                 AND TRIM(stored.content_digest) = e.content_digest
-                """)
+        long verified = ((Number) entityManager.createNativeQuery(VERIFY_BATCH_SQL)
                 .setParameter("device_id", identity.deviceId())
                 .setParameter("events_json", json)
                 .getSingleResult()).longValue();

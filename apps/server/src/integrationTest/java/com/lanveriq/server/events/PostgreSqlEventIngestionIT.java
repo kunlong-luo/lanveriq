@@ -63,19 +63,27 @@ class PostgreSqlEventIngestionIT {
     @Autowired
     private JsonMapper mapper;
 
+    @Autowired
+    private javax.sql.DataSource dataSource;
+
     private UUID deviceId;
     private VerifiedDeviceCertificate credential;
 
     @BeforeEach
     void provisionIsolatedSyntheticActiveDevice() {
+        credential = provisionSyntheticCredential();
+        deviceId = credential.deviceId();
+    }
+
+    private VerifiedDeviceCertificate provisionSyntheticCredential() {
         var tx = new TransactionTemplate(transactionManager);
-        tx.executeWithoutResult(ignored -> {
+        return tx.execute(ignored -> {
             var groupId = (UUID) entityManager.createNativeQuery("""
                     INSERT INTO device_groups(name) VALUES(:name) RETURNING id
                     """)
                     .setParameter("name", "synthetic-" + UUID.randomUUID())
                     .getSingleResult();
-            deviceId = (UUID) entityManager.createNativeQuery("""
+            UUID id = (UUID) entityManager.createNativeQuery("""
                     INSERT INTO devices(group_id,enrollment_state)
                     VALUES(:group_id,'active') RETURNING id
                     """)
@@ -91,12 +99,12 @@ class PostgreSqlEventIngestionIT {
                         CURRENT_TIMESTAMP - INTERVAL '2 hours',
                         CURRENT_TIMESTAMP + INTERVAL '2 hours')
                     """)
-                    .setParameter("device_id", deviceId)
+                    .setParameter("device_id", id)
                     .setParameter("fingerprint", fingerprint)
                     .setParameter("serial", UUID.randomUUID().toString())
                     .setParameter("spki", "b".repeat(64))
                     .executeUpdate();
-            credential = new VerifiedDeviceCertificate(deviceId, fingerprint);
+            return new VerifiedDeviceCertificate(id, fingerprint);
         });
     }
 
@@ -229,6 +237,172 @@ class PostgreSqlEventIngestionIT {
         assertEquals(expectedTail, ingestion.ingest(credential, deviceId, request(tail))
                 .acceptedSequences());
         assertEquals(200L, deviceEventCount());
+    }
+
+    /**
+     * EQ-02 B admission calibration: one bounded concurrent burst per size.
+     * Distinct disposable DB identities, not actual registration or mTLS.
+     * One heartbeat, append and identical replay per device; no load loop.
+     * Measure service/transaction time (including any pool wait), not HTTP.
+     */
+    @Test
+    @org.junit.jupiter.api.Timeout(120)
+    void independentDeviceBurstsKeepExactAckAndExposePoolAndPlan() throws Exception {
+        var hikari = dataSource.unwrap(com.zaxxer.hikari.HikariDataSource.class);
+        var pool = hikari.getHikariPoolMXBean();
+        assertTrue(pool != null);
+        UUID planDevice = null;
+        for (int devices : new int[]{4, 16, 32}) {
+            var inputs = new java.util.ArrayList<CalibrationInput>(devices);
+            for (int d = 0; d < devices; d++) {
+                var identity = provisionSyntheticCredential();
+                var events = new java.util.ArrayList<DeviceEventBatch.Event>(100);
+                for (int seq = 1; seq <= 100; seq++) {
+                    events.add(event(UUID.randomUUID(), seq, "2026-10-30T08:00:00Z"));
+                }
+                inputs.add(new CalibrationInput(identity,
+                        new DeviceEventBatch(1, UUID.randomUUID(), identity.deviceId(),
+                                List.copyOf(events)), UUID.randomUUID()));
+            }
+            var expected = java.util.stream.LongStream.rangeClosed(1, 100).boxed().toList();
+            String lsn = (String) entityManager.createNativeQuery(
+                    "SELECT CAST(pg_current_wal_lsn() AS text)").getSingleResult();
+            long bytesBefore = eventRelationBytes();
+            var ready = new CountDownLatch(devices);
+            var start = new CountDownLatch(1);
+            var activePeak = new java.util.concurrent.atomic.AtomicInteger();
+            var pendingPeak = new java.util.concurrent.atomic.AtomicInteger();
+            var observations = new java.util.concurrent.atomic.AtomicInteger();
+            var workers = Executors.newFixedThreadPool(devices);
+            var observer = Executors.newSingleThreadScheduledExecutor();
+            var samples = new java.util.ArrayList<long[]>(devices);
+            long elapsed;
+            try {
+                var futures = new java.util.ArrayList<java.util.concurrent.Future<long[]>>(devices);
+                for (var input : inputs) {
+                    futures.add(workers.submit(() -> {
+                        ready.countDown();
+                        assertTrue(start.await(15, TimeUnit.SECONDS));
+                        var identity = input.identity();
+                        UUID id = identity.deviceId();
+                        var heartbeat = new DeviceHeartbeat(1, id, Instant.now().toString(),
+                                "0.1.0", 1, "running", java.util.Map.of(), 0, 0,
+                                null, null, 0, false, List.of(), input.requestId());
+                        long begin = System.nanoTime();
+                        var receipt = heartbeats.ingest(identity, id, heartbeat);
+                        long heartbeatNanos = System.nanoTime() - begin;
+                        assertEquals(input.requestId(), receipt.requestId());
+                        assertTrue(receipt.serverTime() != null);
+                        begin = System.nanoTime();
+                        var appended = ingestion.ingest(identity, id, input.batch());
+                        long appendNanos = System.nanoTime() - begin;
+                        assertEquals(expected, appended.acceptedSequences());
+                        begin = System.nanoTime();
+                        var replayed = ingestion.ingest(identity, id, input.batch());
+                        long replayNanos = System.nanoTime() - begin;
+                        assertEquals(expected, replayed.acceptedSequences());
+                        return new long[]{heartbeatNanos, appendNanos, replayNanos};
+                    }));
+                }
+                assertTrue(ready.await(10, TimeUnit.SECONDS));
+                observer.scheduleAtFixedRate(() -> {
+                    activePeak.accumulateAndGet(pool.getActiveConnections(), Math::max);
+                    pendingPeak.accumulateAndGet(pool.getThreadsAwaitingConnection(), Math::max);
+                    observations.incrementAndGet();
+                }, 0, 10, TimeUnit.MILLISECONDS);
+                long begin = System.nanoTime();
+                long deadline = begin + TimeUnit.SECONDS.toNanos(30);
+                start.countDown();
+                for (var future : futures) {
+                    samples.add(future.get(Math.max(1L, deadline - System.nanoTime()),
+                            TimeUnit.NANOSECONDS));
+                }
+                elapsed = System.nanoTime() - begin;
+            } finally {
+                start.countDown();
+                observer.shutdownNow();
+                workers.shutdownNow();
+                assertTrue(observer.awaitTermination(5, TimeUnit.SECONDS));
+                assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS));
+            }
+            assertTrue(observations.get() > 0);
+            long walBytes = ((Number) entityManager.createNativeQuery("""
+                    SELECT pg_wal_lsn_diff(pg_current_wal_lsn(), CAST(:before AS pg_lsn))
+                    """).setParameter("before", lsn).getSingleResult()).longValue();
+            long relationDelta = eventRelationBytes() - bytesBefore;
+            for (var input : inputs) {
+                UUID id = input.identity().deviceId();
+                List<?> stored = entityManager.createNativeQuery("""
+                        SELECT device_sequence,event_id FROM endpoint_events
+                        WHERE device_id=:device ORDER BY device_sequence
+                        """).setParameter("device", id).getResultList();
+                assertEquals(100, stored.size());
+                for (int i = 0; i < stored.size(); i++) {
+                    Object[] row = (Object[]) stored.get(i);
+                    assertEquals(i + 1L, ((Number) row[0]).longValue());
+                    assertEquals(input.batch().events().get(i).eventId(), row[1]);
+                }
+                assertEquals(List.of(input.requestId()), entityManager.createNativeQuery("""
+                        SELECT request_id FROM device_heartbeat_request_ids
+                        WHERE device_id=:device
+                        """).setParameter("device", id).getResultList());
+                assertEquals(1L, ((Number) entityManager.createNativeQuery("""
+                        SELECT COUNT(*) FROM device_heartbeat_latest WHERE device_id=:device
+                        """).setParameter("device", id).getSingleResult()).longValue());
+            }
+            String[] operations = {"heartbeat", "append100", "replay100"};
+            for (int op = 0; op < operations.length; op++) {
+                final int column = op;
+                long[] times = samples.stream().mapToLong(v -> v[column]).sorted().toArray();
+                System.out.printf(java.util.Locale.ROOT,
+                        "EQ02_PG_BURST devices=%d operation=%s samples=%d p50Us=%d p95Us=%d p99Us=%d errors=0%n",
+                        devices, operations[op], times.length,
+                        times[(int) Math.ceil(times.length * .50) - 1] / 1000,
+                        times[(int) Math.ceil(times.length * .95) - 1] / 1000,
+                        times[(int) Math.ceil(times.length * .99) - 1] / 1000);
+            }
+            System.out.printf(java.util.Locale.ROOT,
+                    "EQ02_PG_BURST_RESOURCES devices=%d elapsedUs=%d poolMax=%d sampledActivePeak=%d sampledPendingPeak=%d poolSamples=%d eventRelationDeltaBytes=%d databaseWalDeltaBytes=%d exactEventRows=%d exactHeartbeatReceipts=%d%n",
+                    devices, elapsed / 1000, hikari.getMaximumPoolSize(), activePeak.get(),
+                    pendingPeak.get(), observations.get(), relationDelta, walBytes,
+                    devices * 100, devices);
+            planDevice = inputs.getLast().identity().deviceId();
+        }
+        // Explain the actual product statement with real committed rows and
+        // current disposable table statistics. Never force a planner choice.
+        new TransactionTemplate(transactionManager).executeWithoutResult(ignored ->
+                entityManager.createNativeQuery("ANALYZE endpoint_events").executeUpdate());
+        for (int size : new int[]{1, 10, 100}) {
+            String json = (String) entityManager.createNativeQuery("""
+                    SELECT CAST(jsonb_agg(to_jsonb(e) ORDER BY e.device_sequence) AS text)
+                    FROM (SELECT device_sequence,event_id,schema_version,source,event_type,
+                                 occurred_at,policy_version,payload_json,TRIM(content_digest) AS content_digest
+                          FROM endpoint_events WHERE device_id=:device
+                          ORDER BY device_sequence LIMIT :size) AS e
+                    """).setParameter("device", planDevice).setParameter("size", size).getSingleResult();
+            List<?> plan = entityManager.createNativeQuery(
+                            "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY ON) "
+                                    + JpaEventIngestionRepository.VERIFY_BATCH_SQL)
+                    .setParameter("device_id", planDevice)
+                    .setParameter("events_json", json).getResultList();
+            assertTrue(plan.stream().anyMatch(line -> line.toString().contains("Execution Time:")));
+            // Retain numeric plan evidence/index names, not synthetic identifiers.
+            for (Object row : plan) {
+                String line = row.toString().replaceAll(
+                        "(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "<uuid>")
+                        .replaceAll("(?i)[0-9a-f]{64}", "<digest>");
+                System.out.printf(java.util.Locale.ROOT,
+                        "EQ02_PG_VERIFY_PLAN batch=%d %s%n", size, line);
+            }
+        }
+    }
+
+    private record CalibrationInput(VerifiedDeviceCertificate identity, DeviceEventBatch batch,
+                                    UUID requestId) {}
+
+    private long eventRelationBytes() {
+        return ((Number) entityManager.createNativeQuery(
+                "SELECT pg_total_relation_size('endpoint_events')").getSingleResult()).longValue();
     }
 
     @Test
