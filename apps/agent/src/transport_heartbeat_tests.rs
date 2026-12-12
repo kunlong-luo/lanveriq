@@ -277,3 +277,44 @@ fn transport_epoch_observation_never_takes_a_caller_chosen_fingerprint() {
     let _method = AgentTlsTransport::observe_current_credential_epoch;
     let _ = _method;
 }
+
+#[test]
+fn operational_epoch_requires_exact_device_leaf_and_generation() {
+    use crate::heartbeat_credential_pin::HeartbeatCredentialPin;
+    let pin = HeartbeatCredentialPin::new(Uuid::now_v7(), Uuid::now_v7(), &"a".repeat(64)).unwrap();
+    let current = CurrentCredentialEpoch {
+        device_id: pin.device_id,
+        credential_epoch_id: pin.credential_epoch_id,
+        cert_sha256_fingerprint: pin.cert_sha256_fingerprint.clone(),
+    };
+    assert_eq!(
+        operational_epoch_refusal(&pin, CredentialEpochDisposition::ObservedOnly(current.clone())),
+        None
+    );
+    let mut wrong = current.clone();
+    wrong.credential_epoch_id = Uuid::now_v7();
+    let mut foreign = current.clone();
+    foreign.device_id = Uuid::now_v7();
+    let mut leaf = current;
+    leaf.cert_sha256_fingerprint = "b".repeat(64);
+    for epoch in [wrong, foreign, leaf] {
+        assert_eq!(
+            operational_epoch_refusal(&pin, CredentialEpochDisposition::ObservedOnly(epoch)),
+            Some(DeliveryDisposition::Quarantine)
+        );
+    }
+    assert_eq!(
+        operational_epoch_refusal(&pin, CredentialEpochDisposition::PauseIdentity),
+        Some(DeliveryDisposition::PauseIdentity)
+    );
+    assert_eq!(
+        operational_epoch_refusal(&pin, CredentialEpochDisposition::Unresolved),
+        Some(DeliveryDisposition::Retry {
+            after: Duration::from_secs(30),
+        })
+    );
+    assert_eq!(
+        operational_epoch_refusal(&pin, CredentialEpochDisposition::Quarantine),
+        Some(DeliveryDisposition::Quarantine)
+    );
+}

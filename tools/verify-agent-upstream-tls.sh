@@ -45,6 +45,14 @@ PF03_ASSET_MODE="${LANVERIQ_SYNTHETIC_PF03_ASSET_FIELDS:-0}"
     echo "FAIL: PF-02 requires explicit disposable hosted Batch A mode" >&2
     exit 1
 }
+PF08_EVENT_MODE="${LANVERIQ_SYNTHETIC_PF08_EVENTS:-0}"
+[[ "$PF08_EVENT_MODE" == 0 || ( "$PF08_EVENT_MODE" == 1 &&
+    "$PF02_RUNTIME_MODE" == 1 && "$PF03_ASSET_MODE" == 1 ) ]] || {
+    echo "FAIL: PF-08 events require explicit disposable hosted Batch A mode" >&2
+    exit 1
+}
+EVENTS_ENABLED=false
+if [[ "$PF08_EVENT_MODE" == 1 ]]; then EVENTS_ENABLED=true; fi
 INVENTORY_ENABLED=false
 if [[ "$INVENTORY_CHAIN_MODE" == 1 ]]; then INVENTORY_ENABLED=true; fi
 CONSOLE_MODE="${LANVERIQ_SYNTHETIC_CONSOLE_SESSION:-0}"
@@ -1184,6 +1192,18 @@ PY
     }
     echo "PASS: Agent->Caddy mTLS and Caddy->real Spring/Tomcat mTLS, HTTP business deny 403."
     EPOCH_URL="https://agent.lanveriq.internal/api/v1/devices/$DEVICE_ID/heartbeats/credential-epoch"
+    EVENT_URL="https://agent.lanveriq.internal/api/v1/devices/$DEVICE_ID/event-batches"
+    if [[ "$PF08_EVENT_MODE" == 1 ]]; then
+        event_off="$(curl --silent --show-error --noproxy '*' --http2 --max-time 12 \
+            --cacert "$ROOT_CA" --resolve agent.lanveriq.internal:443:127.0.0.1 \
+            --cert "$TMP/pki/agent.crt" --key "$TMP/pki/agent.key" \
+            -H 'Content-Type: application/json' --data-binary '{}' \
+            -o "$TMP/pf08-event-off" -w '%{http_code}' "$EVENT_URL")"
+        [[ "$event_off" == 403 ]] || {
+            echo "FAIL: event batch is not default denied" >&2
+            exit 1
+        }
+    fi
     epoch_off="$(curl --silent --show-error --noproxy '*' --http2 --max-time 12 \
         --cacert "$ROOT_CA" --resolve agent.lanveriq.internal:443:127.0.0.1 \
         --cert "$TMP/pki/agent.crt" --key "$TMP/pki/agent.key" \
@@ -1478,6 +1498,7 @@ SQL
             --lanveriq.agent.heartbeat.http-enabled=true \
             --lanveriq.agent.inventory.http-enabled="$INVENTORY_ENABLED" \
             --lanveriq.agent.credential-epoch.http-enabled=true \
+            --lanveriq.agent.event-batches.http-enabled="$EVENTS_ENABLED" \
             --lanveriq.console.auth.enabled="$CONSOLE_ENABLED" \
             --lanveriq.console.auth.origin=https://console.lanveriq.internal \
             --lanveriq.device-directory.enabled="$CONSOLE_ENABLED" \
@@ -2659,6 +2680,73 @@ PY
                 DB_BEFORE="$(db_latest)"
             fi
         fi
+        if [[ "$PF08_EVENT_MODE" == 1 ]]; then
+            event_state() {
+                docker exec "$DB_CID" psql -U lanveriq -d lanveriq -XAtqc "
+                    SELECT concat_ws('|',count(*),
+                        coalesce(string_agg(concat_ws(':',device_sequence,event_id,
+                            source,event_type,content_digest,received_at),',' ORDER BY device_sequence),''))
+                    FROM endpoint_events WHERE device_id='$DEVICE_ID'"
+            }
+            [[ "$(event_state)" == '0|' ]] || {
+                echo "FAIL: PF-08 fixture already has event history" >&2
+                exit 1
+            }
+            "$RUST_AGENT_HTTP" pf08-events-stage "$DEVICE_ID"
+            stop_caddy
+            "$RUST_AGENT_HTTP" pf08-events-offline "$DEVICE_ID"
+            [[ "$(event_state)" == '0|' ]] || exit 1
+            # Export only this fixed disposable prepared envelope for the
+            # independent HTTP revoked/unregistered credential negatives.
+            python3 - "$TMP" "$DEVICE_ID" <<'PY'
+import json, pathlib, sqlite3, sys
+root, device = pathlib.Path(sys.argv[1]), sys.argv[2]
+def snapshot(name):
+    path = root / name
+    assert all(not pathlib.Path(str(path) + s).exists()
+               for s in ('-wal', '-shm', '-journal'))
+    with sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True) as db:
+        batch = db.execute("SELECT batch_id,last_sequence,content_fingerprint FROM upload_batches").fetchone()
+        rows = db.execute("SELECT event_id,device_sequence,schema_version,source,event_type,"
+                          "policy_version,occurred_at_utc,payload_json FROM outbox_events").fetchall()
+    assert batch and batch[1] == 1 and len(rows) == 1
+    assert rows[0][1:5] == (1, 1, "agent_transport", "collection_gap")
+    return batch, rows
+batch, rows = snapshot("pf08-events.sqlite")
+assert snapshot("pf08-events-replay.sqlite") == (batch, rows)
+assert snapshot("pf08-events-revoked.sqlite") == (batch, rows)
+fields = ("event_id", "device_sequence", "schema_version", "source", "event_type",
+          "policy_version", "occurred_at", "payload")
+event = dict(zip(fields, rows[0]))
+event["payload"] = json.loads(event["payload"])
+(root / "pf08-event-wire.json").write_text(json.dumps({
+    "schema_version": 1, "device_id": device, "batch_id": batch[0], "events": [event]
+}))
+PY
+            start_caddy "$CADDY_REFERENCE"
+            assert_bridge_up
+            "$RUST_AGENT_HTTP" pf08-events-accepted "$DEVICE_ID"
+            EVENT_BEFORE="$(event_state)"
+            [[ "$EVENT_BEFORE" == 1\|1:*:agent_transport:collection_gap:* ]] || {
+                echo "FAIL: event ACK/replay/conflict did not leave exactly one immutable PG18 row" >&2
+                exit 1
+            }
+            event_post_code() {
+                curl --silent --show-error --noproxy '*' --http2 \
+                    --tlsv1.3 --tls-max 1.3 --max-time 12 \
+                    --cacert "$ROOT_CA" --resolve agent.lanveriq.internal:443:127.0.0.1 \
+                    --cert "$TMP/pki/$1.crt" --key "$TMP/pki/$1.key" \
+                    -H 'Content-Type: application/json' \
+                    --data-binary @"$TMP/pf08-event-wire.json" \
+                    -o "$TMP/pf08-event-response" -w '%{http_code}' "$EVENT_URL"
+            }
+            [[ "$(event_post_code other-agent)" == 403 &&
+                ! -s "$TMP/pf08-event-response" && "$(event_state)" == "$EVENT_BEFORE" ]] || {
+                echo "FAIL: unregistered leaf event write was not denied" >&2
+                exit 1
+            }
+            echo "PASS: PF-08 exact PG18 event count, replay, conflict and unregistered leaf denial."
+        fi
         # Actual TLS1.3 double-hop CURRENT-epoch read, after Rust activated
         # the exact reviewed certificate and committed the expected heartbeat set.
         epoch_ok="$(curl --silent --show-error --noproxy '*' --http2 \
@@ -2785,6 +2873,13 @@ PY
             echo "FAIL: expired client read server credential epoch" >&2
             exit 1
         }
+        if [[ "$PF08_EVENT_MODE" == 1 ]]; then
+            [[ "$(event_post_code agent)" == 403 &&
+                ! -s "$TMP/pf08-event-response" && "$(event_state)" == "$EVENT_BEFORE" ]] || {
+                echo "FAIL: expired credential accepted event POST" >&2
+                exit 1
+            }
+        fi
         if [[ "$PF02_RUNTIME_MODE" == 1 ]]; then pf02_session expired; fi
         "$RUST_AGENT_HTTP" expired "$DEVICE_ID" || {
             echo "FAIL: expired client credential accepted a heartbeat" >&2
@@ -2809,6 +2904,15 @@ PY
             echo "FAIL: revoked client read server credential epoch" >&2
             exit 1
         }
+        if [[ "$PF08_EVENT_MODE" == 1 ]]; then
+            "$RUST_AGENT_HTTP" pf08-events-revoked "$DEVICE_ID"
+            [[ "$(event_post_code agent)" == 403 &&
+                ! -s "$TMP/pf08-event-response" && "$(event_state)" == "$EVENT_BEFORE" ]] || {
+                echo "FAIL: revoked credential accepted event POST or changed event row" >&2
+                exit 1
+            }
+            echo "PASS: PF-08 expired/revoked event POST denied and exact pending batch retained."
+        fi
         if [[ "$PF02_RUNTIME_MODE" == 1 ]]; then pf02_session revoked; fi
         "$RUST_AGENT_HTTP" revoked "$DEVICE_ID" || {
             echo "FAIL: revoked client credential accepted a heartbeat" >&2

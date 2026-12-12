@@ -63,6 +63,10 @@ on:
       - 'apps/server/src/main/java/com/lanveriq/server/events/AgentActivationRestController.java'
       - 'apps/server/src/main/java/com/lanveriq/server/events/AgentHeartbeatRestController.java'
       - 'apps/server/src/main/java/com/lanveriq/server/events/AgentInventoryRestController.java'
+      - 'apps/server/src/main/java/com/lanveriq/server/events/AgentEventBatch*.java'
+      - 'apps/server/src/main/java/com/lanveriq/server/events/DeviceEvent*.java'
+      - 'apps/server/src/main/java/com/lanveriq/server/events/JpaEventIngestionRepository.java'
+      - 'apps/server/src/main/resources/application.yml'
       - 'apps/server/src/main/java/com/lanveriq/server/events/AgentInventoryHttpSecurityConfiguration.java'
       - 'apps/server/src/main/java/com/lanveriq/server/events/DeviceInventoryService.java'
       - 'apps/server/src/main/java/com/lanveriq/server/events/JpaDeviceInventoryRepository.java'
@@ -191,6 +195,7 @@ jobs:
           LANVERIQ_SYNTHETIC_LINUX_READONLY_SAMPLE: '1'
           LANVERIQ_SYNTHETIC_PF02_RUNTIME: '1'
           LANVERIQ_SYNTHETIC_PF03_ASSET_FIELDS: '1'
+          LANVERIQ_SYNTHETIC_PF08_EVENTS: '1'
           LANVERIQ_SYNTHETIC_INVENTORY_CHAIN: '1'
           LANVERIQ_SYNTHETIC_CADDY_BRIDGE: '1'
           LANVERIQ_SYNTHETIC_LINUX_CSR: '1'
@@ -248,6 +253,7 @@ jobs:
             echo "- PASS: CI-host OS/CPU/RAM real sysinfo+os_info sample independently checked against Linux kernel facts; no NIC/disk/process/user"
             echo "- PASS: Rust SQLite inventory outbox, real mTLS POST/ACK -> PG18 latest -> Spring authorized actual sample in Chromium Next.js"
             echo "- PASS: inventory duplicate no-change, conflicting revision 409, real Caddy outage retains SQLite pending, expired/revoked/unregistered credentials denied"
+            echo "- PASS: fixed PF-08 event gap, default denial, outage retains prepared batch, actual ACK/replay/409 and expired/revoked/unregistered refusal"
             echo "- PASS: cross-group 404, logout clears DOM, post-logout API 401"
             echo "- NOT PROVEN: product login, Pop!_OS installed service or signed release"
           } >> "$GITHUB_STEP_SUMMARY"

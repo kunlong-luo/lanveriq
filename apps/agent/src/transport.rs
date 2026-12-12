@@ -1571,6 +1571,31 @@ impl AgentTlsTransport {
     }
 }
 
+// This observation is not a grant: the server still locks and rechecks the
+// actual credential in the independent event write transaction.
+#[cfg(any(target_os = "linux", test))]
+fn operational_epoch_refusal(
+    pin: &crate::heartbeat_credential_pin::HeartbeatCredentialPin,
+    observed: CredentialEpochDisposition,
+) -> Option<DeliveryDisposition> {
+    match observed {
+        CredentialEpochDisposition::ObservedOnly(epoch)
+            if epoch.device_id == pin.device_id
+                && epoch.credential_epoch_id == pin.credential_epoch_id
+                && epoch.cert_sha256_fingerprint == pin.cert_sha256_fingerprint =>
+        {
+            None
+        }
+        CredentialEpochDisposition::PauseIdentity => Some(DeliveryDisposition::PauseIdentity),
+        CredentialEpochDisposition::Unresolved => Some(DeliveryDisposition::Retry {
+            after: Duration::from_secs(30),
+        }),
+        CredentialEpochDisposition::ObservedOnly(_) | CredentialEpochDisposition::Quarantine => {
+            Some(DeliveryDisposition::Quarantine)
+        }
+    }
+}
+
 /// One expressly approved development-only attempt, never installed runtime.
 /// Exact local pin and CA must match the previously committed identity. Only
 /// the fixed loopback client is used; no automatic retry, rebind or unpause.
@@ -1595,6 +1620,29 @@ pub async fn send_local_operational_batch(
     let Some(prepared) = store.prepare_operational_batch(pin, &ca_sha256).await? else {
         return Ok(None);
     };
+    // Persist the exact batch before the first network operation. A missing
+    // or uncertain epoch cannot authorize POST, even with a matching PEM.
+    let observed = match client.observe_current_credential_epoch(pin.device_id).await {
+        Ok(observed) => observed,
+        Err(error @ (TransportError::InvalidAcknowledgement | TransportError::OversizedResponse)) => {
+            store.halt_operational_batch(pin, &ca_sha256).await?;
+            return Err(error);
+        }
+        Err(error) => return Err(error),
+    };
+    if let Some(refusal) = operational_epoch_refusal(pin, observed) {
+        if !matches!(refusal, DeliveryDisposition::Retry { .. }) {
+            store.halt_operational_batch(pin, &ca_sha256).await?;
+        }
+        return Ok(Some(refusal));
+    }
+    let current = store
+        .prepare_operational_batch(pin, &ca_sha256)
+        .await?
+        .ok_or(StoreError::BatchConflict)?;
+    if current.batch_id != prepared.batch_id || current.events != prepared.events {
+        return Err(StoreError::BatchConflict.into());
+    }
     let batch =
         EventBatch::from_pending_kind(pin.device_id, prepared.batch_id, &prepared.events, true)?;
     let path = format!("/api/v1/devices/{}/event-batches", pin.device_id);

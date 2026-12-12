@@ -8,7 +8,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         FirstPinReviewObservation, OfflineFirstPinReview, inspect_offline_review_against_local_key,
     };
     use lanveriq_agent::heartbeat_credential_pin::{
-        HeartbeatEpochPreflightObservation, inspect_explicit_heartbeat_epoch_preflight,
+        HeartbeatCredentialPin, HeartbeatEpochPreflightObservation,
+        inspect_explicit_heartbeat_epoch_preflight,
     };
     use lanveriq_agent::heartbeat_runtime::{
         HeartbeatAttemptOutcome, HeartbeatSessionEnd, run_explicit_heartbeat_once,
@@ -18,12 +19,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Address, Cpu, Hardware, Memory, NetworkInterface, OperatingSystem, RawInventory, Volume,
     };
     use lanveriq_agent::inventory_platform::collect_minimal_linux_inventory;
-    use lanveriq_agent::store::{InventoryStage, OutboxStore, StoreError, SyntheticEvent};
+    use lanveriq_agent::store::{
+        InventoryStage, OperationalGap, OutboxStore, StoreError, SyntheticEvent,
+    };
     use lanveriq_agent::transport::{
         ActivationRequest, AgentTlsTransport, CredentialEpochDisposition, DeliveryDisposition,
         Heartbeat, HeartbeatLookupDisposition, LocalConnectionOutcome, LocalHeartbeatApproval,
         TransportError, probe_local_connection, run_local_development_heartbeat_session,
-        run_local_reviewed_heartbeat_session,
+        run_local_reviewed_heartbeat_session, send_local_operational_batch,
     };
     use ring::rand::SystemRandom;
     use ring::signature::{Ed25519KeyPair, KeyPair};
@@ -70,6 +73,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 | "recovered"
                 | "probe-timeout"
                 | "pf04-pressure"
+                | "pf08-events-stage"
+                | "pf08-events-offline"
+                | "pf08-events-accepted"
+                | "pf08-events-revoked"
         )
     {
         return Err("expected one test phase and one disposable device UUID".into());
@@ -109,6 +116,152 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
         assert!(started.elapsed() < std::time::Duration::from_secs(14));
         println!("PASS: local MVP probe rejects stalled TLS within its deadline");
+        return Ok(());
+    }
+    if args[1].starts_with("pf08-events-") {
+        if !pf03_assets
+            || env::var("RUNNER_ENVIRONMENT").as_deref() != Ok("github-hosted")
+            || env::var("LANVERIQ_SYNTHETIC_PF02_RUNTIME").as_deref() != Ok("1")
+            || env::var("LANVERIQ_SYNTHETIC_PF08_EVENTS").as_deref() != Ok("1")
+        {
+            return Err("PF-08 event proof requires the explicit hosted full-chain fixture".into());
+        }
+        use std::os::unix::fs::PermissionsExt;
+        let root = pki.parent().ok_or("missing disposable fixture parent")?;
+        let file = root.join("pf08-events.sqlite");
+        let replay = root.join("pf08-events-replay.sqlite");
+        let conflict = root.join("pf08-events-conflict.sqlite");
+        let revoked = root.join("pf08-events-revoked.sqlite");
+        let epoch_file = root.join("pf08-events-epoch");
+        let copy_closed = |source: &std::path::Path,
+                           target: &std::path::Path|
+         -> Result<(), Box<dyn std::error::Error>> {
+            for suffix in ["-wal", "-shm", "-journal"] {
+                let mut path = source.as_os_str().to_os_string();
+                path.push(suffix);
+                if fs::symlink_metadata(path).is_ok() {
+                    return Err("PF-08 fixture source is not closed".into());
+                }
+            }
+            if !fs::symlink_metadata(source)?.is_file() || fs::symlink_metadata(target).is_ok() {
+                return Err("PF-08 fixture copy path refused".into());
+            }
+            fs::copy(source, target)?;
+            fs::set_permissions(target, fs::Permissions::from_mode(0o600))?;
+            Ok(())
+        };
+        if args[1] == "pf08-events-stage" {
+            let epoch = match client.observe_current_credential_epoch(device).await? {
+                CredentialEpochDisposition::ObservedOnly(epoch) => epoch,
+                _ => return Err("PF-08 current credential epoch unavailable".into()),
+            };
+            if fs::symlink_metadata(&epoch_file).is_ok() {
+                return Err("PF-08 epoch fixture already exists".into());
+            }
+            fs::write(&epoch_file, epoch.credential_epoch_id.to_string())?;
+            let pin = HeartbeatCredentialPin::new(
+                device,
+                epoch.credential_epoch_id,
+                &epoch.cert_sha256_fingerprint,
+            )?;
+            for target in [&file, &conflict] {
+                copy_closed(&root.join("pf02-heartbeat.sqlite"), target)?;
+                let store = OutboxStore::open_existing_heartbeat_store(target).await?;
+                store
+                    .enable_local_operational_events(&pin, &ca_pin, true)
+                    .await?;
+                let gap = OperationalGap {
+                    event_id: Uuid::now_v7(),
+                    occurred_at_utc: "2026-10-31T00:00:02Z".into(),
+                    policy_version: 2,
+                    range_start: "2026-10-31T00:00:00Z".into(),
+                    range_end: "2026-10-31T00:00:01Z".into(),
+                };
+                assert_eq!(
+                    store.append_operational_gap(&pin, &ca_pin, &gap).await?,
+                    1
+                );
+                assert_eq!(store.synthetic_queue_status().await?.event_count, 1);
+                store.close().await;
+            }
+            println!("PASS: PF-08 staged fixed invented gaps in two closed bound SQLite copies.");
+            return Ok(());
+        }
+        let leaf = CertificateDer::pem_slice_iter(&identity)
+            .next()
+            .ok_or("missing disposable leaf")??;
+        let pin = HeartbeatCredentialPin::new(
+            device,
+            Uuid::parse_str(&fs::read_to_string(&epoch_file)?)?,
+            &format!("{:x}", sha2::Sha256::digest(leaf.as_ref())),
+        )?;
+        match args[1].as_str() {
+            "pf08-events-offline" => {
+                let store = OutboxStore::open_existing_heartbeat_store(&file).await?;
+                assert!(matches!(
+                    send_local_operational_batch(&store, &pin, &ca, &identity, true).await,
+                    Err(TransportError::Network(_))
+                ));
+                assert_eq!(store.synthetic_queue_status().await?.event_count, 1);
+                store.close().await;
+                // Copy the exact already-prepared batch, not a regenerated UUID.
+                copy_closed(&file, &replay)?;
+                copy_closed(&file, &revoked)?;
+                println!("PASS: PF-08 real outage retained exact prepared batch across reopen.");
+            }
+            "pf08-events-accepted" => {
+                for (target, expected, retained) in [
+                    (&file, DeliveryDisposition::Accepted, 0),
+                    (&replay, DeliveryDisposition::Accepted, 0),
+                    (&conflict, DeliveryDisposition::Quarantine, 1),
+                ] {
+                    let store = OutboxStore::open_existing_heartbeat_store(target).await?;
+                    assert_eq!(
+                        send_local_operational_batch(&store, &pin, &ca, &identity, true).await?,
+                        Some(expected)
+                    );
+                    store.close().await;
+                    let reopened = OutboxStore::open_existing_heartbeat_store(target).await?;
+                    assert_eq!(
+                        reopened.synthetic_queue_status().await?.event_count,
+                        retained
+                    );
+                    if retained == 0 {
+                        assert_eq!(
+                            send_local_operational_batch(&reopened, &pin, &ca, &identity, true)
+                                .await?,
+                            None
+                        );
+                    } else {
+                        assert!(
+                            send_local_operational_batch(&reopened, &pin, &ca, &identity, true)
+                                .await
+                                .is_err()
+                        );
+                    }
+                    reopened.close().await;
+                }
+                println!("PASS: PF-08 real batch ACK, identical replay and conflict halt.");
+            }
+            "pf08-events-revoked" => {
+                let store = OutboxStore::open_existing_heartbeat_store(&revoked).await?;
+                assert_eq!(
+                    send_local_operational_batch(&store, &pin, &ca, &identity, true).await?,
+                    Some(DeliveryDisposition::PauseIdentity)
+                );
+                store.close().await;
+                let reopened = OutboxStore::open_existing_heartbeat_store(&revoked).await?;
+                assert_eq!(reopened.synthetic_queue_status().await?.event_count, 1);
+                assert!(
+                    send_local_operational_batch(&reopened, &pin, &ca, &identity, true)
+                        .await
+                        .is_err()
+                );
+                reopened.close().await;
+                println!("PASS: PF-08 revoked epoch retained pending batch and durable halt.");
+            }
+            _ => return Err("unknown PF-08 fixture phase".into()),
+        }
         return Ok(());
     }
     if args[1] == "pf04-pressure" {
