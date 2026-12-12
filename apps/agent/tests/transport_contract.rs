@@ -32,6 +32,79 @@ fn ack_json(sequences: &[i64]) -> Vec<u8> {
 }
 
 #[test]
+fn host_metrics_are_optional_and_independent_of_heartbeat_cadence() {
+    use lanveriq_agent::inventory_platform::HostMetricCadence;
+    use lanveriq_agent::transport::HostMetricSample;
+    use std::time::Instant;
+
+    let mut cadence = HostMetricCadence::default();
+    let start = Instant::now();
+    let sample = HostMetricSample {
+        sampled_at: "2026-10-31T00:00:00Z".into(),
+        cpu_usage_percent: Some(17),
+        memory_used_bytes: Some(4096),
+        uptime_seconds: Some(0),
+        system_volume_free_bytes: None,
+    };
+    assert!(
+        cadence
+            .poll(false, start, || panic!("disabled source must not run"))
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        cadence.poll(true, start, || Some(sample.clone())).unwrap(),
+        Some(sample.clone())
+    );
+    assert!(
+        cadence
+            .poll(true, start + Duration::from_secs(30), || {
+                panic!("heartbeat must not resample")
+            })
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        cadence
+            .poll(true, start + Duration::from_secs(60), || None)
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        cadence
+            .poll(true, start + Duration::from_secs(90), || {
+                panic!("failed sample still consumes cadence")
+            })
+            .unwrap()
+            .is_none()
+    );
+    let mut invalid = sample.clone();
+    invalid.cpu_usage_percent = Some(101);
+    assert!(
+        cadence
+            .poll(true, start + Duration::from_secs(120), || Some(invalid))
+            .is_err()
+    );
+    assert!(cadence.poll(true, start, || Some(sample.clone())).is_err());
+
+    let mut heartbeat = Heartbeat::synthetic(Uuid::now_v7(), sample.sampled_at.clone());
+    assert!(
+        serde_json::to_value(&heartbeat)
+            .unwrap()
+            .get("host_metrics")
+            .is_none()
+    );
+    heartbeat.host_metrics = Some(sample);
+    let wire = serde_json::to_value(&heartbeat).unwrap();
+    assert_eq!(wire["host_metrics"]["cpu_usage_percent"], 17);
+    assert_eq!(wire["host_metrics"]["uptime_seconds"], 0);
+    assert!(wire["host_metrics"].get("system_volume_free_bytes").is_none());
+    assert!(wire.get("hardware").is_none());
+    assert!(wire.get("interfaces").is_none());
+    assert!(wire.get("volumes").is_none());
+}
+
+#[test]
 fn exact_full_ack_accepts_unordered_but_not_partial_duplicate_or_extra_sequences() {
     let expected = [1, 2, 3];
     assert_eq!(

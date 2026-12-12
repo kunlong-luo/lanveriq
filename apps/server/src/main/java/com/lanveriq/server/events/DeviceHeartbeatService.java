@@ -6,6 +6,8 @@ import java.util.Optional;
 import java.util.UUID;
 import com.lanveriq.server.security.MonitoringChangePublisher;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
@@ -30,6 +32,13 @@ public class DeviceHeartbeatService {
     }
 
     @Autowired
+    DeviceHeartbeatService(DeviceHeartbeatRepository repository, JsonMapper mapper,
+                           Environment environment) {
+        this(repository, new DeviceHeartbeatPolicy(mapper, Clock.systemUTC(),
+                environment.getProperty("lanveriq.agent.host-metrics.enabled", Boolean.class, false)
+                        && !environment.acceptsProfiles(Profiles.of("prod"))), Clock.systemUTC());
+    }
+
     DeviceHeartbeatService(DeviceHeartbeatRepository repository, JsonMapper mapper) {
         this(repository, new DeviceHeartbeatPolicy(mapper, Clock.systemUTC()), Clock.systemUTC());
     }

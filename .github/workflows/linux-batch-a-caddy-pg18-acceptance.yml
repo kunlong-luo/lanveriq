@@ -62,6 +62,7 @@ on:
       - 'apps/server/src/main/java/com/lanveriq/server/events/AgentIngressAssertionPolicy.java'
       - 'apps/server/src/main/java/com/lanveriq/server/events/AgentActivationRestController.java'
       - 'apps/server/src/main/java/com/lanveriq/server/events/AgentHeartbeatRestController.java'
+      - 'apps/server/src/main/java/com/lanveriq/server/events/DeviceHeartbeat*.java'
       - 'apps/server/src/main/java/com/lanveriq/server/events/AgentInventoryRestController.java'
       - 'apps/server/src/main/java/com/lanveriq/server/events/AgentEventBatch*.java'
       - 'apps/server/src/main/java/com/lanveriq/server/events/DeviceEvent*.java'

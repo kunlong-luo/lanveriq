@@ -719,6 +719,42 @@ enum InventoryOutcome {
     StaleIgnored,
 }
 
+/// Optional, bounded host summary, not an inventory snapshot or activity event.
+/// Missing observations remain absent. Whole-percent CPU avoids float/NaN
+/// coercion and keeps the wire type independent of the platform sampler.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HostMetricSample {
+    pub sampled_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cpu_usage_percent: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory_used_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uptime_seconds: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub system_volume_free_bytes: Option<u64>,
+}
+
+impl HostMetricSample {
+    pub(crate) fn valid(&self) -> bool {
+        is_utc_instant_shape(&self.sampled_at)
+            && self.cpu_usage_percent.is_none_or(|value| value <= 100)
+            && [
+                self.memory_used_bytes,
+                self.uptime_seconds,
+                self.system_volume_free_bytes,
+            ]
+            .into_iter()
+            .flatten()
+            .all(|value| value <= i64::MAX as u64)
+            && (self.cpu_usage_percent.is_some()
+                || self.memory_used_bytes.is_some()
+                || self.uptime_seconds.is_some()
+                || self.system_volume_free_bytes.is_some())
+    }
+}
+
 /// V0.1 heartbeat fields. This explicit type is deliberately NOT generated
 /// from arbitrary hardware collection; call only after device activation.
 #[derive(Debug, Serialize)]
@@ -739,6 +775,8 @@ pub struct Heartbeat {
     pub dropped_count: i64,
     pub integrity_degraded: bool,
     pub collection_errors: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub host_metrics: Option<HostMetricSample>,
 }
 
 impl Heartbeat {
@@ -765,6 +803,7 @@ impl Heartbeat {
             dropped_count: 0,
             integrity_degraded: false,
             collection_errors: Vec::new(),
+            host_metrics: None,
         }
     }
 }
@@ -1415,6 +1454,10 @@ impl AgentTlsTransport {
             || heartbeat.dropped_count < 0
             || heartbeat.device_id.is_nil()
             || heartbeat.request_id.is_nil()
+            || heartbeat
+                .host_metrics
+                .as_ref()
+                .is_some_and(|sample| !sample.valid())
         {
             return Err(TransportError::InvalidEvent);
         }

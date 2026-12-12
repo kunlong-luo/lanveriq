@@ -201,6 +201,44 @@ pub fn collect_minimal_linux_inventory() -> RawInventory {
     }
 }
 
+/// Separate low-frequency metric cadence. Caller provides monotonic time
+/// and an explicitly approved source; no timer, OS probe or network is
+/// started here. Failed/empty samples also consume the 60-second budget.
+#[derive(Default)]
+pub struct HostMetricCadence {
+    last_attempt: Option<std::time::Instant>,
+}
+
+impl HostMetricCadence {
+    pub fn poll<F>(
+        &mut self,
+        approved: bool,
+        now: std::time::Instant,
+        source: F,
+    ) -> Result<Option<crate::transport::HostMetricSample>, crate::transport::TransportError>
+    where
+        F: FnOnce() -> Option<crate::transport::HostMetricSample>,
+    {
+        if !approved {
+            return Ok(None);
+        }
+        if let Some(previous) = self.last_attempt {
+            let elapsed = now
+                .checked_duration_since(previous)
+                .ok_or(crate::transport::TransportError::InvalidEvent)?;
+            if elapsed < std::time::Duration::from_secs(60) {
+                return Ok(None);
+            }
+        }
+        self.last_attempt = Some(now);
+        let sample = source();
+        if sample.as_ref().is_some_and(|value| !value.valid()) {
+            return Err(crate::transport::TransportError::InvalidEvent);
+        }
+        Ok(sample)
+    }
+}
+
 fn normalize_interface(value: OsNetworkInterface) -> NetworkInterface {
     let mut addresses = Vec::new();
     for addr in value.addr {

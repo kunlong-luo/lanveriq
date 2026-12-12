@@ -31,6 +31,53 @@ class DeviceHeartbeatPolicyTest {
                 0, 0, null, null, 0, false, List.of(), UUID.randomUUID());
     }
 
+    private DeviceHeartbeat withMetrics(String json) {
+        var h = heartbeat();
+        return new DeviceHeartbeat(h.schemaVersion(), h.deviceId(), h.sentAt(),
+                h.agentVersion(), h.policyVersion(), h.status(), h.capabilities(),
+                h.queueCount(), h.queueBytes(), h.oldestPendingAt(),
+                h.lastSuccessfulUploadAt(), h.droppedCount(), h.integrityDegraded(),
+                h.collectionErrors(), h.requestId(), JsonMapper.builder().build().readTree(json));
+    }
+
+    @Test
+    void hostMetricFieldsRequireOptInAndPreserveUnknownVersusZero() {
+        var valid = withMetrics("""
+                {"sampled_at":"2026-10-30T23:58:50Z",
+                 "cpu_usage_percent":17,"uptime_seconds":0,"memory_used_bytes":4096}
+                """);
+        assertThrows(DeviceHeartbeatRejection.class,
+                () -> policy.validate(identity, deviceId, valid));
+        var enabled = new DeviceHeartbeatPolicy(JsonMapper.builder().build(), CLOCK, true);
+        var metrics = enabled.validate(identity, deviceId, valid).hostMetrics();
+        assertEquals(17L, metrics.cpuUsagePercent().longValue());
+        assertEquals(0L, metrics.uptimeSeconds().longValue());
+        assertEquals(4096L, metrics.memoryUsedBytes().longValue());
+        assertNull(metrics.systemVolumeFreeBytes());
+        assertNull(enabled.validate(identity, deviceId, heartbeat()).hostMetrics());
+    }
+
+    @Test
+    void invalidHostMetricsRejectCoercionPrivateFieldsAndStaleOrFutureSamples() {
+        var enabled = new DeviceHeartbeatPolicy(JsonMapper.builder().build(), CLOCK, true);
+        for (String fields : List.of(
+                "\"cpu_usage_percent\":101", "\"cpu_usage_percent\":\"17\"",
+                "\"cpu_usage_percent\":17.5", "\"memory_used_bytes\":-1",
+                "\"memory_used_bytes\":9223372036854775808",
+                "\"uptime_seconds\":null", "\"mount_path\":\"/private\"",
+                "\"cpu_usage_percent\":17,\"user\":\"private\"")) {
+            var bad = withMetrics("{\"sampled_at\":\"2026-10-30T23:58:50Z\"," + fields + "}");
+            assertThrows(DeviceHeartbeatRejection.class,
+                    () -> enabled.validate(identity, deviceId, bad));
+        }
+        for (String time : List.of("2026-10-30T23:57:00Z", "2026-10-30T23:59:01Z",
+                "not-a-time")) {
+            var bad = withMetrics("{\"sampled_at\":\"" + time + "\",\"uptime_seconds\":1}");
+            assertThrows(DeviceHeartbeatRejection.class,
+                    () -> enabled.validate(identity, deviceId, bad));
+        }
+    }
+
     @Test
     void missingOrNilRequestUuidIsRejectedBeforeDatabaseWrite() {
         var original = heartbeat();

@@ -99,6 +99,43 @@ class JpaDeviceHeartbeatRepository implements DeviceHeartbeatRepository {
                 .setParameter("integrity_degraded", state.integrityDegraded())
                 .setParameter("collection_errors", mapper.writeValueAsString(state.collectionErrors()))
                 .executeUpdate();
+
+        if (state.hostMetrics() != null) {
+            recordMetrics(deviceId, state.hostMetrics());
+        }
+    }
+
+    // Separate latest-only summary. Ordinary heartbeat has no additional SQL;
+    // even an aggressive authenticated sender cannot refresh this row more
+    // than once per 60 seconds of server time or regress its sample timestamp.
+    private void recordMetrics(UUID deviceId, DeviceHeartbeatPolicy.HostMetrics metrics) {
+        manager.createNativeQuery("""
+                INSERT INTO device_host_metrics_latest (
+                    device_id, sampled_at, received_at, cpu_usage_percent,
+                    memory_used_bytes, uptime_seconds, system_volume_free_bytes)
+                VALUES (:device_id, CAST(:sampled_at AS timestamptz), clock_timestamp(),
+                    CAST(NULLIF(:cpu, '') AS smallint), CAST(NULLIF(:memory, '') AS bigint),
+                    CAST(NULLIF(:uptime, '') AS bigint), CAST(NULLIF(:volume, '') AS bigint))
+                ON CONFLICT (device_id) DO UPDATE SET
+                    sampled_at=EXCLUDED.sampled_at, received_at=EXCLUDED.received_at,
+                    cpu_usage_percent=EXCLUDED.cpu_usage_percent,
+                    memory_used_bytes=EXCLUDED.memory_used_bytes,
+                    uptime_seconds=EXCLUDED.uptime_seconds,
+                    system_volume_free_bytes=EXCLUDED.system_volume_free_bytes
+                WHERE EXCLUDED.sampled_at >= device_host_metrics_latest.sampled_at + INTERVAL '60 seconds'
+                  AND EXCLUDED.received_at >= device_host_metrics_latest.received_at + INTERVAL '60 seconds'
+                """)
+                .setParameter("device_id", deviceId)
+                .setParameter("sampled_at", metrics.sampledAt().toString())
+                .setParameter("cpu", nullableMetric(metrics.cpuUsagePercent()))
+                .setParameter("memory", nullableMetric(metrics.memoryUsedBytes()))
+                .setParameter("uptime", nullableMetric(metrics.uptimeSeconds()))
+                .setParameter("volume", nullableMetric(metrics.systemVolumeFreeBytes()))
+                .executeUpdate();
+    }
+
+    private static String nullableMetric(Long value) {
+        return value == null ? "" : value.toString();
     }
 
     @Override

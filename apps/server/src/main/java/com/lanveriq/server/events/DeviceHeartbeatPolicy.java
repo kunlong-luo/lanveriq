@@ -1,6 +1,7 @@
 package com.lanveriq.server.events;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.List;
@@ -8,6 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -24,10 +26,16 @@ final class DeviceHeartbeatPolicy {
             "unsupported", "unavailable");
     private final JsonMapper mapper;
     private final Clock clock;
+    private final boolean hostMetricsEnabled;
 
     DeviceHeartbeatPolicy(JsonMapper mapper, Clock clock) {
+        this(mapper, clock, false);
+    }
+
+    DeviceHeartbeatPolicy(JsonMapper mapper, Clock clock, boolean hostMetricsEnabled) {
         this.mapper = Objects.requireNonNull(mapper);
         this.clock = Objects.requireNonNull(clock);
+        this.hostMetricsEnabled = hostMetricsEnabled;
     }
 
     ValidHeartbeat validate(VerifiedDeviceCertificate identity, UUID pathId, DeviceHeartbeat body) {
@@ -65,7 +73,50 @@ final class DeviceHeartbeatPolicy {
                 body.policyVersion(), Map.copyOf(body.capabilities()),
                 body.queueCount(), body.queueBytes(), oldestPendingAt, lastUploadAt,
                 body.droppedCount(), body.integrityDegraded(),
-                List.copyOf(body.collectionErrors()), body.requestId());
+                List.copyOf(body.collectionErrors()), body.requestId(),
+                validateHostMetrics(body.hostMetrics(), agentSentAt));
+    }
+
+    // Strict field shape: no paths, names, process/user data or coerced
+    // numeric strings. Missing values are absent rather than fabricated zero.
+    private HostMetrics validateHostMetrics(JsonNode node, Instant sentAt) {
+        if (node == null) {
+            return null;
+        }
+        if (!hostMetricsEnabled || !node.isObject() || node.size() < 2 || node.size() > 5
+                || node.get("sampled_at") == null || !node.get("sampled_at").isTextual()) {
+            throw invalid();
+        }
+        var sampledAt = checkedUtc(node.get("sampled_at").asText(), false);
+        var now = clock.instant();
+        if (sampledAt.isAfter(sentAt)
+                || Duration.between(sampledAt, sentAt).compareTo(Duration.ofSeconds(120)) > 0
+                || sampledAt.isBefore(now.minusSeconds(120))
+                || sampledAt.isAfter(now.plusSeconds(5))) {
+            throw invalid();
+        }
+        Long cpu = metricValue(node, "cpu_usage_percent", 100);
+        Long memory = metricValue(node, "memory_used_bytes", Long.MAX_VALUE);
+        Long uptime = metricValue(node, "uptime_seconds", Long.MAX_VALUE);
+        Long volume = metricValue(node, "system_volume_free_bytes", Long.MAX_VALUE);
+        long present = java.util.stream.Stream.of(cpu, memory, uptime, volume)
+                .filter(Objects::nonNull).count();
+        if (present == 0 || node.size() != present + 1) {
+            throw invalid();
+        }
+        return new HostMetrics(sampledAt, cpu, memory, uptime, volume);
+    }
+
+    private static Long metricValue(JsonNode node, String key, long max) {
+        JsonNode value = node.get(key);
+        if (value == null) {
+            return null;
+        }
+        if (!value.isIntegralNumber() || !value.canConvertToLong()
+                || value.longValue() < 0 || value.longValue() > max) {
+            throw invalid();
+        }
+        return value.longValue();
     }
 
     private Instant checkedUtc(String timestamp, boolean nullable) {
@@ -92,10 +143,24 @@ final class DeviceHeartbeatPolicy {
         return new DeviceHeartbeatRejection(DeviceHeartbeatRejection.Reason.INVALID_SCHEMA);
     }
 
+    record HostMetrics(Instant sampledAt, Long cpuUsagePercent, Long memoryUsedBytes,
+                       Long uptimeSeconds, Long systemVolumeFreeBytes) {
+    }
+
     record ValidHeartbeat(Instant agentSentAt, String agentVersion, String agentStatus,
                           long policyVersion, Map<String, String> capabilities,
                           long queueCount, long queueBytes, Instant oldestPendingAt,
                           Instant lastSuccessfulUploadAt, long droppedCount,
-                          boolean integrityDegraded, List<String> collectionErrors, UUID requestId) {
+                          boolean integrityDegraded, List<String> collectionErrors, UUID requestId,
+                          HostMetrics hostMetrics) {
+        ValidHeartbeat(Instant agentSentAt, String agentVersion, String agentStatus,
+                       long policyVersion, Map<String, String> capabilities,
+                       long queueCount, long queueBytes, Instant oldestPendingAt,
+                       Instant lastSuccessfulUploadAt, long droppedCount,
+                       boolean integrityDegraded, List<String> collectionErrors, UUID requestId) {
+            this(agentSentAt, agentVersion, agentStatus, policyVersion, capabilities,
+                    queueCount, queueBytes, oldestPendingAt, lastSuccessfulUploadAt,
+                    droppedCount, integrityDegraded, collectionErrors, requestId, null);
+        }
     }
 }

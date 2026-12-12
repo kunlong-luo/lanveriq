@@ -285,6 +285,7 @@ impl OutboxStore {
             dropped_count: 0,
             integrity_degraded: false,
             collection_errors: Vec::new(),
+            host_metrics: None,
         })
     }
 

@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import jakarta.persistence.EntityManager;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -31,7 +33,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
         "lanveriq.bootstrap.enabled=false",
-        "lanveriq.console.auth.enabled=false"
+        "lanveriq.console.auth.enabled=false",
+        "lanveriq.agent.host-metrics.enabled=true"
 })
 class PostgreSqlEventIngestionIT {
 
@@ -190,6 +193,74 @@ class PostgreSqlEventIngestionIT {
         assertEquals("unsupported", latest[2]);
         assertEquals(1L, ((Number) entityManager.createNativeQuery("""
                 SELECT COUNT(*) FROM device_heartbeat_latest WHERE device_id=:device
+                """).setParameter("device", deviceId).getSingleResult()).longValue());
+    }
+
+    private DeviceHeartbeat metricHeartbeat(Instant sent, Instant sampled, int cpu) {
+        return new DeviceHeartbeat(1, deviceId, sent.toString(), "0.1.0", 1,
+                "running", java.util.Map.of(), 0, 0, null, null, 0, false,
+                List.of(), UUID.randomUUID(), mapper.readTree("""
+                        {"sampled_at":"%s","cpu_usage_percent":%d,"memory_used_bytes":4096}
+                        """.formatted(sampled, cpu)));
+    }
+
+    private Object[] metricRow() {
+        return (Object[]) entityManager.createNativeQuery("""
+                SELECT sampled_at::text, received_at::text, cpu_usage_percent,
+                       memory_used_bytes, uptime_seconds
+                FROM device_host_metrics_latest WHERE device_id=:device
+                """).setParameter("device", deviceId).getSingleResult();
+    }
+
+    @Test
+    void hostMetricsAreLatestOnlyRateLimitedAndIndependentOfHeartbeatAndInventory() {
+        Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        Instant firstTime = now.minusSeconds(90);
+        var first = metricHeartbeat(now, firstTime, 17);
+        heartbeats.ingest(credential, deviceId, first);
+        Object[] original = metricRow();
+        assertEquals(17, ((Number) original[2]).intValue());
+        assertEquals(4096L, ((Number) original[3]).longValue());
+        assertEquals(null, original[4]);
+
+        // Duplicate sample with a different request and a newer sample
+        // arriving too soon both leave the metric receive time untouched.
+        heartbeats.ingest(credential, deviceId, metricHeartbeat(now, firstTime, 18));
+        var newer = metricHeartbeat(now, firstTime.plusSeconds(60), 32);
+        heartbeats.ingest(credential, deviceId, newer);
+        org.junit.jupiter.api.Assertions.assertArrayEquals(original, metricRow());
+        var plain = new DeviceHeartbeat(1, deviceId, now.toString(), "0.1.0", 1,
+                "running", java.util.Map.of(), 0, 0, null, null, 0, false,
+                List.of(), UUID.randomUUID());
+        heartbeats.ingest(credential, deviceId, plain);
+        org.junit.jupiter.api.Assertions.assertArrayEquals(original, metricRow());
+
+        // Advance only this disposable fixture's previous receive timestamp;
+        // avoid a minute of wall-clock sleeping while exercising real SQL.
+        new TransactionTemplate(transactionManager).executeWithoutResult(ignored ->
+                entityManager.createNativeQuery("""
+                        UPDATE device_host_metrics_latest
+                        SET received_at=received_at-INTERVAL '61 seconds'
+                        WHERE device_id=:device
+                        """).setParameter("device", deviceId).executeUpdate());
+        var accepted = metricHeartbeat(now, firstTime.plusSeconds(60), 32);
+        heartbeats.ingest(credential, deviceId, accepted);
+        Object[] updated = metricRow();
+        assertEquals(32, ((Number) updated[2]).intValue());
+        assertEquals(DeviceHeartbeatRejection.Reason.REPLAYED_REQUEST,
+                assertThrows(DeviceHeartbeatRejection.class, () ->
+                        heartbeats.ingest(credential, deviceId, accepted)).reason());
+        var denied = new VerifiedDeviceCertificate(deviceId, "f".repeat(64));
+        assertEquals(DeviceHeartbeatRejection.Reason.REVOKED_DEVICE,
+                assertThrows(DeviceHeartbeatRejection.class, () ->
+                        heartbeats.ingest(denied, deviceId, metricHeartbeat(now, now, 99))).reason());
+        org.junit.jupiter.api.Assertions.assertArrayEquals(updated, metricRow());
+        assertEquals(0L, deviceEventCount());
+        assertEquals(0L, ((Number) entityManager.createNativeQuery("""
+                SELECT COUNT(*) FROM device_inventory_current WHERE device_id=:device
+                """).setParameter("device", deviceId).getSingleResult()).longValue());
+        assertEquals(1L, ((Number) entityManager.createNativeQuery("""
+                SELECT COUNT(*) FROM device_host_metrics_latest WHERE device_id=:device
                 """).setParameter("device", deviceId).getSingleResult()).longValue());
     }
 

@@ -128,6 +128,8 @@ lanveriq:
       http-enabled: ${LANVERIQ_AGENT_CREDENTIAL_EPOCH_HTTP_ENABLED:false}
     event-batches:
       http-enabled: ${LANVERIQ_AGENT_EVENT_BATCHES_HTTP_ENABLED:false}
+    host-metrics:
+      enabled: ${LANVERIQ_AGENT_HOST_METRICS_ENABLED:false}
   device-directory:
     enabled: ${LANVERIQ_DEVICE_DIRECTORY_ENABLED:false}
     http-enabled: ${LANVERIQ_DEVICE_DIRECTORY_HTTP_ENABLED:false}
