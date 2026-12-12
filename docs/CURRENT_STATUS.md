@@ -38,7 +38,7 @@
 
 **PF-07 限定 DONE（2026-12-11，方案B）：** 38e8b767 9/9、[Batch A #48791270307](https://github.com/kunlong-luo/lanveriq/actions/runs/48791270307) 3/3、所有人四项4/4；本机HEAD 8910b7a7仅文档后续，未独立检查工作树。既有三入口及配置/性能成果见[固定前版](https://github.com/kunlong-luo/lanveriq/blob/a4a369ee3a0b252bdd4799fff75a57cd5bdfc626/docs/CURRENT_STATUS.md)；GPUI RSS221.96MB、真实在线/独立L3及PF06三项授权缺口保留。PF-07写入停止。
 
-**PF-08 IN PROGRESS（2026-12-12）：** FR06 6b7d205b真实L2 PASS；FR18 7e4fef79真实PG18≥165/Web183 PASS，1746fa4e契约4/4、08bd190c文档4/4。647531cb新增独立同意Linux前台指标源/固定虚构mTLS与授权读候选，Agent及Batch A #48955585783待验；旧#48954270458 PG job PASS、联合在途。FR18真实采样实证/DOM与FR19可选关联未闭环。见[ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)和[FR证据](product/functional-closure.md)。默认target34不变，禁止本机V36/V11迁移或采集，无需本机操作。
+**PF-08 IN PROGRESS（2026-12-12）：** FR06 6b7d205b L2 PASS；7e4fef79 Batch A #48954270458 3/3、PG18≥165/Web183、1746fa4e契约及daf8dd3d文档4/4 PASS。647531cb 7/9、Agent核心128 PASS/1 ignored/Clippy及新Batch A PG job PASS，idle/源链仍在途；1f2a7128仅补实际指标DOM验收，#48957100266排队。真实OS指标实证及FR19可选关联保留。见[ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)和[FR证据](product/functional-closure.md)。默认target34不变，禁止本机V36/V11迁移或采集，无需本机操作。
 
 **工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 80/100（性能 5.5/10），复评79.5→80（渲染+0.5）；V1 71/100、V2.0 70/100 固定留档。PF 7/8（PF-01～07 限定 DONE），PF-08 IN PROGRESS；目标85/100、性能6/10仍未达。Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
 
