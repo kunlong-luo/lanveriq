@@ -74,6 +74,46 @@ class ReadinessTests(unittest.TestCase):
         self.execute("UPDATE agent_state SET heartbeat_schedule_seen=1")
         self.assertEqual(self.inspect()["HEARTBEAT_HISTORY"], "PRESENT_DO_NOT_RESET")
 
+    def test_v11_preserves_legacy_rows_and_prepared_identity(self):
+        # Upgrade a genuinely pre-V11 disposable SQLite DB with pending work.
+        # No product database or credentials are opened.
+        path = Path(self.temp.name) / "legacy.sqlite"
+        migrations = sorted((HERE.parent.parent / "migrations").glob("*.sql"))
+        self.assertTrue(migrations[-1].name.endswith("001100_operational_event_delivery.sql"))
+        with sqlite3.connect(path) as db:
+            for migration in migrations[:-1]:
+                db.executescript(migration.read_text())
+            db.execute(
+                "INSERT INTO outbox_events(event_id,device_sequence,schema_version,source,"
+                "event_type,policy_version,occurred_at_utc,payload_json,content_digest,bytes)"
+                " VALUES(?,1,1,'synthetic_test','protocol_fixture',1,?, ?,?,2)",
+                (str(uuid.uuid4()), "2026-10-31T00:00:00Z", "{}", "a" * 64),
+            )
+            db.execute("UPDATE agent_state SET next_sequence=2")
+            db.execute(
+                "INSERT INTO upload_batches VALUES(1,?,1,?)",
+                (str(uuid.uuid4()), "b" * 64),
+            )
+            db.execute("INSERT INTO collector_cursors VALUES('synthetic_test',?,1)", (b"x",))
+            tables = ("outbox_events", "upload_batches", "collector_cursors")
+            before = {name: db.execute("SELECT * FROM " + name).fetchall() for name in tables}
+            db.commit()
+            db.executescript("BEGIN;\n" + migrations[-1].read_text() + "\nCOMMIT;")
+            for name, rows in before.items():
+                self.assertEqual(db.execute("SELECT * FROM " + name).fetchall(), rows)
+            self.assertEqual(
+                db.execute(
+                    "SELECT next_sequence,event_delivery_mode,event_delivery_halted FROM agent_state"
+                ).fetchone(),
+                (2, 0, 0),
+            )
+            with self.assertRaises(sqlite3.IntegrityError):
+                db.execute("UPDATE agent_state SET event_delivery_mode=1")
+            with self.assertRaises(sqlite3.IntegrityError):
+                db.execute(
+                    "UPDATE outbox_events SET source='agent_transport',event_type='collection_gap'"
+                )
+
     def test_sidecar_unsafe_permissions_symlink_and_unconfirmed_writers_denied(self):
         with self.assertRaisesRegex(readiness.Blocked, "WRITERS_NOT_CONFIRMED_STOPPED"):
             readiness.inspect(self.path, self.device, False)

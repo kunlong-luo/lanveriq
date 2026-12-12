@@ -1585,11 +1585,8 @@ pub async fn send_local_operational_batch(
     if !approved {
         return Err(TransportError::InvalidEvent);
     }
-    let client = AgentTlsTransport::local_activation(
-        ca_pem,
-        identity_pem,
-        &pin.cert_sha256_fingerprint,
-    )?;
+    let client =
+        AgentTlsTransport::local_activation(ca_pem, identity_pem, &pin.cert_sha256_fingerprint)?;
     let ca = CertificateDer::pem_slice_iter(ca_pem)
         .next()
         .ok_or(TransportError::InvalidTlsMaterial)?
@@ -1601,7 +1598,14 @@ pub async fn send_local_operational_batch(
     let batch =
         EventBatch::from_pending_kind(pin.device_id, prepared.batch_id, &prepared.events, true)?;
     let path = format!("/api/v1/devices/{}/event-batches", pin.device_id);
-    let (status, response, retry_after) = client.post_json(&path, &batch).await?;
+    let (status, response, retry_after) = match client.post_json(&path, &batch).await {
+        Ok(response) => response,
+        Err(error @ TransportError::OversizedResponse) => {
+            store.halt_operational_batch(pin, &ca_sha256).await?;
+            return Err(error);
+        }
+        Err(error) => return Err(error),
+    };
     let disposition = match classify_batch_response(
         status,
         &response,

@@ -406,6 +406,8 @@ impl OutboxStore {
         }
         let digest = format!("{:x}", Sha256::digest(payload.as_bytes()));
         let mut tx = self.pool.begin().await?;
+        // Refuse the legacy writer before any quota/gap/cursor mutation.
+        verify_event_mode(&mut tx, None).await?;
         // An already queued identity is not a new lost observation, even
         // when the queue has reached its quota. Keep cursor and gap unchanged.
         let duplicate: bool =
@@ -493,12 +495,11 @@ impl OutboxStore {
         .await?;
         match mode {
             (0, 0) => {
-                let changed = sqlx::query(
-                    "UPDATE agent_state SET event_delivery_mode=1 WHERE singleton=1",
-                )
-                .execute(&mut *tx)
-                .await?
-                .rows_affected();
+                let changed =
+                    sqlx::query("UPDATE agent_state SET event_delivery_mode=1 WHERE singleton=1")
+                        .execute(&mut *tx)
+                        .await?
+                        .rows_affected();
                 if changed != 1 {
                     return Err(StoreError::BatchConflict);
                 }
@@ -629,6 +630,7 @@ impl OutboxStore {
         self.prepare_event_batch(None).await
     }
 
+    #[cfg(any(target_os = "linux", test))]
     pub(crate) async fn prepare_operational_batch(
         &self,
         pin: &HeartbeatCredentialPin,
@@ -712,6 +714,7 @@ impl OutboxStore {
         self.acknowledge_event_batch(prepared, None).await
     }
 
+    #[cfg(any(target_os = "linux", test))]
     pub(crate) async fn acknowledge_operational_batch(
         &self,
         prepared: &PreparedBatch,
@@ -723,6 +726,7 @@ impl OutboxStore {
     }
 
     /// Quarantine/identity refusal is persistent. No resume API exists.
+    #[cfg(any(target_os = "linux", test))]
     pub(crate) async fn halt_operational_batch(
         &self,
         pin: &HeartbeatCredentialPin,
@@ -2254,7 +2258,11 @@ mod tests {
             .await
             .unwrap();
         checkpoint
-            .finish(request, 101, crate::transport::DeliveryDisposition::Accepted)
+            .finish(
+                request,
+                101,
+                crate::transport::DeliveryDisposition::Accepted,
+            )
             .unwrap();
         store
             .save_local_development_heartbeat(&pin, &ca, &checkpoint, 1)
@@ -2281,12 +2289,7 @@ mod tests {
         let pin = operational_fixture(&store).await;
         let ca = "b".repeat(64);
         let gap = operational_gap();
-        assert!(
-            store
-                .append_operational_gap(&pin, &ca, &gap)
-                .await
-                .is_err()
-        );
+        assert!(store.append_operational_gap(&pin, &ca, &gap).await.is_err());
         assert!(
             store
                 .enable_local_operational_events(&pin, &ca, false)
@@ -2307,6 +2310,16 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!(store.prepare_synthetic_batch().await.is_err());
+        let legacy = SyntheticEvent {
+            event_id: Uuid::now_v7(),
+            occurred_at_utc: gap.occurred_at_utc.clone(),
+            policy_version: 1,
+            payload: serde_json::json!({"synthetic": true}),
+            cursor: vec![1],
+        };
+        assert!(store.append_synthetic(&legacy).await.is_err());
+        assert_eq!(store.gap_count().await.unwrap(), 0);
+        assert!(store.cursor().await.unwrap().is_none());
         assert!(store.acknowledge(&[1]).await.is_err());
         assert!(store.acknowledge_prepared(&first).await.is_err());
         let mut wrong = pin.clone();
@@ -2354,7 +2367,10 @@ mod tests {
                 .await
                 .is_err()
         );
-        assert_eq!(halted.synthetic_queue_status().await.unwrap().event_count, 1);
+        assert_eq!(
+            halted.synthetic_queue_status().await.unwrap().event_count,
+            1
+        );
     }
 
     #[tokio::test]
@@ -2373,10 +2389,12 @@ mod tests {
         };
         store.append_synthetic(&event).await.unwrap();
         assert!(
-            sqlx::query("UPDATE outbox_events SET source='agent_transport',event_type='collection_gap'")
-                .execute(&store.pool)
-                .await
-                .is_err()
+            sqlx::query(
+                "UPDATE outbox_events SET source='agent_transport',event_type='collection_gap'"
+            )
+            .execute(&store.pool)
+            .await
+            .is_err()
         );
         store.acknowledge(&[1]).await.unwrap();
         assert!(
