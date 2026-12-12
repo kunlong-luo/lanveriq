@@ -24,16 +24,21 @@ import tools.jackson.databind.json.JsonMapper;
 class JpaEventIngestionRepository implements EventIngestionRepository {
 
     // Package-private so isolated PG18 diagnostics explain the exact product SQL.
+    // Scalar lookup on the existing device/sequence unique key: missing rows
+    // yield NULL, mismatches FALSE, and multiple rows fail rather than ACK.
+    // Keep work tied to requested keys, not the entire device history.
     static final String VERIFY_BATCH_SQL = """
             SELECT COUNT(*)
             FROM jsonb_to_recordset(CAST(:events_json AS jsonb)) AS e (
                 device_sequence bigint, event_id uuid, content_digest text
             )
-            JOIN endpoint_events AS stored
-              ON stored.device_id = :device_id
-             AND stored.device_sequence = e.device_sequence
-             AND stored.event_id = e.event_id
-             AND TRIM(stored.content_digest) = e.content_digest
+            WHERE (
+                SELECT stored.event_id = e.event_id
+                   AND TRIM(stored.content_digest) = e.content_digest
+                FROM endpoint_events AS stored
+                WHERE stored.device_id = :device_id
+                  AND stored.device_sequence = e.device_sequence
+            ) IS TRUE
             """;
 
     private final EntityManager entityManager;

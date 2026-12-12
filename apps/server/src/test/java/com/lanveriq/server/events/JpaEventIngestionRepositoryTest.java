@@ -82,6 +82,8 @@ class JpaEventIngestionRepositoryTest {
         assertTrue(verificationSql.contains("stored.device_sequence = e.device_sequence"));
         assertTrue(verificationSql.contains("stored.event_id = e.event_id"));
         assertTrue(verificationSql.contains("TRIM(stored.content_digest) = e.content_digest"));
+        assertTrue(verificationSql.contains(") IS TRUE"));
+        assertTrue(verificationSql.contains("SELECT stored.event_id = e.event_id"));
         var json = ArgumentCaptor.forClass(String.class);
         verify(insert).setParameter(Mockito.eq("events_json"), json.capture());
         verify(compare).setParameter("events_json", json.getValue());

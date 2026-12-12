@@ -405,6 +405,132 @@ class PostgreSqlEventIngestionIT {
                 "SELECT pg_total_relation_size('endpoint_events')").getSingleResult()).longValue();
     }
 
+    /**
+     * EQ-02 history-growth comparison. The previous production query
+     * (591d3749) is an immutable comparison fixture, never a runtime path.
+     * Both variants use the same connection pool, rows and JSON parameter.
+     * Three alternating rounds of 10 samples per variant and batch size.
+     */
+    @Test
+    @org.junit.jupiter.api.Timeout(120)
+    void verificationWorkIsComparedAtSparseAndLongDeviceHistory() {
+        String previousJoin = """
+                SELECT COUNT(*)
+                FROM jsonb_to_recordset(CAST(:events_json AS jsonb)) AS e (
+                    device_sequence bigint, event_id uuid, content_digest text
+                )
+                JOIN endpoint_events AS stored
+                  ON stored.device_id = :device_id
+                 AND stored.device_sequence = e.device_sequence
+                 AND stored.event_id = e.event_id
+                 AND TRIM(stored.content_digest) = e.content_digest
+                """;
+        long next = 1;
+        var expected = new java.util.ArrayList<Long>(100);
+        for (int history : new int[]{100, 10_000}) {
+            while (next <= history) {
+                var batch = new DeviceEventBatch.Event[100];
+                expected.clear();
+                for (int i = 0; i < batch.length; i++) {
+                    long seq = next++;
+                    batch[i] = event(UUID.randomUUID(), seq, "2026-10-30T08:00:00Z");
+                    expected.add(seq);
+                }
+                assertEquals(expected, ingestion.ingest(credential, deviceId, request(batch))
+                        .acceptedSequences());
+            }
+            assertEquals((long) history, deviceEventCount());
+            new TransactionTemplate(transactionManager).executeWithoutResult(ignored ->
+                    entityManager.createNativeQuery("ANALYZE endpoint_events").executeUpdate());
+            for (int size : new int[]{1, 10, 100}) {
+                // Sparse keys span the device's history; do not assume contiguous
+                // sequence numbers or accidentally benchmark only the newest rows.
+                String json = (String) entityManager.createNativeQuery("""
+                        SELECT CAST(jsonb_agg(to_jsonb(e) ORDER BY e.device_sequence) AS text)
+                        FROM (SELECT device_sequence,event_id,schema_version,source,event_type,
+                                     occurred_at,policy_version,payload_json,TRIM(content_digest) AS content_digest
+                              FROM endpoint_events WHERE device_id=:device
+                                AND MOD(device_sequence - 1, :stride) = 0
+                              ORDER BY device_sequence LIMIT :size) AS e
+                        """).setParameter("device", deviceId)
+                        .setParameter("stride", (long) history / size)
+                        .setParameter("size", size).getSingleResult();
+                String[] queries = {previousJoin, JpaEventIngestionRepository.VERIFY_BATCH_SQL};
+                String[] labels = {"previous_join", "candidate_scalar"};
+                for (int variant = 0; variant < 2; variant++) {
+                    assertEquals((long) size, verificationCount(queries[variant], json));
+                    List<?> plan = entityManager.createNativeQuery(
+                                    "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY ON) "
+                                            + queries[variant])
+                            .setParameter("device_id", deviceId)
+                            .setParameter("events_json", json).getResultList();
+                    assertTrue(plan.stream().anyMatch(line -> line.toString().contains("Execution Time:")));
+                    for (Object row : plan) {
+                        String line = row.toString().replaceAll(
+                                "(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "<uuid>")
+                                .replaceAll("(?i)[0-9a-f]{64}", "<digest>");
+                        System.out.printf(java.util.Locale.ROOT,
+                                "EQ02_HISTORY_PLAN history=%d batch=%d variant=%s %s%n",
+                                history, size, labels[variant], line);
+                    }
+                }
+                for (int round = 1; round <= 3; round++) {
+                    long[][] times = new long[2][10];
+                    for (int sample = 0; sample < 10; sample++) {
+                        // Interleave variants and reverse order to reduce warm-cache bias.
+                        int first = (round + sample) % 2;
+                        for (int turn = 0; turn < 2; turn++) {
+                            int variant = (first + turn) % 2;
+                            long begin = System.nanoTime();
+                            long matched = verificationCount(queries[variant], json);
+                            times[variant][sample] = System.nanoTime() - begin;
+                            assertEquals((long) size, matched);
+                        }
+                    }
+                    for (int variant = 0; variant < 2; variant++) {
+                        java.util.Arrays.sort(times[variant]);
+                        System.out.printf(java.util.Locale.ROOT,
+                                "EQ02_HISTORY_RESULT history=%d batch=%d variant=%s round=%d samples=10 p50Us=%d p95Us=%d p99Us=%d errors=0%n",
+                                history, size, labels[variant], round, times[variant][4] / 1000,
+                                times[variant][9] / 1000, times[variant][9] / 1000);
+                    }
+                }
+            }
+        }
+        // An old sparse replay is still acknowledged by the actual service.
+        // Reconstruct the unchanged public event fields from committed rows,
+        // then test a late mismatch in a batch that also has a new insert.
+        List<?> stored = entityManager.createNativeQuery("""
+                SELECT device_sequence,event_id FROM endpoint_events
+                WHERE device_id=:device AND device_sequence IN (1,5001,10000)
+                ORDER BY device_sequence
+                """).setParameter("device", deviceId).getResultList();
+        assertEquals(3, stored.size());
+        var replay = new DeviceEventBatch.Event[3];
+        for (int i = 0; i < stored.size(); i++) {
+            Object[] row = (Object[]) stored.get(i);
+            replay[i] = event((UUID) row[1], ((Number) row[0]).longValue(),
+                    "2026-10-30T08:00:00Z");
+        }
+        assertEquals(List.of(1L, 5001L, 10000L),
+                ingestion.ingest(credential, deviceId, request(replay)).acceptedSequences());
+        var newEvent = event(UUID.randomUUID(), 10001, "2026-10-30T08:00:00Z");
+        var wrong = event(replay[2].eventId(), 10002, "2026-10-30T08:00:00Z");
+        var rejected = assertThrows(DeviceBatchRejection.class, () ->
+                ingestion.ingest(credential, deviceId, request(newEvent, wrong)));
+        assertEquals(DeviceBatchRejection.Reason.SEQUENCE_CONFLICT, rejected.reason());
+        assertEquals(10_000L, deviceEventCount());
+        assertEquals(List.of(10001L), ingestion.ingest(credential, deviceId, request(newEvent))
+                .acceptedSequences());
+        assertEquals(10_001L, deviceEventCount());
+    }
+
+    private long verificationCount(String query, String json) {
+        return ((Number) entityManager.createNativeQuery(query)
+                .setParameter("device_id", deviceId)
+                .setParameter("events_json", json).getSingleResult()).longValue();
+    }
+
     @Test
     void postgres18ExecutesAllEightFlywayMigrationsAndNativeUuidv7() {
         int serverVersion = Integer.parseInt((String) entityManager

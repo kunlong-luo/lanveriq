@@ -34,7 +34,7 @@ PACKAGES = {
 # Review increases when acceptance cases are added; never lower to hide skips.
 MIN_COUNTS = {
     "RedisSharedAclIT": 1,
-    "PostgreSqlEventIngestionIT": 24,
+    "PostgreSqlEventIngestionIT": 25,
     "PostgreSqlDeviceActivationIT": 5,
     "PostgreSqlDeviceInventoryIT": 11,
     "PostgreSqlCertificateRegistrationIT": 5,
@@ -66,6 +66,7 @@ REQUIRED_CASES = {
         "eventBatchStatementBaselineKeepsExactAckAndReplay",
         "mixedFullBatchReplayAndAppendRejectsLateConflictAndRecovers",
         "independentDeviceBurstsKeepExactAckAndExposePoolAndPlan",
+        "verificationWorkIsComparedAtSparseAndLongDeviceHistory",
         "splitIdentityCollisionAcrossTwoRowsIsRejectedWithoutMutation",
         "reusedEventIdLateInBatchRollsBackEarlierNewRow",
         "concurrentIdenticalBatchesSerializeAndDoNotDuplicateEvidence",
