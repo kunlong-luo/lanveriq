@@ -274,10 +274,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let mut ids = fs::OpenOptions::new()
                     .append(true)
                     .open(root.join("eq01-event-ids"))?;
-                std::io::Write::write_all(
-                    &mut ids,
-                    format!("2050:{}\n", gap.event_id).as_bytes(),
-                )?;
+                std::io::Write::write_all(&mut ids, format!("2050:{}\n", gap.event_id).as_bytes())?;
                 store.close().await;
                 println!("EQ01_QUEUE exact_ack=100 readmitted=1 retained=1949 PASS");
             }
@@ -291,10 +288,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         Some(DeliveryDisposition::Accepted)
                     );
                     remaining -= remaining.min(100);
-                    assert_eq!(
-                        store.synthetic_queue_status().await?.event_count,
-                        remaining
-                    );
+                    assert_eq!(store.synthetic_queue_status().await?.event_count, remaining);
                     assert_eq!(store.next_sequence().await?, 2051);
                     println!("EQ01_QUEUE drain_batch={batch} remaining={remaining}");
                 }
