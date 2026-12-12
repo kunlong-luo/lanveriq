@@ -55,6 +55,16 @@ pub struct SyntheticEvent {
     pub cursor: Vec<u8>,
 }
 
+/// Explicit transport-gap observation. No OS collector or user activity.
+#[derive(Debug, Clone)]
+pub struct OperationalGap {
+    pub event_id: Uuid,
+    pub occurred_at_utc: String,
+    pub policy_version: i64,
+    pub range_start: String,
+    pub range_end: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PendingEvent {
     pub event_id: Uuid,
@@ -149,6 +159,8 @@ fn can_admit_event(count: i64, bytes: i64, incoming: usize) -> bool {
         && (0..MAX_EVENTS).contains(&count)
         && (0..=MAX_QUEUED_BYTES - incoming as i64).contains(&bytes)
 }
+
+type EventOwner<'a> = Option<(&'a HeartbeatCredentialPin, &'a str)>;
 
 pub struct OutboxStore {
     pool: SqlitePool,
@@ -460,12 +472,133 @@ impl OutboxStore {
         Ok(sequence)
     }
 
+    /// Explicit development-only enrollment of a pristine event history.
+    /// The existing immutable Plan A heartbeat binding is continuity, NOT
+    /// independent approval. This never migrates or contacts the server.
+    pub async fn enable_local_operational_events(
+        &self,
+        pin: &HeartbeatCredentialPin,
+        ca_sha256: &str,
+        approved: bool,
+    ) -> Result<(), StoreError> {
+        if !approved {
+            return Err(StoreError::BatchConflict);
+        }
+        let mut tx = self.pool.begin().await?;
+        verify_local_event_owner(&mut tx, pin, ca_sha256).await?;
+        let mode: (i64, i64) = sqlx::query_as(
+            "SELECT event_delivery_mode,event_delivery_halted FROM agent_state WHERE singleton=1",
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        match mode {
+            (0, 0) => {
+                let changed = sqlx::query(
+                    "UPDATE agent_state SET event_delivery_mode=1 WHERE singleton=1",
+                )
+                .execute(&mut *tx)
+                .await?
+                .rows_affected();
+                if changed != 1 {
+                    return Err(StoreError::BatchConflict);
+                }
+            }
+            (1, 0) => {}
+            _ => return Err(StoreError::BatchConflict),
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Stage only the fixed allowlisted transport-gap schema. The caller
+    /// supplies an explicit observation, never a synthetic-row conversion.
+    /// No cursor or loss count is invented when the bounded queue is full.
+    pub async fn append_operational_gap(
+        &self,
+        pin: &HeartbeatCredentialPin,
+        ca_sha256: &str,
+        event: &OperationalGap,
+    ) -> Result<i64, StoreError> {
+        if event.event_id.is_nil() || event.policy_version <= 0 {
+            return Err(StoreError::InvalidFixture);
+        }
+        let mut tx = self.pool.begin().await?;
+        verify_event_mode(&mut tx, Some((pin, ca_sha256))).await?;
+        for timestamp in [&event.occurred_at_utc, &event.range_start, &event.range_end] {
+            let valid: bool = sqlx::query_scalar(
+                "SELECT coalesce(strftime('%Y-%m-%dT%H:%M:%SZ',?)=? \
+                 AND ?>='1970-01-01T00:00:00Z' \
+                 AND ?<=strftime('%Y-%m-%dT%H:%M:%SZ','now','+1 day'),0)",
+            )
+            .bind(timestamp)
+            .bind(timestamp)
+            .bind(timestamp)
+            .bind(timestamp)
+            .fetch_one(&mut *tx)
+            .await?;
+            if !valid {
+                return Err(StoreError::InvalidFixture);
+            }
+        }
+        if event.range_start > event.range_end || event.range_end > event.occurred_at_utc {
+            return Err(StoreError::InvalidFixture);
+        }
+        let payload = serde_json::to_string(&serde_json::json!({
+            "affected_source": "agent_transport",
+            "reason": "quota_exceeded",
+            "range_start": event.range_start,
+            "range_end": event.range_end,
+        }))?;
+        let (count, bytes): (i64, i64) =
+            sqlx::query_as("SELECT COUNT(*), COALESCE(SUM(bytes),0) FROM outbox_events")
+                .fetch_one(&mut *tx)
+                .await?;
+        if !can_admit_event(count, bytes, payload.len()) {
+            return Err(StoreError::QueueFull);
+        }
+        let sequence: i64 =
+            sqlx::query_scalar("SELECT next_sequence FROM agent_state WHERE singleton=1")
+                .fetch_one(&mut *tx)
+                .await?;
+        if sequence == i64::MAX {
+            return Err(StoreError::QueueFull);
+        }
+        let digest = format!("{:x}", Sha256::digest(payload.as_bytes()));
+        let inserted = sqlx::query(
+            "INSERT INTO outbox_events \
+             (event_id,device_sequence,schema_version,source,event_type,policy_version,occurred_at_utc,payload_json,content_digest,bytes) \
+             VALUES (?, ?, 1, 'agent_transport', 'collection_gap', ?, ?, ?, ?, ?)",
+        )
+        .bind(event.event_id.to_string())
+        .bind(sequence)
+        .bind(event.policy_version)
+        .bind(&event.occurred_at_utc)
+        .bind(&payload)
+        .bind(digest)
+        .bind(payload.len() as i64)
+        .execute(&mut *tx)
+        .await;
+        if let Err(error) = inserted {
+            if matches!(&error, sqlx::Error::Database(db) if db.is_unique_violation()) {
+                return Err(StoreError::Duplicate);
+            }
+            return Err(StoreError::Database(error));
+        }
+        sqlx::query("UPDATE agent_state SET next_sequence=next_sequence+1 WHERE singleton=1")
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(sequence)
+    }
+
     pub async fn pending_batch(&self) -> Result<Vec<PendingEvent>, StoreError> {
+        let mut tx = self.pool.begin().await?;
+        verify_event_mode(&mut tx, None).await?;
         let rows = sqlx::query(
             "SELECT event_id,device_sequence,policy_version,occurred_at_utc,payload_json,content_digest \
                 FROM outbox_events ORDER BY device_sequence LIMIT 100",
         )
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *tx)
         .await?;
         let mut total = 0_usize;
         let mut result = Vec::with_capacity(rows.len());
@@ -485,6 +618,7 @@ impl OutboxStore {
                 content_digest: row.try_get("content_digest")?,
             });
         }
+        tx.commit().await?;
         Ok(result)
     }
 
@@ -492,7 +626,23 @@ impl OutboxStore {
     /// Additional local events after a timeout cannot mutate that batch.
     /// This method owns one SQLite transaction on the SQLx single connection.
     pub async fn prepare_synthetic_batch(&self) -> Result<Option<PreparedBatch>, StoreError> {
+        self.prepare_event_batch(None).await
+    }
+
+    pub(crate) async fn prepare_operational_batch(
+        &self,
+        pin: &HeartbeatCredentialPin,
+        ca_sha256: &str,
+    ) -> Result<Option<PreparedBatch>, StoreError> {
+        self.prepare_event_batch(Some((pin, ca_sha256))).await
+    }
+
+    async fn prepare_event_batch(
+        &self,
+        owner: EventOwner<'_>,
+    ) -> Result<Option<PreparedBatch>, StoreError> {
         let mut tx = self.pool.begin().await?;
+        verify_event_mode(&mut tx, owner).await?;
         let existing: Option<(String, i64, String)> = sqlx::query_as(
             "SELECT batch_id,last_sequence,content_fingerprint FROM upload_batches WHERE singleton=1",
         )
@@ -508,7 +658,7 @@ impl OutboxStore {
             .fetch_all(&mut *tx)
             .await?;
             let selected = parse_batch_rows(rows)?;
-            if !selected.is_empty() && fingerprint(&selected) == *old_fingerprint {
+            if !selected.is_empty() && event_fingerprint(&selected, owner) == *old_fingerprint {
                 let id = Uuid::parse_str(old_id).map_err(|_| StoreError::InvalidFixture)?;
                 tx.commit().await?;
                 return Ok(Some(PreparedBatch {
@@ -535,7 +685,7 @@ impl OutboxStore {
         }
         let batch_id = Uuid::now_v7();
         let end = selected.last().ok_or(StoreError::InvalidFixture)?.sequence;
-        let digest = fingerprint(&selected);
+        let digest = event_fingerprint(&selected, owner);
         sqlx::query(
             "INSERT INTO upload_batches(singleton,batch_id,last_sequence,content_fingerprint) \
              VALUES(1,?,?,?)",
@@ -559,12 +709,46 @@ impl OutboxStore {
         &self,
         prepared: &PreparedBatch,
     ) -> Result<(), StoreError> {
+        self.acknowledge_event_batch(prepared, None).await
+    }
+
+    pub(crate) async fn acknowledge_operational_batch(
+        &self,
+        prepared: &PreparedBatch,
+        pin: &HeartbeatCredentialPin,
+        ca_sha256: &str,
+    ) -> Result<(), StoreError> {
+        self.acknowledge_event_batch(prepared, Some((pin, ca_sha256)))
+            .await
+    }
+
+    /// Quarantine/identity refusal is persistent. No resume API exists.
+    pub(crate) async fn halt_operational_batch(
+        &self,
+        pin: &HeartbeatCredentialPin,
+        ca_sha256: &str,
+    ) -> Result<(), StoreError> {
+        let mut tx = self.pool.begin().await?;
+        verify_event_mode(&mut tx, Some((pin, ca_sha256))).await?;
+        sqlx::query("UPDATE agent_state SET event_delivery_halted=1 WHERE singleton=1")
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn acknowledge_event_batch(
+        &self,
+        prepared: &PreparedBatch,
+        owner: EventOwner<'_>,
+    ) -> Result<(), StoreError> {
         let cutoff = prepared
             .events
             .last()
             .ok_or(StoreError::BatchConflict)?
             .sequence;
         let mut tx = self.pool.begin().await?;
+        verify_event_mode(&mut tx, owner).await?;
         let saved: Option<(String, i64, String)> = sqlx::query_as(
             "SELECT batch_id,last_sequence,content_fingerprint FROM upload_batches WHERE singleton=1",
         )
@@ -574,7 +758,7 @@ impl OutboxStore {
             != Some((
                 prepared.batch_id.to_string(),
                 cutoff,
-                fingerprint(&prepared.events),
+                event_fingerprint(&prepared.events, owner),
             ))
         {
             return Err(StoreError::BatchConflict);
@@ -613,6 +797,7 @@ impl OutboxStore {
             return Err(StoreError::InvalidFixture);
         }
         let mut tx = self.pool.begin().await?;
+        verify_event_mode(&mut tx, None).await?;
         let cutoff: Option<i64> =
             sqlx::query_scalar("SELECT last_sequence FROM upload_batches WHERE singleton=1")
                 .fetch_optional(&mut *tx)
@@ -1967,6 +2152,62 @@ fn parse_batch_rows(rows: Vec<sqlx::sqlite::SqliteRow>) -> Result<Vec<PendingEve
     Ok(selected)
 }
 
+async fn verify_local_event_owner(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    pin: &HeartbeatCredentialPin,
+    ca_sha256: &str,
+) -> Result<(), StoreError> {
+    let (saved, checkpoint, _) = local_development_state(tx, pin.device_id, ca_sha256)
+        .await?
+        .ok_or(StoreError::BatchConflict)?;
+    if saved != *pin
+        || checkpoint.last_acknowledged_at.is_none()
+        || checkpoint.pending_request_id.is_some()
+        || checkpoint.halted.is_some()
+    {
+        return Err(StoreError::BatchConflict);
+    }
+    Ok(())
+}
+
+async fn verify_event_mode(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    owner: EventOwner<'_>,
+) -> Result<(), StoreError> {
+    let mode: (i64, i64) = sqlx::query_as(
+        "SELECT event_delivery_mode,event_delivery_halted FROM agent_state WHERE singleton=1",
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    match (mode, owner) {
+        ((0, 0), None) => Ok(()),
+        ((1, 0), Some((pin, ca))) => verify_local_event_owner(tx, pin, ca).await,
+        _ => Err(StoreError::BatchConflict),
+    }
+}
+
+fn event_fingerprint(events: &[PendingEvent], owner: EventOwner<'_>) -> String {
+    let Some((pin, ca)) = owner else {
+        // Preserve the historical synthetic batch fingerprint exactly.
+        return fingerprint(events);
+    };
+    let mut hash = Sha256::new();
+    hash.update(b"lanveriq-operational-gap-v1");
+    hash.update(pin.device_id.as_bytes());
+    hash.update(pin.credential_epoch_id.as_bytes());
+    hash.update(pin.cert_sha256_fingerprint.as_bytes());
+    hash.update(ca.as_bytes());
+    for item in events {
+        hash.update(item.sequence.to_be_bytes());
+        hash.update(item.event_id.as_bytes());
+        hash.update(item.policy_version.to_be_bytes());
+        hash.update((item.occurred_at_utc.len() as u64).to_be_bytes());
+        hash.update(item.occurred_at_utc.as_bytes());
+        hash.update(item.content_digest.as_bytes());
+    }
+    format!("{:x}", hash.finalize())
+}
+
 fn fingerprint(events: &[PendingEvent]) -> String {
     let mut hash = Sha256::new();
     for item in events {
@@ -1991,6 +2232,162 @@ fn is_patched_sqlite(version: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    async fn operational_fixture(store: &OutboxStore) -> HeartbeatCredentialPin {
+        let device = Uuid::now_v7();
+        let pin = HeartbeatCredentialPin::new(device, Uuid::now_v7(), &"a".repeat(64)).unwrap();
+        sqlx::query(
+            "INSERT INTO inventory_latest_state \
+             (singleton,device_id,snapshot_id,inventory_revision,semantic_digest) VALUES(1,?,?,1,?)",
+        )
+        .bind(device.to_string())
+        .bind(Uuid::now_v7().to_string())
+        .bind("c".repeat(64))
+        .execute(&store.pool)
+        .await
+        .unwrap();
+        let mut checkpoint = HeartbeatCheckpoint::initial(device).unwrap();
+        let request = Uuid::now_v7();
+        checkpoint.begin(true, 100, 30, request).unwrap();
+        let ca = "b".repeat(64);
+        store
+            .save_local_development_heartbeat(&pin, &ca, &checkpoint, 0)
+            .await
+            .unwrap();
+        checkpoint
+            .finish(request, 101, crate::transport::DeliveryDisposition::Accepted)
+            .unwrap();
+        store
+            .save_local_development_heartbeat(&pin, &ca, &checkpoint, 1)
+            .await
+            .unwrap();
+        pin
+    }
+
+    fn operational_gap() -> OperationalGap {
+        OperationalGap {
+            event_id: Uuid::now_v7(),
+            occurred_at_utc: "2026-10-31T00:00:02Z".into(),
+            policy_version: 1,
+            range_start: "2026-10-31T00:00:00Z".into(),
+            range_end: "2026-10-31T00:00:01Z".into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn operational_batch_is_bound_and_exact_across_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("operational.sqlite");
+        let store = OutboxStore::open(&path).await.unwrap();
+        let pin = operational_fixture(&store).await;
+        let ca = "b".repeat(64);
+        let gap = operational_gap();
+        assert!(
+            store
+                .append_operational_gap(&pin, &ca, &gap)
+                .await
+                .is_err()
+        );
+        assert!(
+            store
+                .enable_local_operational_events(&pin, &ca, false)
+                .await
+                .is_err()
+        );
+        store
+            .enable_local_operational_events(&pin, &ca, true)
+            .await
+            .unwrap();
+        assert_eq!(
+            store.append_operational_gap(&pin, &ca, &gap).await.unwrap(),
+            1
+        );
+        let first = store
+            .prepare_operational_batch(&pin, &ca)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(store.prepare_synthetic_batch().await.is_err());
+        assert!(store.acknowledge(&[1]).await.is_err());
+        assert!(store.acknowledge_prepared(&first).await.is_err());
+        let mut wrong = pin.clone();
+        wrong.cert_sha256_fingerprint = "d".repeat(64);
+        assert!(store.prepare_operational_batch(&wrong, &ca).await.is_err());
+        store
+            .append_operational_gap(&pin, &ca, &operational_gap())
+            .await
+            .unwrap();
+        store.close().await;
+        let reopened = OutboxStore::open(&path).await.unwrap();
+        let retry = reopened
+            .prepare_operational_batch(&pin, &ca)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(first.batch_id, retry.batch_id);
+        assert_eq!(first.events, retry.events);
+        let mut changed = retry.clone();
+        changed.events[0].policy_version = 2;
+        assert!(
+            reopened
+                .acknowledge_operational_batch(&changed, &pin, &ca)
+                .await
+                .is_err()
+        );
+        reopened
+            .acknowledge_operational_batch(&retry, &pin, &ca)
+            .await
+            .unwrap();
+        let next = reopened
+            .prepare_operational_batch(&pin, &ca)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_ne!(first.batch_id, next.batch_id);
+        assert_eq!(next.events[0].sequence, 2);
+        reopened.halt_operational_batch(&pin, &ca).await.unwrap();
+        reopened.close().await;
+        let halted = OutboxStore::open(&path).await.unwrap();
+        assert!(halted.prepare_operational_batch(&pin, &ca).await.is_err());
+        assert!(
+            halted
+                .enable_local_operational_events(&pin, &ca, true)
+                .await
+                .is_err()
+        );
+        assert_eq!(halted.synthetic_queue_status().await.unwrap().event_count, 1);
+    }
+
+    #[tokio::test]
+    async fn old_synthetic_history_cannot_be_rebound_or_relabelled() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = OutboxStore::open(&dir.path().join("old.sqlite"))
+            .await
+            .unwrap();
+        let pin = operational_fixture(&store).await;
+        let event = SyntheticEvent {
+            event_id: Uuid::now_v7(),
+            occurred_at_utc: "2026-10-31T00:00:00Z".into(),
+            policy_version: 1,
+            payload: serde_json::json!({"synthetic": true}),
+            cursor: vec![1],
+        };
+        store.append_synthetic(&event).await.unwrap();
+        assert!(
+            sqlx::query("UPDATE outbox_events SET source='agent_transport',event_type='collection_gap'")
+                .execute(&store.pool)
+                .await
+                .is_err()
+        );
+        store.acknowledge(&[1]).await.unwrap();
+        assert!(
+            store
+                .enable_local_operational_events(&pin, &"b".repeat(64), true)
+                .await
+                .is_err()
+        );
+        assert_eq!(store.next_sequence().await.unwrap(), 2);
+    }
+
     #[tokio::test]
     async fn exact_network_ack_cannot_delete_changed_or_replaced_batch() {
         let dir = tempfile::tempdir().unwrap();

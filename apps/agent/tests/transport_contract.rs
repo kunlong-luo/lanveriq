@@ -66,6 +66,12 @@ fn incomplete_or_wrong_schema_200_is_not_a_commit_signal() {
             Err(TransportError::InvalidAcknowledgement)
         ));
     }
+    let mut extra: serde_json::Value = serde_json::from_slice(&ack_json(&[1])).unwrap();
+    extra["extra"] = json!(true);
+    assert!(matches!(
+        classify_batch_response(200, &serde_json::to_vec(&extra).unwrap(), &[1], None),
+        Err(TransportError::InvalidAcknowledgement)
+    ));
     assert!(matches!(
         classify_batch_response(200, &vec![b'x'; 4097], &[1], None),
         Err(TransportError::OversizedResponse)

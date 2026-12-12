@@ -691,6 +691,7 @@ fn is_utc_instant_shape(value: &str) -> bool {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct EventAck {
     schema_version: u32,
     accepted_sequences: Vec<i64>,
@@ -774,7 +775,20 @@ impl EventBatch {
         batch_id: Uuid,
         pending: &[PendingEvent],
     ) -> Result<Self, TransportError> {
-        if pending.is_empty() || pending.len() > MAX_BATCH_EVENTS {
+        Self::from_pending_kind(device_id, batch_id, pending, false)
+    }
+
+    fn from_pending_kind(
+        device_id: Uuid,
+        batch_id: Uuid,
+        pending: &[PendingEvent],
+        operational: bool,
+    ) -> Result<Self, TransportError> {
+        if device_id.is_nil()
+            || batch_id.is_nil()
+            || pending.is_empty()
+            || pending.len() > MAX_BATCH_EVENTS
+        {
             return Err(TransportError::InvalidEvent);
         }
         let mut seen = HashSet::with_capacity(pending.len());
@@ -800,12 +814,37 @@ impl EventBatch {
             {
                 return Err(TransportError::InvalidEvent);
             }
+            if event.event_id.is_nil() {
+                return Err(TransportError::InvalidEvent);
+            }
+            if operational
+                && (payload.as_object().is_none_or(|object| object.len() != 4)
+                    || payload["affected_source"] != "agent_transport"
+                    || payload["reason"] != "quota_exceeded"
+                    || !payload["range_start"]
+                        .as_str()
+                        .is_some_and(is_utc_instant_shape)
+                    || !payload["range_end"]
+                        .as_str()
+                        .is_some_and(is_utc_instant_shape)
+                    || payload["range_start"].as_str() > payload["range_end"].as_str())
+            {
+                return Err(TransportError::InvalidEvent);
+            }
             events.push(EventWire {
                 event_id: event.event_id,
                 device_sequence: event.sequence,
                 schema_version: 1,
-                source: "synthetic_test",
-                event_type: "protocol_fixture",
+                source: if operational {
+                    "agent_transport"
+                } else {
+                    "synthetic_test"
+                },
+                event_type: if operational {
+                    "collection_gap"
+                } else {
+                    "protocol_fixture"
+                },
                 policy_version: event.policy_version,
                 occurred_at: event.occurred_at_utc.clone(),
                 payload,
@@ -857,8 +896,7 @@ pub fn classify_batch_response(
     let ack: EventAck =
         serde_json::from_slice(response).map_err(|_| TransportError::InvalidAcknowledgement)?;
     if ack.schema_version != 1
-        || ack.server_time.len() < 20
-        || !ack.server_time.ends_with('Z')
+        || !is_utc_instant_shape(&ack.server_time)
         || ack.request_id.is_nil()
         || ack.accepted_sequences.len() != expected.len()
         || ack
@@ -1531,6 +1569,63 @@ impl AgentTlsTransport {
         }
         Ok(disposition)
     }
+}
+
+/// One expressly approved development-only attempt, never installed runtime.
+/// Exact local pin and CA must match the previously committed identity. Only
+/// the fixed loopback client is used; no automatic retry, rebind or unpause.
+#[cfg(target_os = "linux")]
+pub async fn send_local_operational_batch(
+    store: &OutboxStore,
+    pin: &crate::heartbeat_credential_pin::HeartbeatCredentialPin,
+    ca_pem: &[u8],
+    identity_pem: &[u8],
+    approved: bool,
+) -> Result<Option<DeliveryDisposition>, TransportError> {
+    if !approved {
+        return Err(TransportError::InvalidEvent);
+    }
+    let client = AgentTlsTransport::local_activation(
+        ca_pem,
+        identity_pem,
+        &pin.cert_sha256_fingerprint,
+    )?;
+    let ca = CertificateDer::pem_slice_iter(ca_pem)
+        .next()
+        .ok_or(TransportError::InvalidTlsMaterial)?
+        .map_err(|_| TransportError::InvalidTlsMaterial)?;
+    let ca_sha256 = format!("{:x}", sha2::Sha256::digest(ca.as_ref()));
+    let Some(prepared) = store.prepare_operational_batch(pin, &ca_sha256).await? else {
+        return Ok(None);
+    };
+    let batch =
+        EventBatch::from_pending_kind(pin.device_id, prepared.batch_id, &prepared.events, true)?;
+    let path = format!("/api/v1/devices/{}/event-batches", pin.device_id);
+    let (status, response, retry_after) = client.post_json(&path, &batch).await?;
+    let disposition = match classify_batch_response(
+        status,
+        &response,
+        &batch.sequences(),
+        retry_after.as_deref(),
+    ) {
+        Ok(disposition) => disposition,
+        Err(error) => {
+            store.halt_operational_batch(pin, &ca_sha256).await?;
+            return Err(error);
+        }
+    };
+    match disposition {
+        DeliveryDisposition::Accepted => {
+            store
+                .acknowledge_operational_batch(&prepared, pin, &ca_sha256)
+                .await?;
+        }
+        DeliveryDisposition::PauseIdentity | DeliveryDisposition::Quarantine => {
+            store.halt_operational_batch(pin, &ca_sha256).await?;
+        }
+        DeliveryDisposition::Retry { .. } => {}
+    }
+    Ok(Some(disposition))
 }
 
 #[cfg(test)]
