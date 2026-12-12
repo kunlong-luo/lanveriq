@@ -49,7 +49,11 @@ enum AgentCommand {
         #[arg(long)]
         desktop_session: bool,
         /// Separately approve minimal CPU/RAM/uptime/root capacity for this foreground session.
-        #[arg(long, requires = "approve_local_session", conflicts_with = "desktop_session")]
+        #[arg(
+            long,
+            requires = "approve_local_session",
+            conflicts_with = "desktop_session"
+        )]
         approve_host_metrics: bool,
     },
     /// Inspect the standard user-owned enrollment store, offline and read-only.

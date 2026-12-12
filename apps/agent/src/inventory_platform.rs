@@ -291,7 +291,10 @@ impl LinuxHostMetricSampler {
                 uptime_seconds: (uptime > 0 && uptime <= i64::MAX as u64).then_some(uptime),
                 system_volume_free_bytes: volume,
             };
-            if cpu.is_some() || memory.is_some() || sample.uptime_seconds.is_some() || volume.is_some()
+            if cpu.is_some()
+                || memory.is_some()
+                || sample.uptime_seconds.is_some()
+                || volume.is_some()
             {
                 Some(sample)
             } else {

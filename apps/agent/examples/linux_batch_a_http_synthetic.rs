@@ -25,8 +25,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     use lanveriq_agent::transport::{
         ActivationRequest, AgentTlsTransport, CredentialEpochDisposition, DeliveryDisposition,
         Heartbeat, HeartbeatLookupDisposition, HostMetricSample, LocalConnectionOutcome,
-        LocalHeartbeatApproval,
-        TransportError, probe_local_connection, run_local_development_heartbeat_session,
+        LocalHeartbeatApproval, TransportError, probe_local_connection,
+        run_local_development_heartbeat_session,
         run_local_development_heartbeat_session_with_metrics, run_local_reviewed_heartbeat_session,
         send_local_operational_batch,
     };
@@ -878,7 +878,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             assert_eq!(no_approval.end, HeartbeatSessionEnd::Disabled);
             let metric_mode = env::var("LANVERIQ_SYNTHETIC_PF08_METRICS").as_deref() == Ok("1");
             if metric_mode
-                && (!pf03_assets || env::var("RUNNER_ENVIRONMENT").as_deref() != Ok("github-hosted"))
+                && (!pf03_assets
+                    || env::var("RUNNER_ENVIRONMENT").as_deref() != Ok("github-hosted"))
             {
                 return Err("PF-08 fixed metric fixture requires hosted full chain".into());
             }

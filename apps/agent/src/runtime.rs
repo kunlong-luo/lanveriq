@@ -263,11 +263,9 @@ mod local_heartbeat {
             &identity,
             profile.device_id,
             profile.policy_version,
-            (
-                stop,
-                observed,
-                |sent_at: &str| sampler.poll(approved_metrics, std::time::Instant::now(), sent_at),
-            ),
+            (stop, observed, |sent_at: &str| {
+                sampler.poll(approved_metrics, std::time::Instant::now(), sent_at)
+            }),
         )
         .await;
         store.close().await;
