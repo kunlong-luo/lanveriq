@@ -101,12 +101,11 @@ PF-01 分阶段完整历史与失败、审批见[固定原文](https://github.co
 
 ### 当前交接（覆盖更新，不累积日志）
 
-**2026-12-11 PF-08 启动（IN PROGRESS，维护者本次授权）：** PF-07 限定 DONE，历史结项与所有人4/4原报告见[固定前版](https://github.com/kunlong-luo/lanveriq/blob/a4a369ee3a0b252bdd4799fff75a57cd5bdfc626/docs/planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。实际 main 启动 a4a369ee，最终功能 38e8b767 的 push 9/9 SUCCESS；8910b7a7 4/4 SUCCESS；compare 显示功能后至 a4a369ee 三提交仅四份文档，无产品/锁/配置变化。a4a369ee docs #48906992903 与 Next #48906992907 同因 scorecard 5528B 超 5500B FAIL；保留失败。修复 [8bf6c239](https://github.com/kunlong-luo/lanveriq/commit/8bf6c239ba9e5c5a283bdffb327e4668db2833cf) 4784B，评分表不变，已返回 docs #48907660501、RD2 #48907660572 SUCCESS；未返回该SHA Next run，不称重跑通过。
+**2026-12-11 PF-08 检查点二（IN PROGRESS）：** 启动基线、PF07限定结项/所有人4/4及原文档FAIL→修复见[固定前版](https://github.com/kunlong-luo/lanveriq/blob/e78e53fa84a5e10dfdd922e6e7fa70189ec5c8d8/docs/planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。e78e53fa push 4/4 SUCCESS（docs #48907989975、Next #48907989908、RD2 #48907989848、preview #48907989865）；功能38e8b767 9/9、Batch A #48791270307 3/3继续复用，至少163 PG18测试、真实四端隔离业务与历史本机所有人证据不重复跑。
 
-- **冻结范围：** 复用 PF01～07 成熟组件和同范围证据，Loop A 四端隔离联合、13项 v0.1 FR 逐项追溯、异常/清理及 G01～10 差距复核；仅修复实际阻塞或有测量的相关热点。不实施 Loop B/C、真实采集、安装、信任/权限变更、重新签发或注册。
-- **检查点1（证据复核）：** 直接核实 [Batch A #48791270307](https://github.com/kunlong-luo/lanveriq/actions/runs/48791270307) 三 jobs SUCCESS；150012885332 实际 JUnit gate 12类、至少163 PASS、无失败/错误/跳过；150012884786 实际 Rust/SQLite→双mTLS→Spring/PG18→Chromium 同设备、原生 GPUI 两次显式同意/停止/离页、三态自然老化、精确 ACK/断网/冲突、WSS重连/撤权1008/清空及登出401；150025716020 第二 disposable runner PG18.7 完整内容恢复、无宿主端口，同GitHub管理域，非独立DR。原本机4/4只复用所有人报告，未独立检查工作树。FR 初审见[功能闭环](../product/functional-closure.md#pf-08-loop-a-fr-证据复核2026-12-11)；FR06实际批次传输、FR18轻量样本、FR19可选替换链等剩余精确范围待核，不把库存 ACK 冒充事件批次。
-- **检查点2（待完成）：** 审查现有产品源码/测试与上述部分FR的确切L1/L2证据、联合脚本异常及清理断言，只有实际缺口补定向验证；无本机信任操作。不新增性能分；80/100、5.5/10 沿用上次已验基线，GPUI RSS221.96MB、物理GPU/冷启动/交互、证书过期/真实在线及 PF06三项授权缺口保留。
-- **检查点3（退出）：** 复核最终同源 CI、逐项 FR/清理、八维及全部 Gate；完整限定开发条件满足后才 DONE，必要证据失败则明确 BLOCKED。当前未结项；新文档CI尚未验证，不把其当产品验收。无本机操作要求。G-05 FROZEN/A-03 BLOCKED、G01～10 OPEN；默认自动恢复、生产、正式发行 OFF。
+- **冻结范围与FR定位：** 逐项[功能闭环](../product/functional-closure.md#pf-08-loop-a-fr-证据复核2026-12-11)。Agent 5497a3a0→e78e53fa 仅Agent README、实际#48555253910/job149182747807 outbox 8/8、transport 9/9、schedule 7/7。FR06 Rust合成发送库与PG18内部事务分层PASS，但无事件批次HTTP controller/正式Agent接线；FR18独立心跳及库存已验，完整轻量主机指标与服务端样本未实现；FR19 UUIDv7实际PASS，可选替换FK已存在，授权产品入口及防循环未核实。不得把库存ACK当事件ACK、把设计当实采。禁止真实采集/信任变更及Loop B/C，不自动扩大管理权限。
+- **定向安全收尾候选 [9a137abb](https://github.com/kunlong-luo/lanveriq/commit/9a137abbf5a70f5f01d4434ebc9f9c423e5a1620)：** 源runner原普通cleanup吞掉Docker删除失败；接收runner同样未验证容器/匿名卷清理。复用PF01精确ID/不存在性/有界进程停止，源DB与恢复DB卷身份、专属网络、临时目录检查；接收runner精确容器及卷检查，清理失败使退出非零，保留原失败。现有test_pg_backup_evidence增10个模拟场景，Batch A原工作流运行；不修改产品/锁/配置/权限。候选当前3/8 SUCCESS（docs #48908841583、unified #48908841577、RD2 #48908841505）；Batch A #48908841498、PF01 TLS #48908841509、browser #48908841564、owner HTTPS #48908841497、Server #48908841532 在途。新增负测/实际清理待CI，未完成Next完整退出/全异常清理证据。
+- **下一具体动作：** 核对候选实际CI/清理日志，失败定点修复；然后优先在现有合成协议/事务内处理FR06产品接线差距，不启用真实事件采集或生产路由；FR18按现有PRD及授权范围核查可测轻量健康字段，FR19可选关联保留授权缺口，不将其视为强制无条件开放。必须完成逐项FR与清理或明确BLOCKED，不提前DONE。无新测量，80/100、5.5/10不变；GPUI RSS221.96MB及物理GPU/冷启动/交互、独立L3/真实在线与PF06三项缺口保留。G05 FROZEN/A03 BLOCKED、G01～10 OPEN；自动恢复/生产/正式发行OFF。无本机操作要求。
 
 ### PF-07 历史实施与退出检查点（已结项，非当前指令）
 

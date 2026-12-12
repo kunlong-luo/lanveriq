@@ -38,7 +38,7 @@
 
 **PF-07 限定 DONE（2026-12-11，方案B）：** 38e8b767 9/9、[Batch A #48791270307](https://github.com/kunlong-luo/lanveriq/actions/runs/48791270307) 3/3、所有人四项4/4；本机HEAD 8910b7a7仅文档后续，未独立检查工作树。既有三入口及配置/性能成果见[固定前版](https://github.com/kunlong-luo/lanveriq/blob/a4a369ee3a0b252bdd4799fff75a57cd5bdfc626/docs/CURRENT_STATUS.md)；GPUI RSS221.96MB、真实在线/独立L3及PF06三项授权缺口保留。PF-07写入停止。
 
-**PF-08 IN PROGRESS（2026-12-11）：** 维护者已授权；同源四端Batch A 3/3及至少163 PG18测试实证复用。启动 a4a369ee 两项文档检查FAIL，8bf6c239修正scorecard大小，docs/RD2 SUCCESS。逐项FR初审与剩余退出项见[ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)及[功能闭环](product/functional-closure.md)；未结项、无本机操作要求。
+**PF-08 IN PROGRESS（2026-12-11）：** e78e53fa 4/4 SUCCESS；同源四端Batch A 3/3及至少163 PG18测试复用。FR06事件批次HTTP/正式入口、FR18完整轻量指标缺口已定位；FR19可选替换关联未核实授权入口。9a137abb隔离清理修复候选，Batch A #48908841498 PENDING；[ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)及[FR证据](product/functional-closure.md)。未结项、无本机操作要求。
 
 **工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 80/100（性能 5.5/10），复评79.5→80（渲染+0.5）；V1 71/100、V2.0 70/100 固定留档。PF 7/8（PF-01～07 限定 DONE），PF-08 IN PROGRESS；目标85/100、性能6/10仍未达。Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
 

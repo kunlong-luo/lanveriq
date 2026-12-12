@@ -1,6 +1,6 @@
 ## PF-08 Loop A FR 证据复核（2026-12-11）
 
-**初审，非结项：** PRD [requirements](requirements.md) 的 v0.1 13项（FR01～06/14/16～20/22），功能 SHA 38e8b767，实际 [Batch A #48791270307](https://github.com/kunlong-luo/lanveriq/actions/runs/48791270307) 三 jobs SUCCESS；PG18 job150012885332 的强制JUnit gate 至少163 PASS，Rust/GPUI/Chromium job150012884786，跨runner恢复 job150025716020。其后仅文档；复用不重复计分。以下按开发范围与仍欠证据分层，不替代真实许可。
+**源码与历史CI复核，非结项：** PRD [requirements](requirements.md) 的 v0.1 13项（FR01～06/14/16～20/22），功能 SHA 38e8b767，实际 [Batch A #48791270307](https://github.com/kunlong-luo/lanveriq/actions/runs/48791270307) 三 jobs SUCCESS；PG18 job150012885332 的强制JUnit gate 至少163 PASS，Rust/GPUI/Chromium job150012884786，跨runner恢复 job150025716020。至 e78e53fa 仅文档；后续 9a137abb 仅验收工具/测试/CI，产品源码不变。复用不重复计分。以下按开发范围与仍欠证据分层，不替代真实许可。
 
 | FR | 已核证的开发证据 | 剩余证据/范围 |
 | --- | --- | --- |
@@ -9,16 +9,16 @@
 | 03 认证心跳/健康 | 同源Rust TLS1.3、精确ACK、GPUI显式运行/停/离页 | 独立宿主、真实在线未验 |
 | 04 在线/延迟/离线 | 同设备server time自然跨阈值，scoped REST及DOM | 非生产设备 |
 | 05 SQLite有界队列/断网重送 | 实际Caddy outage/SQLite revision retained/恢复ACK、GPUI队列压力/不写入 | 默认自动恢复OFF、真实LAN故障未验 |
-| 06 幂等事件批次/ACK | PG18 EventIngestionIT 20项最低门槛，冲突/回滚/证书越权/撤销负例强制通过 | Rust事件批次HTTP/精确ACK的确切产品L1/L2范围待核；库存ACK不等于事件批次 |
+| 06 幂等事件批次/ACK | PG18 EventIngestionIT 20项最低门槛；Rust outbox 8/8、传输契约9/9（#48555253910/job149182747807）；精确全批ACK、重启、冲突/回滚/证书拒绝分层PASS | `send_next_synthetic_batch` 仅库入口；`DeviceEventIngestionService` 内部事务未挂接事件批次HTTP controller，正式Agent入口也未接通；真实批次mTLS全链NOT_RUN，不以库存ACK代替 |
 | 14 缺口/不支持 | PF04 同源pressure receipt→JSON→DOM；PF03受限来源证据 | 真实采集与v0.3录制缺口不验 |
 | 16 WSS/REST重同步 | 实际订阅/重连、REST、跨组拒绝、撤权1008/清空、logout | 非生产规模 |
 | 17 资产CPU/RAM/磁盘/OS/NIC/IP/MAC | 实际Linux OS/CPU/RAM；合成child rows、授权审计及事务回滚 | 磁盘/NIC真实主机采集未验，不宣称全字段实采 |
-| 18 库存快照/轻量健康分离 | 心跳、库存各自实际请求与持久修订 | 轻量样本完整字段/非每心跳全量的确切回归待核 |
-| 19 UUIDv7/可选替换关联 | PG18 JUnit native UUIDv7 强制用例；同UUID跨端呈现 | 可选审计替换关联确切实现/验收待核 |
+| 18 库存快照/轻量健康分离 | 独立心跳DTO/请求及库存快照修订；Agent调度SQLite 7/7、修订独立负例PASS | 完整CPU使用率/动态内存/uptime/动态卷空间轻量采样及服务端指标存储尚属设计；库存调度未接入生命周期，默认OFF |
+| 19 UUIDv7/可选替换关联 | V1 `devices.id DEFAULT uuidv7()`；PG18 native UUIDv7强制用例、服务端分配、同UUID跨端呈现 | 可选 `replaces_device_id` FK/禁止自替换存在；未核实审计授权产品入口及防循环验收，不视为已交付，不擅开管理写权限 |
 | 20 Monitoring Center | 同源scope、queue/gap、三态、WSS/REST及实际分页 | 独立物理设备及生产负载未验 |
 | 22 基础登录/RBAC/WSS | Cookie/CSRF、session fixation、跨组404/匿名拒绝、撤权、logout401 | PF06新组/成员加入/跨组迁移授权缺口；真实MFA未验 |
 
-隔离日志已见GPUI退出、会话撤销、精确fixture grant cleanup、跨runner恢复无宿主端口；联合异常路径与整体清理断言仍待针对性审查，不将runner自动清理等同产品清理。真实本机操作不重复；已有PF07四项所有人报告非独立L3。所有G门禁OPEN、G05 FROZEN，生产/自动恢复/发行OFF。当前交接见[ACTIVE PLAN](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。
+隔离日志已见GPUI退出、会话撤销、精确fixture grant cleanup、跨runner恢复无宿主端口。9a137abb 定向收尾候选复用PF01精确资源检查，使源runner/接收runner容器、匿名卷、网络、进程及私有工作区清理失败可阻断成功；现有测试增10个模拟场景，Batch A #48908841498 PENDING（不称实测PASS）。未验证Next子进程完整退出/异常路径实际清理，不将runner自动清理等同产品清理。真实本机操作不重复；已有PF07四项所有人报告非独立L3。所有G门禁OPEN、G05 FROZEN，生产/自动恢复/发行OFF。当前交接见[ACTIVE PLAN](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。
 
 **2026-12-01 当前计划覆盖旧状态叙述：** [CURRENT_STATUS](../CURRENT_STATUS.md) 是唯一现行功能事实，[ACTIVE PLAN PF-01～08](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 是唯一当前任务顺序。MVP-01～16 已限定结项；隔离 Linux 业务 L2 已通过，完整连续宿主流程与独立 L3 未验。G-05 专项 FROZEN、发行 Gate OPEN。先完成 v0.1 Loop A 隔离产品闭环；Loop B/C 及真实采集、远控、录制仍另行授权。下方旧状态矩阵仅历史，不作现状判断。
 
