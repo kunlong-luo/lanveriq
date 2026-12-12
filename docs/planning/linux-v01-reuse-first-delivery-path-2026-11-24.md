@@ -56,7 +56,7 @@ PF-01 分阶段完整历史与失败、审批见[固定原文](https://github.co
 | PF-04 | 队列、断网、恢复及明确数据缺口 | PF-02/03 | 复用 durable outbox、严格 ACK、已有 WAL/断网 L2；隔离有界队列、重复/迟到/冲突、背压与明确 gap 展示；禁止开启产品默认自动恢复 | DONE（限定开发，2026-12-07；1a16f8ee 14/14，Batch A 3/3、GPUI 4/4） |
 | PF-05 | Monitoring Center 和设备详情完整业务体验 | PF-02～04 | 复用 MonitoringOverview/Directory service、Web 设计系统；真实隔离 REST/WSS 授权、断开重连 REST 重同步、在线/过期/离线、队列和覆盖；跨组订阅/详情拒绝；不伪造推送或监控数据 | DONE（2026-12-07 限定开发；c495b69f 5/5、Batch A #47976163007 3/3，真实多页/同数量撤权/HTTP 360+60 PASS；独立 L3/生产 NOT RUN） |
 | PF-06 | 管理员日常设备管理、组/权限、撤销、诊断与审计 | PF-01/05 | 复用 AdminScope、DeviceRevocationService、session/audit；核对现有 UI/API 缺口，隔离有权操作、越权/CSRF/Origin/撤销后接入拒绝及事务审计；不赋生产 MFA/管理员权限 | DONE（2026-12-08 方案B限定开发；2023f0ef 8/8、Batch A 3/3；管理L2/退组/契约PASS；新增授权三项未实现） |
-| PF-07 | 本机统一操作与故障可见性 | PF-01～06 | 复用 IDEA/Web/GPUI 三入口，提供首次连接→状态→管理→诊断的完整引导；取消/失败可恢复且不覆盖数据；同源合成链与必要的一次性获批本机观察，安装器禁用状态诚实展示 | IN PROGRESS（2026-12-08，方案B获批，待一次性本机观察及最终复评） |
+| PF-07 | 本机统一操作与故障可见性 | PF-01～06 | 复用 IDEA/Web/GPUI 三入口，提供首次连接→状态→管理→诊断的完整引导；取消/失败可恢复且不覆盖数据；同源合成链与必要的一次性获批本机观察，安装器禁用状态诚实展示 | DONE（2026-12-11 方案B限定开发；38e8b767 9/9、Batch A #48791270307 3/3、本机4/4；性能及独立验收缺口保留） |
 | PF-08 | v0.1 Loop A 联合开发验收与差距复核 | PF-01～07 | 隔离真实 Rust/SQLite→Caddy mTLS→Spring/PG18→Chromium 联合流程、负测、清理及逐项 FR 证据；更新评分和 G-01～10 差距；没有独立许可不转正式发行 | TODO |
 
 ### 2026-12-05 维护者批准：集中产品交付与范围冻结（现行执行规则）
@@ -69,7 +69,7 @@ PF-01 分阶段完整历史与失败、审批见[固定原文](https://github.co
 
 **执行与证据纪律：** 一个检查点以实际产品模块的成组可审查提交和必要安全负测为目标，而不是每个小发现都重新规划、重新验收。测试复用以代码/依赖/配置/信任/范围未变为前提，任何相关变化都补测，必需失败必须修复；昂贵联合验收集中于里程碑，不禁用既有必需自动测试。每个有意义的功能交付及结项更新现有权威文档，事实变化及时同步；当前交接覆盖更新、用固定 SHA/CI 链接追溯历史，保留所有失败、审批与未运行项。不新增重复日志文档、任务账本、工具工程或路径；文档提交和原型通过不增加工程评分。
 
-**安全硬边界不变：** PF-01～06 限定开发 DONE，PF-07 IN PROGRESS、PF-08 TODO，G-05 FROZEN，生产/正式发行 OFF。保护本机唯一已迁移 V35 PostgreSQL、既有 Redis、设备身份及 PKI；不得重复迁移，任何新增迁移执行、实际权限授予、真实 CA 签发、设备注册、信任变更及写入验收仍须原独立批准。不得要求通过降低安全约束换取阶段 DONE。
+**安全硬边界不变：** PF-01～07 限定开发 DONE，PF-08 TODO，G-05 FROZEN，生产/正式发行 OFF。保护本机唯一已迁移 V35 PostgreSQL、既有 Redis、设备身份及 PKI；不得重复迁移，任何新增迁移执行、实际权限授予、真实 CA 签发、设备注册、信任变更及写入验收仍须原独立批准。不得要求通过降低安全约束换取阶段 DONE。
 
 ### 单任务协议与范围
 
@@ -101,6 +101,14 @@ PF-01 分阶段完整历史与失败、审批见[固定原文](https://github.co
 
 ### 当前交接（覆盖更新，不累积日志）
 
+**2026-12-11 PF-07 正式限定开发 DONE（原方案B）：** 最终功能 [38e8b767](https://github.com/kunlong-luo/lanveriq/commit/38e8b7675778729ad98341dc6efe127bbe1db5a3) 9/9 push SUCCESS；[Batch A #48791270307](https://github.com/kunlong-luo/lanveriq/actions/runs/48791270307) 三 jobs SUCCESS（PG18 150012885332、真实 Rust/双mTLS/Chromium 150012884786、第二同管理域PG18.7恢复150025716020）。Server #48791270111、PG18 #48791270077、PF01 TLS #48791270201、browser #48791270224、Next #48791270136、docs #48791270114、RD2 #48791270071、preview #48791270042 均 SUCCESS。前置 owner HTTPS #48790892593 SUCCESS；保留1a8f8553定位失败及后续修正历史。后续 cb338b6c 与 8910b7a7 仅文档，分别4/4 SUCCESS；维护者回报本机 HEAD 为 8910b7a73bb9cd336f1436d87182a8907b591bc4，与已验功能的提交版本一致；不独立检查本机未提交修改/二进制。此前明确回报四项本机观察及安全收尾4/4 PASS，按所有人证据记录，非独立L3。不再重复观察或测试旧任务。
+
+- **交付及复评：** 三入口导航/取消/清理、Web独立启动/登录、现有五份Server配置治理、定向源码与有界性能优化完成。V2.1 80→80，性能5.5→5.5；阶段目标85/6未达，保留GPUI RSS221.96MB/100MB目标、物理GPU、真实冷启动及交互就绪缺口。已有评分证据不重复计分。
+- **保留边界：** Agent Edge/设备叶过期、实际Agent在线及独立L3 NOT_RUN；不需要为PF07重新签发、注册、安装或联网。PF06新增组/成员/跨组迁移授权缺口保持。G-05 FROZEN、A-03 BLOCKED、G-01～10 OPEN；默认自动恢复、生产及正式发行 OFF。没有新权限或发行批准。
+- **交接：** PF-01～07 限定 DONE（7/8），PF-08 TODO。唯一PF07写入会话在本次结项文档提交后停止；无本会话未提交产品候选、无本机操作请求。结项文档CI按现有路径触发，不能代替已验功能CI。下一会话须另获维护者授权，按最新main/AGENTS/CURRENT_STATUS及本账本实施PF-08 Loop A联合开发验收、逐项FR证据和差距复核；复用已验L1/L2，针对实际缺口集中验收，不重开PF01～07或G05，不自动发行。
+
+### PF-07 历史实施与退出检查点（已结项，非当前指令）
+
 **2026-12-08 PF-07 启动检查点（IN PROGRESS，候选不等于通过）：** 基线 `c5f55f10`，最终功能 `2023f0ef` 8/8、Batch A #48018731715 三 jobs SUCCESS；基线后两提交仅文档，基线 push 4/4 SUCCESS。不重验 PF-01～06。范围冻结为三入口首次连接→状态→设备管理→诊断、显式取消与安全恢复、诚实安装禁用；三项 PF-06 授权缺口保留。首个源码候选复用 GPUI 页导航，概览添加四个现有页面快捷入口，侧栏与快捷入口共享原有清理/取消逻辑；增加模型与只读边界回归断言。候选功能 [8192fb42](https://github.com/kunlong-luo/lanveriq/commit/8192fb42ea5e9bf005697d74069fec6f3de0c55f)：只读边界 #48032073062、离线 GUI 证据/发行拒绝 #48032072752 等已 SUCCESS；文档 #48032072834 job 147359351957、Next #48032072768 job 147359352090 同因 CURRENT_STATUS 超 8000 bytes FAIL，保留原失败，本次仅压缩状态页与同步账本/评分状态，不放宽门禁；最终 8192fb42 13/15 SUCCESS（仅上述两项文档失败）；原生 #48032072900 4/4、Batch A #48032072703 3/3、PF01 #48032072945 SUCCESS；修复 b88952b2 4/4（docs #48032361988、Next #48032362022、RD2 #48032362000、preview #48032361974）。原生 job147359351842：59 PASS/4 ignored、另5 PASS及两个独立1 PASS；七页键盘、主题、窄窗、合成配对/取消PASS，新增快捷入口自身的定向原生操作仍待验。完整 PF07 未完成，不加分。后续候选复用既有性能工具，加入配置页三次内存快照、VmHWM、RSS 分类、离线草稿交互像素代理；修正注册/前台心跳页描述，保留权限和独立批准。性能候选 f47dbba2 最终13/13，原生 #48052869506 4/4、Batch A #48052869635 3/3；配置 RSS中位221.86MB、PSS192311KiB、file133716KiB（最大类），详见性能策略，未达目标。Web e2f37a45 最终11/11，Next #48053926934 21测试文件 PASS，owner HTTPS #48053927012 native/archive jobs147434406717/147434407307 实际挂起请求取消→锁定/清空 PASS，Batch A #48053926985 3/3；统一会话文案和既有入口引导已合 main。新候选将概览快捷入口前移、同页重复导航不通知重渲染，原生键盘快捷入口与侧栏目标页标题匹配测试；复用性能工具增加固定分类 RSS/PSS（不输出路径/地址）。候选 [8c9a17f2](https://github.com/kunlong-luo/lanveriq/commit/8c9a17f28b28439d59668b21a88facdf874e022c) 最终14/14 push SUCCESS，docs #48196499078、Next #48196499096、只读 #48196499064、APT #48196499201、Polkit #48196499106 PASS；原生 #48196498958 4/4，candidate job147937584764 定向快捷入口标题 RGB delta=0.0 PASS，七页及取消/超时/迟到响应/Wayland PASS；V3 artifact16234822903，Release 配置 RSS221.96MB、图形库94.79MB（42.7%），详见性能策略。Batch A #48196499173 3/3，实际 Rust/Chromium job147937585930、PG18 job147937586893、第二 runner 恢复 job147945782248 SUCCESS；文档 bfa3cf7d 4/4 SUCCESS。实际内存未达100MB，无安全可控且证据支持的配置/依赖优化已识别；不将软件渲染归因当作实机 GPU 结果，不虚报收益。维护者随后批准方案B限定退出与一次性本机只读观察；观察结果仍 NOT_RUN，见下方批准记录。8192fb42 实际 Release RSS 中位213.52 MB、首像素478.878ms，未达内存目标；详见性能策略，非可比优化收益，评分仍77.5/100、性能4/10。无本机工作树/真实 Cargo 环境可核验，不执行宿主操作；远端只允许非强制快进，不改权限、数据、身份或 PKI。G-05 FROZEN、PF-08 TODO、默认自动恢复与生产/发行 OFF。
 
 **PF-07 剩余退出核对（仍为原范围，不新增任务或放宽条件）：** 以本次功能 SHA 8c9a17f2 及后续必要修复的精确 SHA 为准。前两轮 13/13、11/11 与 Web 双模式取消 PASS 不重跑；原生及 Batch A 已全部 SUCCESS，不以文档 SHA 替代功能证据；dc3b6a60 文档 4/4 SUCCESS（docs #48199538248、Next #48199538079、RD2 #48199538270、preview #48199538336）。
@@ -110,8 +118,8 @@ PF-01 分阶段完整历史与失败、审批见[固定原文](https://github.co
 | 原生快捷入口 | 现有真实 X11 keyboard/pixel 定向对照侧栏目标，保持七页导航、主题、窄窗与离页取消负测；源码静态确认同页选择不重置草稿，运行以 CI 为准 | PASS（实际首个快捷入口定向对照，其他入口模型/共享路径） |
 | 资源优化 | V3 六类 RSS/PSS 定位可控热点，若产品源码或已有配置有明确安全优化，实施一次有依据的候选并进行必要可比测量；若主要开销来自固定上游/软件渲染且无安全可控收益，明确实际差距及阻塞，不循环加工具或假定物理 GPU 收益；不自行更改目标或退出条件 | V3 归因 PASS；目标未达，221.96MB >100MB，方案B批准保留差距 |
 | 同源跨端 | 精确功能 SHA 的 Batch A 实际 Agent/TLS/PG18/Chromium 与原生 GPUI 必需正负例通过；现有已验 Web 取消、PF-01～06 事务证据复用，不为缺席的真实授权动作造新数据 | PASS（8c9a17f2 同源合成，非 L3） |
-| 一次性获批所有人观察 | 仅既有三入口，按下列清单记录真正依赖人工的本机业务/视觉状态；不代填、不重复旧功能验收；不可用记 NOT_RUN 并停在对应阻塞 | 所有人4/4 PASS（2026-12-11，实际本机SHA待核实） |
-| 复评与结项 | 按 V2.1 实际证据复评，列出未达性能目标及独立 Gate；方案B仅保留性能缺口，必要本机观察与安全收尾仍须通过；未通过则明确 BLOCKED，不自动 DONE、不进入 PF-08 | 本机报告及复评完成；最终同源Batch A待验，不提前DONE |
+| 一次性获批所有人观察 | 仅既有三入口，按下列清单记录真正依赖人工的本机业务/视觉状态；不代填、不重复旧功能验收；不可用记 NOT_RUN 并停在对应阻塞 | 所有人4/4 PASS（2026-12-11，本机HEAD 8910b7a7已回报） |
+| 复评与结项 | 按 V2.1 实际证据复评，列出未达性能目标及独立 Gate；方案B仅保留性能缺口，必要本机观察与安全收尾仍须通过；未通过则明确 BLOCKED，不自动 DONE、不进入 PF-08 | PASS；38e8b767最终同源Batch A 3/3，方案B限定DONE |
 
 本机观察仅在必要 CI 结束且获独立批准后发起一次：沿 [既有三入口执行卡](../operations/mvp13-local-owner-web.md) 复用 IDEA Local Web、Web `pnpm dev`（既有 profile，不重复 setup）及 GPUI Cargo Run；若需要精确 SHA 先核对工作树与版本，不自动覆盖本机修改。只观察 (1) 概览快捷入口可见、键盘/鼠标进入连接配置、设备注册、代理服务和安全诊断；离线草稿校验、返回后无过期授权状态；(2) 既有获批管理员会话中设备清单/详情的注册、连接、队列状态语义，已启用的监控/管理仅观察，未启用明确不可用；(3) 安装禁用、页面取消/返回与安全登出后无旧授权数据、无自动重连；(4) 停止本次 Web/桌面与专用 IDEA，关闭开发入口按既有执行卡恢复；不得停止共享服务、签发 CA、重注册、修改权限、迁移数据库或执行管理写入。若无安全的现有会话/入口，不新造身份、信任或权限。回传一次脱敏结果：功能 SHA、四项 PASS/FAIL/NOT_RUN 与一个具体阻塞（如有），不回传密码、token、设备 ID、密钥、路径或截图内敏感信息；所有人报告不是独立 L3。**2026-12-08 维护者明确批准方案 B：** 批准上述一次性本机只读联合观察及限定产品功能结项，保留 RSS、物理 GPU、真实冷启动与交互就绪性能缺口，不降低100MB/85/6目标，不改变 V2.1 权重或独立安全验收。必要 CI 前置全部通过，观察尚 NOT_RUN；仅复用既有安全可用的本机三入口与会话，允许原有安全登出及本次专用入口按执行卡收尾，不新增信任、权限、注册、CA签发、迁移、管理写入或自动恢复。若既有入口不可用，记录具体阻塞，不自动 setup/recover、改配置或覆盖本机改动。远端实施会话无实际本机访问，必须由维护者报告观察结果，不能把批准或合成 CI 当作本机 PASS。四项必要观察及安全收尾通过后统一复评并限定 DONE，停止 PF-07，不提前 PF-08。G-05 FROZEN，生产及正式发行 OFF，PF-06 三项授权缺口原样保留。
 
@@ -170,7 +178,7 @@ PF-01 限定开发 DONE：6d964ffa 6/6、7ad6fa3e [#47611656722 SUCCESS](https:/
 
 独立安全验收：真实独立保管/发布撤回、OS账号及权限/持久owner/ACL/未来身份、HBA/DB 最小权限、测试 PKI/transport-v2/受保护 edge、真实独立普通四端全流程与逐动作批准、关闭/恢复及原环境保护仍 NOT RUN；保留登记至既有 [release-gap register](release-gap-register.md) 的 G-03/04/06/08/09，在产品阶段后集中实际验证，未通过不得开放真实独立信任使用或生产/发行。保留前次授权的边界，不重跑 N2 或 V35，不要求主机操作作为开发结项前置；不撤销任何运行时安全门禁、不授权真实注册或宿主写入。
 
-PF-02 完整结项证据和 PF-03 前置历史见[固定原文](https://github.com/kunlong-luo/lanveriq/blob/1c8c654ac9ac34b0d055e2eeb2ca5f89be690afd/docs/planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)及任务行。PF-01～06 限定 DONE、PF-07 IN PROGRESS、PF-08 TODO；G-05 FROZEN、生产及正式发行 OFF。
+PF-02 完整结项证据和 PF-03 前置历史见[固定原文](https://github.com/kunlong-luo/lanveriq/blob/1c8c654ac9ac34b0d055e2eeb2ca5f89be690afd/docs/planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)及任务行。PF-01～07 限定 DONE、PF-08 TODO；G-05 FROZEN、生产及正式发行 OFF。
 
 **PF-07 Server/Agent bounded checkpoint (2026-12-11):** Server 9390b11b final 6/6, Batch A #48493733119 all three jobs PASS; heartbeat median round P95 17.799/34.929 ms (1/4 callers), 192 timed, 24 warmups, zero errors, exact durable receipts and recovery. Agent 5497a3a0 #48555253910 both jobs PASS; associated docs #48555254239 and RD2 #48555253837 SUCCESS. Idle job149182747056 three 300s rounds, 31 samples each, max RSS 6680576/6475776/6492160 bytes, CPU 0.000000% at tick resolution, graceful stop PASS; networkless nonroot Release OCI only. A/B job149182747807 pinned 25d91e26 vs d8df0887 ABBA, six rounds each, 12288 events, 132 batches; ACK round P95 us before 5181/3096/3023/3089/3195/2625, after 3015/3085/6852/3260/3556/2643; median 3092.5 vs 3172.5, no demonstrated latency gain. DB/WAL 1560576/4152992 bytes unchanged. Keep exact-prefix single DELETE with cardinality guard, no further speculative SQLite changes. Remove one-off pinned A/B step from routine CI, retain baseline and correctness checks; historical workflow and logs preserve reproducibility. V2.1 CPU/RSS 0→0.5 (idle only), API 0.5→1 (bounded concurrent heartbeat), query/storage unchanged; performance 4→5, total 78.5→79.5. Active heartbeat resources, sustained multi-device/pool load, Web rendering and GPUI gaps remain. PF-07 IN PROGRESS, owner observation NOT_RUN, PF-08 TODO, G-05 FROZEN, production/release OFF. Next: Web measurement first.
 

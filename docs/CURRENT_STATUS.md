@@ -30,15 +30,15 @@
 
 **MVP-01～16 与 WEB-UI-01 限定结项**，完整功能 SHA、CI、所有人观察、历史失败及 NOT RUN 见[任务账本](planning/local-mvp-tasks.md)。实际宿主安装、新注册、连续流程及独立 L3 未验。G-01～10 OPEN；NO-GO。
 
-**G-05 FROZEN、A-03 BLOCKED；PF-01～06 限定 DONE，PF 6/8。** [安装器证据](product/linux-desktop-installer-v01.md) 与 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 保存完整分层记录。PF-01 原生联合 #47611656722 SUCCESS；PF-02 最终 1c7b7768、联合 #47628437515 SUCCESS。独立保管、真实宿主安装/生产联网 NOT RUN，不重开 PF-01～04。
+**G-05 FROZEN、A-03 BLOCKED；PF-01～07 限定 DONE，PF 7/8。** [安装器证据](product/linux-desktop-installer-v01.md) 与 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 保存完整分层记录。PF-01 原生联合 #47611656722 SUCCESS；PF-02 最终 1c7b7768、联合 #47628437515 SUCCESS。独立保管、真实宿主安装/生产联网 NOT RUN，不重开 PF-01～04。
 
 **PF-03～05 限定 DONE：** 资产去重及受限审计、背压/ACK/断网恢复、授权 REST/WSS 与分页已验；GPUI RSS 未达标，真实采集、独立 L3/DR/容量未验。完整 CI、负测、历史性能见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 与 [性能证据](testing/strategy.md#performance)。
 
 **PF-06 限定 DONE（2026-12-08，方案 B）：** 2023f0ef 8/8，Batch A #48018731715 3/3；三项授权缺口（新建组/Owner绑定、成员加入、跨组迁移）保留，不批准迁移。
 
-**PF-07 IN PROGRESS（2026-12-11）：** 已获开发授权，方案B保留GPUI RSS221.96MB/物理GPU/冷启动/交互就绪缺口；本机四项观察及安全收尾所有人4/4 PASS，实际checkout SHA待核实；取消IDEA运行配置，改用Gradle Wrapper启动；配置精简b359fd8e 6/6 PASS；所有人报告PKI安装、IDEA dev,mtls启动及Web登录PASS；Agent Edge/设备证书过期、无Agent进程；38e8b767 8/9，Batch A待验。三入口、Web取消、配置去重及六项定向源码维护已通过，历史功能SHA、失败与修正见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 和[固定前版状态](https://github.com/kunlong-luo/lanveriq/blob/66473f7d80b1ef44673621c988f975781908c50a/docs/CURRENT_STATUS.md)。隔离性能专项：Server 9390b11b 6/6、Agent 5497a3a0 双job PASS；空闲达标、ACK同Runner未证实延迟收益。Web 02e0edb9 6/6、Batch A #48758019759 3/3，分页API 5 session/3 directory/1 overview符合源码预算，保留独立授权检查。Web三轮66473f7d 6/6、Batch A #48761265758 3/3，限定渲染达标；分页提示b1961da9 11/11 PASS；键盘焦点f389fe89 11/11、Batch A #48764644426 3/3 PASS；远端维护及复评完成（80/5.5不变），停于最终Batch A及本机SHA核对。详见[性能证据](testing/strategy.md#performance)。不重复性能专项，不提前 PF-08。
+**PF-07 限定 DONE（2026-12-11，方案B）：** 最终功能 [38e8b767](https://github.com/kunlong-luo/lanveriq/commit/38e8b7675778729ad98341dc6efe127bbe1db5a3) 9/9 SUCCESS，[Batch A #48791270307](https://github.com/kunlong-luo/lanveriq/actions/runs/48791270307) 3/3；所有人四项本机观察及安全收尾4/4 PASS，本机HEAD 8910b7a7（仅文档后续、功能版本一致；未独立检查本机工作树）。三入口、Web独立启动/登录/取消、GPUI导航、配置治理及定向优化完成。Server 9390b11b、Agent 5497a3a0、Web 66473f7d/f389fe89 实测证据见[性能策略](testing/strategy.md#performance)，评分80/5.5不变。保留GPUI RSS221.96MB/物理GPU/冷启动/交互就绪、Agent Edge及设备证书过期/真实在线NOT_RUN、PF06三项授权缺口；非独立L3。详见[ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)；PF-07写入会话停止。下一项PF-08 TODO（待独立开发授权），复用现有证据，不重开已验任务。
 
-**工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 80/100（性能 5.5/10），复评79.5→80（渲染+0.5）；V1 71/100、V2.0 70/100 固定留档。PF 6/8（PF-01～06 限定 DONE），PF-07 IN PROGRESS、PF-08 TODO；目标85/100、性能6/10仍未达。Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
+**工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 80/100（性能 5.5/10），复评79.5→80（渲染+0.5）；V1 71/100、V2.0 70/100 固定留档。PF 7/8（PF-01～07 限定 DONE），PF-08 TODO；目标85/100、性能6/10仍未达。Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
 
 **工程配置维护（2026-12-03）：** dev/test/prod（prod 拒绝启动）、显式 mTLS profile；40f2f4ee 8/8 CI SUCCESS，45853ec2 配置元数据检查经同源码 b00450ce 单元 #47030501060 SUCCESS。Gradle、Actuator、HikariCP、查询预算及历史失败见[工程标准](development/standards.md)；生产容量/依赖独立审信未验。
 
