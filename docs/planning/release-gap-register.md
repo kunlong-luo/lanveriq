@@ -19,7 +19,7 @@
 | **G-09 真实 UX/Pop!_OS L3** | GPUI 唯一桌面、KDE/X11 限定本机 MVP [证据](local-mvp-tasks.md) | 独立许可 COSMIC/Wayland 实机 GUI、权限、键盘/无障碍、取消/升级/卸载与后台可发现性 | UX/设备所有人 | **OPEN** |
 | **G-10 Windows/RustDesk 范围** | Windows CI、RustDesk 合成协议 RD-2 默认拒绝 | 独立许可证/用户许可/L3，或书面批准 v0.1 OUT OF SCOPE | 产品/法务 | **OPEN / OUT OF SCOPE 待决定** |
 
-**PF-08 复核：** 6b7d205b [Batch A #48913123872](https://github.com/kunlong-luo/lanveriq/actions/runs/48913123872) 3/3（事件真实受限ACK/重放/拒绝、两runner清理/同管理域恢复）；[FR证据](../product/functional-closure.md)。FR18 V36仅源码/隔离CI，真实采集与独立L3/DR未验；G-06/G-08仍OPEN；[历史恢复证据](https://github.com/kunlong-luo/lanveriq/blob/a4a369ee3a0b252bdd4799fff75a57cd5bdfc626/docs/planning/release-gap-register.md)。
+**PF-08 复核：** 6b7d205b [Batch A #48913123872](https://github.com/kunlong-luo/lanveriq/actions/runs/48913123872) 3/3（事件真实受限ACK/重放/拒绝、两runner清理/同管理域恢复）；[FR证据](../product/functional-closure.md)。FR18 V36真实隔离PG18及Web PASS，正式指标采集、联合指标、独立L3/DR未验；G-06/G-08仍OPEN；[历史恢复证据](https://github.com/kunlong-luo/lanveriq/blob/a4a369ee3a0b252bdd4799fff75a57cd5bdfc626/docs/planning/release-gap-register.md)。
 
 **G-06/G-08 补充证据：** [ACK 未送达 Rust、PG18 已提交的原请求重送](../development/linux-inventory-ack-withheld-replay-l2-2026-11-25.md) 功能 f83aeab6 / [Linux #45581861955 两 jobs SUCCESS](https://github.com/kunlong-luo/lanveriq/actions/runs/45581861955)；[PG18 SIGKILL/WAL 恢复后重送](../development/linux-inventory-pg18-crash-wal-replay-l2-2026-11-25.md) 功能 3e5b7009 / [Linux #45583968475](https://github.com/kunlong-luo/lanveriq/actions/runs/45583968475) **两 jobs SUCCESS**。没有真实跨机备份、法务许可、真实设备 CA/MFA、L3 或 RPO/RTO，两个 Gate 均 OPEN。
 
