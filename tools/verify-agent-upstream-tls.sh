@@ -2525,7 +2525,19 @@ PY
                 printf 'EQ01_ACTIVE_ENV sha=%s image=%s kernel=%s logical_cpus=%s clk_tck=%s\n' \
                     "$GITHUB_SHA" "${ImageVersion:-unknown}" "$(uname -r)" "$(nproc)" "$(getconf CLK_TCK)"
             fi
-            python3 - "$executable" "$TMP" "$1" <<'PY'
+            if [[ "$1" == eq01-inflight ]]; then
+                [[ "$EQ01_QUEUE_MODE" == 1 ]] || return 1
+                executable="$ROOT/apps/agent/target/release/lanveriq-agent"
+            elif [[ "$1" == eq01-queue-fill || "$1" == eq01-queue-drain ]]; then
+                [[ "$EQ01_QUEUE_MODE" == 1 ]] || return 1
+                executable="$ROOT/apps/agent/target/release/examples/linux_batch_a_http_synthetic"
+                printf 'EQ01_QUEUE_RESOURCE_BINARY_SHA256='
+                sha256sum "$executable" | cut -d ' ' -f1
+                printf 'EQ01_QUEUE_RESOURCE_ENV sha=%s image=%s kernel=%s logical_cpus=%s clk_tck=%s\n' \
+                    "$GITHUB_SHA" "${ImageVersion:-unknown}" "$(uname -r)" "$(nproc)" "$(getconf CLK_TCK)"
+            fi
+            [[ -x "$executable" && "$(stat -c %u "$executable")" == "$(id -u)" ]] || return 1
+            python3 - "$executable" "$TMP" "$1" "$DB_CID" "$DEVICE_ID" <<'PY'
 import json
 import os
 import pathlib
@@ -2538,7 +2550,7 @@ import subprocess
 import sys
 import time
 
-agent, root, phase = sys.argv[1:]
+agent, root, phase, db_cid, device = sys.argv[1:]
 root = pathlib.Path(root).resolve(strict=True)
 state = root / "pf02-heartbeat.sqlite"
 profile = root / "pf02-heartbeat.toml"
@@ -2596,7 +2608,7 @@ def resource_sample(child, started, previous):
     assert min(sample[2:6]) > 0 and children == 0
     return sample
 
-def session(expected, resource_round=None):
+def session(expected, resource_round=None, stop_barrier=None):
     # Only the exact hosted fixture command, never shell interpolation.
     master, slave = pty.openpty()
     try:
@@ -2612,6 +2624,14 @@ def session(expected, resource_round=None):
             assert child.returncode != 0
             assert b"SESSION_REFUSED_OR_UNCERTAIN" in output
             assert b"ACKNOWLEDGED\n" not in output
+            return
+        if stop_barrier is not None:
+            stop_barrier(child)
+            output = child.communicate(timeout=25)[0]
+            assert child.returncode == 0 and len(output) <= 65536
+            assert output.count(b"ACKNOWLEDGED\n") == 1
+            assert re.findall(rb"^ACKNOWLEDGED_COUNT=(\d+)$", output, re.M) == [b"1"]
+            assert b"SESSION_END=STOPPED\n" in output
             return
         marker = b"SESSION: foreground only;" if expected == 0 else b"ACKNOWLEDGED\n"
         output = b""
@@ -2680,8 +2700,168 @@ def session(expected, resource_round=None):
                 child.wait(timeout=5)
         os.close(master)
 
+# The remaining EQ-01 probes use only the already-authorized disposable
+# fixture. This is a single Release example, not installed Agent telemetry.
+def queue_resource():
+    import resource
+    mode = {"eq01-queue-fill": "eq01-events-fill",
+            "eq01-queue-drain": "eq01-events-drain"}[phase]
+    start_usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+    started = time.monotonic()
+    child = subprocess.Popen([agent, mode, device], stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT)
+    samples = []
+    try:
+        while child.poll() is None:
+            assert time.monotonic() - started < 180, "EQ-01 queue resource deadline"
+            try:
+                row = resource_sample(child, started, samples[-1] if samples else None)
+            except (FileNotFoundError, ProcessLookupError, AssertionError):
+                if child.poll() is not None:
+                    break
+                raise
+            samples.append(row)
+            print(f"EQ01_QUEUE_RESOURCE_SAMPLE phase={mode} sample={len(samples)} "
+                  f"elapsed={row[0]:.6f} cpu_ticks={row[1]} rss_kib={row[2]} "
+                  f"pss_kib={row[3]} hwm_kib={row[4]} threads={row[5]} "
+                  f"sampled_children={row[6]}", flush=True)
+            time.sleep(0.05)
+        output = child.communicate(timeout=5)[0]
+        duration = time.monotonic() - started
+        usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+        assert child.returncode == 0 and 0 < len(output) <= 65536
+        assert len(samples) >= 2, "EQ-01 missing active queue samples"
+        expected = (b"EQ01_QUEUE full=2048 rejected=1 next_sequence=2050 PASS" if mode.endswith("fill")
+                    else b"EQ01_QUEUE drained=1949 reopened_empty=PASS")
+        assert expected in output
+        # Only fixed probe result markers, not raw process output on failure.
+        for line in output.decode().splitlines():
+            if line.startswith("EQ01_QUEUE "):
+                print(line, flush=True)
+        cpu = usage.ru_utime + usage.ru_stime - start_usage.ru_utime - start_usage.ru_stime
+        assert cpu >= 0 and duration > 0
+        print(f"EQ01_QUEUE_RESOURCE_RESULT phase={mode} seconds={duration:.6f} "
+              f"cpu_seconds={cpu:.6f} cpu_one_core_pct={100*cpu/duration:.6f} "
+              f"max_rss_bytes={max(s[2] for s in samples)*1024} "
+              f"max_pss_bytes={max(s[3] for s in samples)*1024} "
+              f"max_observed_hwm_bytes={max(s[4] for s in samples)*1024} "
+              f"reaped_peak_rss_bytes={usage.ru_maxrss*1024} "
+              f"samples={len(samples)} max_threads={max(s[5] for s in samples)} PASS", flush=True)
+    finally:
+        if child.poll() is None:
+            child.kill()
+            child.wait(timeout=5)
+
+def inflight_stop(before):
+    import uuid
+    assert str(uuid.UUID(device)) == "00000000-0000-7000-8000-000000000001"
+    psql = ["docker", "exec", "-i", "-e", "PGOPTIONS=-c statement_timeout=2000",
+            db_cid, "psql", "-U", "lanveriq", "-d", "lanveriq", "-XqAt",
+            "-v", "ON_ERROR_STOP=1"]
+
+    def query(sql):
+        result = subprocess.run(psql + ["-c", sql], capture_output=True,
+                                text=True, check=True, timeout=4)
+        return result.stdout.strip()
+
+    def receipts():
+        return set(query("SELECT request_id::text FROM device_heartbeat_request_ids "
+                         f"WHERE device_id='{device}' ORDER BY request_id").splitlines())
+
+    assert query("SELECT count(*) FROM pg_stat_activity "
+                 "WHERE application_name='lanveriq-eq01-stop-barrier'") == "0"
+    prior = receipts()
+    blocker = subprocess.Popen(psql, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT)
+    released = False
+    pending = None
+
+    def release():
+        nonlocal released
+        if not released:
+            blocker.stdin.write(b"ROLLBACK;\n\\q\n")
+            blocker.stdin.flush()
+            blocker.stdin.close()
+            assert blocker.wait(timeout=5) == 0
+            released = True
+
+    try:
+        blocker.stdin.write(
+            b"SET application_name='lanveriq-eq01-stop-barrier';\n"
+            b"BEGIN; SET LOCAL lock_timeout='2s'; "
+            b"SET LOCAL idle_in_transaction_session_timeout='45s';\n"
+            b"LOCK TABLE device_heartbeat_request_ids IN SHARE MODE;\n"
+            b"SELECT pg_backend_pid();\n")
+        blocker.stdin.flush()
+        with selectors.DefaultSelector() as selector:
+            selector.register(blocker.stdout, selectors.EVENT_READ)
+            assert selector.select(5), "EQ-01 lock acquisition timeout"
+            pid = int(blocker.stdout.readline().strip())
+        assert pid > 0
+        assert query(f"SELECT count(*) FROM pg_locks WHERE pid={pid} AND granted "
+                     "AND relation='device_heartbeat_request_ids'::regclass "
+                     "AND mode='ShareLock'") == "1"
+
+        def stop_while_blocked(child):
+            nonlocal pending
+            deadline = time.monotonic() + 38
+            sql = ("SELECT count(*) FROM pg_stat_activity "
+                   f"WHERE {pid}=ANY(pg_blocking_pids(pid)) "
+                   "AND wait_event_type='Lock' "
+                   "AND strpos(query,'INSERT INTO device_heartbeat_request_ids')>0")
+            while True:
+                assert child.poll() is None and blocker.poll() is None
+                count = query(sql)
+                if count == "1":
+                    break
+                assert count == "0" and time.monotonic() < deadline, "EQ-01 request barrier absent"
+                time.sleep(0.1)
+            # Read only the already persisted request ID, without immutable
+            # mode (the live writer has a WAL). No ID is printed.
+            with sqlite3.connect(state.as_uri() + "?mode=ro", uri=True, timeout=1) as db:
+                row = db.execute("SELECT state_json,generation FROM local_development_heartbeat "
+                                 "WHERE singleton=1").fetchone()
+            assert row and row[1] == before[5] + 1
+            checkpoint = json.loads(row[0])
+            pending = str(uuid.UUID(checkpoint["pending_request_id"]))
+            assert pending not in prior and checkpoint["halted"] is None
+            assert receipts() == prior
+            assert query(sql) == "1", "EQ-01 barrier lost before stop"
+            child.send_signal(signal.SIGTERM)
+            release()
+            print("EQ01_INFLIGHT observed_blocked_insert=1 durable_pending=1 signal=SIGTERM released=1", flush=True)
+
+        session(1, stop_barrier=stop_while_blocked)
+        after = snapshot()
+        assert pending is not None and after[:4] == before[:4] and after[5] == before[5] + 2
+        assert receipts() == prior | {pending}
+    finally:
+        if blocker.poll() is None:
+            try:
+                release()
+            finally:
+                if blocker.poll() is None:
+                    blocker.kill()
+                    blocker.wait(timeout=5)
+        assert query("SELECT count(*) FROM pg_stat_activity "
+                     "WHERE application_name='lanveriq-eq01-stop-barrier'") == "0"
+    print("EQ01_INFLIGHT exact_receipt=1 generation_delta=2 stop=PASS cleanup=PASS", flush=True)
+
+if phase.startswith("eq01-") and phase != "eq01-active":
+    assert os.environ.get("LANVERIQ_SYNTHETIC_EQ01_QUEUE") == "1"
+    assert os.environ.get("GITHUB_ACTIONS") == "true"
+    assert os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+    assert os.environ.get("GITHUB_REF") == "refs/heads/main"
+    assert os.getuid() != 0
+
+if phase in ("eq01-queue-fill", "eq01-queue-drain"):
+    queue_resource()
+    sys.exit(0)
+
 before = snapshot()
-if phase == "accepted":
+if phase == "eq01-inflight":
+    inflight_stop(before)
+elif phase == "accepted":
     ca = root / "public-caddy-root.crt"
     identity = root / "pf02-heartbeat-identity.pem"
     assert not profile.exists() and not identity.exists()
@@ -2800,6 +2980,12 @@ PY
                 }
                 echo "EQ01_ACTIVE_PG18 exact_count_delta=33 PASS"
             fi
+            if [[ "$EQ01_QUEUE_MODE" == 1 ]]; then
+                pf02_session eq01-inflight
+                eq01_receipts=$((eq01_receipts + 1))
+                [[ "$(docker exec "$DB_CID" psql -U lanveriq -d lanveriq -XAtqc "
+                    SELECT COUNT(*) FROM device_heartbeat_request_ids WHERE device_id='$DEVICE_ID'")" == "$((expected_heartbeat_count + 5 + eq01_receipts))" ]] || exit 1
+            fi
             # One explicit hosted-only pressure report AFTER idle-session proofs.
             # The same copied owner-bound SQLite is used by the native refusal
             # and the scoped browser; no modification of the PF-02 source DB.
@@ -2901,9 +3087,11 @@ PY
             }
             echo "PASS: PF-08 exact PG18 event count, replay, conflict and unregistered leaf denial."
             if [[ "$EQ01_QUEUE_MODE" == 1 ]]; then
-                "$RUST_AGENT_HTTP" eq01-events-fill "$DEVICE_ID"
+                eq01_example="$ROOT/apps/agent/target/release/examples/linux_batch_a_http_synthetic"
+                [[ -x "$eq01_example" && "$(stat -c %u "$eq01_example")" == "$(id -u)" ]] || exit 1
+                pf02_session eq01-queue-fill
                 stop_caddy
-                "$RUST_AGENT_HTTP" eq01-events-offline "$DEVICE_ID"
+                "$eq01_example" eq01-events-offline "$DEVICE_ID"
                 [[ "$(event_state)" == "$EVENT_BEFORE" ]] || exit 1
                 # Export the exact already-prepared first 100 events, not a new
                 # batch. All files are disposable, private and never uploaded.
@@ -2957,7 +3145,7 @@ PY
                 [[ "$(sha256sum "$TMP/pf08-events.sqlite" | cut -d ' ' -f1)" == "$eq01_pending_digest" ]] || exit 1
                 eq01_first_commit="$(event_state)"
                 [[ "$eq01_first_commit" == 101\|* ]] || exit 1
-                "$RUST_AGENT_HTTP" eq01-events-first "$DEVICE_ID"
+                "$eq01_example" eq01-events-first "$DEVICE_ID"
                 [[ "$(event_state)" == "$eq01_first_commit" ]] || {
                     echo "FAIL: EQ-01 replay changed committed PG18 event state" >&2
                     exit 1
@@ -2965,7 +3153,7 @@ PY
                 echo "EQ01_QUEUE withheld_ack_replay immutable_pg18=PASS"
                 # Separate invocation/reopen; no implicit retry or background
                 # drain. Continue only after the explicit first-batch check.
-                "$RUST_AGENT_HTTP" eq01-events-drain "$DEVICE_ID"
+                pf02_session eq01-queue-drain
                 docker exec "$DB_CID" psql -U lanveriq -d lanveriq -XAtqc "
                     SELECT concat_ws(':',device_sequence,event_id)
                     FROM endpoint_events WHERE device_id='$DEVICE_ID' AND device_sequence>1

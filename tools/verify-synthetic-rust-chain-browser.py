@@ -991,6 +991,16 @@ def main():
                 os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted",
                 "eq01_exact_hosted_fixture")
         heartbeat_count += 33
+    eq01_queue_mode = os.environ.get("LANVERIQ_SYNTHETIC_EQ01_QUEUE", "0")
+    require(eq01_queue_mode in ("0", "1"), "eq01_queue_mode_bounded")
+    if eq01_queue_mode == "1":
+        require(os.environ.get("LANVERIQ_SYNTHETIC_PF02_RUNTIME") == "1" and
+                pf03_assets == "1" and
+                os.environ.get("LANVERIQ_SYNTHETIC_PF08_METRICS") == "1" and
+                os.environ.get("GITHUB_REF") == "refs/heads/main" and
+                os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted",
+                "eq01_inflight_exact_hosted_fixture")
+        heartbeat_count += 1
     if os.environ.get("LANVERIQ_SYNTHETIC_PF02_RUNTIME") == "1" and pf03_assets == "1":
         heartbeat_count += 1
         pressure_file = inventory_path.parent / "pf04-pressure.json"

@@ -121,10 +121,10 @@ jobs:
       - name: Build real Reqwest/Rustls single-shot synthetic Agent client
         working-directory: apps/agent
         run: cargo +1.100.0 build --locked --example linux_batch_a_http_synthetic --bin lanveriq-agent
-      - name: Build locked Release Agent for EQ-01 active measurement
-        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.eq01_active
+      - name: Build locked Release Agent and example for EQ-01 finite evidence
+        if: github.ref == 'refs/heads/main'
         working-directory: apps/agent
-        run: cargo +1.100.0 build --locked --release --bin lanveriq-agent
+        run: cargo +1.100.0 build --locked --release --bin lanveriq-agent --example linux_batch_a_http_synthetic
       - name: Build existing native GPUI for actual PF-02 parent and X11 smoke
         run: |
           set -euo pipefail
