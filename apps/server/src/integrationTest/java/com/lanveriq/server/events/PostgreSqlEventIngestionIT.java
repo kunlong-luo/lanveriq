@@ -123,6 +123,76 @@ class PostgreSqlEventIngestionIT {
                 .getSingleResult()).longValue();
     }
 
+    /**
+     * EQ-02 diagnostic baseline: actual service transactions on disposable PG18,
+     * one caller, fixed batch sizes, no HTTP/TLS or capacity claim.
+     * Three rounds of ten measured append/replay pairs per size; p95/p99 at
+     * n=10 are the observed maximum. Correctness and SQL counts are hard gates,
+     * timings are observations only. Do not enable statistics in product config.
+     */
+    @Test
+    @org.junit.jupiter.api.Timeout(120)
+    void eventBatchStatementBaselineKeepsExactAckAndReplay() {
+        var statistics = entityManager.getEntityManagerFactory()
+                .unwrap(org.hibernate.SessionFactory.class).getStatistics();
+        boolean previous = statistics.isStatisticsEnabled();
+        long nextSequence = 1;
+        try {
+            statistics.setStatisticsEnabled(true);
+            for (int size : new int[]{1, 10, 100}) {
+                for (int round = 0; round <= 3; round++) {
+                    int samples = round == 0 ? 1 : 10;
+                    long[] append = new long[samples];
+                    long[] replay = new long[samples];
+                    for (int sample = 0; sample < samples; sample++) {
+                        var events = new DeviceEventBatch.Event[size];
+                        var expected = new java.util.ArrayList<Long>(size);
+                        for (int index = 0; index < size; index++) {
+                            long sequence = nextSequence++;
+                            expected.add(sequence);
+                            events[index] = event(UUID.randomUUID(), sequence,
+                                    "2026-10-30T08:00:00Z");
+                        }
+                        var batch = request(events);
+                        for (int attempt = 0; attempt < 2; attempt++) {
+                            long before = statistics.getPrepareStatementCount();
+                            long start = System.nanoTime();
+                            var ack = ingestion.ingest(credential, deviceId, batch);
+                            long elapsed = System.nanoTime() - start;
+                            assertEquals(expected, ack.acceptedSequences());
+                            // Current baseline: two authorization locks, one
+                            // batch INSERT and one verification SELECT per event.
+                            assertEquals(size + 3L,
+                                    statistics.getPrepareStatementCount() - before);
+                            (attempt == 0 ? append : replay)[sample] = elapsed;
+                        }
+                        assertEquals(nextSequence - 1, deviceEventCount(),
+                                "replay must not add rows or omit accepted sequences");
+                    }
+                    if (round != 0) {
+                        reportEventBatchBaseline(size, round, "append", append);
+                        reportEventBatchBaseline(size, round, "replay", replay);
+                    }
+                }
+            }
+        } finally {
+            statistics.setStatisticsEnabled(previous);
+        }
+    }
+
+    private static void reportEventBatchBaseline(int size, int round, String operation,
+                                                 long[] samples) {
+        java.util.Arrays.sort(samples);
+        int last = samples.length - 1;
+        System.out.printf(java.util.Locale.ROOT,
+                "EQ02_EVENT_BASELINE batch=%d round=%d operation=%s samples=%d statementsPerBatch=%d p50Us=%d p95Us=%d p99Us=%d minUs=%d maxUs=%d errors=0%n",
+                size, round, operation, samples.length, size + 3,
+                samples[(samples.length - 1) / 2] / 1000,
+                samples[(int) Math.ceil(samples.length * 0.95) - 1] / 1000,
+                samples[(int) Math.ceil(samples.length * 0.99) - 1] / 1000,
+                samples[0] / 1000, samples[last] / 1000);
+    }
+
     @Test
     void postgres18ExecutesAllEightFlywayMigrationsAndNativeUuidv7() {
         int serverVersion = Integer.parseInt((String) entityManager

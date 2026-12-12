@@ -63,6 +63,7 @@ REQUIRED_CASES = {
     },
     "PostgreSqlEventIngestionIT": {
         "postgres18ExecutesAllEightFlywayMigrationsAndNativeUuidv7",
+        "eventBatchStatementBaselineKeepsExactAckAndReplay",
         "hostMetricsAreLatestOnlyRateLimitedAndIndependentOfHeartbeatAndInventory",
         "reusedSequenceWithChangedContentRollsBackEarlierNewEventInSameBatch",
         "forbiddenMutationFailsAgainstRealPostgresqlTrigger",
