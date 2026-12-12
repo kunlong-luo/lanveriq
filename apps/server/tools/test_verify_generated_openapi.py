@@ -93,6 +93,17 @@ def fixture():
         "parameters": [header("Origin"), header("X-CSRF-TOKEN")],
         "responses": {"204": {"description": "Logout success"}},
     }}
+    doc["components"]["schemas"]["DeviceHealthSummary"]["properties"]["host_metrics"] = {
+        "$ref": "#/components/schemas/DeviceHostMetricDetail",
+    }
+    doc["components"]["schemas"]["DeviceHostMetricDetail"] = {
+        "type": "object",
+        "properties": {field: {"type": "integer" if field == "cpu_usage_percent" else "string"}
+                       for field in module["METRIC_FIELDS"]},
+    }
+    doc["components"]["schemas"]["DeviceHostMetricDetail"]["properties"]["freshness"]["enum"] = [
+        "fresh", "stale",
+    ]
     for name, fields in module["ASSET_FIELDS"].items():
         doc["components"]["schemas"][name] = {
             "type": "object",
@@ -221,6 +232,21 @@ class ContractGateTest(unittest.TestCase):
             sample = fixture()
             sample["components"]["schemas"][name]["required"].append("unknown_field")
             self.assertTrue(validate(sample), f"{name} required list must be exact")
+
+    def test_host_metric_projection_cannot_leak_or_lose_decimal_precision(self):
+        for name, field in (
+                ("private_path", {"type": "string"}),
+                ("memory_used_bytes", {"type": "integer"}),
+                ("freshness", {"type": "string", "enum": ["live"]})):
+            with self.subTest(name=name):
+                sample = fixture()
+                sample["components"]["schemas"]["DeviceHostMetricDetail"]["properties"][name] = field
+                self.assertTrue(validate(sample))
+        sample = fixture()
+        sample["components"]["schemas"]["DeviceHealthSummary"]["properties"]["host_metrics"] = {
+            "$ref": "#/components/schemas/RestrictedNetworkDetail",
+        }
+        self.assertTrue(validate(sample))
 
     def test_nullable_health_evidence_and_cursor_must_remain_optional(self):
         sample = fixture()

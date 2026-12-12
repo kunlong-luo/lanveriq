@@ -73,6 +73,11 @@ EXPECTED_FIELDS = {
     "last_seen_at", "heartbeat_received_at", "agent_version",
     "queue_count", "queue_bytes", "os_family", "os_name", "os_version", "cpu_model",
     "memory_total_bytes", "inventory_received_at", "connectivity_status", "inventory", "data_gap_status",
+    "host_metrics",
+}
+METRIC_FIELDS = {
+    "source", "sampled_at", "received_at", "freshness", "cpu_usage_percent",
+    "memory_used_bytes", "uptime_seconds", "system_volume_free_bytes",
 }
 ASSET_FIELDS = {
     "DeviceAssetDetail": {"source", "revision", "observed_at", "received_at",
@@ -313,6 +318,23 @@ def validate(spec: object) -> list[str]:
         fields = item.get("properties", {})
         if not isinstance(fields, dict) or set(fields) != EXPECTED_FIELDS:
             errors.append("Device health projection fields drifted or leaked sensitive data")
+        else:
+            metric_ref = fields["host_metrics"]
+            if (not isinstance(metric_ref, dict)
+                    or metric_ref.get("$ref") != "#/components/schemas/DeviceHostMetricDetail"):
+                errors.append("Wrong host metric detail reference")
+    metric = schemas.get("DeviceHostMetricDetail")
+    metric_fields = metric.get("properties", {}) if isinstance(metric, dict) else {}
+    if not isinstance(metric_fields, dict) or set(metric_fields) != METRIC_FIELDS:
+        errors.append("Host metric detail whitelist changed")
+    else:
+        for name in METRIC_FIELDS:
+            expected_type = "integer" if name == "cpu_usage_percent" else "string"
+            field = metric_fields[name]
+            if not isinstance(field, dict) or field.get("type") != expected_type:
+                errors.append("Wrong host metric wire type: " + name)
+        if set(metric_fields.get("freshness", {}).get("enum", [])) != {"fresh", "stale"}:
+            errors.append("Wrong host metric freshness states")
     if not isinstance(page, dict):
         errors.append("Missing generated ScopedDeviceDirectoryPage record")
     else:
