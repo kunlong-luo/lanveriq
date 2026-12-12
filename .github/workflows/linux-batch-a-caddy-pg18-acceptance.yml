@@ -84,6 +84,10 @@ on:
         description: 'Explicitly repeat EQ-01 active Release resource measurement'
         type: boolean
         default: false
+      eq01_queue:
+        description: 'Explicitly repeat EQ-01 bounded queue and in-flight stop evidence'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -121,10 +125,14 @@ jobs:
       - name: Build real Reqwest/Rustls single-shot synthetic Agent client
         working-directory: apps/agent
         run: cargo +1.100.0 build --locked --example linux_batch_a_http_synthetic --bin lanveriq-agent
-      - name: Build locked Release Agent and example for EQ-01 finite evidence
-        if: github.ref == 'refs/heads/main'
+      - name: Build locked Release Agent for explicit EQ-01 evidence
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.eq01_active || inputs.eq01_queue)
         working-directory: apps/agent
-        run: cargo +1.100.0 build --locked --release --bin lanveriq-agent --example linux_batch_a_http_synthetic
+        run: cargo +1.100.0 build --locked --release --bin lanveriq-agent
+      - name: Build locked Release event example for explicit EQ-01 queue evidence
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.eq01_queue
+        working-directory: apps/agent
+        run: cargo +1.100.0 build --locked --release --example linux_batch_a_http_synthetic
       - name: Build existing native GPUI for actual PF-02 parent and X11 smoke
         run: |
           set -euo pipefail
@@ -208,7 +216,7 @@ jobs:
           LANVERIQ_SYNTHETIC_PF08_EVENTS: '1'
           LANVERIQ_SYNTHETIC_PF08_METRICS: '1'
           LANVERIQ_SYNTHETIC_EQ01_ACTIVE: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.eq01_active && '1' || '0' }}
-          LANVERIQ_SYNTHETIC_EQ01_QUEUE: ${{ github.ref == 'refs/heads/main' && '1' || '0' }}
+          LANVERIQ_SYNTHETIC_EQ01_QUEUE: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.eq01_queue && '1' || '0' }}
           LANVERIQ_SYNTHETIC_INVENTORY_CHAIN: '1'
           LANVERIQ_SYNTHETIC_CADDY_BRIDGE: '1'
           LANVERIQ_SYNTHETIC_LINUX_CSR: '1'
