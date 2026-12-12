@@ -177,10 +177,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     range_start: "2026-10-31T00:00:00Z".into(),
                     range_end: "2026-10-31T00:00:01Z".into(),
                 };
-                assert_eq!(
-                    store.append_operational_gap(&pin, &ca_pin, &gap).await?,
-                    1
-                );
+                assert_eq!(store.append_operational_gap(&pin, &ca_pin, &gap).await?, 1);
                 assert_eq!(store.synthetic_queue_status().await?.event_count, 1);
                 store.close().await;
             }

@@ -288,7 +288,10 @@ fn operational_epoch_requires_exact_device_leaf_and_generation() {
         cert_sha256_fingerprint: pin.cert_sha256_fingerprint.clone(),
     };
     assert_eq!(
-        operational_epoch_refusal(&pin, CredentialEpochDisposition::ObservedOnly(current.clone())),
+        operational_epoch_refusal(
+            &pin,
+            CredentialEpochDisposition::ObservedOnly(current.clone())
+        ),
         None
     );
     let mut wrong = current.clone();

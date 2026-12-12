@@ -1624,7 +1624,9 @@ pub async fn send_local_operational_batch(
     // or uncertain epoch cannot authorize POST, even with a matching PEM.
     let observed = match client.observe_current_credential_epoch(pin.device_id).await {
         Ok(observed) => observed,
-        Err(error @ (TransportError::InvalidAcknowledgement | TransportError::OversizedResponse)) => {
+        Err(
+            error @ (TransportError::InvalidAcknowledgement | TransportError::OversizedResponse),
+        ) => {
             store.halt_operational_batch(pin, &ca_sha256).await?;
             return Err(error);
         }
