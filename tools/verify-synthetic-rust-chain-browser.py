@@ -1205,9 +1205,68 @@ def main():
                 metric_mode = os.environ.get("LANVERIQ_SYNTHETIC_PF08_METRICS", "0")
                 require(metric_mode in ("0", "1"), "pf08_metric_mode_bounded")
                 if metric_mode == "1":
-                    require("host_metrics" not in rows[0] and
+                    require(pf05 == "1" and
+                            os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted" and
+                            "host_metrics" not in rows[0] and
                             snapshot["detail"]["body"].get("host_metrics") is None,
                             "pf08_metrics_default_category_denial")
+                def verify_metric_dom(expected):
+                    # Use the actual existing monitoring route in a second
+                    # tab of this SAME authenticated browser context. No mock
+                    # responses, extra credentials, new grant or session.
+                    metric_page = context.new_page()
+                    metric_sockets = []
+                    try:
+                        metric_page.on("websocket", lambda ws: metric_sockets.append(ws.url))
+                        response = metric_page.goto(
+                            ORIGIN + "/synthetic-console-route/monitoring",
+                            wait_until="domcontentloaded", timeout=30000)
+                        require(response is not None and response.status == 200,
+                                "pf08_metric_real_monitoring_route")
+                        metric_page.locator(
+                            "[data-monitoring-feed='synchronized']").wait_for(timeout=30000)
+                        require(metric_page.locator(
+                            ".device-table tbody th[scope='row'] strong").all_text_contents()
+                            == ["RustToConsoleSynthetic"], "pf08_metric_exact_dom_scope")
+                        require(metric_page.get_by_role("region", name="主机运行指标").count() == 0,
+                                "pf08_metric_no_list_disclosure")
+                        metric_page.locator(".device-detail-link").first.click()
+                        detail_region = metric_page.get_by_role("region", name="当前已授权设备详情")
+                        detail_region.wait_for(timeout=30000)
+                        detail_region.get_by_role("tab", name="健康", exact=True).click()
+                        if expected is None:
+                            detail_region.get_by_text(
+                                "暂无授权主机运行指标", exact=True).wait_for(timeout=10000)
+                            require(detail_region.get_by_role(
+                                "region", name="主机运行指标").count() == 0,
+                                "pf08_metric_no_denied_dom")
+                        else:
+                            summary = detail_region.get_by_role("region", name="主机运行指标")
+                            summary.wait_for(timeout=10000)
+                            # Compare labeled values, not an unrelated text
+                            # match or static placeholder in the surrounding page.
+                            for label, value in (
+                                    ("CPU 使用率", "17%"),
+                                    ("已使用内存", "4,096 B"),
+                                    ("运行时长", "0 秒"),
+                                    ("系统卷剩余空间", "0 B"),
+                                    ("指标采样时间（UTC）", expected["sampled_at"]),
+                                    ("服务器指标接收时间（UTC）", expected["received_at"])):
+                                field = summary.locator("div.detail-summary-item").filter(
+                                    has=metric_page.get_by_text(label, exact=True))
+                                require(field.count() == 1 and
+                                        field.locator("dd").inner_text() == value,
+                                        "pf08_metric_exact_labeled_dom")
+                            require(summary.get_by_text(re.compile(
+                                r"^(查询时为近期样本|样本已过期，仅供历史参考) · Agent 报告，非实时探测$"
+                            )).count() == 1, "pf08_metric_honest_freshness_dom")
+                        require(metric_sockets and all(
+                            url == "wss://console.lanveriq.internal/ws"
+                            for url in metric_sockets), "pf08_metric_same_origin_socket")
+                    finally:
+                        metric_page.close()
+                if metric_mode == "1":
+                    verify_metric_dom(None)
                 def grant_sql(sql, operation):
                     # Fixed stage labels only; never print SQL or values.
                     result = subprocess.run(
@@ -1250,6 +1309,7 @@ def main():
                                 metric.get("sampled_at") and metric.get("received_at") and
                                 metric.get("freshness") in ("fresh", "stale"),
                                 "pf08_exact_authorized_metric")
+                        verify_metric_dom(metric)
                     operational = visible.get("operational")
                     require(visible.get("revision") == asset["revision"] and
                             visible.get("observed_at") == asset["observed_at"] and
@@ -1279,7 +1339,9 @@ def main():
                     if metric_mode == "1":
                         require(read_detail().get("host_metrics") is None,
                                 "pf08_revoked_metric_category_denied")
-                        print("PASS: PF-08 actual fixed metric scoped HTTPS read and category revocation.", flush=True)
+                        verify_metric_dom(None)
+                        print("PASS: PF-08 actual fixed metric scoped HTTPS and labeled Chromium DOM; "
+                              "default denial, grant and same-session reopened detail after withdrawal.", flush=True)
                 finally:
                     grant_sql("WITH removed AS (DELETE FROM user_data_grants g"
                               " WHERE g.classification='internal_operational'"
