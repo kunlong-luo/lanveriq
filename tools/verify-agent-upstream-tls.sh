@@ -59,6 +59,15 @@ PF08_METRIC_MODE="${LANVERIQ_SYNTHETIC_PF08_METRICS:-0}"
     echo "FAIL: PF-08 metrics require explicit disposable hosted Batch A mode" >&2
     exit 1
 }
+# One-time EQ-01 measurement, never a product runtime switch.
+EQ01_ACTIVE_MODE="${LANVERIQ_SYNTHETIC_EQ01_ACTIVE:-0}"
+[[ "$EQ01_ACTIVE_MODE" == 0 || ( "$EQ01_ACTIVE_MODE" == 1 &&
+    "$PF08_METRIC_MODE" == 1 && "${GITHUB_REF:-}" == refs/heads/main &&
+    "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted &&
+    "${RUNNER_OS:-}" == Linux && "$(id -u)" != 0 ) ]] || {
+    echo "FAIL: EQ-01 requires hosted main Batch A fixture" >&2
+    exit 1
+}
 METRICS_ENABLED=false
 BUSINESS_FLYWAY_TARGET=34
 if [[ "$PF08_METRIC_MODE" == 1 ]]; then
@@ -2498,7 +2507,17 @@ PY
         # Plan A checkpoint. The real product binary requires a non-root TTY.
         # Never run on a maintainer host or persist the disposable profile.
         pf02_session() {
-            python3 - "$ROOT/apps/agent/target/debug/lanveriq-agent" "$TMP" "$1" <<'PY'
+            local executable="$ROOT/apps/agent/target/debug/lanveriq-agent"
+            if [[ "$1" == eq01-active ]]; then
+                [[ "$EQ01_ACTIVE_MODE" == 1 ]] || return 1
+                executable="$ROOT/apps/agent/target/release/lanveriq-agent"
+                [[ -x "$executable" && "$(stat -c %u "$executable")" == "$(id -u)" ]] || return 1
+                printf 'EQ01_ACTIVE_BINARY_SHA256='
+                sha256sum "$executable" | cut -d ' ' -f1
+                printf 'EQ01_ACTIVE_ENV sha=%s image=%s kernel=%s logical_cpus=%s clk_tck=%s\n' \
+                    "$GITHUB_SHA" "${ImageVersion:-unknown}" "$(uname -r)" "$(nproc)" "$(getconf CLK_TCK)"
+            fi
+            python3 - "$executable" "$TMP" "$1" <<'PY'
 import json
 import os
 import pathlib
@@ -2533,7 +2552,43 @@ def snapshot():
         assert saved["last_acknowledged_at"] is not None
         return row
 
-def session(expected):
+def resource_sample(child, started, previous):
+    # Sample only the child we launched, not the runner's other processes.
+    # Log numeric aggregates only: no PID, paths, keys, commands or payloads.
+    assert child.poll() is None
+    proc = pathlib.Path("/proc") / str(child.pid)
+    stat = (proc / "stat").read_text().rsplit(")", 1)[1].split()
+    cpu_ticks = int(stat[11]) + int(stat[12])
+    start_ticks = int(stat[19])
+
+    def numbers(path, keys):
+        result = {}
+        for line in path.read_text().splitlines():
+            key, sep, value = line.partition(":")
+            if sep and key in keys:
+                result[key] = int(value.split()[0])
+        assert set(result) == keys
+        return result
+
+    mem = numbers(proc / "smaps_rollup", {"Rss", "Pss"})
+    status = numbers(proc / "status", {"VmHWM", "Threads"})
+    children = 0
+    for entry in (proc / "task").glob("*/children"):
+        try:
+            children += len(entry.read_text().split())
+        except FileNotFoundError:
+            # A runtime thread may exit between enumeration and sampling.
+            continue
+    elapsed = time.monotonic() - started
+    sample = (elapsed, cpu_ticks, mem["Rss"], mem["Pss"], status["VmHWM"],
+              status["Threads"], children, start_ticks)
+    if previous:
+        assert sample[0] > previous[0] and sample[1] >= previous[1]
+        assert sample[7] == previous[7]
+    assert min(sample[2:6]) > 0 and children == 0
+    return sample
+
+def session(expected, resource_round=None):
     # Only the exact hosted fixture command, never shell interpolation.
     master, slave = pty.openpty()
     try:
@@ -2552,21 +2607,61 @@ def session(expected):
             return
         marker = b"SESSION: foreground only;" if expected == 0 else b"ACKNOWLEDGED\n"
         output = b""
-        deadline = time.monotonic() + 90
+        started = time.monotonic()
+        deadline = started + (380 if resource_round is not None else 90)
+        samples = []
+        next_sample = started
+
+        def sample():
+            nonlocal next_sample
+            row = resource_sample(child, started, samples[-1] if samples else None)
+            samples.append(row)
+            print(f"EQ01_ACTIVE_SAMPLE round={resource_round} sample={len(samples)} "
+                  f"elapsed={row[0]:.3f} cpu_ticks={row[1]} rss_kib={row[2]} "
+                  f"pss_kib={row[3]} hwm_kib={row[4]} threads={row[5]} "
+                  f"sampled_children={row[6]}", flush=True)
+            next_sample = time.monotonic() + 10
+
         with selectors.DefaultSelector() as selector:
             selector.register(child.stdout, selectors.EVENT_READ)
-            while output.count(marker) < max(expected, 1):
-                remaining = deadline - time.monotonic()
-                assert remaining > 0 and selector.select(remaining), "PF-02 session deadline"
+            while True:
+                now = time.monotonic()
+                if resource_round is not None and now >= next_sample:
+                    sample()
+                    now = time.monotonic()
+                enough_acks = output.count(marker) >= max(expected, 1)
+                if resource_round is not None:
+                    assert output.count(marker) <= expected, "EQ-01 excess ACK"
+                    if enough_acks and now - (started + samples[0][0]) >= 300:
+                        break
+                elif enough_acks:
+                    break
+                remaining = deadline - now
+                assert remaining > 0, "PF-02 session deadline"
+                timeout = min(remaining, max(0, next_sample - now)) if resource_round is not None else remaining
+                if not selector.select(timeout):
+                    assert resource_round is not None, "PF-02 session deadline"
+                    continue
                 chunk = os.read(child.stdout.fileno(), 4096)
                 assert chunk and len(output) + len(chunk) <= 65536, "PF-02 unexpected process exit"
                 output += chunk
+        if resource_round is not None:
+            sample()
         child.send_signal(signal.SIGTERM)
         output += child.communicate(timeout=25)[0]
         assert child.returncode == 0
         assert output.count(b"ACKNOWLEDGED\n") == expected
         assert re.findall(rb"^ACKNOWLEDGED_COUNT=(\d+)$", output, re.M) == [str(expected).encode()]
         assert b"SESSION_END=STOPPED\n" in output
+        if resource_round is not None:
+            duration = samples[-1][0] - samples[0][0]
+            assert duration >= 300 and len(samples) >= 31
+            cpu_pct = 100 * (samples[-1][1] - samples[0][1]) / os.sysconf("SC_CLK_TCK") / duration
+            print(f"EQ01_ACTIVE_RESULT round={resource_round} seconds={duration:.3f} "
+                  f"cpu_one_core_pct={cpu_pct:.6f} max_rss_bytes={max(s[2] for s in samples)*1024} "
+                  f"max_pss_bytes={max(s[3] for s in samples)*1024} "
+                  f"max_observed_hwm_bytes={max(s[4] for s in samples)*1024} "
+                  f"samples={len(samples)} exact_acks={expected} stop=PASS", flush=True)
     finally:
         if child.poll() is None:
             child.terminate()
@@ -2606,6 +2701,18 @@ if phase == "accepted":
     resumed = snapshot()
     assert resumed[:4] == first[:4] and resumed[5] == first[5] + 2
     print("PASS: formal Agent TTY CLI continuous ACK, stop, cancelled restart, durable resume.")
+elif phase == "eq01-active":
+    assert os.environ.get("LANVERIQ_SYNTHETIC_EQ01_ACTIVE") == "1"
+    assert os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+    assert os.environ.get("GITHUB_REF") == "refs/heads/main"
+    assert profile.is_file() and profile.stat().st_uid == os.getuid()
+    assert profile.stat().st_mode & 0o077 == 0 and profile.stat().st_nlink == 1
+    for round_number in range(1, 4):
+        session(11, resource_round=round_number)
+        after = snapshot()
+        assert after[:4] == before[:4] and after[5] == before[5] + 22
+        before = after
+        print(f"EQ01_ACTIVE_CHECKPOINT round={round_number} exact_generation_delta=22 PASS", flush=True)
 elif phase == "native":
     desktop_tool = pathlib.Path(agent).resolve().parents[3] / "desktop/tools/probe_interaction_smoke.py"
     for scenario in ("stop", "leave"):
@@ -2674,13 +2781,24 @@ PY
                 echo "FAIL: two native sessions did not commit exactly two more heartbeats" >&2
                 exit 1
             }
+            eq01_receipts=0
+            if [[ "$EQ01_ACTIVE_MODE" == 1 ]]; then
+                pf02_session eq01-active
+                eq01_receipts=33
+                [[ "$(docker exec "$DB_CID" psql -U lanveriq -d lanveriq -XAtqc "
+                    SELECT COUNT(*) FROM device_heartbeat_request_ids WHERE device_id='$DEVICE_ID'")" == "$((expected_heartbeat_count + 5 + eq01_receipts))" ]] || {
+                    echo "FAIL: EQ-01 exact durable receipt count" >&2
+                    exit 1
+                }
+                echo "EQ01_ACTIVE_PG18 exact_count_delta=33 PASS"
+            fi
             # One explicit hosted-only pressure report AFTER idle-session proofs.
             # The same copied owner-bound SQLite is used by the native refusal
             # and the scoped browser; no modification of the PF-02 source DB.
             if [[ "$PF03_ASSET_MODE" == 1 ]]; then
                 "$RUST_AGENT_HTTP" pf04-pressure "$DEVICE_ID"
                 [[ "$(docker exec "$DB_CID" psql -U lanveriq -d lanveriq -XAtqc "
-                    SELECT COUNT(*) FROM device_heartbeat_request_ids WHERE device_id='$DEVICE_ID'")" == "$((expected_heartbeat_count + 6))" ]] || {
+                    SELECT COUNT(*) FROM device_heartbeat_request_ids WHERE device_id='$DEVICE_ID'")" == "$((expected_heartbeat_count + 6 + eq01_receipts))" ]] || {
                     echo "FAIL: PF-04 did not commit exactly one pressure report" >&2
                     exit 1
                 }

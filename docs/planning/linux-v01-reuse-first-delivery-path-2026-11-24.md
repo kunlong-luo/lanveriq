@@ -116,7 +116,7 @@ EQ01 冻结范围：A 复用既有同源受限前台会话，真实Release活动
 
 ### 当前交接（覆盖更新，不累积日志）
 
-**2026-12-12 EQ-01 IN PROGRESS（方案A已批准）。** 23269a36 push 4/4 SUCCESS；PF8/8限定DONE，完整旧交接见[固定前版](https://github.com/kunlong-luo/lanveriq/blob/23269a36c08ad3237881d98dac990ac28207f404/docs/planning/linux-v01-reuse-first-delivery-path-2026-11-24.md#当前交接覆盖更新不累积日志)。下一源码动作：复用现有Batch A及Agent工具补真实Release活动资源测量，NOT RUN。80/100、性能5.5/10不变；GPUI RSS221.96MB、真实在线、独立L3、PF06三项授权及所有Gate差距保留。不需本机操作，不启动EQ02，不开放任何门禁。
+**2026-12-12 EQ-01 IN PROGRESS（方案A已批准）。** 23269a36 push 4/4 SUCCESS；PF8/8限定DONE，完整旧交接见[固定前版](https://github.com/kunlong-luo/lanveriq/blob/23269a36c08ad3237881d98dac990ac28207f404/docs/planning/linux-v01-reuse-first-delivery-path-2026-11-24.md#当前交接覆盖更新不累积日志)。启动文档4b111273 push 4/4 SUCCESS（docs #48961853368、Next #48961853402、preview #48961853401、RD2 #48961853363）。检查点A候选：现有Batch A构建锁定Release Agent，三轮11 ACK/≥300s活动资源采样，精确checkpoint +22/轮和PG18 +33，原压力与浏览器计数同步保持严格；不改产品源码。实测及CI NOT RUN，下一动作核实此候选实际日志；B仍待实施。80/100、性能5.5/10不变；GPUI RSS221.96MB、真实在线、独立L3、PF06三项授权及所有Gate差距保留。不需本机操作，不启动EQ02，不开放任何门禁。
 
 ### PF-07 历史实施与退出检查点（已结项，非当前指令）
 
