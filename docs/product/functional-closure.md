@@ -13,7 +13,7 @@
 | 14 缺口/不支持 | PF04 同源pressure receipt→JSON→DOM；PF03受限来源证据 | 真实采集与v0.3录制缺口不验 |
 | 16 WSS/REST重同步 | 实际订阅/重连、REST、跨组拒绝、撤权1008/清空、logout | 非生产规模 |
 | 17 资产CPU/RAM/磁盘/OS/NIC/IP/MAC | 实际Linux OS/CPU/RAM；合成child rows、授权审计及事务回滚 | 磁盘/NIC真实主机采集未验，不宣称全字段实采 |
-| 18 库存快照/轻量健康分离 | 796ab73a transport10/10；7e4fef79 PG18限频/单SQL授权≥165 PASS、Web183/183；1746fa4e契约4/4；647531cb 9/9、#48955585783 3/3实际固定指标前台mTLS/普通心跳保留/授权HTTPS/撤权PASS，Agent核心128及idle三轮PASS | 1f2a7128实际授权/拒绝/撤权后重读指标DOM #48957100266在途；真实OS采样、活动资源与指标专项恢复仍欠；默认关闭、无本机迁移/采集授权 |
+| 18 库存快照/轻量健康分离 | 796ab73a transport10/10；7e4fef79 PG18限频/单SQL授权≥165 PASS、Web183/183；1746fa4e契约4/4；647531cb 9/9、#48955585783 3/3实际固定指标前台mTLS/普通心跳保留/授权HTTPS/撤权PASS，Agent核心128及idle三轮PASS | 1f2a7128指标DOM #48957100266 PG job150579217479实际≥165 PASS，源job150579217225在途；真实OS采样、活动资源与指标专项恢复仍欠；默认关闭、无本机迁移/采集授权 |
 | 19 UUIDv7/可选替换关联 | V1 `devices.id DEFAULT uuidv7()`；PG18 native UUIDv7强制用例、服务端分配、同UUID跨端呈现 | 可选 `replaces_device_id` FK/禁止自替换存在；未核实审计授权产品入口及防循环验收，不视为已交付，不擅开管理写权限 |
 | 20 Monitoring Center | 同源scope、queue/gap、三态、WSS/REST及实际分页 | 独立物理设备及生产负载未验 |
 | 22 基础登录/RBAC/WSS | Cookie/CSRF、session fixation、跨组404/匿名拒绝、撤权、logout401 | PF06新组/成员加入/跨组迁移授权缺口；真实MFA未验 |
