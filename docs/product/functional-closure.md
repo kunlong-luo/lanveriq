@@ -1,6 +1,6 @@
 ## PF-08 Loop A FR 证据复核（2026-12-11）
 
-**源码与历史CI复核，非结项：** PRD [requirements](requirements.md) 的 v0.1 13项（FR01～06/14/16～20/22），功能 SHA 38e8b767，实际 [Batch A #48791270307](https://github.com/kunlong-luo/lanveriq/actions/runs/48791270307) 三 jobs SUCCESS；PG18 job150012885332 的强制JUnit gate 至少163 PASS，Rust/GPUI/Chromium job150012884786，跨runner恢复 job150025716020。至 e78e53fa 仅文档；后续 9a137abb 仅验收工具/测试/CI；d3e21d8c Server新HTTP候选4/4 L1 SUCCESS；57f0cbdb Agent V11/受限gap核心L1 PASS（原Batch A排队取消）；6b7d205b FR06受限联合9/9、Batch A 3/3实际PASS；FR18 796ab73a Agent L1、7e4fef79真实PG18≥165 PASS及Web183/183 PASS；1746fa4e生成契约门禁修复在途。复用不重复计分。以下按开发范围与仍欠证据分层，不替代真实许可。
+**源码与历史CI复核，非结项：** PRD [requirements](requirements.md) 的 v0.1 13项（FR01～06/14/16～20/22），功能 SHA 38e8b767，实际 [Batch A #48791270307](https://github.com/kunlong-luo/lanveriq/actions/runs/48791270307) 三 jobs SUCCESS；PG18 job150012885332 的强制JUnit gate 至少163 PASS，Rust/GPUI/Chromium job150012884786，跨runner恢复 job150025716020。至 e78e53fa 仅文档；后续 9a137abb 仅验收工具/测试/CI；d3e21d8c Server新HTTP候选4/4 L1 SUCCESS；57f0cbdb Agent V11/受限gap核心L1 PASS（原Batch A排队取消）；6b7d205b FR06受限联合9/9、Batch A 3/3实际PASS；FR18 796ab73a Agent L1、7e4fef79真实PG18≥165 PASS及Web183/183 PASS；1746fa4e实际生成契约4/4 SUCCESS；647531cb新增明确同意前台指标源/固定虚构联合候选待验。复用不重复计分。以下按开发范围与仍欠证据分层，不替代真实许可。
 
 | FR | 已核证的开发证据 | 剩余证据/范围 |
 | --- | --- | --- |
@@ -13,7 +13,7 @@
 | 14 缺口/不支持 | PF04 同源pressure receipt→JSON→DOM；PF03受限来源证据 | 真实采集与v0.3录制缺口不验 |
 | 16 WSS/REST重同步 | 实际订阅/重连、REST、跨组拒绝、撤权1008/清空、logout | 非生产规模 |
 | 17 资产CPU/RAM/磁盘/OS/NIC/IP/MAC | 实际Linux OS/CPU/RAM；合成child rows、授权审计及事务回滚 | 磁盘/NIC真实主机采集未验，不宣称全字段实采 |
-| 18 库存快照/轻量健康分离 | 796ab73a独立60s cadence/typed metrics Rust transport10/10；7e4fef79 #48954270517真实PG18写入限频/重放/撤权/单SQL授权详情PASS（≥165）；Web #48954270449 183/183，缺省/过期/64位/列表隔离PASS | 受限详情读/展示已接线；1746fa4e生成契约、Batch A #48954270458待验；真实指标源/正式调度/实际mTLS指标和授权DOM联验仍欠；默认target34不变、无本机迁移 |
+| 18 库存快照/轻量健康分离 | 796ab73a transport10/10；7e4fef79真实PG18限频/单SQL授权详情≥165 PASS、Web183/183；1746fa4e生成契约4/4 PASS | 647531cb新增独立同意Linux前台源/固定虚构mTLS及授权HTTPS读候选 #48955585783待验；真实OS采样实证/实际指标DOM仍欠；默认关闭、无本机迁移/采集授权 |
 | 19 UUIDv7/可选替换关联 | V1 `devices.id DEFAULT uuidv7()`；PG18 native UUIDv7强制用例、服务端分配、同UUID跨端呈现 | 可选 `replaces_device_id` FK/禁止自替换存在；未核实审计授权产品入口及防循环验收，不视为已交付，不擅开管理写权限 |
 | 20 Monitoring Center | 同源scope、queue/gap、三态、WSS/REST及实际分页 | 独立物理设备及生产负载未验 |
 | 22 基础登录/RBAC/WSS | Cookie/CSRF、session fixation、跨组404/匿名拒绝、撤权、logout401 | PF06新组/成员加入/跨组迁移授权缺口；真实MFA未验 |
