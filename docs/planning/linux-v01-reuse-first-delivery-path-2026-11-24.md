@@ -105,7 +105,7 @@ PF-01～08 限定 DONE，不重开；[固定结项账本23269a36](https://github
 
 | ID | 范围与复用 | 依赖 | 有限退出 | 状态 |
 | --- | --- | --- | --- | --- |
-| EQ-01 | Agent活动资源、持续运行、背压、严格ACK、取消与恢复；Rust/Tokio/SQLite/mTLS/Batch A现有工具 | PF01～08 DONE | 三轮可比Release活动资源、可靠性新增证据、精确SHA/最终CI/复评；无安全可控路径记录BLOCKED | IN PROGRESS |
+| EQ-01 | Agent活动资源、持续运行、背压、严格ACK、取消与恢复；Rust/Tokio/SQLite/mTLS/Batch A现有工具 | PF01～08 DONE | 三轮可比Release活动资源、可靠性新增证据、精确SHA/最终CI/复评；无安全可控路径记录BLOCKED | DONE（限定开发） |
 | EQ-02 | 多设备全链性能、PG18查询/池/锁、持续吞吐与恢复 | EQ01 | 批准分级负载，延迟/错误/资源/数据正确性，达标或明确容量阻塞 | TODO |
 | EQ-03 | GPUI RSS/PSS/峰值、冷启动交互就绪、图形归因 | PF07/08；真实硬件需独立许可 | 固定Release/renderer对照，达标或明确阻塞，不改100MB/1s目标 | TODO |
 | EQ-04 | 新组/Owner、成员加入、跨组迁移；现有AdminScope/Session/Audit | 授权模型另批 | 三项授权矩阵、原子审计、越权/撤权负测；不赋真实权限 | TODO |
@@ -116,7 +116,7 @@ EQ01 冻结范围：A 复用既有同源受限前台会话，真实Release活动
 
 ### 当前交接（覆盖更新，不累积日志）
 
-**2026-12-12 EQ-01 IN PROGRESS（方案A已批准）。** 功能验收全部完成，收尾workflow退役及其最终CI待验；[固定前版完整交接及失败](https://github.com/kunlong-luo/lanveriq/blob/3da402c0c5bf49ee7aff3644b0bc24646ea14e41/docs/planning/linux-v01-reuse-first-delivery-path-2026-11-24.md#当前交接覆盖更新不累积日志)。A b8ebfc63 10/10、df82a826 3/3，Batch A两次各3/3，六轮共208样本、66 ACK、每轮generation+22/正常停止；单核平均CPU0.018165–0.027404%、最大采样RSS13.251–14.037MB、PSS10.926–11.646MB，环境差异不比较收益。B 33f733a5 6/6、Agent128 PASS/1 ignored、Batch A #48967179868 3/3；实际2048满载拒绝1、断网保留、ACK withheld精确重送、再接纳1及20批1949清空重开、PG18新增2049/总2050 PASS。3532d821格式FAIL/取消、6239e4e4 9/10且在途侧文件FAIL保留。最终3da402c0 push 10/10 SUCCESS、Batch A #48977608052 3/3（PG150642600470、源150642600699、恢复150647942031）。实际阻塞INSERT/持久pending/SIGTERM/精确回执+1/generation+2/STOPPED/无侧文件及锁清理PASS；Release example fill 2048耗时1.070788s CPU0.879890s/82.172168%、RSS12070912 PSS9689088、21样本；drain1949耗时1.124719s CPU0.132911s/11.817263%、RSS14643200 PSS12175360、22样本；各6线程，精确恢复和负测PASS。非生产持续负载、非三轮可比队列性能、非真实TCP丢失。按固定V2.1并发/调度1→1.5（代表性满载、背压、既有并发CAS及真实在途取消），性能5.5→6、总80→80.5；CPU/RSS仍0.5/2，未批准活动预算，其他不变。无产品热点证据，不猜测优化。A/B额外专项改为main显式dispatch false默认，不重复普通联合负载；最终核实退役CI后限定DONE停止。EQ02不启动，G05冻结，所有门禁不变，无本机操作。
+**2026-12-12 EQ-01 DONE（限定开发，方案A）。** 功能及收尾CI全部通过；[固定前版完整交接及失败](https://github.com/kunlong-luo/lanveriq/blob/3da402c0c5bf49ee7aff3644b0bc24646ea14e41/docs/planning/linux-v01-reuse-first-delivery-path-2026-11-24.md#当前交接覆盖更新不累积日志)。A b8ebfc63 10/10、df82a826 3/3，Batch A两次各3/3，六轮共208样本、66 ACK、每轮generation+22/正常停止；单核平均CPU0.018165–0.027404%、最大采样RSS13.251–14.037MB、PSS10.926–11.646MB，环境差异不比较收益。B 33f733a5 6/6、Agent128 PASS/1 ignored、Batch A #48967179868 3/3；实际2048满载拒绝1、断网保留、ACK withheld精确重送、再接纳1及20批1949清空重开、PG18新增2049/总2050 PASS。3532d821格式FAIL/取消、6239e4e4 9/10且在途侧文件FAIL保留。最终3da402c0 push 10/10 SUCCESS、Batch A #48977608052 3/3（PG150642600470、源150642600699、恢复150647942031）。实际阻塞INSERT/持久pending/SIGTERM/精确回执+1/generation+2/STOPPED/无侧文件及锁清理PASS；Release example fill 2048耗时1.070788s CPU0.879890s/82.172168%、RSS12070912 PSS9689088、21样本；drain1949耗时1.124719s CPU0.132911s/11.817263%、RSS14643200 PSS12175360、22样本；各6线程，精确恢复和负测PASS。非生产持续负载、非三轮可比队列性能、非真实TCP丢失。按固定V2.1并发/调度1→1.5（代表性满载、背压、既有并发CAS及真实在途取消），性能5.5→6、总80→80.5；CPU/RSS仍0.5/2，未批准活动预算，其他不变。无产品热点证据，不猜测优化。A/B额外专项改为main显式dispatch false默认。最终收尾0f5c8d81691494cb67cf6970dcd864c897e24659 push 5/5 SUCCESS（docs #48987299806、Next #48987299725、preview #48987299775、RD2 #48987299773、Batch A #48987299790 3/3：PG150673620897、源150673621128、恢复150678625948）；实际日志两模式0、两Release专项构建SKIPPED、无EQ01额外测量marker，普通PF04/05/08回归及安全清理PASS。EQ01限定DONE并停止；EQ02～06 TODO，下一任务待维护者启动，不提前实施。活动预算、生产负载、真实采集、独立L3、GPUI资源/交互、PF06授权缺口保留。G05冻结，所有门禁不变，无本机操作。结项文档自身CI另核，不循环追记文档提交。
 
 ### PF-07 历史实施与退出检查点（已结项，非当前指令）
 

@@ -40,7 +40,7 @@
 
 **PF-08 DONE（2026-12-12，限定开发）：** 647531cb最终9/9、#48955585783 3/3；1f2a7128最终3/3、[Batch A #48957100266](https://github.com/kunlong-luo/lanveriq/actions/runs/48957100266) 三jobs SUCCESS，固定指标mTLS/HTTPS/健康DOM/撤权重读、事件负测、库存/Flyway跨runner恢复及清理PASS。[13项FR](product/functional-closure.md)与[ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)已复评；真实采集/活动资源、独立L3及可选关联保留。默认target34不变，不开启Loop B/C，无本机迁移/采集授权。
 
-**2026-12-12 方案A获批：EQ-01 IN PROGRESS，EQ-02～06 TODO。** 3da402c0 10/10、Batch A 3/3；A六轮/B队列及真实在途停止PASS；退役例行专项负载，最终收尾CI待验。唯一 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)，EQ04授权模型另批，不需本机操作。
+**2026-12-12 EQ-01 限定 DONE，EQ-02～06 TODO。** 3da402c0 10/10、0f5c8d81 5/5，Batch A各3/3；A六轮/B队列/在途停止PASS，专项默认OFF；停止本任务，待维护者启动下一任务。唯一 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)，EQ04授权模型另批，不需本机操作。
 
 **工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 80.5/100（性能 6/10），EQ01复评80→80.5（并发/调度+0.5）；V1 71/100、V2.0 70/100 固定留档。PF 8/8（PF-01～08 限定 DONE）；性能6/10已达，目标85/100未达。Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
 
