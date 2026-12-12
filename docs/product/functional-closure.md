@@ -1,6 +1,6 @@
 ## PF-08 Loop A FR 证据复核（2026-12-11）
 
-**源码与历史CI复核，非结项：** PRD [requirements](requirements.md) 的 v0.1 13项（FR01～06/14/16～20/22），功能 SHA 38e8b767，实际 [Batch A #48791270307](https://github.com/kunlong-luo/lanveriq/actions/runs/48791270307) 三 jobs SUCCESS；PG18 job150012885332 的强制JUnit gate 至少163 PASS，Rust/GPUI/Chromium job150012884786，跨runner恢复 job150025716020。至 e78e53fa 仅文档；后续 9a137abb 仅验收工具/测试/CI；d3e21d8c Server新HTTP候选4/4 L1 SUCCESS；57f0cbdb Agent V11/受限gap候选仍待核心L1/L2。复用不重复计分。以下按开发范围与仍欠证据分层，不替代真实许可。
+**源码与历史CI复核，非结项：** PRD [requirements](requirements.md) 的 v0.1 13项（FR01～06/14/16～20/22），功能 SHA 38e8b767，实际 [Batch A #48791270307](https://github.com/kunlong-luo/lanveriq/actions/runs/48791270307) 三 jobs SUCCESS；PG18 job150012885332 的强制JUnit gate 至少163 PASS，Rust/GPUI/Chromium job150012884786，跨runner恢复 job150025716020。至 e78e53fa 仅文档；后续 9a137abb 仅验收工具/测试/CI；d3e21d8c Server新HTTP候选4/4 L1 SUCCESS；57f0cbdb Agent V11/受限gap核心L1 PASS（原Batch A排队取消）；6b7d205b FR06联合候选待验。复用不重复计分。以下按开发范围与仍欠证据分层，不替代真实许可。
 
 | FR | 已核证的开发证据 | 剩余证据/范围 |
 | --- | --- | --- |
@@ -9,7 +9,7 @@
 | 03 认证心跳/健康 | 同源Rust TLS1.3、精确ACK、GPUI显式运行/停/离页 | 独立宿主、真实在线未验 |
 | 04 在线/延迟/离线 | 同设备server time自然跨阈值，scoped REST及DOM | 非生产设备 |
 | 05 SQLite有界队列/断网重送 | 实际Caddy outage/SQLite revision retained/恢复ACK、GPUI队列压力/不写入 | 默认自动恢复OFF、真实LAN故障未验 |
-| 06 幂等事件批次/ACK | PG18 EventIngestionIT 20项最低门槛；Rust旧outbox 8/8、传输契约9/9（#48555253910/job149182747807）；d3e21d8c新非prod HTTP L1 4/4 SUCCESS | 57f0cbdb新增V11受限gap/Plan A绑定/单次loopback发送库，离线V10升级回归步骤PASS，核心Rust/联合待验；配置、实时epoch复核、正式受限入口/真实事件批次mTLS NOT_RUN，不冒充库存ACK |
+| 06 幂等事件批次/ACK | PG18 EventIngestionIT 20项最低门槛；57f0cbdb Agent核心125 PASS/1 ignored（#48911721668/job150428519720），V10升级、身份绑定、旧历史拒绝PASS；d3e21d8c新非prod HTTP L1 4/4 | 6b7d205b加当前epoch复核、显式false和隔离真实批次联合候选 #48913123872待验（断网前置GET、同批重放、冲突及凭据负测）；普通正式CLI/已安装service仍未接入，不以库存ACK代替 |
 | 14 缺口/不支持 | PF04 同源pressure receipt→JSON→DOM；PF03受限来源证据 | 真实采集与v0.3录制缺口不验 |
 | 16 WSS/REST重同步 | 实际订阅/重连、REST、跨组拒绝、撤权1008/清空、logout | 非生产规模 |
 | 17 资产CPU/RAM/磁盘/OS/NIC/IP/MAC | 实际Linux OS/CPU/RAM；合成child rows、授权审计及事务回滚 | 磁盘/NIC真实主机采集未验，不宣称全字段实采 |

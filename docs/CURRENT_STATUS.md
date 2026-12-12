@@ -38,7 +38,7 @@
 
 **PF-07 限定 DONE（2026-12-11，方案B）：** 38e8b767 9/9、[Batch A #48791270307](https://github.com/kunlong-luo/lanveriq/actions/runs/48791270307) 3/3、所有人四项4/4；本机HEAD 8910b7a7仅文档后续，未独立检查工作树。既有三入口及配置/性能成果见[固定前版](https://github.com/kunlong-luo/lanveriq/blob/a4a369ee3a0b252bdd4799fff75a57cd5bdfc626/docs/CURRENT_STATUS.md)；GPUI RSS221.96MB、真实在线/独立L3及PF06三项授权缺口保留。PF-07写入停止。
 
-**PF-08 IN PROGRESS（2026-12-11）：** ccd6662e 4/4、9a137abb 8/8 SUCCESS，Batch A #48908841498三jobs及两runner精确清理实证PASS；Server d3e21d8c 4/4 L1。Agent V11/受限gap发送候选7ffd4cd8格式FAIL，57f0cbdb修复，隔离V10升级回归所在步骤PASS，完整L1/L2仍待。FR06真实批次、FR18轻量指标及FR19可选授权关联未闭环。见[ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)及[FR证据](product/functional-closure.md)。未执行本机迁移、无需本机操作。
+**PF-08 IN PROGRESS（2026-12-11）：** b02fc187文档4/4、9a137abb清理8/8；d3e21d8c Server L1 4/4，57f0cbdb Agent修复10/11 SUCCESS（核心125 PASS/1 ignored，原Batch A排队被替代取消）。6b7d205b完成FR06实时epoch/默认false/托管隔离批次联合接线候选，#48913123872待验；FR18及FR19可选授权关联未闭环。详见[ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)及[FR证据](product/functional-closure.md)。未执行本机迁移、无需本机操作。
 
 **工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 80/100（性能 5.5/10），复评79.5→80（渲染+0.5）；V1 71/100、V2.0 70/100 固定留档。PF 7/8（PF-01～07 限定 DONE），PF-08 IN PROGRESS；目标85/100、性能6/10仍未达。Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
 
