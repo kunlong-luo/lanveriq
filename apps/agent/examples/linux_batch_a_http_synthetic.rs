@@ -79,6 +79,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 | "pf08-events-offline"
                 | "pf08-events-accepted"
                 | "pf08-events-revoked"
+                | "eq01-events-fill"
+                | "eq01-events-offline"
+                | "eq01-events-first"
+                | "eq01-events-drain"
         )
     {
         return Err("expected one test phase and one disposable device UUID".into());
@@ -120,13 +124,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("PASS: local MVP probe rejects stalled TLS within its deadline");
         return Ok(());
     }
-    if args[1].starts_with("pf08-events-") {
+    if args[1].starts_with("pf08-events-") || args[1].starts_with("eq01-events-") {
         if !pf03_assets
             || env::var("RUNNER_ENVIRONMENT").as_deref() != Ok("github-hosted")
             || env::var("LANVERIQ_SYNTHETIC_PF02_RUNTIME").as_deref() != Ok("1")
             || env::var("LANVERIQ_SYNTHETIC_PF08_EVENTS").as_deref() != Ok("1")
         {
             return Err("PF-08 event proof requires the explicit hosted full-chain fixture".into());
+        }
+        if args[1].starts_with("eq01-events-")
+            && (env::var("LANVERIQ_SYNTHETIC_EQ01_QUEUE").as_deref() != Ok("1")
+                || env::var("GITHUB_REF").as_deref() != Ok("refs/heads/main"))
+        {
+            return Err("EQ-01 queue requires explicit hosted main mode".into());
         }
         use std::os::unix::fs::PermissionsExt;
         let root = pki.parent().ok_or("missing disposable fixture parent")?;
@@ -195,6 +205,111 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             &format!("{:x}", sha2::Sha256::digest(leaf.as_ref())),
         )?;
         match args[1].as_str() {
+            "eq01-events-fill" => {
+                let store = OutboxStore::open_existing_heartbeat_store(&file).await?;
+                assert_eq!(store.next_sequence().await?, 2);
+                assert_eq!(store.synthetic_queue_status().await?.event_count, 0);
+                let mut gap = OperationalGap {
+                    event_id: Uuid::now_v7(),
+                    occurred_at_utc: "2026-10-31T00:00:02Z".into(),
+                    policy_version: 2,
+                    range_start: "2026-10-31T00:00:00Z".into(),
+                    range_end: "2026-10-31T00:00:01Z".into(),
+                };
+                for sequence in 2..=2049 {
+                    gap.event_id = Uuid::now_v7();
+                    assert_eq!(
+                        store.append_operational_gap(&pin, &ca_pin, &gap).await?,
+                        sequence
+                    );
+                }
+                let full = store.synthetic_queue_status().await?;
+                assert_eq!(full.event_count, 2048);
+                assert!(!full.can_admit(1));
+                gap.event_id = Uuid::now_v7();
+                assert!(matches!(
+                    store.append_operational_gap(&pin, &ca_pin, &gap).await,
+                    Err(StoreError::QueueFull)
+                ));
+                assert_eq!(store.next_sequence().await?, 2050);
+                assert_eq!(store.synthetic_queue_status().await?, full);
+                store.close().await;
+                println!("EQ01_QUEUE full=2048 rejected=1 next_sequence=2050 PASS");
+            }
+            "eq01-events-offline" => {
+                let store = OutboxStore::open_existing_heartbeat_store(&file).await?;
+                let full = store.synthetic_queue_status().await?;
+                assert_eq!(full.event_count, 2048);
+                assert!(matches!(
+                    send_local_operational_batch(&store, &pin, &ca, &identity, true).await,
+                    Err(TransportError::Network(_))
+                ));
+                assert_eq!(store.synthetic_queue_status().await?, full);
+                assert_eq!(store.next_sequence().await?, 2050);
+                store.close().await;
+                println!("EQ01_QUEUE offline_retained=2048 PASS");
+            }
+            "eq01-events-first" => {
+                let store = OutboxStore::open_existing_heartbeat_store(&file).await?;
+                assert_eq!(store.synthetic_queue_status().await?.event_count, 2048);
+                assert_eq!(
+                    send_local_operational_batch(&store, &pin, &ca, &identity, true).await?,
+                    Some(DeliveryDisposition::Accepted)
+                );
+                assert_eq!(store.synthetic_queue_status().await?.event_count, 1948);
+                assert_eq!(store.next_sequence().await?, 2050);
+                let gap = OperationalGap {
+                    event_id: Uuid::now_v7(),
+                    occurred_at_utc: "2026-10-31T00:00:02Z".into(),
+                    policy_version: 2,
+                    range_start: "2026-10-31T00:00:00Z".into(),
+                    range_end: "2026-10-31T00:00:01Z".into(),
+                };
+                assert_eq!(
+                    store.append_operational_gap(&pin, &ca_pin, &gap).await?,
+                    2050
+                );
+                assert_eq!(store.next_sequence().await?, 2051);
+                assert_eq!(store.synthetic_queue_status().await?.event_count, 1949);
+                let mut ids = fs::OpenOptions::new()
+                    .append(true)
+                    .open(root.join("eq01-event-ids"))?;
+                std::io::Write::write_all(
+                    &mut ids,
+                    format!("2050:{}\n", gap.event_id).as_bytes(),
+                )?;
+                store.close().await;
+                println!("EQ01_QUEUE exact_ack=100 readmitted=1 retained=1949 PASS");
+            }
+            "eq01-events-drain" => {
+                let store = OutboxStore::open_existing_heartbeat_store(&file).await?;
+                assert_eq!(store.synthetic_queue_status().await?.event_count, 1949);
+                let mut remaining = 1949;
+                for batch in 1..=20 {
+                    assert_eq!(
+                        send_local_operational_batch(&store, &pin, &ca, &identity, true).await?,
+                        Some(DeliveryDisposition::Accepted)
+                    );
+                    remaining -= remaining.min(100);
+                    assert_eq!(
+                        store.synthetic_queue_status().await?.event_count,
+                        remaining
+                    );
+                    assert_eq!(store.next_sequence().await?, 2051);
+                    println!("EQ01_QUEUE drain_batch={batch} remaining={remaining}");
+                }
+                assert_eq!(remaining, 0);
+                assert_eq!(
+                    send_local_operational_batch(&store, &pin, &ca, &identity, true).await?,
+                    None
+                );
+                store.close().await;
+                let reopened = OutboxStore::open_existing_heartbeat_store(&file).await?;
+                assert_eq!(reopened.synthetic_queue_status().await?.event_count, 0);
+                assert_eq!(reopened.next_sequence().await?, 2051);
+                reopened.close().await;
+                println!("EQ01_QUEUE drained=1949 reopened_empty=PASS");
+            }
             "pf08-events-offline" => {
                 let store = OutboxStore::open_existing_heartbeat_store(&file).await?;
                 assert!(matches!(

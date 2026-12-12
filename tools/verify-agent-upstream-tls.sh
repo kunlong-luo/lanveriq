@@ -68,6 +68,14 @@ EQ01_ACTIVE_MODE="${LANVERIQ_SYNTHETIC_EQ01_ACTIVE:-0}"
     echo "FAIL: EQ-01 requires hosted main Batch A fixture" >&2
     exit 1
 }
+EQ01_QUEUE_MODE="${LANVERIQ_SYNTHETIC_EQ01_QUEUE:-0}"
+[[ "$EQ01_QUEUE_MODE" == 0 || ( "$EQ01_QUEUE_MODE" == 1 &&
+    "$PF08_METRIC_MODE" == 1 && "${GITHUB_REF:-}" == refs/heads/main &&
+    "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted &&
+    "${RUNNER_OS:-}" == Linux && "$(id -u)" != 0 ) ]] || {
+    echo "FAIL: EQ-01 queue requires hosted main Batch A fixture" >&2
+    exit 1
+}
 METRICS_ENABLED=false
 BUSINESS_FLYWAY_TARGET=34
 if [[ "$PF08_METRIC_MODE" == 1 ]]; then
@@ -2892,6 +2900,84 @@ PY
                 exit 1
             }
             echo "PASS: PF-08 exact PG18 event count, replay, conflict and unregistered leaf denial."
+            if [[ "$EQ01_QUEUE_MODE" == 1 ]]; then
+                "$RUST_AGENT_HTTP" eq01-events-fill "$DEVICE_ID"
+                stop_caddy
+                "$RUST_AGENT_HTTP" eq01-events-offline "$DEVICE_ID"
+                [[ "$(event_state)" == "$EVENT_BEFORE" ]] || exit 1
+                # Export the exact already-prepared first 100 events, not a new
+                # batch. All files are disposable, private and never uploaded.
+                python3 - "$TMP" "$DEVICE_ID" <<'PY'
+import json, pathlib, sqlite3, sys
+root, device = pathlib.Path(sys.argv[1]), sys.argv[2]
+path = root / "pf08-events.sqlite"
+assert all(not pathlib.Path(str(path) + s).exists()
+           for s in ("-wal", "-shm", "-journal"))
+with sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True) as db:
+    batches = db.execute("SELECT batch_id,last_sequence,content_fingerprint FROM upload_batches").fetchall()
+    rows = db.execute("SELECT event_id,device_sequence,schema_version,source,event_type,"
+                      "policy_version,occurred_at_utc,payload_json FROM outbox_events "
+                      "ORDER BY device_sequence").fetchall()
+    assert len(batches) == 1 and batches[0][1] == 101
+    assert [row[1] for row in rows] == list(range(2, 2050))
+    assert len({row[0] for row in rows}) == 2048
+    assert all(row[2:5] == (1, "agent_transport", "collection_gap") for row in rows)
+    assert db.execute("SELECT next_sequence FROM agent_state WHERE singleton=1").fetchone() == (2050,)
+fields = ("event_id", "device_sequence", "schema_version", "source", "event_type",
+          "policy_version", "occurred_at", "payload")
+events = [dict(zip(fields, row)) for row in rows[:100]]
+for event in events:
+    event["payload"] = json.loads(event["payload"])
+(root / "eq01-event-wire.json").write_text(json.dumps({
+    "schema_version": 1, "device_id": device, "batch_id": batches[0][0], "events": events
+}))
+(root / "eq01-event-ids").write_text("".join(f"{row[1]}:{row[0]}\n" for row in rows))
+PY
+                eq01_pending_digest="$(sha256sum "$TMP/pf08-events.sqlite" | cut -d ' ' -f1)"
+                start_caddy "$CADDY_REFERENCE"
+                assert_bridge_up
+                # Same explicit ACK-withheld simulation as inventory: curl
+                # commits the exact Rust-prepared envelope, Rust never reads
+                # its response. This is not a claimed TCP disconnect.
+                eq01_code="$(curl --silent --show-error --noproxy '*' --http2 \
+                    --tlsv1.3 --tls-max 1.3 --max-time 12 \
+                    --cacert "$ROOT_CA" --resolve agent.lanveriq.internal:443:127.0.0.1 \
+                    --cert "$TMP/pki/agent.crt" --key "$TMP/pki/agent.key" \
+                    -H 'Content-Type: application/json' \
+                    --data-binary @"$TMP/eq01-event-wire.json" \
+                    -o "$TMP/eq01-event-ack.json" -w '%{http_code}' "$EVENT_URL")"
+                [[ "$eq01_code" == 200 ]] || exit 1
+                python3 - "$TMP/eq01-event-ack.json" <<'PY'
+import json, pathlib, sys, uuid
+ack = json.loads(pathlib.Path(sys.argv[1]).read_text())
+assert ack["schema_version"] == 1 and uuid.UUID(ack["request_id"]).int != 0
+assert len(ack["accepted_sequences"]) == 100
+assert sorted(ack["accepted_sequences"]) == list(range(2, 102))
+PY
+                [[ "$(sha256sum "$TMP/pf08-events.sqlite" | cut -d ' ' -f1)" == "$eq01_pending_digest" ]] || exit 1
+                eq01_first_commit="$(event_state)"
+                [[ "$eq01_first_commit" == 101\|* ]] || exit 1
+                "$RUST_AGENT_HTTP" eq01-events-first "$DEVICE_ID"
+                [[ "$(event_state)" == "$eq01_first_commit" ]] || {
+                    echo "FAIL: EQ-01 replay changed committed PG18 event state" >&2
+                    exit 1
+                }
+                echo "EQ01_QUEUE withheld_ack_replay immutable_pg18=PASS"
+                # Separate invocation/reopen; no implicit retry or background
+                # drain. Continue only after the explicit first-batch check.
+                "$RUST_AGENT_HTTP" eq01-events-drain "$DEVICE_ID"
+                docker exec "$DB_CID" psql -U lanveriq -d lanveriq -XAtqc "
+                    SELECT concat_ws(':',device_sequence,event_id)
+                    FROM endpoint_events WHERE device_id='$DEVICE_ID' AND device_sequence>1
+                    ORDER BY device_sequence" > "$TMP/eq01-pg-event-ids"
+                cmp -s "$TMP/eq01-event-ids" "$TMP/eq01-pg-event-ids" || {
+                    echo "FAIL: EQ-01 exact event membership differs" >&2
+                    exit 1
+                }
+                EVENT_BEFORE="$(event_state)"
+                [[ "$EVENT_BEFORE" == 2050\|* ]] || exit 1
+                echo "EQ01_QUEUE exact_pg18_membership=2049 total=2050 PASS"
+            fi
         fi
         # Actual TLS1.3 double-hop CURRENT-epoch read, after Rust activated
         # the exact reviewed certificate and committed the expected heartbeat set.

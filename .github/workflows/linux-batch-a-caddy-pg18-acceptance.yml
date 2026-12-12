@@ -79,6 +79,11 @@ on:
       - 'apps/server/src/main/resources/application.yml'
       - 'deploy/caddy/Caddyfile.reference'
   workflow_dispatch:
+    inputs:
+      eq01_active:
+        description: 'Explicitly repeat EQ-01 active Release resource measurement'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -117,7 +122,7 @@ jobs:
         working-directory: apps/agent
         run: cargo +1.100.0 build --locked --example linux_batch_a_http_synthetic --bin lanveriq-agent
       - name: Build locked Release Agent for EQ-01 active measurement
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.eq01_active
         working-directory: apps/agent
         run: cargo +1.100.0 build --locked --release --bin lanveriq-agent
       - name: Build existing native GPUI for actual PF-02 parent and X11 smoke
@@ -202,7 +207,8 @@ jobs:
           LANVERIQ_SYNTHETIC_PF03_ASSET_FIELDS: '1'
           LANVERIQ_SYNTHETIC_PF08_EVENTS: '1'
           LANVERIQ_SYNTHETIC_PF08_METRICS: '1'
-          LANVERIQ_SYNTHETIC_EQ01_ACTIVE: ${{ github.ref == 'refs/heads/main' && '1' || '0' }}
+          LANVERIQ_SYNTHETIC_EQ01_ACTIVE: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.eq01_active && '1' || '0' }}
+          LANVERIQ_SYNTHETIC_EQ01_QUEUE: ${{ github.ref == 'refs/heads/main' && '1' || '0' }}
           LANVERIQ_SYNTHETIC_INVENTORY_CHAIN: '1'
           LANVERIQ_SYNTHETIC_CADDY_BRIDGE: '1'
           LANVERIQ_SYNTHETIC_LINUX_CSR: '1'
