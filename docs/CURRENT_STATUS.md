@@ -1,6 +1,6 @@
 # Lanveriq 当前状态 / Current status
 
-**LIVE-FACT · 2026-12-11 · `main` · v0.1 NOT RELEASE READY。** 本页只保留**目前有效的项目事实与下一步决策**；每次 CI 的详细失败、修复、确切命令留在[有日期的验收报告](README.md)和 [GitHub Actions](https://github.com/kunlong-luo/lanveriq/actions)，不在此反复追加整段历史。
+**LIVE-FACT · 2026-12-12 · `main` · v0.1 NOT RELEASE READY。** 本页只保留**目前有效的项目事实与下一步决策**；每次 CI 的详细失败、修复、确切命令留在[有日期的验收报告](README.md)和 [GitHub Actions](https://github.com/kunlong-luo/lanveriq/actions)，不在此反复追加整段历史。
 
 > **未获批准的生产能力全部关闭：** 生产联网、设备/员工采集、自动恢复、远控、官方 FIDO 来源提升信任和 CA 证书签发均为 **OFF**。目前无正式签名的一键 Agent 安装包、有效的用户端 root 安装 broker、获许可 Pop!_OS 24.04 COSMIC 实机 L3、管理员 WebAuthn MFA、生产 CA、独立外部 WORM/可信时间与法务/SRE 签收。**G-01–G-10 OPEN。**
 
@@ -32,13 +32,15 @@
 
 **G-05 FROZEN、A-03 BLOCKED；PF-01～08 限定 DONE，PF 8/8。** [安装器证据](product/linux-desktop-installer-v01.md) 与 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 保存完整分层记录。PF-01 原生联合 #47611656722 SUCCESS；PF-02 最终 1c7b7768、联合 #47628437515 SUCCESS。独立保管、真实宿主安装/生产联网 NOT RUN，不重开 PF-01～04。
 
-**PF-03～05 限定 DONE：** 资产去重及受限审计、背压/ACK/断网恢复、授权 REST/WSS 与分页已验；GPUI RSS 未达标，真实采集、独立 L3/DR/容量未验。完整 CI、负测、历史性能见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 与 [性能证据](testing/strategy.md#performance)。
+**PF-03～05 限定 DONE：** 资产、背压/ACK/恢复、授权REST/WSS及分页已验；真实采集、独立L3/DR/容量未验，详见ACTIVE PLAN。
 
 **PF-06 限定 DONE（2026-12-08，方案 B）：** 2023f0ef 8/8，Batch A #48018731715 3/3；三项授权缺口（新建组/Owner绑定、成员加入、跨组迁移）保留，不批准迁移。
 
 **PF-07 限定 DONE（2026-12-11，方案B）：** 38e8b767 9/9、[Batch A #48791270307](https://github.com/kunlong-luo/lanveriq/actions/runs/48791270307) 3/3、所有人四项4/4；本机HEAD 8910b7a7仅文档后续，未独立检查工作树。既有三入口及配置/性能成果见[固定前版](https://github.com/kunlong-luo/lanveriq/blob/a4a369ee3a0b252bdd4799fff75a57cd5bdfc626/docs/CURRENT_STATUS.md)；GPUI RSS221.96MB、真实在线/独立L3及PF06三项授权缺口保留。PF-07写入停止。
 
 **PF-08 DONE（2026-12-12，限定开发）：** 647531cb最终9/9、#48955585783 3/3；1f2a7128最终3/3、[Batch A #48957100266](https://github.com/kunlong-luo/lanveriq/actions/runs/48957100266) 三jobs SUCCESS，固定指标mTLS/HTTPS/健康DOM/撤权重读、事件负测、库存/Flyway跨runner恢复及清理PASS。[13项FR](product/functional-closure.md)与[ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)已复评；真实采集/活动资源、独立L3及可选关联保留。默认target34不变，不开启Loop B/C，无本机迁移/采集授权。
+
+**2026-12-12 方案A获批：EQ-01 IN PROGRESS，EQ-02～06 TODO。** 23269a36 push 4/4 SUCCESS；复用现有Batch A/Agent工具补活动态资源与可靠性，NOT RUN。唯一 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)，EQ04授权模型另批，不需本机操作。
 
 **工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 80/100（性能 5.5/10），复评79.5→80（渲染+0.5）；V1 71/100、V2.0 70/100 固定留档。PF 8/8（PF-01～08 限定 DONE）；目标85/100、性能6/10仍未达。Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
 
