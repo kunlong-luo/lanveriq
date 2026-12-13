@@ -865,6 +865,361 @@ def verify_pf05_committed_heartbeat(root_arg):
           "WSS hint -> REST -> new DOM timestamp; replay 409 without mutation/hint",flush=True)
 
 
+def verify_eq02_http_load(root_arg, container, server_pid):
+    """Opt-in multi-device transport diagnostic on the existing disposable stack.
+
+    Reviewed pending rows are fixtures, not real registration. Real activation
+    and every telemetry write go through the existing double-mTLS HTTP ingress.
+    A fresh curl HTTP/2 connection per request is intentionally measured.
+    No Rust runtime/outbox, Web load, WSS load or production capacity claim.
+    """
+    import base64
+    import hashlib
+    import threading
+
+    require(os.environ.get("LANVERIQ_SYNTHETIC_EQ02_HTTP") == "1" and
+            os.environ.get("GITHUB_ACTIONS") == "true" and
+            os.environ.get("GITHUB_REF") == "refs/heads/main" and
+            os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and
+            os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted" and
+            os.environ.get("RUNNER_OS") == "Linux" and os.getuid() != 0 and
+            all(os.environ.get(k) == "1" for k in (
+                "LANVERIQ_SYNTHETIC_CADDY_BRIDGE", "LANVERIQ_SYNTHETIC_AGENT_BUSINESS_LOOP",
+                "LANVERIQ_SYNTHETIC_PF08_EVENTS", "LANVERIQ_SYNTHETIC_PF03_ASSET_FIELDS",
+                "LANVERIQ_SYNTHETIC_CHAIN_UI", "LANVERIQ_SYNTHETIC_PF05_WSS")) and
+            all(os.environ.get(k, "0") == "0" for k in (
+                "LANVERIQ_SYNTHETIC_EQ01_ACTIVE", "LANVERIQ_SYNTHETIC_EQ01_QUEUE")),
+            "eq02_hosted_manual_scope")
+    root = Path(root_arg)
+    require(root.is_absolute() and root.parent == Path("/tmp") and
+            root.name.startswith("tmp.") and root.is_dir() and not root.is_symlink() and
+            root.stat().st_uid == os.getuid() and root.stat().st_mode & 0o077 == 0,
+            "eq02_private_root")
+    require(re.fullmatch(r"[0-9a-f]{64}", container) is not None and
+            server_pid.isdecimal(), "eq02_process_identity")
+    proc = Path("/proc") / server_pid
+    require(proc.stat().st_uid == os.getuid() and
+            (proc/"comm").read_text().strip() == "java", "eq02_own_spring_process")
+
+    def command(args, body=None):
+        run = subprocess.run(args, input=body, capture_output=True, timeout=12,
+                             check=False)
+        require(run.returncode == 0, "eq02_disposable_command")
+        return run.stdout
+
+    # Bind the passed container to THIS shell's private synthetic DB mount.
+    # Do not inspect or print container environment/password values.
+    mount = command(["docker", "inspect", "--format",
+                     '{{range .Mounts}}{{if eq .Destination "/run/secrets/synthetic-password"}}{{.Source}}{{end}}{{end}}',
+                     container]).decode().strip()
+    require(mount == str(root/"postgres-password"), "eq02_exact_database_custody")
+
+    def sql(statement):
+        return command(["docker", "exec", "-i", container, "psql", "-U", "lanveriq",
+                        "-d", "lanveriq", "-XAtq", "-v", "ON_ERROR_STOP=1"],
+                       statement.encode()).decode().strip()
+
+    require(sql("SHOW server_version_num;") == "180007" and
+            sql("SELECT count(*) FROM device_groups WHERE name='synthetic-eq02-http-load';") == "0" and
+            sql(f"SELECT count(*) FROM device_credentials WHERE device_id='{DEVICE}' AND status='revoked';") == "1",
+            "eq02_after_original_fixture")
+    ca = root/"public-caddy-root.crt"
+    manifest = root/"eq02-identities"
+    require(ca.is_file() and not ca.is_symlink() and manifest.is_file() and
+            not manifest.is_symlink() and manifest.stat().st_mode & 0o077 == 0,
+            "eq02_private_identity_manifest")
+    lines = manifest.read_text().splitlines()
+    require(len(lines) == 32, "eq02_distinct_manifest_count")
+    identities = []
+    seed = ["BEGIN;", "INSERT INTO device_groups(name) VALUES ('synthetic-eq02-http-load');"]
+    for i, line in enumerate(lines, 1):
+        name, device = line.split()
+        require(name == f"eq02-{i}" and str(uuid.UUID(device)) == device and
+                device not in (DEVICE, UNSCOPED), "eq02_generated_identity")
+        key, csr, cert = (root/"pki"/(name+suffix) for suffix in (".key", ".csr", ".crt"))
+        require(all(p.is_file() and not p.is_symlink() and
+                    p.stat().st_uid == os.getuid() for p in (key, csr, cert)) and
+                key.stat().st_mode & 0o077 == 0, "eq02_private_leaf")
+        command(["openssl", "req", "-in", str(csr), "-verify", "-noout"])
+        command(["openssl", "verify", "-purpose", "sslclient", "-CAfile",
+                 str(root/"pki/approved-client-ca.crt"), str(cert)])
+        der = command(["openssl", "x509", "-in", str(cert), "-outform", "DER"])
+        public = command(["openssl", "req", "-in", str(csr), "-pubkey", "-noout"])
+        spki = command(["openssl", "pkey", "-pubin", "-outform", "DER"], public)
+        leaf_public = command(["openssl", "x509", "-in", str(cert), "-pubkey", "-noout"])
+        require(spki == command(["openssl", "pkey", "-pubin", "-outform", "DER"], leaf_public),
+                "eq02_leaf_csr_spki")
+        raw = csr.read_bytes()
+        fp = hashlib.sha256(der).hexdigest()
+        digest = hashlib.sha256(raw).hexdigest()
+        spki_digest = hashlib.sha256(spki).hexdigest()
+        public64 = base64.b64encode(raw).decode("ascii")
+        serial = command(["openssl", "x509", "-in", str(cert), "-noout", "-serial"]).decode().strip()
+        require(re.fullmatch(r"serial=[0-9A-Fa-f]+", serial) is not None,
+                "eq02_leaf_serial")
+        seed.append(f"""
+            INSERT INTO devices(id,group_id,enrollment_state)
+            VALUES ('{device}',(SELECT id FROM device_groups
+                WHERE name='synthetic-eq02-http-load'),'pending_certificate');
+            INSERT INTO device_enrollment_csrs(device_id,csr_pem_public,csr_sha256_digest,
+                csr_spki_digest,pending_expires_at,reviewed_by,reviewed_at)
+            VALUES ('{device}',convert_from(decode('{public64}','base64'),'UTF8'),
+                '{digest}','{spki_digest}',clock_timestamp()+INTERVAL '1 hour',
+                '00000000-0000-7000-8000-000000000042',clock_timestamp());
+            INSERT INTO device_credentials(device_id,client_cert_sha256_fingerprint,
+                issuer_id,serial_number,csr_spki_digest,status,issued_at,expires_at)
+            VALUES ('{device}','{fp}','synthetic-approved-agent-ca','{serial[7:]}',
+                '{spki_digest}','pending',clock_timestamp()-INTERVAL '1 hour',
+                clock_timestamp()+INTERVAL '1 hour');
+        """)
+        identities.append(dict(id=device, cert=cert, key=key, fp=fp,
+                               heartbeats=[], events=[], revision=0, snapshot=None, last=None))
+    require(len({d["id"] for d in identities}) == len({d["fp"] for d in identities}) == 32,
+            "eq02_independent_device_and_leaf")
+    sql("\n".join(seed+["COMMIT;"]))
+    require(sql("SELECT count(*) FROM devices d JOIN device_groups g ON g.id=d.group_id "
+                "WHERE g.name='synthetic-eq02-http-load' AND d.enrollment_state='pending_certificate';") == "32",
+            "eq02_pending_fixture_exact")
+
+    def new_id():
+        return str(uuid.uuid4())
+
+    def utc():
+        return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+    def post(d, route, body, expected=200, path_id=None):
+        require(route in ("activate", "heartbeats", "inventory", "event-batches"),
+                "eq02_fixed_route")
+        target = path_id or d["id"]
+        encoded = json.dumps(body, separators=(",", ":")).encode()
+        start = time.monotonic()
+        result = subprocess.run(
+            ["curl", "--disable", "--silent", "--show-error", "--noproxy", "*",
+             "--proto", "=https", "--http2", "--tlsv1.3", "--tls-max", "1.3",
+             "--max-time", "8", "--cacert", str(ca), "--cert", str(d["cert"]),
+             "--key", str(d["key"]), "--resolve", "agent.lanveriq.internal:443:127.0.0.1",
+             "-H", "Content-Type: application/json", "--data-binary", "@-",
+             "--write-out", "\n%{http_code} %{http_version} %header{cache-control}",
+             f"https://agent.lanveriq.internal/api/v1/devices/{target}/{route}"],
+            input=encoded, capture_output=True, timeout=10, check=False)
+        elapsed = (time.monotonic()-start)*1000
+        require(result.returncode == 0, "eq02_transport_no_retry")
+        raw, sep, meta = result.stdout.decode().rpartition("\n")
+        require(bool(sep), "eq02_http_metadata")
+        code, version, cache_control = meta.split(" ", 2)
+        require(code == str(expected) and version == "2" and
+                "no-store" in cache_control.lower(),
+                "eq02_status_protocol_no_store")
+        if expected != 200:
+            require(not raw, "eq02_denied_empty")
+            return None, elapsed
+        ack = json.loads(raw)
+        stamp = ack.get("server_time")
+        require(isinstance(stamp, str) and stamp.endswith("Z") and
+                datetime.fromisoformat(stamp.replace("Z", "+00:00")).tzinfo is not None,
+                "eq02_ack_time")
+        return ack, elapsed
+
+    def activate(d):
+        rid = new_id()
+        ack, elapsed = post(d, "activate", dict(schema_version=1, device_id=d["id"],
+                                               agent_version="0.1.0", request_id=rid))
+        require(ack == dict(schema_version=1, device_id=d["id"], enrollment_state="active",
+                            request_id=rid, server_time=ack["server_time"]), "eq02_activation_ack")
+        return elapsed
+
+    def heartbeat(d, rid):
+        return dict(schema_version=1, device_id=d["id"], request_id=rid, sent_at=utc(),
+                    agent_version="0.1.0", policy_version=1, status="running",
+                    capabilities={}, queue_count=0, queue_bytes=0, oldest_pending_at=None,
+                    last_successful_upload_at=None, dropped_count=0,
+                    integrity_degraded=False, collection_errors=[])
+
+    def event_ack(d, batch):
+        ack, elapsed = post(d, "event-batches", batch)
+        require(set(ack) == {"schema_version", "accepted_sequences", "server_time", "request_id"}
+                and ack["schema_version"] == 1 and
+                ack["accepted_sequences"] == [e["device_sequence"] for e in batch["events"]] and
+                uuid.UUID(ack["request_id"]).int != 0, "eq02_exact_event_ack")
+        return elapsed
+
+    def pulse(d, inventory):
+        rid = new_id()
+        ack, ms = post(d, "heartbeats", heartbeat(d, rid))
+        require(set(ack) == {"request_id", "server_time"} and ack["request_id"] == rid,
+                "eq02_exact_heartbeat_ack")
+        d["heartbeats"].append(rid)
+        times = [("heartbeat", ms)]
+        now = utc()
+        events = [dict(event_id=new_id(), device_sequence=len(d["events"])+i+1,
+                       schema_version=1, source="agent_transport", event_type="collection_gap",
+                       policy_version=1, occurred_at=now, payload=dict(
+                           affected_source="agent_transport", reason="quota_exceeded",
+                           range_start=now, range_end=now)) for i in range(10)]
+        batch = dict(schema_version=1, device_id=d["id"], batch_id=new_id(), events=events)
+        times.append(("append10", event_ack(d, batch)))
+        d["events"].extend([[e["device_sequence"], e["event_id"]] for e in events])
+        d["last"] = batch
+        if inventory:
+            revision, snap = d["revision"]+1, new_id()
+            body = dict(schema_version=1, device_id=d["id"], snapshot_id=snap,
+                        inventory_revision=revision, observed_at=utc(),
+                        hardware=dict(manufacturer="Synthetic", model="EQ02",
+                                      cpu=dict(model="Synthetic CPU", arch="x86_64",
+                                               physical_cores=4, logical_cores=8),
+                                      memory=dict(total_bytes=8_000_000_000)),
+                        os=dict(family="linux", name="Synthetic Linux", version="1", arch="x86_64"),
+                        interfaces=[], volumes=[], capabilities={})
+            ack, elapsed = post(d, "inventory", body)
+            require(ack == dict(schema_version=1, device_id=d["id"], snapshot_id=snap,
+                                inventory_revision=revision, outcome="applied",
+                                server_time=ack["server_time"]), "eq02_exact_inventory_ack")
+            d["revision"], d["snapshot"] = revision, snap
+            times.append(("inventory", elapsed))
+        return times
+
+    def durable(d):
+        did = d["id"]
+        actual = json.loads(sql(f"""
+            SELECT json_build_object(
+                'heartbeats',coalesce((SELECT json_agg(request_id ORDER BY request_id)
+                    FROM device_heartbeat_request_ids WHERE device_id='{did}'),'[]'::json),
+                'events',coalesce((SELECT json_agg(json_build_array(device_sequence,event_id)
+                    ORDER BY device_sequence) FROM endpoint_events WHERE device_id='{did}'),'[]'::json),
+                'inventory',(SELECT json_build_array(inventory_revision,snapshot_id)
+                    FROM device_inventory_current WHERE device_id='{did}'));
+        """))
+        require(actual == dict(heartbeats=sorted(d["heartbeats"]), events=d["events"],
+                               inventory=[d["revision"],d["snapshot"]]
+                               if d["snapshot"] else None), "eq02_exact_durable_membership")
+
+    def proc_sample():
+        fields = (proc/"stat").read_text().rsplit(")", 1)[1].split()
+        memory = {line.split(":")[0]: int(line.split()[1])
+                  for line in (proc/"smaps_rollup").read_text().splitlines()
+                  if line.startswith(("Rss:", "Pss:"))}
+        require(set(memory) == {"Rss","Pss"}, "eq02_server_resource_sample")
+        return int(fields[11])+int(fields[12]), memory["Rss"], memory["Pss"]
+
+    def database_sample():
+        return json.loads(sql("""
+            SELECT json_build_object(
+                'wal',pg_wal_lsn_diff(pg_current_wal_lsn(),'0/0')::bigint,
+                'bytes',pg_total_relation_size('endpoint_events')+
+                        pg_total_relation_size('device_heartbeat_request_ids')+
+                        pg_total_relation_size('device_inventory_current'),
+                'sessions',(SELECT count(*) FROM pg_stat_activity
+                    WHERE datname=current_database() AND pid<>pg_backend_pid()),
+                'active',(SELECT count(*) FROM pg_stat_activity WHERE datname=current_database()
+                    AND pid<>pg_backend_pid() AND state='active'),
+                'locks',(SELECT count(*) FROM pg_stat_activity WHERE datname=current_database()
+                    AND pid<>pg_backend_pid() AND wait_event_type='Lock'),
+                'blocks_read',blks_read,'blocks_hit',blks_hit)
+            FROM pg_stat_database WHERE datname=current_database();
+        """))
+
+    def report(label, n, round_no, values):
+        ordered = sorted(values)
+        require(bool(ordered), "eq02_nonempty_latency")
+        print("EQ02_HTTP_LATENCY="+json.dumps(dict(
+            devices=n, round=round_no, operation=label, samples=len(ordered),
+            p50_ms=round(ordered[math.ceil(.50*len(ordered))-1],3),
+            p95_ms=round(ordered[math.ceil(.95*len(ordered))-1],3),
+            p99_ms=round(ordered[math.ceil(.99*len(ordered))-1],3),
+            errors=0),separators=(",",":")),flush=True)
+
+    print("EQ02_HTTP_ENV="+json.dumps(dict(
+        sha=os.environ.get("GITHUB_SHA","unknown"), logical_cpus=os.cpu_count(),
+        kernel=os.uname().release, image=os.environ.get("ImageVersion","unknown"),
+        devices=[4,16,32], rounds=3, seconds=120, cadence_seconds=10,
+        events_per_batch=10, inventory_ticks=[0,6], transport="fresh curl TLS1.3 HTTP/2",
+        note="synthetic pending fixtures; real activation; not Rust/SQLite or WSS load"),
+        separators=(",",":")),flush=True)
+    previous = 0
+    for n in (4,16,32):
+        selected = identities[:n]
+        with ThreadPoolExecutor(max_workers=n) as pool:
+            activation = list(pool.map(activate, identities[previous:n]))
+            report("activate",n,0,activation)
+            previous = n
+            require(sql("SELECT count(*) FROM devices d JOIN device_groups g ON g.id=d.group_id "
+                        "JOIN device_credentials c ON c.device_id=d.id "
+                        "WHERE g.name='synthetic-eq02-http-load' AND d.enrollment_state='active' "
+                        "AND c.status='active';") == str(n), "eq02_exact_activation_count")
+            if n == 4:
+                # Independently trusted leaf, wrong device: reject before
+                # telemetry, then compare the exact target's empty ledger.
+                wrong = heartbeat(selected[1], new_id())
+                post(selected[0],"heartbeats",wrong,expected=403,path_id=selected[1]["id"])
+                durable(selected[1])
+            for round_no in range(1,4):
+                # One warm-up of each operation per sender, outside the window.
+                list(pool.map(lambda d: pulse(d, True), selected))
+                before_db, before_proc = database_sample(), proc_sample()
+                stop = threading.Event()
+                observations = []
+                def monitor():
+                    while not stop.is_set():
+                        observations.append((proc_sample(),database_sample()))
+                        stop.wait(2)
+                measured = {"heartbeat":[], "append10":[], "inventory":[]}
+                start = time.monotonic()
+                with ThreadPoolExecutor(max_workers=1) as observer:
+                    future = observer.submit(monitor)
+                    try:
+                        for tick in range(12):
+                            time.sleep(max(0,start+tick*10-time.monotonic()))
+                            for result in pool.map(lambda d: pulse(d,tick in (0,6)),selected):
+                                for operation, elapsed in result:
+                                    measured[operation].append(elapsed)
+                            require(time.monotonic() <= start+(tick+1)*10,
+                                    "eq02_cadence_overrun_no_unbounded_queue")
+                        time.sleep(max(0,start+120-time.monotonic()))
+                    except Exception:
+                        print(f"EQ02_HTTP_FAILED devices={n} round={round_no} "
+                              f"heartbeat_ack={len(measured['heartbeat'])} "
+                              f"event_ack={len(measured['append10'])} "
+                              f"inventory_ack={len(measured['inventory'])}",flush=True)
+                        raise
+                    finally:
+                        stop.set()
+                        future.result(timeout=15)
+                elapsed = time.monotonic()-start
+                after_proc, after_db = proc_sample(), database_sample()
+                require(bool(observations) and len(measured["heartbeat"]) == 12*n and
+                        len(measured["append10"]) == 12*n and
+                        len(measured["inventory"]) == 2*n, "eq02_exact_window_count")
+                for label, samples in measured.items():
+                    report(label,n,round_no,samples)
+                # Explicit replay after the measured window (not an automatic retry).
+                replay = list(pool.map(lambda d: event_ack(d,d["last"]), selected))
+                report("replay10",n,round_no,replay)
+                for d in selected:
+                    durable(d)
+                print("EQ02_HTTP_RESOURCES="+json.dumps(dict(
+                    devices=n,round=round_no,window_seconds=round(elapsed,3),
+                    accepted_http_per_second=round(26*n/elapsed,3),
+                    server_cpu_one_core_percent=round(
+                        (after_proc[0]-before_proc[0])/os.sysconf("SC_CLK_TCK")/elapsed*100,3),
+                    server_rss_peak_kib=max([before_proc[1],after_proc[1]]+[v[0][1] for v in observations]),
+                    server_pss_peak_kib=max([before_proc[2],after_proc[2]]+[v[0][2] for v in observations]),
+                    pg_sampled_sessions_peak=max(v[1]["sessions"] for v in observations),
+                    pg_sampled_active_peak=max(v[1]["active"] for v in observations),
+                    pg_sampled_lock_waiters_peak=max(v[1]["locks"] for v in observations),
+                    sample_count=len(observations),
+                    selected_relation_delta_bytes=after_db["bytes"]-before_db["bytes"],
+                    database_wal_delta_bytes=after_db["wal"]-before_db["wal"],
+                    database_blocks_read_delta=after_db["blocks_read"]-before_db["blocks_read"],
+                    database_blocks_hit_delta=after_db["blocks_hit"]-before_db["blocks_hit"],
+                    exact_membership=True),separators=(",",":")),flush=True)
+    require(sum(len(d["events"]) for d in identities) == 20280 and
+            sum(len(d["heartbeats"]) for d in identities) == 2028 and
+            sum(d["revision"] for d in identities) == 468, "eq02_final_exact_totals")
+    print("EQ02_HTTP_COMPLETE activation=32 windows=9 stable_seconds=1080 "
+          "heartbeats=2028 events=20280 inventory_revisions=468 replayed_events=1560 "
+          "exact_membership=PASS; Web/WSS/Rust queue NOT RUN",flush=True)
+
+
 def main():
     required = [
         "LANVERIQ_SYNTHETIC_CADDY_BRIDGE",
@@ -1552,6 +1907,8 @@ if __name__ == "__main__":
     try:
         if len(sys.argv) == 3 and sys.argv[1] == "--pf05-commit":
             verify_pf05_committed_heartbeat(sys.argv[2])
+        elif len(sys.argv) == 5 and sys.argv[1] == "--eq02-http":
+            verify_eq02_http_load(*sys.argv[2:])
         else:
             require(len(sys.argv) == 1, "unexpected_browser_arguments")
             main()

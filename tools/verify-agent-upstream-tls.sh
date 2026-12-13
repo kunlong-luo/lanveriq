@@ -137,6 +137,17 @@ PF05_WSS_ENABLED=false
     exit 1
 }
 if [[ "$PF05_WSS_MODE" == 1 ]]; then PF05_WSS_ENABLED=true; fi
+# EQ-02 diagnostic only; never enable product flags or combine with EQ-01.
+EQ02_HTTP_MODE="${LANVERIQ_SYNTHETIC_EQ02_HTTP:-0}"
+[[ "$EQ02_HTTP_MODE" == 0 || ( "$EQ02_HTTP_MODE" == 1 &&
+    "$PF05_WSS_MODE" == 1 && "$PF08_METRIC_MODE" == 1 &&
+    "$PF03_ASSET_MODE" == 1 && "$EQ01_ACTIVE_MODE" == 0 && "$EQ01_QUEUE_MODE" == 0 &&
+    "${GITHUB_REF:-}" == refs/heads/main && "${GITHUB_EVENT_NAME:-}" == workflow_dispatch &&
+    "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted &&
+    "${RUNNER_OS:-}" == Linux && "$(id -u)" != 0 ) ]] || {
+    echo "FAIL: EQ-02 HTTP requires exclusive hosted main Batch A manual mode" >&2
+    exit 1
+}
 # Reuse the one private trust store in the early commit probe and late
 # browser acceptance. Do not recreate or accept a preexisting external DB.
 prepare_browser_trust() {
@@ -3517,6 +3528,26 @@ PY
                     "$ROOT/tools/verify-synthetic-console-browser.py" \
                     3<<< "$SYNTHETIC_PASSWORD"
             fi
+        fi
+        # Ordinary single-device/browser/restore evidence is already complete.
+        # Do not add these devices to any Console scope or recovery archive.
+        if [[ "$EQ02_HTTP_MODE" == 1 ]]; then
+            (
+                export -f make_leaf
+                export TMP
+                timeout --signal=TERM --kill-after=5s 1495s bash -Eeuo pipefail -c '
+                    umask 077
+                    test ! -e "$TMP/eq02-identities"
+                    for i in $(seq 1 32); do
+                        device="$(cat /proc/sys/kernel/random/uuid)"
+                        name="eq02-$i"
+                        make_leaf "$name" approved-client-ca clientAuth "URI:urn:uuid:$device"
+                        printf "%s %s\n" "$name" "$device" >> "$TMP/eq02-identities"
+                    done
+                    exec "$1" "$2" --eq02-http "$TMP" "$3" "$4"
+                ' _ "$LANVERIQ_BROWSER_PYTHON" "$ROOT/tools/verify-synthetic-rust-chain-browser.py" \
+                    "$DB_CID" "$APP_PID"
+            )
         fi
         unset SYNTHETIC_PASSWORD
     fi

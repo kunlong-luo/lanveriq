@@ -88,6 +88,10 @@ on:
         description: 'Explicitly repeat EQ-01 bounded queue and in-flight stop evidence'
         type: boolean
         default: false
+      eq02_http:
+        description: 'EQ-02 isolated 4/16/32-device HTTPS mixed load (extra <=25 minutes; no WSS/Rust load)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -165,6 +169,7 @@ jobs:
           openssl version
           java -version
           bash -n tools/verify-agent-upstream-tls.sh
+          python3 -m py_compile tools/verify-synthetic-rust-chain-browser.py
           bash -n tools/verify-synthetic-console-session.sh
           python3 -m unittest discover -s tools -p test_pg_backup_evidence.py -k CleanupContractTests -v
       - name: Install isolated Playwright/Chromium with private NSS trust
@@ -217,6 +222,7 @@ jobs:
           LANVERIQ_SYNTHETIC_PF08_METRICS: '1'
           LANVERIQ_SYNTHETIC_EQ01_ACTIVE: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.eq01_active && '1' || '0' }}
           LANVERIQ_SYNTHETIC_EQ01_QUEUE: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.eq01_queue && '1' || '0' }}
+          LANVERIQ_SYNTHETIC_EQ02_HTTP: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.eq02_http && '1' || '0' }}
           LANVERIQ_SYNTHETIC_INVENTORY_CHAIN: '1'
           LANVERIQ_SYNTHETIC_CADDY_BRIDGE: '1'
           LANVERIQ_SYNTHETIC_LINUX_CSR: '1'
