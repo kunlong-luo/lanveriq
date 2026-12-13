@@ -335,142 +335,9 @@ class PostgreSqlEventIngestionIT {
     @Test
     @org.junit.jupiter.api.Timeout(120)
     void independentDeviceBurstsKeepExactAckAndExposePoolAndPlan() throws Exception {
-        var hikari = dataSource.unwrap(com.zaxxer.hikari.HikariDataSource.class);
-        var pool = hikari.getHikariPoolMXBean();
-        assertTrue(pool != null);
         UUID planDevice = null;
         for (int devices : new int[]{4, 16, 32}) {
-            var inputs = new java.util.ArrayList<CalibrationInput>(devices);
-            for (int d = 0; d < devices; d++) {
-                var identity = provisionSyntheticCredential();
-                var events = new java.util.ArrayList<DeviceEventBatch.Event>(100);
-                for (int seq = 1; seq <= 100; seq++) {
-                    events.add(event(UUID.randomUUID(), seq, "2026-10-30T08:00:00Z"));
-                }
-                inputs.add(new CalibrationInput(identity,
-                        new DeviceEventBatch(1, UUID.randomUUID(), identity.deviceId(),
-                                List.copyOf(events)), UUID.randomUUID()));
-            }
-            var expected = java.util.stream.LongStream.rangeClosed(1, 100).boxed().toList();
-            String lsn = (String) entityManager.createNativeQuery(
-                    "SELECT CAST(pg_current_wal_lsn() AS text)").getSingleResult();
-            long bytesBefore = eventRelationBytes();
-            var ready = new CountDownLatch(devices);
-            var start = new CountDownLatch(1);
-            var activePeak = new java.util.concurrent.atomic.AtomicInteger();
-            var pendingPeak = new java.util.concurrent.atomic.AtomicInteger();
-            var observations = new java.util.concurrent.atomic.AtomicInteger();
-            var workers = Executors.newFixedThreadPool(devices);
-            var observer = Executors.newSingleThreadScheduledExecutor();
-            var samples = new java.util.ArrayList<List<MeasuredOperation<?>>>(devices);
-            long elapsed;
-            assertEquals(0, pool.getActiveConnections(), "isolated pool must be idle before burst");
-            assertEquals(0, pool.getThreadsAwaitingConnection());
-            try {
-                var futures = new java.util.ArrayList<java.util.concurrent.Future<List<MeasuredOperation<?>>>>(devices);
-                for (var input : inputs) {
-                    futures.add(workers.submit(() -> {
-                        ready.countDown();
-                        assertTrue(start.await(15, TimeUnit.SECONDS));
-                        var identity = input.identity();
-                        UUID id = identity.deviceId();
-                        var heartbeat = new DeviceHeartbeat(1, id, Instant.now().toString(),
-                                "0.1.0", 1, "running", java.util.Map.of(), 0, 0,
-                                null, null, 0, false, List.of(), input.requestId());
-                        var heartbeatResult = measurePoolOperation(
-                                () -> heartbeats.ingest(identity, id, heartbeat));
-                        assertEquals(input.requestId(), heartbeatResult.result().requestId());
-                        assertTrue(heartbeatResult.result().serverTime() != null);
-                        var appendResult = measurePoolOperation(
-                                () -> ingestion.ingest(identity, id, input.batch()));
-                        assertEquals(expected, appendResult.result().acceptedSequences());
-                        var replayResult = measurePoolOperation(
-                                () -> ingestion.ingest(identity, id, input.batch()));
-                        assertEquals(expected, replayResult.result().acceptedSequences());
-                        return List.<MeasuredOperation<?>>of(heartbeatResult, appendResult, replayResult);
-                    }));
-                }
-                assertTrue(ready.await(10, TimeUnit.SECONDS));
-                observer.scheduleAtFixedRate(() -> {
-                    activePeak.accumulateAndGet(pool.getActiveConnections(), Math::max);
-                    pendingPeak.accumulateAndGet(pool.getThreadsAwaitingConnection(), Math::max);
-                    observations.incrementAndGet();
-                }, 0, 10, TimeUnit.MILLISECONDS);
-                long begin = System.nanoTime();
-                long deadline = begin + TimeUnit.SECONDS.toNanos(30);
-                start.countDown();
-                for (var future : futures) {
-                    samples.add(future.get(Math.max(1L, deadline - System.nanoTime()),
-                            TimeUnit.NANOSECONDS));
-                }
-                elapsed = System.nanoTime() - begin;
-            } finally {
-                start.countDown();
-                observer.shutdownNow();
-                workers.shutdownNow();
-                assertTrue(observer.awaitTermination(5, TimeUnit.SECONDS));
-                assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS));
-            }
-            assertTrue(observations.get() > 0);
-            assertEquals(0, pool.getActiveConnections(), "connections must return after burst");
-            assertEquals(0, pool.getThreadsAwaitingConnection());
-            long walBytes = ((Number) entityManager.createNativeQuery("""
-                    SELECT pg_wal_lsn_diff(pg_current_wal_lsn(), CAST(:before AS pg_lsn))
-                    """).setParameter("before", lsn).getSingleResult()).longValue();
-            long relationDelta = eventRelationBytes() - bytesBefore;
-            for (var input : inputs) {
-                UUID id = input.identity().deviceId();
-                List<?> stored = entityManager.createNativeQuery("""
-                        SELECT device_sequence,event_id FROM endpoint_events
-                        WHERE device_id=:device ORDER BY device_sequence
-                        """).setParameter("device", id).getResultList();
-                assertEquals(100, stored.size());
-                for (int i = 0; i < stored.size(); i++) {
-                    Object[] row = (Object[]) stored.get(i);
-                    assertEquals(i + 1L, ((Number) row[0]).longValue());
-                    assertEquals(input.batch().events().get(i).eventId(), row[1]);
-                }
-                assertEquals(List.of(input.requestId()), entityManager.createNativeQuery("""
-                        SELECT request_id FROM device_heartbeat_request_ids
-                        WHERE device_id=:device
-                        """).setParameter("device", id).getResultList());
-                assertEquals(1L, ((Number) entityManager.createNativeQuery("""
-                        SELECT COUNT(*) FROM device_heartbeat_latest WHERE device_id=:device
-                        """).setParameter("device", id).getSingleResult()).longValue());
-            }
-            String[] operations = {"heartbeat", "append100", "replay100"};
-            for (int op = 0; op < operations.length; op++) {
-                final int column = op;
-                long[] times = samples.stream().mapToLong(v -> v.get(column).wallNanos()).sorted().toArray();
-                long[] acquire = samples.stream().mapToLong(v -> v.get(column).pool().acquireNanos).sorted().toArray();
-                long[] usage = samples.stream().mapToLong(v -> v.get(column).pool().usageMillis).sorted().toArray();
-                long acquired = samples.stream().mapToLong(v -> v.get(column).pool().acquired).sum();
-                long returned = samples.stream().mapToLong(v -> v.get(column).pool().returned).sum();
-                assertEquals(devices, times.length);
-                assertEquals(acquired, returned);
-                assertTrue(acquired >= devices);
-                System.out.printf(java.util.Locale.ROOT,
-                        "EQ02_PG_POOL_TIMING devices=%d operation=%s samples=%d checkouts=%d returns=%d acquireP50Us=%d acquireP95Us=%d acquireP99Us=%d usageP50Ms=%d usageP95Ms=%d usageP99Ms=%d timeouts=0%n",
-                        devices, operations[op], times.length, acquired, returned,
-                        acquire[(int) Math.ceil(acquire.length * .50) - 1] / 1000,
-                        acquire[(int) Math.ceil(acquire.length * .95) - 1] / 1000,
-                        acquire[(int) Math.ceil(acquire.length * .99) - 1] / 1000,
-                        usage[(int) Math.ceil(usage.length * .50) - 1],
-                        usage[(int) Math.ceil(usage.length * .95) - 1],
-                        usage[(int) Math.ceil(usage.length * .99) - 1]);
-                System.out.printf(java.util.Locale.ROOT,
-                        "EQ02_PG_BURST devices=%d operation=%s samples=%d p50Us=%d p95Us=%d p99Us=%d errors=0%n",
-                        devices, operations[op], times.length,
-                        times[(int) Math.ceil(times.length * .50) - 1] / 1000,
-                        times[(int) Math.ceil(times.length * .95) - 1] / 1000,
-                        times[(int) Math.ceil(times.length * .99) - 1] / 1000);
-            }
-            System.out.printf(java.util.Locale.ROOT,
-                    "EQ02_PG_BURST_RESOURCES devices=%d elapsedUs=%d poolMax=%d sampledActivePeak=%d sampledPendingPeak=%d poolSamples=%d eventRelationDeltaBytes=%d databaseWalDeltaBytes=%d exactEventRows=%d exactHeartbeatReceipts=%d%n",
-                    devices, elapsed / 1000, hikari.getMaximumPoolSize(), activePeak.get(),
-                    pendingPeak.get(), observations.get(), relationDelta, walBytes,
-                    devices * 100, devices);
-            planDevice = inputs.getLast().identity().deviceId();
+            planDevice = runDeviceBurst(devices, 0);
         }
         // Explain the actual product statement with real committed rows and
         // current disposable table statistics. Never force a planner choice.
@@ -499,6 +366,240 @@ class PostgreSqlEventIngestionIT {
                         "EQ02_PG_VERIFY_PLAN batch=%d %s%n", size, line);
             }
         }
+    }
+
+    // Reuse the verified burst and exact correctness assertions for both the
+    // original baseline and bounded same-run pool comparison. No product path.
+    private UUID runDeviceBurst(int devices, int comparisonRound) throws Exception {
+        var hikari = dataSource.unwrap(HikariDataSource.class);
+        var pool = hikari.getHikariPoolMXBean();
+        assertTrue(pool != null);
+        var inputs = new java.util.ArrayList<CalibrationInput>(devices);
+        for (int d = 0; d < devices; d++) {
+            var identity = provisionSyntheticCredential();
+            var events = new java.util.ArrayList<DeviceEventBatch.Event>(100);
+            for (int seq = 1; seq <= 100; seq++) {
+                events.add(event(UUID.randomUUID(), seq, "2026-10-30T08:00:00Z"));
+            }
+            inputs.add(new CalibrationInput(identity,
+                    new DeviceEventBatch(1, UUID.randomUUID(), identity.deviceId(),
+                            List.copyOf(events)), UUID.randomUUID()));
+        }
+        var expected = java.util.stream.LongStream.rangeClosed(1, 100).boxed().toList();
+        String lsn = (String) entityManager.createNativeQuery(
+                "SELECT CAST(pg_current_wal_lsn() AS text)").getSingleResult();
+        long bytesBefore = eventRelationBytes();
+        var ready = new CountDownLatch(devices);
+        var start = new CountDownLatch(1);
+        var activePeak = new java.util.concurrent.atomic.AtomicInteger();
+        var pendingPeak = new java.util.concurrent.atomic.AtomicInteger();
+        var observations = new java.util.concurrent.atomic.AtomicInteger();
+        var workers = Executors.newFixedThreadPool(devices);
+        var observer = Executors.newSingleThreadScheduledExecutor();
+        var samples = new java.util.ArrayList<List<MeasuredOperation<?>>>(devices);
+        long elapsed;
+        assertEquals(0, pool.getActiveConnections(), "isolated pool must be idle before burst");
+        assertEquals(0, pool.getThreadsAwaitingConnection());
+        try {
+            var futures = new java.util.ArrayList<java.util.concurrent.Future<List<MeasuredOperation<?>>>>(devices);
+            for (var input : inputs) {
+                futures.add(workers.submit(() -> {
+                    ready.countDown();
+                    assertTrue(start.await(15, TimeUnit.SECONDS));
+                    var identity = input.identity();
+                    UUID id = identity.deviceId();
+                    var heartbeat = new DeviceHeartbeat(1, id, Instant.now().toString(),
+                            "0.1.0", 1, "running", java.util.Map.of(), 0, 0,
+                            null, null, 0, false, List.of(), input.requestId());
+                    var heartbeatResult = measurePoolOperation(
+                            () -> heartbeats.ingest(identity, id, heartbeat));
+                    assertEquals(input.requestId(), heartbeatResult.result().requestId());
+                    assertTrue(heartbeatResult.result().serverTime() != null);
+                    var appendResult = measurePoolOperation(
+                            () -> ingestion.ingest(identity, id, input.batch()));
+                    assertEquals(expected, appendResult.result().acceptedSequences());
+                    var replayResult = measurePoolOperation(
+                            () -> ingestion.ingest(identity, id, input.batch()));
+                    assertEquals(expected, replayResult.result().acceptedSequences());
+                    return List.<MeasuredOperation<?>>of(heartbeatResult, appendResult, replayResult);
+                }));
+            }
+            assertTrue(ready.await(10, TimeUnit.SECONDS));
+            observer.scheduleAtFixedRate(() -> {
+                activePeak.accumulateAndGet(pool.getActiveConnections(), Math::max);
+                pendingPeak.accumulateAndGet(pool.getThreadsAwaitingConnection(), Math::max);
+                observations.incrementAndGet();
+            }, 0, 10, TimeUnit.MILLISECONDS);
+            long begin = System.nanoTime();
+            long deadline = begin + TimeUnit.SECONDS.toNanos(30);
+            start.countDown();
+            for (var future : futures) {
+                samples.add(future.get(Math.max(1L, deadline - System.nanoTime()),
+                        TimeUnit.NANOSECONDS));
+            }
+            elapsed = System.nanoTime() - begin;
+        } finally {
+            start.countDown();
+            observer.shutdownNow();
+            workers.shutdownNow();
+            assertTrue(observer.awaitTermination(5, TimeUnit.SECONDS));
+            assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS));
+        }
+        assertTrue(observations.get() > 0);
+        assertEquals(0, pool.getActiveConnections(), "connections must return after burst");
+        assertEquals(0, pool.getThreadsAwaitingConnection());
+        long walBytes = ((Number) entityManager.createNativeQuery("""
+                SELECT pg_wal_lsn_diff(pg_current_wal_lsn(), CAST(:before AS pg_lsn))
+                """).setParameter("before", lsn).getSingleResult()).longValue();
+        long relationDelta = eventRelationBytes() - bytesBefore;
+        for (var input : inputs) {
+            UUID id = input.identity().deviceId();
+            List<?> stored = entityManager.createNativeQuery("""
+                    SELECT device_sequence,event_id FROM endpoint_events
+                    WHERE device_id=:device ORDER BY device_sequence
+                    """).setParameter("device", id).getResultList();
+            assertEquals(100, stored.size());
+            for (int i = 0; i < stored.size(); i++) {
+                Object[] row = (Object[]) stored.get(i);
+                assertEquals(i + 1L, ((Number) row[0]).longValue());
+                assertEquals(input.batch().events().get(i).eventId(), row[1]);
+            }
+            assertEquals(List.of(input.requestId()), entityManager.createNativeQuery("""
+                    SELECT request_id FROM device_heartbeat_request_ids
+                    WHERE device_id=:device
+                    """).setParameter("device", id).getResultList());
+            assertEquals(1L, ((Number) entityManager.createNativeQuery("""
+                    SELECT COUNT(*) FROM device_heartbeat_latest WHERE device_id=:device
+                    """).setParameter("device", id).getSingleResult()).longValue());
+        }
+        String[] operations = {"heartbeat", "append100", "replay100"};
+        for (int op = 0; op < operations.length; op++) {
+            final int column = op;
+            long[] times = samples.stream().mapToLong(v -> v.get(column).wallNanos()).sorted().toArray();
+            long[] acquire = samples.stream().mapToLong(v -> v.get(column).pool().acquireNanos).sorted().toArray();
+            long[] usage = samples.stream().mapToLong(v -> v.get(column).pool().usageMillis).sorted().toArray();
+            long acquired = samples.stream().mapToLong(v -> v.get(column).pool().acquired).sum();
+            long returned = samples.stream().mapToLong(v -> v.get(column).pool().returned).sum();
+            assertEquals(devices, times.length);
+            assertEquals(acquired, returned);
+            assertTrue(acquired >= devices);
+            System.out.printf(java.util.Locale.ROOT,
+                    "%s devices=%d operation=%s samples=%d checkouts=%d returns=%d acquireP50Us=%d acquireP95Us=%d acquireP99Us=%d usageP50Ms=%d usageP95Ms=%d usageP99Ms=%d timeouts=0%n",
+                    burstMarker("POOL_TIMING", comparisonRound, hikari.getMaximumPoolSize()),
+                    devices, operations[op], times.length, acquired, returned,
+                    acquire[(int) Math.ceil(acquire.length * .50) - 1] / 1000,
+                    acquire[(int) Math.ceil(acquire.length * .95) - 1] / 1000,
+                    acquire[(int) Math.ceil(acquire.length * .99) - 1] / 1000,
+                    usage[(int) Math.ceil(usage.length * .50) - 1],
+                    usage[(int) Math.ceil(usage.length * .95) - 1],
+                    usage[(int) Math.ceil(usage.length * .99) - 1]);
+            System.out.printf(java.util.Locale.ROOT,
+                    "%s devices=%d operation=%s samples=%d p50Us=%d p95Us=%d p99Us=%d errors=0%n",
+                    burstMarker("BURST", comparisonRound, hikari.getMaximumPoolSize()),
+                    devices, operations[op], times.length,
+                    times[(int) Math.ceil(times.length * .50) - 1] / 1000,
+                    times[(int) Math.ceil(times.length * .95) - 1] / 1000,
+                    times[(int) Math.ceil(times.length * .99) - 1] / 1000);
+        }
+        System.out.printf(java.util.Locale.ROOT,
+                "%s devices=%d elapsedUs=%d poolMax=%d sampledActivePeak=%d sampledPendingPeak=%d poolSamples=%d eventRelationDeltaBytes=%d databaseWalDeltaBytes=%d exactEventRows=%d exactHeartbeatReceipts=%d%n",
+                burstMarker("BURST_RESOURCES", comparisonRound, hikari.getMaximumPoolSize()),
+                devices, elapsed / 1000, hikari.getMaximumPoolSize(), activePeak.get(),
+                pendingPeak.get(), observations.get(), relationDelta, walBytes,
+                devices * 100, devices);
+        return inputs.getLast().identity().deviceId();
+    }
+
+    private static String burstMarker(String metric, int round, int poolSize) {
+        if (round == 0) return "EQ02_PG_" + metric;
+        return "EQ02_PG_AB_" + metric + " round=" + round + " comparisonPool=" + poolSize;
+    }
+
+    /**
+     * EQ02-C: compare one bounded alternative, 10 vs 16 connections, only in
+     * this disposable PG18 context. Same 32 callers and exact operations.
+     * Alternate order and prewarm each arm; no production pool-size decision.
+     */
+    @Test
+    @org.junit.jupiter.api.Timeout(120)
+    void compareBoundedPoolSizesWithSameDeviceBurst() throws Exception {
+        var hikari = dataSource.unwrap(HikariDataSource.class);
+        var pool = hikari.getHikariPoolMXBean();
+        assertTrue(pool != null);
+        int originalMaximum = hikari.getMaximumPoolSize();
+        int originalMinimum = hikari.getMinimumIdle();
+        assertEquals(10, originalMaximum, "comparison requires frozen ten-connection baseline");
+        try {
+            for (int round = 1; round <= 3; round++) {
+                int[] order = round % 2 == 1 ? new int[]{10, 16} : new int[]{16, 10};
+                for (int size : order) {
+                    prepareComparisonPool(hikari, size);
+                    System.out.printf(java.util.Locale.ROOT,
+                            "EQ02_PG_AB_PREWARM round=%d comparisonPool=%d idle=%d total=%d%n",
+                            round, size, pool.getIdleConnections(), pool.getTotalConnections());
+                    runDeviceBurst(32, round);
+                }
+            }
+        } finally {
+            // Restore both original limits even if the measured arm fails.
+            // All connections and fixtures belong to disposable Testcontainers.
+            try {
+                prepareComparisonPool(hikari, originalMaximum);
+            } finally {
+                hikari.setMaximumPoolSize(originalMaximum);
+                hikari.setMinimumIdle(originalMinimum);
+            }
+        }
+        assertEquals(originalMaximum, hikari.getMaximumPoolSize());
+        assertEquals(originalMinimum, hikari.getMinimumIdle());
+        assertEquals(0, pool.getActiveConnections());
+        assertEquals(0, pool.getThreadsAwaitingConnection());
+        System.out.printf(java.util.Locale.ROOT,
+                "EQ02_PG_AB_RESTORED max=%d min=%d active=%d pending=%d%n",
+                originalMaximum, originalMinimum, pool.getActiveConnections(),
+                pool.getThreadsAwaitingConnection());
+    }
+
+    private static void prepareComparisonPool(HikariDataSource hikari, int size) throws Exception {
+        var pool = hikari.getHikariPoolMXBean();
+        assertTrue(pool != null);
+        assertEquals(0, pool.getActiveConnections());
+        assertEquals(0, pool.getThreadsAwaitingConnection());
+        // Retire only idle connections, avoid carrying warm sessions between
+        // arms, then borrow every connection before any timed device operation.
+        hikari.setMinimumIdle(0);
+        pool.softEvictConnections();
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (pool.getTotalConnections() != 0 && System.nanoTime() < deadline) {
+            TimeUnit.MILLISECONDS.sleep(20);
+        }
+        assertEquals(0, pool.getTotalConnections(), "comparison pool did not retire idle sessions");
+        hikari.setMaximumPoolSize(size);
+        var held = new java.util.ArrayList<java.sql.Connection>(size);
+        try {
+            for (int i = 0; i < size; i++) {
+                var connection = hikari.getConnection();
+                held.add(connection);
+                assertTrue(connection.isValid(2), "comparison connection validation failed");
+            }
+            assertEquals(size, pool.getActiveConnections());
+            assertEquals(size, pool.getTotalConnections());
+        } finally {
+            java.sql.SQLException closeFailure = null;
+            for (var connection : held) {
+                try {
+                    connection.close();
+                } catch (java.sql.SQLException failure) {
+                    if (closeFailure == null) closeFailure = failure;
+                    else closeFailure.addSuppressed(failure);
+                }
+            }
+            if (closeFailure != null) throw closeFailure;
+        }
+        assertEquals(size, pool.getIdleConnections());
+        assertEquals(size, pool.getTotalConnections());
+        assertEquals(0, pool.getActiveConnections());
+        assertEquals(0, pool.getThreadsAwaitingConnection());
     }
 
     private record CalibrationInput(VerifiedDeviceCertificate identity, DeviceEventBatch batch,

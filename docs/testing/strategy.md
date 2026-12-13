@@ -585,3 +585,28 @@ Admission samples (ms, ready/accepted):
 
 
 **EQ02-C diagnostic candidate (source only, no measured improvement yet).** ca007e65 docs final 4/4 PASS. Reviewed actual Rust transport.rs: normal AgentTlsTransport owns one reqwest Client, one idle connection per host, bounded response consumed to EOF; actual connection reuse not demonstrated. Explicit local_probe and SyntheticPairingTransport disable idle pooling and retries; existing local security/lifecycle boundary preserved, no cross-credential reuse or runtime change. PostgreSqlEventIngestionIT uses its existing 4/16/32 burst; test-local configuration installs Hikari's IMetricsTracker on an unstarted uninstrumented pool only (fails closed if existing tracker). A ThreadLocal scope covers each synchronous transactional service invocation; Hikari acquisition nanos and usage millis callbacks accumulate per operation, paired checkout/return counts and zero timeout required; scope removed in finally. Measure service wall-clock as before, output EQ02_PG_POOL_TIMING for each of 9 device/operation cells with counts and nearest-rank P50/P95/P99 of summed acquisition and summed usage within each operation. Usage callback has millisecond resolution, is connection hold not pure transaction/SQL; acquisition includes any pool checkout/validation, not exclusive queue wait. No subtracting independent percentiles. Existing exact ACK, event/receipt membership, 10ms observer, 30s deadline, executor cleanup retained; require pool idle and no waiters before/after burst. No new dependencies, files, endpoints, JMX or runtime configuration. Candidate requires actual PG18 integration CI; no compilation or execution claimed at this checkpoint. Scorecard reflects mixed Web PASS and heartbeat SLO still unmet, 80.5/100 perf6/10 unchanged. Do not repeat already accepted specialist or change security/pool limits.
+
+
+**EQ02-C actual acquisition/hold timing — functional SHA 7d9c5e3e, push 5/5 PASS, Batch A #49058893503 3/3.** PG job150905526247, native150905526396, restore150910161238. Downloaded actual artifact16652619018, parsed 12 XML suites/226 tests/0 failures/errors/skipped. All nine matched timing and service-wall records; 156 checkouts/returns, zero timeout/error, exact 5200 event rows/52 heartbeat receipts. P50/P95/P99 below; acquisition and wall in microseconds, usage in milliseconds (callback resolution), independent percentile triplets, not subtractable.
+
+| Devices | Operation | Samples/checkout/return | Acquire µs | Usage ms | Wall µs |
+|---:|---|---|---|---|---|
+| 4 | heartbeat | 4/4/4 | 23/484/484 | 12/25/25 | 12415/26103/26103 |
+| 4 | append100 | 4/4/4 | 0/0/0 | 21/31/31 | 21347/31395/31395 |
+| 4 | replay100 | 4/4/4 | 0/2/2 | 13/18/18 | 13461/18788/18788 |
+| 16 | heartbeat | 16/16/16 | 2767/82529/82529 | 11/38/38 | 28336/90969/90969 |
+| 16 | append100 | 16/16/16 | 13/39637/39637 | 35/55/55 | 36674/61135/61135 |
+| 16 | replay100 | 16/16/16 | 12/10061/10061 | 23/35/35 | 23804/42910/42910 |
+| 32 | heartbeat | 32/32/32 | 36012/136070/146306 | 10/22/22 | 43377/145033/150540 |
+| 32 | append100 | 32/32/32 | 65/65818/81032 | 32/60/62 | 45102/102497/109723 |
+| 32 | replay100 | 32/32/32 | 42/62364/97842 | 21/39/41 | 26023/94002/117235 |
+
+| Devices | Elapsed µs | Max/active/pending | Pool samples | Relation/WAL bytes | Exact events/receipts |
+|---:|---:|---|---:|---|---|
+| 4 | 59966 | 10/4/0 | 7 | 253952/345824 | 400/4 |
+| 16 | 135235 | 10/10/7 | 14 | 1024000/1405840 | 1600/16 |
+| 32 | 237020 | 10/10/22 | 24 | 1949696/2800528 | 3200/32 |
+
+Actual acquisition P95 increases with synchronized bursts; hold is not pure SQL time. The 32-device heartbeat acquisition P95 136.070ms and service-wall P95 145.033ms identify a substantial acquisition-stage tail, not proof of a percentage share or HTTPS/WSS root cause. No pool-size change in product.
+
+**Next bounded same-run comparison (candidate, NOT compiled/run):** extract the existing verified burst into one helper with original exact baseline log markers unchanged; separate EQ02_PG_AB_* markers with comparison round/pool size. One new test, 3 paired rounds (10→16,16→10,10→16), 32 simultaneous devices per arm, fresh isolated identities and same heartbeat/append100/replay100, one connection per operation observed in prior baseline, exact counts/UUID/ACK, 30s existing burst deadline and 120s whole-test timeout. Test-only Hikari max change, minIdle temporarily zero, retire idle sessions with bounded 5s guard, prewarm/validate and hold all target connections before returning them; require exact total/idle and zero active/pending. Same runner/database; fixture growth/JIT/time remain order effects, alternate order, no cross-runner causal claim. Restore original max/min in finally and require no active or waiting connections after comparison. Candidate alternative16 is an explicit bounded test choice, not deployment or capacity recommendation. Compare acquisition/usage/wall percentiles and resources by arm/round; do not add or subtract independent percentiles. No product config, endpoint, JMX, dependencies or new file. Actual CI and six-arm evidence required before any further pool variant; retain existing settings if gain is absent or tradeoff unclear. Do not repeat completed 18min mixed specialist merely to run this PG test. Score remains80.5/100, performance6/10.
