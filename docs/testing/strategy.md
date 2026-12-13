@@ -661,3 +661,57 @@ Median of the three arm-level P95/P99 values (not pooled individual samples):
 
 
 **EQ02 Rust ordinary prerequisite final:** formatting-only functional SHA15b583c8 push 6/6 PASS; Agent #49084066202 both jobs PASS, job150985341397 actual format/unit/clippy PASS and existing PF07 Release baseline three rounds PASS. Existing append-early P95 1.424/1.196/1.012ms, append-late 1.063/1.009/0.955ms, prepare 1.916/1.933/1.749ms, ACK 1.613/2.259/1.282ms, reopen single observations1.003/1.136/0.981ms, not new multidevice evidence. Batch A #49084066199 3/3 (PG150985341490/native150985341725/restore150989550381). Native actual logs: all three EQ02 flags0; ordinary synthetic chain PASS 08:07:37Z and cleanup PASS 08:07:38Z on 2026-12-13; receiver 08:08:06Z actual PG18.7 restored/restarted on separate disposable runner, full inventory/Flyway match, no host ports; not specialist workload recovery. JUnit artifact16663228602 exists, not reparsed here. No specialist dispatch found; available GitHub connection has no dispatch action. Maintainer single explicit `gh workflow run linux-batch-a-caddy-pg18-acceptance.yml --repo kunlong-luo/lanveriq --ref main -f eq02_rust=true`, all other specialist inputs false, then verify actual run SHA and markers; no repeat while active. Ordinary pass does not establish Release Rust specialist, socket reuse, queue recovery or registration throughput. No product changes, score unchanged.
+
+
+**EQ02-C Rust specialist final:** 74deaff3 (functional15b583c8), docs push4/4 PASS. Maintainer manual [#49086503963](https://github.com/kunlong-luo/lanveriq/actions/runs/49086503963) 3/3 PASS (PG150993046259/native150993046421/restore150998066400). Actual native log422009 characters, Release build PASS, EQ02_HTTP/MIXED/RUST=0/0/1, four logical CPUs, kernel7.0.0-1018-aws, image20261129.29.1. ENV08:36:56.9006487Z through COMPLETE08:37:23.2482258Z (26.35s including tier preparation/activation/DB membership checks), **not sustained load**. Exactly18 arm records, 312 cumulative independent processes, 32 fixture activations, 1560 heartbeats (1248 measured/312 warmup), all exact_membership=true, errors0; existing worker reopens checkpoint with no pending/halt, parent cross-leaf403 and empty event/inventory checks are required to reach COMPLETE. Actual `actual_TLS_reuse=NOT_MEASURED queue_recovery=NOT_RUN`. Raw arm-level latency triplets below (P50/P95/P99 ms), in execution order. Each arm has one warmup and four measured per process.
+| Devices | Round | Mode | Measured | Warmup | Wall ms | Transport ms | Elapsed s |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 4 | 1 | fresh | 16 | 4 | 9.557/14.423/14.423 | 7.508/12.452/12.452 | 0.103 |
+| 4 | 1 | retained | 16 | 4 | 7.698/16.752/16.752 | 5.857/8.734/8.734 | 0.094 |
+| 4 | 2 | retained | 16 | 4 | 7.661/11.102/11.102 | 5.447/8.61/8.61 | 0.095 |
+| 4 | 2 | fresh | 16 | 4 | 9.578/15.287/15.287 | 7.658/10.03/10.03 | 0.102 |
+| 4 | 3 | fresh | 16 | 4 | 10.374/13.894/13.894 | 7.537/11.177/11.177 | 0.106 |
+| 4 | 3 | retained | 16 | 4 | 8.533/10.599/10.599 | 6.926/8.618/8.618 | 0.095 |
+| 16 | 1 | fresh | 64 | 16 | 28.607/60.208/87.506 | 22.027/46.583/72.28 | 0.367 |
+| 16 | 1 | retained | 64 | 16 | 21.887/38.864/55.744 | 17.895/33.896/48.654 | 0.318 |
+| 16 | 2 | retained | 64 | 16 | 20.663/33.134/39.177 | 17.636/29.789/36.342 | 0.312 |
+| 16 | 2 | fresh | 64 | 16 | 31.302/43.985/48.056 | 24.986/37.422/43.299 | 0.366 |
+| 16 | 3 | fresh | 64 | 16 | 30.922/43.842/62.015 | 24.19/36.955/54.008 | 0.371 |
+| 16 | 3 | retained | 64 | 16 | 21.946/38.708/48.245 | 17.406/30.333/34.747 | 0.339 |
+| 32 | 1 | fresh | 128 | 32 | 56.316/88.44/118.532 | 46.367/80.049/88.305 | 0.741 |
+| 32 | 1 | retained | 128 | 32 | 34.689/64.362/94.413 | 26.135/56.594/67.763 | 0.689 |
+| 32 | 2 | retained | 128 | 32 | 35.771/62.303/71.892 | 27.776/59.475/63.406 | 0.652 |
+| 32 | 2 | fresh | 128 | 32 | 57.371/96.256/111.233 | 50.634/83.798/95.241 | 0.693 |
+| 32 | 3 | fresh | 128 | 32 | 44.189/87.111/94.657 | 31.545/71.134/85.868 | 0.676 |
+| 32 | 3 | retained | 128 | 32 | 39.137/68.643/87.786 | 28.436/58.081/85.617 | 0.689 |
+
+Per-process sampled resource distribution (P50/P95/P99; CPU % of one core, RSS/PSS KiB). These are individual process peak-at-attempt-boundaries distributions, not summed simultaneous memory or whole-host CPU, and CPU percent is not energy or total CPU-time comparison.
+| Devices | Round | Mode | CPU % | RSS KiB | PSS KiB |
+| --- | --- | --- | --- | --- | --- |
+| 4 | 1 | fresh | 50.199/53.688/53.688 | 13548/13696/13696 | 4163/6507/6507 |
+| 4 | 1 | retained | 44.382/46.214/46.214 | 13464/13668/13668 | 4023/4171/4171 |
+| 4 | 2 | retained | 57.559/65.22/65.22 | 13372/13616/13616 | 4756/10796/10796 |
+| 4 | 2 | fresh | 50.611/55.565/55.565 | 13468/13664/13664 | 4081/10879/10879 |
+| 4 | 3 | fresh | 49.222/57.364/57.364 | 13596/13680/13680 | 4866/6544/6544 |
+| 4 | 3 | retained | 54.8/60.734/60.734 | 13532/13796/13796 | 4813/5090/5090 |
+| 16 | 1 | fresh | 12.551/21.052/21.052 | 13628/13816/13816 | 2569/4906/4906 |
+| 16 | 1 | retained | 16.445/20.379/20.379 | 13620/13796/13796 | 2781/4950/4950 |
+| 16 | 2 | retained | 16.957/21.566/21.566 | 13516/13732/13732 | 2575/4276/4276 |
+| 16 | 2 | fresh | 14.859/19.238/19.238 | 13592/13864/13864 | 2659/6642/6642 |
+| 16 | 3 | fresh | 15.223/22.43/22.43 | 13632/13872/13872 | 2725/10906/10906 |
+| 16 | 3 | retained | 16.205/20.369/20.369 | 13544/13740/13740 | 2755/4976/4976 |
+| 32 | 1 | fresh | 7.513/12.867/13.108 | 13592/13804/13820 | 2205/3231/11083 |
+| 32 | 1 | retained | 7.955/14.905/16.703 | 13532/13752/13756 | 2295/6350/11099 |
+| 32 | 2 | retained | 8.094/11.679/12.7 | 13600/13784/13788 | 2238/4866/4948 |
+| 32 | 2 | fresh | 7.819/9.658/10.698 | 13640/13804/13836 | 2157/2837/10949 |
+| 32 | 3 | fresh | 9.037/14.547/14.726 | 13656/13868/13892 | 2215/4834/5203 |
+| 32 | 3 | retained | 7.442/14.665/15.111 | 13556/13760/13796 | 2243/2966/10999 |
+
+Median of three arm-level percentiles, not pooled raw samples:
+| Devices | Wall ms P50/P95/P99 fresh→retained | Transport ms P50/P95/P99 fresh→retained | CPU P50 % fresh→retained | Elapsed s fresh→retained |
+| --- | --- | --- | --- | --- |
+| 4 | 9.578/14.423/14.423 → 7.698/11.102/11.102 | 7.537/11.177/11.177 → 5.857/8.618/8.618 | 50.199 → 54.8 | 0.103 → 0.095 |
+| 16 | 30.922/43.985/62.015 → 21.887/38.708/48.245 | 24.19/37.422/54.008 → 17.636/30.333/36.342 | 14.859 → 16.445 | 0.367 → 0.318 |
+| 32 | 56.316/88.44/111.233 → 35.771/64.362/87.786 | 46.367/80.049/88.305 → 27.776/58.081/67.763 | 7.819 → 7.955 | 0.693 → 0.689 |
+
+Wall P95 improves in8/9 matched rounds, median reduction23.0/12.0/27.2%; 32-device retained P95 64.362/62.303/68.643ms. Retained transport construction occurs before the barrier; fresh includes construction; actual connection reuse not directly counted, do not attribute all differences to TLS or infer sustained SLO. CPU medians do not decrease; sampled process RSS/PSS maxima at32 are13892/13796 and11083/11099 KiB fresh/retained. No product optimization credit for test-only comparison. Ordinary AgentTlsTransport already retains Client; no change to local probe/activation no-idle/no-retry safety path, no cross-identity sharing or further redundant A/B. Native cleanup PASS08:37:23.6912271Z; receiver actual PG18.7 different runner restart/full inventory/Flyway match/no host ports08:37:50.5882712Z, archive predates specialist, not specialist recovery or independent DR. JUnit artifact16664358420 exists, not reparsed. Score80.5/100, performance6/10 unchanged. Next bounded queue check uses existing PF02 explicit local development session, actual local_development_state and clean ACK checkpoint; legacy unbound heartbeat database cannot enable operational events. Reuse PF08 and EQ01 mechanisms; do not fabricate pins, alter SQLite authorization or copy another device store. One 32-device cohort at existing2048 row cap, real controlled Caddy outage, exact prepared batch retention, explicit restoration, <=100 per strict ACK, re-admission and reopen-empty, compare all per-device sequence/UUIDs. Keep existing25min ceiling and finite child cleanup, record actual resource/latency/backpressure/recovery or explicit blocker. This is next source design, NOT RUN/NOT IMPLEMENTED; full registration remains missing.
