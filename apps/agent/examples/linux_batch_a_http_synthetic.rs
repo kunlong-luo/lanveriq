@@ -1386,7 +1386,6 @@ fn main() {
     panic!("Linux CI-only synthetic HTTP probe");
 }
 
-
 // EQ02 transport calibration only: no new product sender or runtime switch.
 // The original fixed single-device example retains its exact entry guard.
 #[cfg(target_os = "linux")]
@@ -1497,8 +1496,14 @@ async fn eq02_heartbeat_worker(args: &[String]) -> Result<(), Box<dyn std::error
     let ca = private_file(&root.join("public-caddy-root.crt"), 16384, false)?;
     let mut identity = private_file(&pki.join(format!("{name}.crt")), 32768, false)?;
     identity.extend_from_slice(b"\n");
-    identity.extend_from_slice(&private_file(&pki.join(format!("{name}.key")), 32768, true)?);
-    let addresses: Vec<_> = ("agent.lanveriq.internal", 443).to_socket_addrs()?.collect();
+    identity.extend_from_slice(&private_file(
+        &pki.join(format!("{name}.key")),
+        32768,
+        true,
+    )?);
+    let addresses: Vec<_> = ("agent.lanveriq.internal", 443)
+        .to_socket_addrs()?
+        .collect();
     if addresses.is_empty() || addresses.iter().any(|address| !address.ip().is_loopback()) {
         return Err("EQ02 requires disposable loopback DNS".into());
     }
@@ -1603,11 +1608,8 @@ async fn eq02_heartbeat_worker(args: &[String]) -> Result<(), Box<dyn std::error
                 let result = if let Some(existing) = client.as_ref() {
                     existing.send_heartbeat(&heartbeat).await
                 } else {
-                    let fresh = AgentTlsTransport::new(
-                        "https://agent.lanveriq.internal",
-                        ca,
-                        identity,
-                    )?;
+                    let fresh =
+                        AgentTlsTransport::new("https://agent.lanveriq.internal", ca, identity)?;
                     fresh.send_heartbeat(&heartbeat).await
                 };
                 transport_ref.set(send_start.elapsed().as_secs_f64() * 1000.0);
