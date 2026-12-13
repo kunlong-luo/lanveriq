@@ -65,6 +65,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         _ => return Err("invalid PF-03 fixture mode".into()),
     };
     let args: Vec<String> = env::args().collect();
+    if args.get(1).is_some_and(|value| value == "eq02-heartbeat") {
+        return eq02_heartbeat_worker(&args).await;
+    }
     if args.len() != 3
         || !matches!(
             args[1].as_str(),
@@ -1381,4 +1384,270 @@ fn assert_disposition(
 #[cfg(not(target_os = "linux"))]
 fn main() {
     panic!("Linux CI-only synthetic HTTP probe");
+}
+
+
+// EQ02 transport calibration only: no new product sender or runtime switch.
+// The original fixed single-device example retains its exact entry guard.
+#[cfg(target_os = "linux")]
+async fn eq02_heartbeat_worker(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    use lanveriq_agent::heartbeat_runtime::{HeartbeatAttemptOutcome, run_explicit_heartbeat_once};
+    use lanveriq_agent::store::OutboxStore;
+    use lanveriq_agent::transport::{AgentTlsTransport, Heartbeat};
+    use ring::rand::SystemRandom;
+    use ring::signature::{Ed25519KeyPair, KeyPair};
+    use std::{
+        cell::Cell,
+        collections::HashSet,
+        env, fs,
+        io::Write,
+        net::ToSocketAddrs,
+        os::unix::fs::{MetadataExt, PermissionsExt},
+        path::{Path, PathBuf},
+        time::Instant,
+    };
+    use uuid::Uuid;
+
+    type WorkerResult<T> = Result<T, Box<dyn std::error::Error>>;
+
+    if args.len() != 5
+        || env::var("LANVERIQ_SYNTHETIC_EQ02_RUST").as_deref() != Ok("1")
+        || env::var("GITHUB_REF").as_deref() != Ok("refs/heads/main")
+        || env::var("GITHUB_EVENT_NAME").as_deref() != Ok("workflow_dispatch")
+        || env::var("RUNNER_ENVIRONMENT").as_deref() != Ok("github-hosted")
+        || env::var("LANVERIQ_SYNTHETIC_PF03_ASSET_FIELDS").as_deref() != Ok("1")
+        || env::var("LANVERIQ_SYNTHETIC_PF08_EVENTS").as_deref() != Ok("1")
+        || env::var("LANVERIQ_SYNTHETIC_EQ02_HTTP").as_deref() != Ok("0")
+        || env::var("LANVERIQ_SYNTHETIC_EQ02_MIXED").as_deref() != Ok("0")
+        || env::var("LANVERIQ_SYNTHETIC_EQ01_ACTIVE").as_deref() != Ok("0")
+        || env::var("LANVERIQ_SYNTHETIC_EQ01_QUEUE").as_deref() != Ok("0")
+        || !matches!(args[3].as_str(), "1" | "2" | "3")
+        || !matches!(args[4].as_str(), "fresh" | "retained")
+    {
+        return Err("EQ02 Rust worker refused scope".into());
+    }
+    let uid = fs::metadata("/proc/self")?.uid();
+    if uid == 0 {
+        return Err("EQ02 requires nonroot process".into());
+    }
+    let device = Uuid::parse_str(&args[2])?;
+    let pki = PathBuf::from(env::var("LANVERIQ_SYNTHETIC_AGENT_HTTP_PKI")?);
+    let root = pki.parent().ok_or("EQ02 missing private parent")?;
+    let private_dir = |path: &Path| -> WorkerResult<()> {
+        let m = fs::symlink_metadata(path)?;
+        if !m.is_dir() || m.uid() != uid || m.permissions().mode() & 0o077 != 0 {
+            return Err("EQ02 private directory refused".into());
+        }
+        Ok(())
+    };
+    if root.parent() != Some(Path::new("/tmp"))
+        || !root
+            .file_name()
+            .and_then(|v| v.to_str())
+            .is_some_and(|v| v.starts_with("tmp."))
+        || pki != root.join("pki")
+        || fs::canonicalize(root)? != root
+    {
+        return Err("EQ02 private root refused".into());
+    }
+    private_dir(root)?;
+    private_dir(&pki)?;
+    let work = root.join("eq02-rust");
+    private_dir(&work)?;
+    let private_file = |path: &Path, max: u64, secret: bool| -> WorkerResult<Vec<u8>> {
+        let m = fs::symlink_metadata(path)?;
+        if !m.is_file()
+            || m.uid() != uid
+            || m.len() == 0
+            || m.len() > max
+            || (secret && m.permissions().mode() & 0o077 != 0)
+        {
+            return Err("EQ02 fixture file refused".into());
+        }
+        Ok(fs::read(path)?)
+    };
+    let manifest = String::from_utf8(private_file(&root.join("eq02-identities"), 4096, true)?)?;
+    let mut ids = HashSet::new();
+    let mut matched = None;
+    for (index, line) in manifest.lines().enumerate() {
+        let fields: Vec<_> = line.split_whitespace().collect();
+        let name = format!("eq02-{}", index + 1);
+        if index >= 32 || fields.len() != 2 || fields[0] != name {
+            return Err("EQ02 manifest shape refused".into());
+        }
+        let id = Uuid::parse_str(fields[1])?;
+        if id.is_nil()
+            || id.to_string() != fields[1]
+            || matches!(
+                fields[1],
+                "00000000-0000-7000-8000-000000000001" | "00000000-0000-7000-8000-000000000099"
+            )
+            || !ids.insert(id)
+        {
+            return Err("EQ02 manifest identity refused".into());
+        }
+        if id == device {
+            matched = Some(name);
+        }
+    }
+    if ids.len() != 32 {
+        return Err("EQ02 manifest cardinality refused".into());
+    }
+    let name = matched.ok_or("EQ02 device absent from generated manifest")?;
+    let ca = private_file(&root.join("public-caddy-root.crt"), 16384, false)?;
+    let mut identity = private_file(&pki.join(format!("{name}.crt")), 32768, false)?;
+    identity.extend_from_slice(b"\n");
+    identity.extend_from_slice(&private_file(&pki.join(format!("{name}.key")), 32768, true)?);
+    let addresses: Vec<_> = ("agent.lanveriq.internal", 443).to_socket_addrs()?.collect();
+    if addresses.is_empty() || addresses.iter().any(|address| !address.ip().is_loopback()) {
+        return Err("EQ02 requires disposable loopback DNS".into());
+    }
+    // A tier has a distinct file name, supplied only by the parent fixture,
+    // and each arm gets a newly initialized, independent SQLite database.
+    let tier = env::var("LANVERIQ_SYNTHETIC_EQ02_RUST_TIER")?;
+    if !matches!(tier.as_str(), "4" | "16" | "32") {
+        return Err("EQ02 tier refused".into());
+    }
+    let index: usize = name.strip_prefix("eq02-").ok_or("EQ02 name")?.parse()?;
+    if index > tier.parse::<usize>()? {
+        return Err("EQ02 device outside tier".into());
+    }
+    let db = work.join(format!("{name}-{tier}-{}-{}.sqlite", args[3], args[4]));
+    // create_new is atomic; no preexisting owner DB or sidecar may be opened.
+    for suffix in ["-wal", "-shm", "-journal"] {
+        if fs::symlink_metadata(format!("{}{suffix}", db.display())).is_ok() {
+            return Err("EQ02 preexisting sidecar refused".into());
+        }
+    }
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&db)?;
+    fs::set_permissions(&db, fs::Permissions::from_mode(0o600))?;
+    let store = OutboxStore::open(&db).await?;
+    let reviewer_pkcs8 = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new())
+        .map_err(|_| "EQ02 synthetic reviewer generation failed")?;
+    let reviewer = Ed25519KeyPair::from_pkcs8(reviewer_pkcs8.as_ref())
+        .map_err(|_| "EQ02 synthetic reviewer decode failed")?;
+    store
+        .initialize_offline_reviewer_public_key(device, reviewer.public_key().as_ref())
+        .await?;
+    let retained = if args[4] == "retained" {
+        Some(AgentTlsTransport::new(
+            "https://agent.lanveriq.internal",
+            &ca,
+            &identity,
+        )?)
+    } else {
+        None
+    };
+
+    fn sample_self() -> WorkerResult<(u64, u64, u64)> {
+        let stat = fs::read_to_string("/proc/self/stat")?;
+        let fields: Vec<_> = stat
+            .rsplit_once(')')
+            .ok_or("EQ02 proc stat")?
+            .1
+            .split_whitespace()
+            .collect();
+        let ticks = fields.get(11).ok_or("EQ02 user ticks")?.parse::<u64>()?
+            + fields.get(12).ok_or("EQ02 system ticks")?.parse::<u64>()?;
+        let memory = fs::read_to_string("/proc/self/smaps_rollup")?;
+        let read = |key: &str| -> WorkerResult<u64> {
+            Ok(memory
+                .lines()
+                .find_map(|line| line.strip_prefix(key))
+                .ok_or("EQ02 missing memory field")?
+                .split_whitespace()
+                .next()
+                .ok_or("EQ02 missing memory value")?
+                .parse()?)
+        };
+        Ok((ticks, read("Rss:")?, read("Pss:")?))
+    }
+
+    println!("READY");
+    std::io::stdout().flush()?;
+    let mut go = String::new();
+    std::io::stdin().read_line(&mut go)?;
+    if go != "GO\n" {
+        return Err("EQ02 start barrier refused".into());
+    }
+    let before = sample_self()?;
+    let mut rss = before.1;
+    let mut pss = before.2;
+    let start = Instant::now();
+    let mut samples = Vec::with_capacity(5);
+    // First attempt is a warmup; the remaining four are measured. This
+    // legacy explicit synthetic schedule uses logical time, not real cadence.
+    for attempt in 0..5u64 {
+        let request = Cell::new(Uuid::nil());
+        let transport_ms = Cell::new(0.0);
+        let begin = Instant::now();
+        let client = &retained;
+        let ca = &ca;
+        let identity = &identity;
+        let request_ref = &request;
+        let transport_ref = &transport_ms;
+        let outcome = run_explicit_heartbeat_once(
+            &store,
+            device,
+            true,
+            1000 + attempt * 30,
+            30,
+            |id| async move {
+                request_ref.set(id);
+                let mut heartbeat = Heartbeat::synthetic(device, "2026-10-31T00:00:00Z".into());
+                heartbeat.request_id = id;
+                let send_start = Instant::now();
+                let result = if let Some(existing) = client.as_ref() {
+                    existing.send_heartbeat(&heartbeat).await
+                } else {
+                    let fresh = AgentTlsTransport::new(
+                        "https://agent.lanveriq.internal",
+                        ca,
+                        identity,
+                    )?;
+                    fresh.send_heartbeat(&heartbeat).await
+                };
+                transport_ref.set(send_start.elapsed().as_secs_f64() * 1000.0);
+                result
+            },
+        )
+        .await?;
+        if outcome != HeartbeatAttemptOutcome::Accepted || request.get().is_nil() {
+            return Err("EQ02 strict heartbeat ACK absent".into());
+        }
+        let wall_ms = begin.elapsed().as_secs_f64() * 1000.0;
+        samples.push(serde_json::json!({
+            "request_id": request.get(), "wall_ms": wall_ms, "transport_ms": transport_ms.get()
+        }));
+        let m = sample_self()?;
+        rss = rss.max(m.1);
+        pss = pss.max(m.2);
+    }
+    let after = sample_self()?;
+    let elapsed = start.elapsed().as_secs_f64();
+    store.close().await;
+    let reopened = OutboxStore::open_existing_heartbeat_store(&db).await?;
+    let state = reopened.load_heartbeat_schedule_recovery(device).await?;
+    if state.generation != 10
+        || state.checkpoint.as_ref().is_none_or(|c| {
+            c.pending_request_id.is_some()
+                || c.halted.is_some()
+                || c.last_acknowledged_at != Some(1120)
+        })
+    {
+        return Err("EQ02 durable checkpoint mismatch".into());
+    }
+    reopened.close().await;
+    println!(
+        "{}",
+        serde_json::json!({
+            "samples": samples, "ticks": after.0.checked_sub(before.0).ok_or("EQ02 ticks regressed")?,
+            "seconds": elapsed, "rss_kib": rss.max(after.1), "pss_kib": pss.max(after.2),
+            "checkpoint": true
+        })
+    );
+    Ok(())
 }

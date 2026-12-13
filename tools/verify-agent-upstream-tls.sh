@@ -140,6 +140,17 @@ if [[ "$PF05_WSS_MODE" == 1 ]]; then PF05_WSS_ENABLED=true; fi
 # EQ-02 diagnostic only; never enable product flags or combine with EQ-01.
 EQ02_HTTP_MODE="${LANVERIQ_SYNTHETIC_EQ02_HTTP:-0}"
 EQ02_MIXED_MODE="${LANVERIQ_SYNTHETIC_EQ02_MIXED:-0}"
+EQ02_RUST_MODE="${LANVERIQ_SYNTHETIC_EQ02_RUST:-0}"
+[[ "$EQ02_RUST_MODE" == 0 || ( "$EQ02_RUST_MODE" == 1 &&
+    "$EQ02_HTTP_MODE" == 0 && "$EQ02_MIXED_MODE" == 0 &&
+    "$PF05_WSS_MODE" == 1 && "$PF08_METRIC_MODE" == 1 && "$PF03_ASSET_MODE" == 1 &&
+    "$EQ01_ACTIVE_MODE" == 0 && "$EQ01_QUEUE_MODE" == 0 &&
+    "${GITHUB_REF:-}" == refs/heads/main && "${GITHUB_EVENT_NAME:-}" == workflow_dispatch &&
+    "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted &&
+    "${RUNNER_OS:-}" == Linux && "$(id -u)" != 0 ) ]] || {
+    echo "FAIL: EQ-02 Rust requires exclusive hosted main Batch A manual mode" >&2
+    exit 1
+}
 [[ "$EQ02_MIXED_MODE" == 0 || ( "$EQ02_MIXED_MODE" == 1 && "$EQ02_HTTP_MODE" == 1 ) ]] || {
     echo "FAIL: EQ-02 mixed requires explicit HTTP mode" >&2
     exit 1
@@ -3537,7 +3548,7 @@ PY
         # Ordinary single-device/browser/restore evidence is already complete.
         # EQ02 mixed grants are confined to new isolated users/groups after
         # ordinary archive creation. Never add to the original Console scope.
-        if [[ "$EQ02_HTTP_MODE" == 1 ]]; then
+        if [[ "$EQ02_HTTP_MODE" == 1 || "$EQ02_RUST_MODE" == 1 ]]; then
             (
                 export -f make_leaf
                 export TMP

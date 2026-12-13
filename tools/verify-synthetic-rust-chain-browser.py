@@ -1122,8 +1122,9 @@ def verify_eq02_http_load(root_arg, container, server_pid):
 
     Reviewed pending rows are fixtures, not real registration. Real activation
     and every telemetry write go through the existing double-mTLS HTTP ingress.
-    A fresh curl HTTP/2 connection per request is intentionally measured.
-    No Rust runtime/outbox, Web load, WSS load or production capacity claim.
+    Exclusive explicit modes: fresh curl HTTP/2 (optional mixed Web/WSS)
+    or a bounded Release Rust heartbeat/SQLite Client comparison. Neither
+    mode proves installed runtime, event queue recovery or production capacity.
     """
     import base64
     import hashlib
@@ -1132,8 +1133,13 @@ def verify_eq02_http_load(root_arg, container, server_pid):
     mixed = os.environ.get("LANVERIQ_SYNTHETIC_EQ02_MIXED","0")
     require(mixed in ("0","1"),"eq02_mixed_flag")
     mixed = mixed == "1"
-    require(os.environ.get("LANVERIQ_SYNTHETIC_EQ02_HTTP") == "1" and
-            os.environ.get("GITHUB_ACTIONS") == "true" and
+    rust_flag = os.environ.get("LANVERIQ_SYNTHETIC_EQ02_RUST","0")
+    http_flag = os.environ.get("LANVERIQ_SYNTHETIC_EQ02_HTTP","0")
+    require(rust_flag in ("0","1") and http_flag in ("0","1") and
+            (rust_flag != http_flag) and not (rust_flag == "1" and mixed),
+            "eq02_exclusive_rust_or_http")
+    rust = rust_flag == "1"
+    require(os.environ.get("GITHUB_ACTIONS") == "true" and
             os.environ.get("GITHUB_REF") == "refs/heads/main" and
             os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and
             os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted" and
@@ -1425,6 +1431,141 @@ def verify_eq02_http_load(root_arg, container, server_pid):
             devices=n, round=round_no, operation=label, samples=len(values),
             phases={key:quantiles(key) for key in EQ02_CURL_PHASES}),
             separators=(",",":")),flush=True)
+
+
+    def rust_heartbeat_calibration():
+        """Independent Release example processes, not installed Agent runtime."""
+        import selectors
+
+        binary = (Path(__file__).resolve().parent.parent /
+                  "apps/agent/target/release/examples/linux_batch_a_http_synthetic")
+        require(binary.is_file() and not binary.is_symlink() and
+                binary.stat().st_uid == os.getuid() and os.access(binary, os.X_OK),
+                "eq02_rust_release_binary")
+        require(Path(os.environ.get("LANVERIQ_SYNTHETIC_AGENT_HTTP_PKI", "/")) == root/"pki",
+                "eq02_rust_private_pki")
+        work = root/"eq02-rust"
+        work.mkdir(mode=0o700, exist_ok=False)
+
+        def arm(selected, round_no, mode):
+            processes = []
+            results = []
+            n = len(selected)
+            try:
+                with selectors.DefaultSelector() as ready:
+                    for d in selected:
+                        env = dict(os.environ, LANVERIQ_SYNTHETIC_EQ02_RUST_TIER=str(n))
+                        p = subprocess.Popen([str(binary), "eq02-heartbeat", d["id"],
+                                              str(round_no), mode],
+                                             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                             stderr=subprocess.DEVNULL, bufsize=0, env=env)
+                        processes.append(p)
+                        ready.register(p.stdout, selectors.EVENT_READ, bytearray())
+                    deadline = time.monotonic()+45
+                    while ready.get_map():
+                        remaining = deadline-time.monotonic()
+                        require(remaining > 0, "eq02_rust_ready_deadline")
+                        for key,_ in ready.select(timeout=min(remaining,0.25)):
+                            chunk = os.read(key.fd, 64)
+                            require(bool(chunk), "eq02_rust_ready_eof")
+                            key.data.extend(chunk)
+                            require(b"READY\n".startswith(key.data), "eq02_rust_ready_marker")
+                            if key.data == b"READY\n":
+                                ready.unregister(key.fileobj)
+                start = time.monotonic()
+                for p in processes:
+                    p.stdin.write(b"GO\n")
+                    p.stdin.flush()
+                deadline = start+90
+                for p in processes:
+                    remaining = deadline-time.monotonic()
+                    require(remaining > 0, "eq02_rust_arm_deadline")
+                    output,_ = p.communicate(timeout=remaining)
+                    require(p.returncode == 0 and len(output) < 8192, "eq02_rust_worker_result")
+                    result = json.loads(output)
+                    require(set(result) == {"samples","ticks","seconds","rss_kib","pss_kib","checkpoint"}
+                            and result["checkpoint"] is True and len(result["samples"]) == 5
+                            and all(type(result[k]) is int and result[k] >= 0
+                                    for k in ("ticks","rss_kib","pss_kib"))
+                            and result["rss_kib"] >= result["pss_kib"] > 0
+                            and math.isfinite(result["seconds"]) and result["seconds"] > 0,
+                            "eq02_rust_result_shape")
+                    results.append(result)
+                elapsed = time.monotonic()-start
+            finally:
+                for p in processes:
+                    if p.poll() is None:
+                        p.kill()
+                for p in processes:
+                    p.wait(timeout=5)
+                    p.stdin.close()
+                    p.stdout.close()
+            for d,result in zip(selected,results,strict=True):
+                for sample in result["samples"]:
+                    require(set(sample) == {"request_id","wall_ms","transport_ms"}
+                            and str(uuid.UUID(sample["request_id"])) == sample["request_id"]
+                            and uuid.UUID(sample["request_id"]).int != 0
+                            and sample["request_id"] not in d["heartbeats"]
+                            and all(math.isfinite(sample[k]) and sample[k] >= 0
+                                    for k in ("wall_ms","transport_ms"))
+                            and sample["wall_ms"] >= sample["transport_ms"],
+                            "eq02_rust_sample_shape")
+                    d["heartbeats"].append(sample["request_id"])
+                durable(d)
+            measured = [s for result in results for s in result["samples"][1:]]
+            require(len(measured) == n*4,"eq02_rust_sample_count")
+            def quantile(values):
+                ordered = sorted(values)
+                return {f"p{p}":round(ordered[math.ceil(len(ordered)*p/100)-1],3)
+                        for p in (50,95,99)}
+            print("EQ02_RUST_ARM="+json.dumps(dict(
+                devices=n,round=round_no,mode=mode,measured=len(measured),warmup=n,
+                wall_ms=quantile([s["wall_ms"] for s in measured]),
+                transport_ms=quantile([s["transport_ms"] for s in measured]),
+                process_cpu_one_core_percent=quantile([
+                    result["ticks"]/os.sysconf("SC_CLK_TCK")/result["seconds"]*100
+                    for result in results]),
+                rss_peak_kib=quantile([r["rss_kib"] for r in results]),
+                pss_peak_kib=quantile([r["pss_kib"] for r in results]),
+                arm_elapsed_seconds=round(elapsed,3),exact_membership=True,errors=0),
+                separators=(",",":")),flush=True)
+
+        print("EQ02_RUST_ENV="+json.dumps(dict(
+            sha=os.environ.get("GITHUB_SHA","unknown"),logical_cpus=os.cpu_count(),
+            kernel=os.uname().release,image=os.environ.get("ImageVersion","unknown"),
+            devices=[4,16,32],rounds=3,warmup=1,measured=4,
+            comparison="fresh vs retained AgentTlsTransport Client",
+            note="synthetic explicit SQLite heartbeat bursts; actual socket reuse not instrumented"),
+            separators=(",",":")),flush=True)
+        previous = 0
+        for n in (4,16,32):
+            selected = identities[:n]
+            with ThreadPoolExecutor(max_workers=n) as pool:
+                activation = list(pool.map(activate,identities[previous:n]))
+            report("activate",n,0,activation)
+            previous = n
+            require(sql("SELECT count(*) FROM devices d JOIN device_groups g ON g.id=d.group_id "
+                        "JOIN device_credentials c ON c.device_id=d.id "
+                        "WHERE g.name='synthetic-eq02-http-load' AND d.enrollment_state='active' "
+                        "AND c.status='active';") == str(n), "eq02_rust_activation_count")
+            if n == 4:
+                post(selected[0],"heartbeats",heartbeat(selected[1],new_id()),
+                     expected=403,path_id=selected[1]["id"])
+                durable(selected[1])
+            for round_no in range(1,4):
+                order = ("fresh","retained") if round_no%2 else ("retained","fresh")
+                for mode in order:
+                    arm(selected,round_no,mode)
+        require(sum(len(d["heartbeats"]) for d in identities) == 1560
+                and all(not d["events"] and d["revision"] == 0 for d in identities),
+                "eq02_rust_total_membership")
+        print("EQ02_RUST_COMPLETE activation=32 arms=18 processes=312 heartbeats=1560 "
+              "measured=1248 warmup=312 exact_membership=PASS "
+              "actual_TLS_reuse=NOT_MEASURED queue_recovery=NOT_RUN",flush=True)
+
+    if rust:
+        rust_heartbeat_calibration()
+        return
 
     print("EQ02_HTTP_ENV="+json.dumps(dict(
         sha=os.environ.get("GITHUB_SHA","unknown"), logical_cpus=os.cpu_count(),
