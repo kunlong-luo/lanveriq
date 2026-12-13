@@ -141,6 +141,19 @@ if [[ "$PF05_WSS_MODE" == 1 ]]; then PF05_WSS_ENABLED=true; fi
 EQ02_HTTP_MODE="${LANVERIQ_SYNTHETIC_EQ02_HTTP:-0}"
 EQ02_MIXED_MODE="${LANVERIQ_SYNTHETIC_EQ02_MIXED:-0}"
 EQ02_RUST_MODE="${LANVERIQ_SYNTHETIC_EQ02_RUST:-0}"
+EQ02_QUEUE_MODE="${LANVERIQ_SYNTHETIC_EQ02_QUEUE:-0}"
+[[ "$EQ02_QUEUE_MODE" == 0 || ( "$EQ02_QUEUE_MODE" == 1 &&
+    "$EQ02_HTTP_MODE" == 0 && "$EQ02_MIXED_MODE" == 0 && "$EQ02_RUST_MODE" == 0 &&
+    "$PF05_WSS_MODE" == 1 && "$PF08_METRIC_MODE" == 1 && "$PF08_EVENT_MODE" == 1 &&
+    "$PF03_ASSET_MODE" == 1 && "$PF02_RUNTIME_MODE" == 1 &&
+    "$EQ01_ACTIVE_MODE" == 0 && "$EQ01_QUEUE_MODE" == 0 &&
+    "${GITHUB_REF:-}" == refs/heads/main && "${GITHUB_EVENT_NAME:-}" == workflow_dispatch &&
+    "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted &&
+    "${RUNNER_OS:-}" == Linux && "$(id -u)" != 0 ) ]] || {
+    echo "FAIL: EQ-02 queue requires exclusive hosted main Batch A manual mode" >&2
+    exit 1
+}
+export LANVERIQ_SYNTHETIC_EQ02_QUEUE="$EQ02_QUEUE_MODE"
 [[ "$EQ02_RUST_MODE" == 0 || ( "$EQ02_RUST_MODE" == 1 &&
     "$EQ02_HTTP_MODE" == 0 && "$EQ02_MIXED_MODE" == 0 &&
     "$PF05_WSS_MODE" == 1 && "$PF08_METRIC_MODE" == 1 && "$PF03_ASSET_MODE" == 1 &&
@@ -3565,6 +3578,52 @@ PY
                 ' _ "$LANVERIQ_BROWSER_PYTHON" "$ROOT/tools/verify-synthetic-rust-chain-browser.py" \
                     "$DB_CID" "$APP_PID" 3<<< "$SYNTHETIC_PASSWORD"
             )
+        fi
+        if [[ "$EQ02_QUEUE_MODE" == 1 ]]; then
+            # The parent shell owns CADDY_CID and the existing cleanup trap.
+            # One monotonic extra-stage deadline includes leaf setup, both
+            # Caddy transitions, worker phases and exact PG18 comparison.
+            queue_deadline=$((SECONDS + 1490))
+            (
+                export -f make_leaf
+                export TMP
+                timeout --signal=TERM --kill-after=5s 120s bash -Eeuo pipefail -c '
+                    umask 077
+                    test ! -e "$TMP/eq02-identities"
+                    for i in $(seq 1 32); do
+                        device="$(cat /proc/sys/kernel/random/uuid)"
+                        name="eq02-$i"
+                        make_leaf "$name" approved-client-ca clientAuth "URI:urn:uuid:$device"
+                        printf "%s %s\n" "$name" "$device" >> "$TMP/eq02-identities"
+                    done
+                '
+            )
+            run_eq02_queue_phase() {
+                local remaining=$((queue_deadline - SECONDS))
+                [[ "$remaining" -gt 0 ]] || {
+                    echo "FAIL: EQ-02 queue shared time budget exhausted" >&2
+                    return 1
+                }
+                HOME="$BROWSER_HOME" timeout --signal=TERM --kill-after=5s "${remaining}s" \
+                    "$LANVERIQ_BROWSER_PYTHON" "$ROOT/tools/verify-synthetic-rust-chain-browser.py" \
+                    --eq02-queue "$TMP" "$DB_CID" "$APP_PID" "$1"
+            }
+            run_eq02_queue_phase fill
+            [[ $((queue_deadline - SECONDS)) -gt 60 ]] || exit 1
+            stop_caddy
+            if (echo > /dev/tcp/127.0.0.1/443) >/dev/null 2>&1; then
+                echo "FAIL: EQ-02 queue requires actual loopback edge outage" >&2
+                exit 1
+            fi
+            echo "EQ02_QUEUE_EDGE stopped=PASS"
+            run_eq02_queue_phase offline
+            [[ $((queue_deadline - SECONDS)) -gt 60 ]] || exit 1
+            start_caddy "$CADDY_REFERENCE"
+            assert_bridge_up
+            echo "EQ02_QUEUE_EDGE restored=PASS"
+            run_eq02_queue_phase drain
+            [[ "$SECONDS" -le "$queue_deadline" ]] || exit 1
+            echo "EQ02_QUEUE shared_budget=PASS"
         fi
         unset SYNTHETIC_PASSWORD
     fi

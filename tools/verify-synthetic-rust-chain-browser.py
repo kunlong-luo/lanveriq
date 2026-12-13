@@ -887,6 +887,14 @@ def eq02_curl_timing(fields, wall_ms):
                 receive_ms=total-first, outside_curl_ms=max(0, wall_ms-total))
 
 
+def eq02_manual_mode(rust, http, queue, mixed, phase):
+    return (all(flag in ("0", "1") for flag in (rust, http, queue)) and
+            sum(flag == "1" for flag in (rust, http, queue)) == 1 and
+            (not mixed or http == "1") and
+            ((phase in ("fill", "offline", "drain")) if queue == "1"
+             else phase is None))
+
+
 def eq02_timing_selftest():
     sample = eq02_curl_timing(["0.001", "0.004", "0.005", "0.020", "0.022"], 25)
     expected = (1, 3, 1, 15, 2, 3)
@@ -912,6 +920,16 @@ def eq02_timing_selftest():
                 all(len(part)==4 for group in groups for part in group),
                 "eq02_mixed_partition_selftest")
     print("PASS: EQ02 curl timing decomposition, five fail-closed cases and three partition cases.",flush=True)
+    for args in (("1","0","0",False,None), ("0","1","0",True,None),
+                 ("0","0","1",False,"fill"), ("0","0","1",False,"offline"),
+                 ("0","0","1",False,"drain")):
+        require(eq02_manual_mode(*args), "eq02_queue_mode_positive")
+    for args in (("0","0","0",False,None), ("1","0","1",False,"fill"),
+                 ("0","1","1",False,"fill"), ("0","0","1",True,"fill"),
+                 ("0","0","1",False,None), ("0","0","1",False,"unknown"),
+                 ("1","0","0",False,"drain"), ("0","0","2",False,"fill")):
+        require(not eq02_manual_mode(*args), "eq02_queue_mode_negative")
+    print("PASS: EQ02 exclusive mode five positive and eight fail-closed cases.",flush=True)
 
 
 def eq02_socket_partitions(devices):
@@ -1117,14 +1135,15 @@ def eq02_mixed_projection(sql, group_ids):
         "WHERE d.id IN ("+quoted+");"))
 
 
-def verify_eq02_http_load(root_arg, container, server_pid):
+def verify_eq02_http_load(root_arg, container, server_pid, queue_phase=None):
     """Opt-in multi-device transport diagnostic on the existing disposable stack.
 
     Reviewed pending rows are fixtures, not real registration. Real activation
     and every telemetry write go through the existing double-mTLS HTTP ingress.
     Exclusive explicit modes: fresh curl HTTP/2 (optional mixed Web/WSS)
-    or a bounded Release Rust heartbeat/SQLite Client comparison. Neither
-    mode proves installed runtime, event queue recovery or production capacity.
+    or a bounded Release Rust heartbeat/SQLite Client comparison or the
+    explicit 32-device operational queue checkpoint. No mode proves installed
+    runtime or production capacity.
     """
     import base64
     import hashlib
@@ -1135,9 +1154,10 @@ def verify_eq02_http_load(root_arg, container, server_pid):
     mixed = mixed == "1"
     rust_flag = os.environ.get("LANVERIQ_SYNTHETIC_EQ02_RUST","0")
     http_flag = os.environ.get("LANVERIQ_SYNTHETIC_EQ02_HTTP","0")
-    require(rust_flag in ("0","1") and http_flag in ("0","1") and
-            (rust_flag != http_flag) and not (rust_flag == "1" and mixed),
-            "eq02_exclusive_rust_or_http")
+    queue_flag = os.environ.get("LANVERIQ_SYNTHETIC_EQ02_QUEUE", "0")
+    require(eq02_manual_mode(rust_flag, http_flag, queue_flag, mixed, queue_phase),
+            "eq02_exclusive_manual_mode")
+    continuing_queue = queue_phase in ("offline", "drain")
     rust = rust_flag == "1"
     require(os.environ.get("GITHUB_ACTIONS") == "true" and
             os.environ.get("GITHUB_REF") == "refs/heads/main" and
@@ -1181,7 +1201,8 @@ def verify_eq02_http_load(root_arg, container, server_pid):
                        statement.encode()).decode().strip()
 
     require(sql("SHOW server_version_num;") == "180007" and
-            sql("SELECT count(*) FROM device_groups WHERE name='synthetic-eq02-http-load';") == "0" and
+            sql("SELECT count(*) FROM device_groups WHERE name='synthetic-eq02-http-load';")
+            == ("1" if continuing_queue else "0") and
             sql(f"SELECT count(*) FROM device_credentials WHERE device_id='{DEVICE}' AND status='revoked';") == "1",
             "eq02_after_original_fixture")
     ca = root/"public-caddy-root.crt"
@@ -1260,11 +1281,12 @@ def verify_eq02_http_load(root_arg, container, server_pid):
                                heartbeats=[], events=[], revision=0, snapshot=None, last=None))
     require(len({d["id"] for d in identities}) == len({d["fp"] for d in identities}) == 32,
             "eq02_independent_device_and_leaf")
-    sql("\n".join(seed+["COMMIT;"]))
-    require(sql("SELECT count(*) FROM devices d JOIN device_groups g ON g.id=d.group_id "
-                "WHERE g.name IN ('synthetic-eq02-http-load','synthetic-eq02-http-load-b') "
-                "AND d.enrollment_state='pending_certificate';") == "32",
-            "eq02_pending_fixture_exact")
+    if not continuing_queue:
+        sql("\n".join(seed+["COMMIT;"]))
+        require(sql("SELECT count(*) FROM devices d JOIN device_groups g ON g.id=d.group_id "
+                    "WHERE g.name IN ('synthetic-eq02-http-load','synthetic-eq02-http-load-b') "
+                    "AND d.enrollment_state='pending_certificate';") == "32",
+                "eq02_pending_fixture_exact")
 
     if mixed:
         require(sql("SELECT count(*) FROM users u JOIN user_role_scopes s ON s.user_id=u.id "
@@ -1563,6 +1585,261 @@ def verify_eq02_http_load(root_arg, container, server_pid):
               "measured=1248 warmup=312 exact_membership=PASS "
               "actual_TLS_reuse=NOT_MEASURED queue_recovery=NOT_RUN",flush=True)
 
+    def rust_queue_checkpoint():
+        """32 owner-bound stores, one real Caddy outage, explicit drain only."""
+        import selectors
+        import sqlite3
+        import stat
+
+        binary = (Path(__file__).resolve().parent.parent /
+                  "apps/agent/target/release/examples/linux_batch_a_http_synthetic")
+        require(binary.is_file() and not binary.is_symlink() and
+                binary.stat().st_uid == os.getuid() and os.access(binary, os.X_OK),
+                "eq02_queue_release_binary")
+        require(Path(os.environ.get("LANVERIQ_SYNTHETIC_AGENT_HTTP_PKI", "/")) == root/"pki",
+                "eq02_queue_private_pki")
+        work = root/"eq02-queue"
+        if queue_phase == "fill":
+            work.mkdir(mode=0o700, exist_ok=False)
+        require(work.is_dir() and not work.is_symlink() and
+                work.stat().st_uid == os.getuid() and work.stat().st_mode & 0o077 == 0,
+                "eq02_queue_private_work")
+
+        def private(path):
+            info = path.lstat()
+            require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and
+                    info.st_nlink == 1 and info.st_mode & 0o077 == 0,
+                    "eq02_queue_private_file")
+            return path
+
+        def ids(index, count):
+            rows = []
+            for line in private(work/f"eq02-{index}.ids").read_text().splitlines():
+                sequence, event = line.split(":")
+                require(int(sequence) == len(rows)+1 and str(uuid.UUID(event)) == event and
+                        uuid.UUID(event).int != 0, "eq02_queue_id_shape")
+                rows.append([int(sequence), event])
+            require(len(rows) == count and len({row[1] for row in rows}) == count,
+                    "eq02_queue_id_count")
+            return rows
+
+        def digest(value):
+            return hashlib.sha256(json.dumps(value, separators=(",", ":")).encode()).hexdigest()
+
+        def snapshot(index, d, count, prepared, next_sequence):
+            path = private(work/f"eq02-{index}.sqlite")
+            require(all(not os.path.lexists(str(path)+suffix)
+                        for suffix in ("-wal", "-shm", "-journal")),
+                    "eq02_queue_closed_sqlite")
+            with sqlite3.connect(path.as_uri()+"?mode=ro&immutable=1", uri=True) as db:
+                state = db.execute(
+                    "SELECT next_sequence,event_delivery_mode,event_delivery_halted "
+                    "FROM agent_state WHERE singleton=1").fetchone()
+                require(state == (next_sequence, 1, 0), "eq02_queue_sequence_mode")
+                owner = db.execute(
+                    "SELECT device_id,credential_epoch_id,cert_sha256_fingerprint,"
+                    "ca_sha256,state_json,generation FROM local_development_heartbeat "
+                    "WHERE singleton=1").fetchone()
+                require(owner is not None and owner[:3] ==
+                        (d["id"], private(work/f"eq02-{index}.epoch").read_text(), d["fp"]),
+                        "eq02_queue_owner_binding")
+                checkpoint = json.loads(owner[4])
+                require(checkpoint.get("last_acknowledged_at") is not None and
+                        checkpoint.get("pending_request_id") is None and
+                        checkpoint.get("halted") is None, "eq02_queue_heartbeat_ack")
+                rows = db.execute(
+                    "SELECT device_sequence,event_id,schema_version,source,event_type,"
+                    "policy_version,occurred_at_utc,payload_json,content_digest,bytes "
+                    "FROM outbox_events ORDER BY device_sequence").fetchall()
+                require(len(rows) == count and all(row[2:6] ==
+                        (1, "agent_transport", "collection_gap", 2) for row in rows),
+                        "eq02_queue_operational_rows")
+                if count:
+                    require([list(row[:2]) for row in rows] == ids(index, count),
+                            "eq02_queue_exact_local_membership")
+                batches = db.execute(
+                    "SELECT batch_id,last_sequence,content_fingerprint FROM upload_batches"
+                    ).fetchall()
+                if prepared:
+                    require(len(batches) == 1 and batches[0][1] == 100 and
+                            str(uuid.UUID(batches[0][0])) == batches[0][0] and
+                            re.fullmatch(r"[0-9a-f]{64}", batches[0][2]) is not None,
+                            "eq02_queue_exact_prepared")
+                else:
+                    require(not batches, "eq02_queue_no_batch")
+                return dict(rows=digest(rows), owner=digest(owner), batches=[list(b) for b in batches])
+
+        def save_state(label, value):
+            fd = os.open(work/f"{label}.json", os.O_WRONLY|os.O_CREAT|os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                json.dump(value, stream, separators=(",", ":"))
+
+        def load_state(label):
+            value = json.loads(private(work/f"{label}.json").read_text())
+            require(len(value) == 32, "eq02_queue_state_count")
+            return value
+
+        def remote_count():
+            return sql("SELECT count(*) FROM endpoint_events e JOIN devices d ON d.id=e.device_id "
+                       "JOIN device_groups g ON g.id=d.group_id "
+                       "WHERE g.name='synthetic-eq02-http-load';")
+
+        def remote_bound():
+            actual = json.loads(sql("""
+                SELECT coalesce(json_agg(json_build_array(d.id,
+                    (SELECT count(*) FROM device_heartbeat_request_ids h WHERE h.device_id=d.id),
+                    (SELECT inventory_revision FROM device_inventory_current i WHERE i.device_id=d.id))
+                    ORDER BY d.id),'[]'::json)
+                FROM devices d JOIN device_groups g ON g.id=d.group_id
+                JOIN device_credentials c ON c.device_id=d.id
+                WHERE g.name='synthetic-eq02-http-load' AND d.enrollment_state='active'
+                AND c.status='active';
+            """))
+            require(actual == [[d["id"], 1, 1] for d in sorted(identities, key=lambda d:d["id"])],
+                    "eq02_queue_remote_binding_and_acks")
+
+        def run_workers(phase, limit):
+            processes, results = [], []
+            server_before, db_before = proc_sample(), database_sample()
+            start = time.monotonic()
+            try:
+                with selectors.DefaultSelector() as ready:
+                    for d in identities:
+                        p = subprocess.Popen([str(binary), "eq02-queue", d["id"], phase, "32"],
+                                             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                             stderr=subprocess.DEVNULL, bufsize=0)
+                        processes.append(p)
+                        ready.register(p.stdout, selectors.EVENT_READ, bytearray())
+                    deadline = time.monotonic()+45
+                    while ready.get_map():
+                        remaining = deadline-time.monotonic()
+                        require(remaining > 0, "eq02_queue_ready_deadline")
+                        for key,_ in ready.select(timeout=min(remaining, 0.25)):
+                            chunk = os.read(key.fd, 64)
+                            require(bool(chunk), "eq02_queue_ready_eof")
+                            key.data.extend(chunk)
+                            require(b"READY\n".startswith(key.data), "eq02_queue_ready_marker")
+                            if key.data == b"READY\n":
+                                ready.unregister(key.fileobj)
+                for p in processes:
+                    p.stdin.write(b"GO\n")
+                    p.stdin.flush()
+                deadline = start+limit
+                for p in processes:
+                    remaining = deadline-time.monotonic()
+                    require(remaining > 0, "eq02_queue_worker_deadline")
+                    output,_ = p.communicate(timeout=remaining)
+                    require(p.returncode == 0 and len(output) < 8192, "eq02_queue_worker_result")
+                    result = json.loads(output)
+                    require(set(result) == {"phase","count","batch_ms","seconds","ticks",
+                                            "rss_kib","pss_kib"} and result["phase"] == phase and
+                            result["count"] == (0 if phase == "drain" else 2048) and
+                            len(result["batch_ms"]) == (21 if phase == "drain" else 0) and
+                            all(type(result[k]) is int and result[k] >= 0
+                                for k in ("ticks","rss_kib","pss_kib")) and
+                            result["rss_kib"] >= result["pss_kib"] > 0 and
+                            math.isfinite(result["seconds"]) and result["seconds"] > 0 and
+                            all(math.isfinite(v) and v >= 0 for v in result["batch_ms"]),
+                            "eq02_queue_resource_shape")
+                    results.append(result)
+            finally:
+                for p in processes:
+                    if p.poll() is None:
+                        p.kill()
+                for p in processes:
+                    p.wait(timeout=5)
+                    p.stdin.close()
+                    p.stdout.close()
+            elapsed = time.monotonic()-start
+            server_after, db_after = proc_sample(), database_sample()
+            def quantile(values):
+                ordered = sorted(values)
+                return {f"p{p}":round(ordered[math.ceil(len(ordered)*p/100)-1],3)
+                        for p in (50,95,99)}
+            timings = [v for r in results for v in r["batch_ms"]]
+            print("EQ02_QUEUE_PHASE="+json.dumps(dict(
+                phase=phase, workers=len(results), seconds=round(elapsed,3),
+                batch_count=len(timings), batch_ms=quantile(timings) if timings else None,
+                worker_seconds=quantile([r["seconds"] for r in results]),
+                worker_cpu_one_core_percent=quantile([
+                    r["ticks"]/os.sysconf("SC_CLK_TCK")/r["seconds"]*100 for r in results]),
+                rss_sampled_max_kib=quantile([r["rss_kib"] for r in results]),
+                pss_sampled_max_kib=quantile([r["pss_kib"] for r in results]),
+                server_before=server_before,server_after=server_after,
+                db_before=db_before,db_after=db_after,errors=0),
+                separators=(",",":")),flush=True)
+
+        if queue_phase == "fill":
+            print("EQ02_QUEUE_ENV="+json.dumps(dict(
+                sha=os.environ.get("GITHUB_SHA","unknown"), logical_cpus=os.cpu_count(),
+                kernel=os.uname().release, image=os.environ.get("ImageVersion","unknown"),
+                binary_sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
+                devices=32, queue_limit=2048, batch_limit=100,
+                note="boundary/periodic per-process resources, not simultaneous aggregate peaks"),
+                separators=(",",":")),flush=True)
+            with ThreadPoolExecutor(max_workers=32) as pool:
+                activation = list(pool.map(activate, identities))
+            report("queue_activate", 32, 0, activation)
+            post(identities[0], "heartbeats", heartbeat(identities[1], new_id()),
+                 expected=403, path_id=identities[1]["id"])
+            require(remote_count() == "0", "eq02_queue_initial_pg_empty")
+            run_workers("fill", 900)
+            remote_bound()
+            require(remote_count() == "0", "eq02_queue_fill_pg_empty")
+            state = [snapshot(i, d, 2048, False, 2049)
+                     for i,d in enumerate(identities, 1)]
+            save_state("fill", state)
+            print("EQ02_QUEUE_FILL devices=32 retained=65536 rejected=32 sequence_unchanged=PASS",
+                  flush=True)
+        elif queue_phase == "offline":
+            filled = load_state("fill")
+            require([snapshot(i,d,2048,False,2049)
+                     for i,d in enumerate(identities,1)] == filled and remote_count() == "0",
+                    "eq02_queue_before_outage")
+            run_workers("offline", 60)
+            offline = [snapshot(i,d,2048,True,2049) for i,d in enumerate(identities,1)]
+            require(all(a["rows"] == b["rows"] and a["owner"] == b["owner"]
+                        for a,b in zip(filled,offline,strict=True)),
+                    "eq02_queue_outage_unchanged")
+            run_workers("offline", 60)
+            require([snapshot(i,d,2048,True,2049)
+                     for i,d in enumerate(identities,1)] == offline and remote_count() == "0",
+                    "eq02_queue_same_prepared_after_reopen")
+            save_state("offline", offline)
+            print("EQ02_QUEUE_OFFLINE retained=65536 prepared=32 exact_reopen=PASS pg_empty=PASS",
+                  flush=True)
+        else:
+            offline = load_state("offline")
+            require([snapshot(i,d,2048,True,2049)
+                     for i,d in enumerate(identities,1)] == offline and remote_count() == "0",
+                    "eq02_queue_before_recovery")
+            initial_ids = [digest(ids(i,2048)) for i in range(1,33)]
+            run_workers("drain", 300)
+            require(remote_count() == "65568", "eq02_queue_pg_total")
+            remote_bound()
+            all_ids = set()
+            for i,d in enumerate(identities,1):
+                current = snapshot(i,d,0,False,2050)
+                require(current["owner"] == offline[i-1]["owner"], "eq02_queue_owner_unchanged")
+                expected = ids(i,2049)
+                require(digest(expected[:2048]) == initial_ids[i-1] and
+                        not all_ids.intersection(row[1] for row in expected),
+                        "eq02_queue_original_and_unique_ids")
+                all_ids.update(row[1] for row in expected)
+                actual = json.loads(sql(f"""
+                    SELECT coalesce(json_agg(json_build_array(device_sequence,event_id)
+                        ORDER BY device_sequence),'[]'::json)
+                    FROM endpoint_events WHERE device_id='{d["id"]}';
+                """))
+                require(actual == expected, "eq02_queue_exact_pg_membership")
+            require(len(all_ids) == 65568, "eq02_queue_global_unique")
+            print("EQ02_QUEUE_COMPLETE devices=32 initial=65536 readmitted=32 "
+                  "accepted=65568 batches=672 reopened_empty=PASS exact_pg_membership=PASS",
+                  flush=True)
+
+    if queue_phase is not None:
+        rust_queue_checkpoint()
+        return
     if rust:
         rust_heartbeat_calibration()
         return
@@ -2430,6 +2707,8 @@ if __name__ == "__main__":
         elif len(sys.argv) == 2 and sys.argv[1] == "--eq02-timing-selftest":
             eq02_timing_selftest()
         elif len(sys.argv) == 5 and sys.argv[1] == "--eq02-http":
+            verify_eq02_http_load(*sys.argv[2:])
+        elif len(sys.argv) == 6 and sys.argv[1] == "--eq02-queue":
             verify_eq02_http_load(*sys.argv[2:])
         else:
             require(len(sys.argv) == 1, "unexpected_browser_arguments")

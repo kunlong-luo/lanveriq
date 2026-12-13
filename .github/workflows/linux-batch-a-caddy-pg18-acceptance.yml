@@ -100,6 +100,10 @@ on:
         description: 'Exclusive EQ-02 Release Rust heartbeat Client comparison (extra <=25 minutes)'
         type: boolean
         default: false
+      eq02_queue:
+        description: 'Exclusive EQ-02 32-device operational queue outage and drain (extra <=25 minutes)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -142,7 +146,7 @@ jobs:
         working-directory: apps/agent
         run: cargo +1.100.0 build --locked --release --bin lanveriq-agent
       - name: Build locked Release example for explicit EQ-01 queue or EQ-02 Rust evidence
-        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.eq01_queue || inputs.eq02_rust)
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.eq01_queue || inputs.eq02_rust || inputs.eq02_queue)
         working-directory: apps/agent
         run: cargo +1.100.0 build --locked --release --example linux_batch_a_http_synthetic
       - name: Build existing native GPUI for actual PF-02 parent and X11 smoke
@@ -234,6 +238,7 @@ jobs:
           LANVERIQ_SYNTHETIC_EQ02_HTTP: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.eq02_http && '1' || '0' }}
           LANVERIQ_SYNTHETIC_EQ02_MIXED: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.eq02_mixed && '1' || '0' }}
           LANVERIQ_SYNTHETIC_EQ02_RUST: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.eq02_rust && '1' || '0' }}
+          LANVERIQ_SYNTHETIC_EQ02_QUEUE: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.eq02_queue && '1' || '0' }}
           LANVERIQ_SYNTHETIC_INVENTORY_CHAIN: '1'
           LANVERIQ_SYNTHETIC_CADDY_BRIDGE: '1'
           LANVERIQ_SYNTHETIC_LINUX_CSR: '1'

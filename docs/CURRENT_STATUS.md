@@ -1,6 +1,6 @@
 # Lanveriq 当前状态 / Current status
 
-**LIVE-FACT · 2026-12-12 · `main` · v0.1 NOT RELEASE READY。** 本页只保留**目前有效的项目事实与下一步决策**；每次 CI 的详细失败、修复、确切命令留在[有日期的验收报告](README.md)和 [GitHub Actions](https://github.com/kunlong-luo/lanveriq/actions)，不在此反复追加整段历史。
+**LIVE-FACT · 2026-12-13 · `main` · v0.1 NOT RELEASE READY。** 本页只保留**目前有效的项目事实与下一步决策**；每次 CI 的详细失败、修复、确切命令留在[有日期的验收报告](README.md)和 [GitHub Actions](https://github.com/kunlong-luo/lanveriq/actions)，不在此反复追加整段历史。
 
 > **未获批准的生产能力全部关闭：** 生产联网、设备/员工采集、自动恢复、远控、官方 FIDO 来源提升信任和 CA 证书签发均为 **OFF**。目前无正式签名的一键 Agent 安装包、有效的用户端 root 安装 broker、获许可 Pop!_OS 24.04 COSMIC 实机 L3、管理员 WebAuthn MFA、生产 CA、独立外部 WORM/可信时间与法务/SRE 签收。**G-01–G-10 OPEN。**
 
@@ -40,7 +40,7 @@
 
 **PF-08 DONE（2026-12-12，限定开发）：** 647531cb最终9/9、#48955585783 3/3；1f2a7128最终3/3、[Batch A #48957100266](https://github.com/kunlong-luo/lanveriq/actions/runs/48957100266) 三jobs SUCCESS，固定指标mTLS/HTTPS/健康DOM/撤权重读、事件负测、库存/Flyway跨runner恢复及清理PASS。[13项FR](product/functional-closure.md)与[ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)已复评；真实采集/活动资源、独立L3及可选关联保留。默认target34不变，不开启Loop B/C，无本机迁移/采集授权。
 
-**EQ-01 限定 DONE；EQ-02 IN PROGRESS；EQ-03～06 TODO。** 3da402c0 10/10、0f5c8d81 5/5、e54a4699 4/4；Batch A各3/3。SQL 4/4/4；HTTP/混合专项各3/3、心跳未达；7d9c5e3e 5/5、池计时PASS；9b6e4258 7/7，A/B不扩池；Rust 15b583c8 6/6、专项3/3，队列待验；范围与交接见唯一 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。EQ04另批，无本机操作。
+**EQ-01 限定 DONE；EQ-02 IN PROGRESS；EQ-03～06 TODO。** 3da402c0 10/10、0f5c8d81 5/5、e54a4699 4/4；Batch A各3/3。SQL 4/4/4；HTTP/混合专项各3/3、心跳未达；7d9c5e3e 5/5、池计时PASS；9b6e4258 7/7，A/B不扩池；Rust 15b583c8 6/6、专项3/3；32实例队列源码候选已接入原Batch A（普通CI/专项NOT RUN），注册吞吐待验；范围与交接见唯一 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。EQ04另批，无本机操作。
 
 **工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 80.5/100（性能 6/10），EQ01复评80→80.5（并发/调度+0.5）；V1 71/100、V2.0 70/100 固定留档。PF 8/8（PF-01～08 限定 DONE）；性能6/10已达，目标85/100未达。Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
 

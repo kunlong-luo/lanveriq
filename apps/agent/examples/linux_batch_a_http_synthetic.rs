@@ -65,7 +65,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         _ => return Err("invalid PF-03 fixture mode".into()),
     };
     let args: Vec<String> = env::args().collect();
-    if args.get(1).is_some_and(|value| value == "eq02-heartbeat") {
+    if args
+        .get(1)
+        .is_some_and(|value| matches!(value.as_str(), "eq02-heartbeat" | "eq02-queue"))
+    {
         return eq02_heartbeat_worker(&args).await;
     }
     if args.len() != 3
@@ -1409,8 +1412,12 @@ async fn eq02_heartbeat_worker(args: &[String]) -> Result<(), Box<dyn std::error
 
     type WorkerResult<T> = Result<T, Box<dyn std::error::Error>>;
 
+    let queue = args.get(1).is_some_and(|value| value == "eq02-queue");
     if args.len() != 5
-        || env::var("LANVERIQ_SYNTHETIC_EQ02_RUST").as_deref() != Ok("1")
+        || env::var("LANVERIQ_SYNTHETIC_EQ02_RUST").as_deref()
+            != Ok(if queue { "0" } else { "1" })
+        || env::var("LANVERIQ_SYNTHETIC_EQ02_QUEUE").as_deref()
+            != Ok(if queue { "1" } else { "0" })
         || env::var("GITHUB_REF").as_deref() != Ok("refs/heads/main")
         || env::var("GITHUB_EVENT_NAME").as_deref() != Ok("workflow_dispatch")
         || env::var("RUNNER_ENVIRONMENT").as_deref() != Ok("github-hosted")
@@ -1420,8 +1427,12 @@ async fn eq02_heartbeat_worker(args: &[String]) -> Result<(), Box<dyn std::error
         || env::var("LANVERIQ_SYNTHETIC_EQ02_MIXED").as_deref() != Ok("0")
         || env::var("LANVERIQ_SYNTHETIC_EQ01_ACTIVE").as_deref() != Ok("0")
         || env::var("LANVERIQ_SYNTHETIC_EQ01_QUEUE").as_deref() != Ok("0")
-        || !matches!(args[3].as_str(), "1" | "2" | "3")
-        || !matches!(args[4].as_str(), "fresh" | "retained")
+        || if queue {
+            !matches!(args[3].as_str(), "fill" | "offline" | "drain") || args[4] != "32"
+        } else {
+            !matches!(args[3].as_str(), "1" | "2" | "3")
+                || !matches!(args[4].as_str(), "fresh" | "retained")
+        }
     {
         return Err("EQ02 Rust worker refused scope".into());
     }
@@ -1451,7 +1462,7 @@ async fn eq02_heartbeat_worker(args: &[String]) -> Result<(), Box<dyn std::error
     }
     private_dir(root)?;
     private_dir(&pki)?;
-    let work = root.join("eq02-rust");
+    let work = root.join(if queue { "eq02-queue" } else { "eq02-rust" });
     private_dir(&work)?;
     let private_file = |path: &Path, max: u64, secret: bool| -> WorkerResult<Vec<u8>> {
         let m = fs::symlink_metadata(path)?;
@@ -1506,6 +1517,9 @@ async fn eq02_heartbeat_worker(args: &[String]) -> Result<(), Box<dyn std::error
         .collect();
     if addresses.is_empty() || addresses.iter().any(|address| !address.ip().is_loopback()) {
         return Err("EQ02 requires disposable loopback DNS".into());
+    }
+    if queue {
+        return eq02_queue_worker(&args[3], &work, &name, device, &ca, &identity).await;
     }
     // A tier has a distinct file name, supplied only by the parent fixture,
     // and each arm gets a newly initialized, independent SQLite database.
@@ -1649,6 +1663,293 @@ async fn eq02_heartbeat_worker(args: &[String]) -> Result<(), Box<dyn std::error
             "samples": samples, "ticks": after.0.checked_sub(before.0).ok_or("EQ02 ticks regressed")?,
             "seconds": elapsed, "rss_kib": rss.max(after.1), "pss_kib": pss.max(after.2),
             "checkpoint": true
+        })
+    );
+    Ok(())
+}
+
+// EQ02 operational queue checkpoint: no legacy checkpoint, copied owner DB,
+// fabricated pin, host collection or implicit retry. All state is disposable.
+#[cfg(target_os = "linux")]
+async fn eq02_queue_worker(
+    phase: &str,
+    work: &std::path::Path,
+    name: &str,
+    device: uuid::Uuid,
+    ca: &[u8],
+    identity: &[u8],
+) -> Result<(), Box<dyn std::error::Error>> {
+    use lanveriq_agent::heartbeat_credential_pin::HeartbeatCredentialPin;
+    use lanveriq_agent::heartbeat_runtime::HeartbeatSessionEnd;
+    use lanveriq_agent::inventory::{Cpu, Hardware, Memory, OperatingSystem, RawInventory};
+    use lanveriq_agent::store::{InventoryStage, OperationalGap, OutboxStore, StoreError};
+    use lanveriq_agent::transport::{
+        AgentTlsTransport, CredentialEpochDisposition, DeliveryDisposition, TransportError,
+        run_local_development_heartbeat_session, send_local_operational_batch,
+    };
+    use rustls_pki_types::{CertificateDer, pem::PemObject};
+    use sha2::Digest;
+    use std::{
+        fs,
+        io::Write,
+        os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
+        time::{Duration, Instant},
+    };
+    use uuid::Uuid;
+
+    let db = work.join(format!("{name}.sqlite"));
+    let epoch_file = work.join(format!("{name}.epoch"));
+    let ids_file = work.join(format!("{name}.ids"));
+    let private = |path: &std::path::Path| -> Result<(), Box<dyn std::error::Error>> {
+        let m = fs::symlink_metadata(path)?;
+        if !m.is_file()
+            || m.uid() != fs::metadata("/proc/self")?.uid()
+            || m.nlink() != 1
+            || m.permissions().mode() & 0o077 != 0
+        {
+            return Err("EQ02 queue private file refused".into());
+        }
+        Ok(())
+    };
+    let create = |path: &std::path::Path| -> std::io::Result<fs::File> {
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(path)
+    };
+    for suffix in ["-wal", "-shm", "-journal"] {
+        if fs::symlink_metadata(format!("{}{suffix}", db.display())).is_ok() {
+            return Err("EQ02 queue requires closed SQLite".into());
+        }
+    }
+    let leaf = CertificateDer::pem_slice_iter(identity)
+        .next()
+        .ok_or("EQ02 queue leaf missing")??;
+    let root = CertificateDer::pem_slice_iter(ca)
+        .next()
+        .ok_or("EQ02 queue CA missing")??;
+    let fingerprint = format!("{:x}", sha2::Sha256::digest(leaf.as_ref()));
+    let ca_pin = format!("{:x}", sha2::Sha256::digest(root.as_ref()));
+    let sample = || -> Result<(u64, u64, u64), Box<dyn std::error::Error>> {
+        let stat = fs::read_to_string("/proc/self/stat")?;
+        let fields: Vec<_> = stat
+            .rsplit_once(')')
+            .ok_or("EQ02 queue proc stat")?
+            .1
+            .split_whitespace()
+            .collect();
+        let ticks = fields.get(11).ok_or("EQ02 queue user ticks")?.parse::<u64>()?
+            + fields.get(12).ok_or("EQ02 queue system ticks")?.parse::<u64>()?;
+        let memory = fs::read_to_string("/proc/self/smaps_rollup")?;
+        let read = |key: &str| -> Result<u64, Box<dyn std::error::Error>> {
+            Ok(memory
+                .lines()
+                .find_map(|line| line.strip_prefix(key))
+                .ok_or("EQ02 queue memory field")?
+                .split_whitespace()
+                .next()
+                .ok_or("EQ02 queue memory value")?
+                .parse()?)
+        };
+        Ok((ticks, read("Rss:")?, read("Pss:")?))
+    };
+    println!("READY");
+    std::io::stdout().flush()?;
+    let mut go = String::new();
+    std::io::stdin().read_line(&mut go)?;
+    if go != "GO\n" {
+        return Err("EQ02 queue start barrier refused".into());
+    }
+    let before = sample()?;
+    let started = Instant::now();
+    let mut rss = before.1;
+    let mut pss = before.2;
+    let mut samples = Vec::with_capacity(21);
+    let store;
+    let pin;
+    if phase == "fill" {
+        create(&db)?;
+        store = OutboxStore::open(&db).await?;
+        let client = AgentTlsTransport::new("https://agent.lanveriq.internal", ca, identity)?;
+        let raw = RawInventory {
+            hardware: Hardware {
+                manufacturer: None,
+                model: None,
+                cpu: Some(Cpu {
+                    model: Some("Synthetic Inventory CPU".into()),
+                    arch: Some("x86_64".into()),
+                    physical_cores: Some(4),
+                    logical_cores: Some(8),
+                }),
+                memory: Some(Memory {
+                    total_bytes: Some(8_000_000_000),
+                }),
+            },
+            os: OperatingSystem {
+                family: "linux".into(),
+                name: Some("Synthetic Inventory Linux".into()),
+                version: Some("24.04".into()),
+                build: None,
+                kernel_release: None,
+                arch: Some("x86_64".into()),
+            },
+            interfaces: Vec::new(),
+            volumes: Vec::new(),
+            capabilities: [("hardware_inventory".into(), "available".into())]
+                .into_iter()
+                .collect(),
+        };
+        assert!(matches!(
+            store
+                .stage_inventory_snapshot(device, "2026-11-24T09:00:00Z", raw)
+                .await?,
+            InventoryStage::Staged(_)
+        ));
+        assert_eq!(
+            client.send_next_inventory(&store, device).await?,
+            Some(DeliveryDisposition::Accepted)
+        );
+        assert!(store.verified_pending_inventory(device).await?.is_none());
+        assert_eq!(store.latest_inventory_revision().await?, Some(1));
+        let epoch = match client.observe_current_credential_epoch(device).await? {
+            CredentialEpochDisposition::ObservedOnly(epoch) => epoch,
+            _ => return Err("EQ02 queue current credential unavailable".into()),
+        };
+        assert_eq!(epoch.cert_sha256_fingerprint, fingerprint);
+        pin = HeartbeatCredentialPin::new(device, epoch.credential_epoch_id, &fingerprint)?;
+        let session = run_local_development_heartbeat_session(
+            &store,
+            Some(&ca_pin),
+            ca,
+            identity,
+            device,
+            2,
+            tokio::time::sleep(Duration::from_secs(20)),
+        )
+        .await?;
+        assert_eq!(session.accepted, 1);
+        assert_eq!(session.end, HeartbeatSessionEnd::Stopped);
+        store
+            .enable_local_operational_events(&pin, &ca_pin, true)
+            .await?;
+        create(&epoch_file)?.write_all(epoch.credential_epoch_id.to_string().as_bytes())?;
+    } else {
+        for path in [&db, &epoch_file, &ids_file] {
+            private(path)?;
+        }
+        assert_eq!(fs::metadata(&epoch_file)?.len(), 36);
+        let epoch = Uuid::parse_str(&fs::read_to_string(&epoch_file)?)?;
+        pin = HeartbeatCredentialPin::new(device, epoch, &fingerprint)?;
+        store = OutboxStore::open_existing_heartbeat_store(&db).await?;
+    }
+    let mut gap = OperationalGap {
+        event_id: Uuid::now_v7(),
+        occurred_at_utc: "2026-10-31T00:00:02Z".into(),
+        policy_version: 2,
+        range_start: "2026-10-31T00:00:00Z".into(),
+        range_end: "2026-10-31T00:00:01Z".into(),
+    };
+    let expected_count = match phase {
+        "fill" => {
+            assert_eq!(store.next_sequence().await?, 1);
+            let mut ids = std::io::BufWriter::new(create(&ids_file)?);
+            for sequence in 1..=2048 {
+                gap.event_id = Uuid::now_v7();
+                assert_eq!(
+                    store.append_operational_gap(&pin, &ca_pin, &gap).await?,
+                    sequence
+                );
+                writeln!(ids, "{sequence}:{}", gap.event_id)?;
+                if sequence % 128 == 0 {
+                    let m = sample()?;
+                    rss = rss.max(m.1);
+                    pss = pss.max(m.2);
+                }
+            }
+            ids.flush()?;
+            let full = store.synthetic_queue_status().await?;
+            assert_eq!(full.event_count, 2048);
+            assert!(!full.can_admit(1));
+            gap.event_id = Uuid::now_v7();
+            assert!(matches!(
+                store.append_operational_gap(&pin, &ca_pin, &gap).await,
+                Err(StoreError::QueueFull)
+            ));
+            assert_eq!(store.next_sequence().await?, 2049);
+            assert_eq!(store.synthetic_queue_status().await?, full);
+            2048
+        }
+        "offline" => {
+            let full = store.synthetic_queue_status().await?;
+            assert_eq!(full.event_count, 2048);
+            assert!(matches!(
+                send_local_operational_batch(&store, &pin, ca, identity, true).await,
+                Err(TransportError::Network(_))
+            ));
+            assert_eq!(store.synthetic_queue_status().await?, full);
+            assert_eq!(store.next_sequence().await?, 2049);
+            2048
+        }
+        "drain" => {
+            assert_eq!(store.synthetic_queue_status().await?.event_count, 2048);
+            let mut remaining = 2048;
+            for batch in 0..21 {
+                let start = Instant::now();
+                assert_eq!(
+                    send_local_operational_batch(&store, &pin, ca, identity, true).await?,
+                    Some(DeliveryDisposition::Accepted)
+                );
+                samples.push(start.elapsed().as_secs_f64() * 1000.0);
+                remaining -= remaining.min(100);
+                assert_eq!(store.synthetic_queue_status().await?.event_count, remaining);
+                if batch == 0 {
+                    assert_eq!(store.next_sequence().await?, 2049);
+                    assert_eq!(
+                        store.append_operational_gap(&pin, &ca_pin, &gap).await?,
+                        2049
+                    );
+                    writeln!(
+                        fs::OpenOptions::new().append(true).open(&ids_file)?,
+                        "2049:{}",
+                        gap.event_id
+                    )?;
+                    remaining += 1;
+                    assert_eq!(store.synthetic_queue_status().await?.event_count, remaining);
+                }
+                assert_eq!(store.next_sequence().await?, 2050);
+                let m = sample()?;
+                rss = rss.max(m.1);
+                pss = pss.max(m.2);
+            }
+            assert_eq!(remaining, 0);
+            assert_eq!(
+                send_local_operational_batch(&store, &pin, ca, identity, true).await?,
+                None
+            );
+            0
+        }
+        _ => return Err("EQ02 queue phase refused".into()),
+    };
+    store.close().await;
+    let reopened = OutboxStore::open_existing_heartbeat_store(&db).await?;
+    assert_eq!(
+        reopened.synthetic_queue_status().await?.event_count,
+        expected_count
+    );
+    assert_eq!(
+        reopened.next_sequence().await?,
+        if phase == "drain" { 2050 } else { 2049 }
+    );
+    reopened.close().await;
+    let after = sample()?;
+    println!(
+        "{}",
+        serde_json::json!({
+            "phase": phase, "count": expected_count, "batch_ms": samples,
+            "seconds": started.elapsed().as_secs_f64(),
+            "ticks": after.0.checked_sub(before.0).ok_or("EQ02 queue ticks regressed")?,
+            "rss_kib": rss.max(after.1), "pss_kib": pss.max(after.2)
         })
     );
     Ok(())
