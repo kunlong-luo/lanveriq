@@ -610,3 +610,45 @@ Admission samples (ms, ready/accepted):
 Actual acquisition P95 increases with synchronized bursts; hold is not pure SQL time. The 32-device heartbeat acquisition P95 136.070ms and service-wall P95 145.033ms identify a substantial acquisition-stage tail, not proof of a percentage share or HTTPS/WSS root cause. No pool-size change in product.
 
 **Next bounded same-run comparison (candidate, NOT compiled/run):** extract the existing verified burst into one helper with original exact baseline log markers unchanged; separate EQ02_PG_AB_* markers with comparison round/pool size. One new test, 3 paired rounds (10→16,16→10,10→16), 32 simultaneous devices per arm, fresh isolated identities and same heartbeat/append100/replay100, one connection per operation observed in prior baseline, exact counts/UUID/ACK, 30s existing burst deadline and 120s whole-test timeout. Test-only Hikari max change, minIdle temporarily zero, retire idle sessions with bounded 5s guard, prewarm/validate and hold all target connections before returning them; require exact total/idle and zero active/pending. Same runner/database; fixture growth/JIT/time remain order effects, alternate order, no cross-runner causal claim. Restore original max/min in finally and require no active or waiting connections after comparison. Candidate alternative16 is an explicit bounded test choice, not deployment or capacity recommendation. Compare acquisition/usage/wall percentiles and resources by arm/round; do not add or subtract independent percentiles. No product config, endpoint, JMX, dependencies or new file. Actual CI and six-arm evidence required before any further pool variant; retain existing settings if gain is absent or tradeoff unclear. Do not repeat completed 18min mixed specialist merely to run this PG test. Score remains80.5/100, performance6/10.
+
+
+**EQ02-C bounded pool comparison final — functional SHA9b6e4258.** Ordinary push 7/7 PASS; [Batch A #49065108975](https://github.com/kunlong-luo/lanveriq/actions/runs/49065108975) 3/3 (PG150925478390/native150925478589/restore150930011381). Downloaded original artifact16655427236; parsed actual XML 12 suites/227 tests/0 failures/errors/skipped, EventIngestionIT26. Also reparsed preceding artifact16652619018, confirms 226/226 and the previously recorded nine baseline timings. New A/B: 6 PREWARM, 18 POOL_TIMING, 18 BURST, 6 BURST_RESOURCES, 1 RESTORED. Each measured arm 32 distinct synthetic devices, one heartbeat/append100/replay100 per device; all 18 cells 32 samples/checkouts/returns, total576, zero errors/timeouts. Each arm exact3200 event rows/32 heartbeat receipts (total19200/192). PREWARM idle=total=10 or16 per arm, RESTORED max10 min10 active0 pending0. Same disposable database and runner, AB/BA/AB order; no production configuration change. Below retain all actual recorded arm triplets in execution order (P50/P95/P99; acquisition and wall µs; usage ms).
+| Round | Pool | Operation | Acquire µs | Usage ms | Wall µs |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 10 | heartbeat | 148020/272550/296151 | 16/42/43 | 168977/284143/305207 |
+| 1 | 10 | append100 | 21/97290/118122 | 48/81/85 | 54559/141270/165220 |
+| 1 | 10 | replay100 | 15/131254/157792 | 36/47/60 | 38257/161574/203877 |
+| 1 | 16 | heartbeat | 27/226785/250506 | 31/85/85 | 66420/250168/268308 |
+| 1 | 16 | append100 | 32/175086/241096 | 72/125/126 | 85901/244005/287908 |
+| 1 | 16 | replay100 | 21/100276/134473 | 39/69/91 | 47368/140070/173417 |
+| 2 | 16 | heartbeat | 2595/110592/163629 | 28/71/79 | 62032/123261/185573 |
+| 2 | 16 | append100 | 66/91371/108782 | 58/97/105 | 85197/161535/166796 |
+| 2 | 16 | replay100 | 52/75638/100582 | 36/56/60 | 48035/106287/133771 |
+| 2 | 10 | heartbeat | 35008/125279/136199 | 13/41/43 | 46253/140707/147370 |
+| 2 | 10 | append100 | 32201/98082/137027 | 35/58/64 | 65317/143801/194384 |
+| 2 | 10 | replay100 | 948/93727/123023 | 22/47/58 | 40024/138654/145904 |
+| 3 | 10 | heartbeat | 67287/141748/143908 | 10/42/44 | 78563/156537/158932 |
+| 3 | 10 | append100 | 11/99345/105332 | 34/50/53 | 37565/139444/139892 |
+| 3 | 10 | replay100 | 26279/76851/78383 | 19/30/31 | 45060/102825/111194 |
+| 3 | 16 | heartbeat | 21/131895/131914 | 23/88/90 | 83601/152533/156672 |
+| 3 | 16 | append100 | 228/88865/118902 | 60/88/101 | 88892/151711/199527 |
+| 3 | 16 | replay100 | 11/136952/174060 | 34/58/67 | 37593/177184/206767 |
+
+Resource records (each arm exact3200/32, no new CPU/RSS instrumentation):
+| Round | Pool | Elapsed µs | Active peak | Pending peak | Samples | Relation/WAL delta bytes |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 10 | 374616 | 10 | 23 | 38 | 2015232/2832184 |
+| 1 | 16 | 348803 | 16 | 16 | 35 | 2056192/2869712 |
+| 2 | 16 | 289335 | 16 | 16 | 29 | 2048000/2827368 |
+| 2 | 10 | 280221 | 10 | 23 | 29 | 1998848/2809352 |
+| 3 | 10 | 240658 | 10 | 23 | 25 | 2039808/2835648 |
+| 3 | 16 | 288464 | 16 | 16 | 29 | 2007040/2834296 |
+
+Median of the three arm-level P95/P99 values (not pooled individual samples):
+| Operation | Wall P95 ms 10→16 | Wall P99 ms 10→16 | Acquire P95 ms 10→16 | Usage P95 ms 10→16 |
+| --- | --- | --- | --- | --- |
+| heartbeat | 156.537→152.533 | 158.932→185.573 | 141.748→131.895 | 42→85 |
+| append100 | 141.270→161.535 | 165.220→199.527 | 98.082→91.371 | 58→97 |
+| replay100 | 138.654→140.070 | 145.904→173.417 | 93.727→100.276 | 47→58 |
+
+**Decision:** retain existing ten-connection baseline; end pool-size variants. Heartbeat P95 improves only 2.56%, P99 worsens16.76%; append P95 worsens14.34%, replay1.02%; median complete burst elapsed280.221→289.335ms (+3.25%). Pending sampled peak23→16, but held-connection P95 increases for all three operations. No net benefit, no basis to tune other sizes or relax locking. Fixture growth, JIT and order effects remain; no full sustained throughput or PG CPU/RSS measurement in this test, no general claim that10 is globally optimal. Independent percentile values are not additive. No source changes in this checkpoint. Existing mixed/HTTP correctness accepted, heartbeat SLO unresolved; next isolate actual Rust multi-instance transport/outbox/controlled recovery under existing hosted manual/private scope rather than repeat the 18min mixed run. Reviewed existing synthetic Rust example fixed single device guard and EQ01 single-device queue proof, plus eq02 generated manifest guard; keep all existing security conditions. Implement a bounded distinct-device pathway only in existing test tools, with separate clients/SQLite/certificates, actual ACK/membership, resource measurement and cleanup; measure same-identity fresh/reuse if safe and do not treat client ownership as proof of actual connection reuse. Full registration throughput remains NOT RUN. No new task or file, no production/release gate change, no new score. 80.5/100, performance6/10.
