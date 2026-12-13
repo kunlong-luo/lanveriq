@@ -32,4 +32,4 @@ G-01～10 全部 OPEN，G-05 FROZEN；PF-01～08 限定 DONE。真实 MFA/CA、�
 
 **历史复评：** [PF07/08、EQ01完整固定版](https://github.com/kunlong-luo/lanveriq/blob/80fa8545d1c61d979e9093c7ed7e1b1ee4fdb6be/docs/planning/project-scorecard.md)。PF08 80/100、5.5/10；EQ01并发/调度+0.5，总80→80.5、性能5.5→6，活动CPU/RSS预算未批。
 
-**EQ02 阶段复核（非结项）：** 103→4 SQL、同机历史A/B改善；32设备突发池等待仍在，持续HTTPS/WSS/Agent/注册吞吐待验。总80.5、性能6不变，明细与确切SHA见[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。
+**EQ02 阶段复核（非结项）：** 103→4 SQL、同机历史A/B改善；32设备突发池等待仍在，持续HTTPS九轮完整性PASS、32设备P95未达标；WSS/Agent/注册吞吐待验。总80.5、性能6不变，明细与确切SHA见[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。

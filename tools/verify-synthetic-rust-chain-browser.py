@@ -865,6 +865,47 @@ def verify_pf05_committed_heartbeat(root_arg):
           "WSS hint -> REST -> new DOM timestamp; replay 409 without mutation/hint",flush=True)
 
 
+# Only numeric timing metadata is retained; never print raw headers or bodies.
+EQ02_CURL_PHASES = ("connect_ms", "tls_ms", "pretransfer_ms",
+                   "request_to_first_byte_ms", "receive_ms", "outside_curl_ms")
+
+
+def eq02_curl_timing(fields, wall_ms):
+    """Fresh curl timing decomposition, not a Server-only service duration."""
+    require(len(fields) == 5 and math.isfinite(wall_ms) and wall_ms >= 0,
+            "eq02_timing_shape")
+    require(all(re.fullmatch(r"[0-9]+\.[0-9]+", value) for value in fields),
+            "eq02_timing_numeric")
+    connect, tls, pretransfer, first, total = (float(v)*1000 for v in fields)
+    require(all(math.isfinite(v) for v in (connect, tls, pretransfer, first, total))
+            and 0 <= connect <= tls <= pretransfer <= first <= total
+            and total <= wall_ms + 1, "eq02_timing_order")
+    return dict(wall_ms=wall_ms, connect_ms=connect, tls_ms=tls-connect,
+                pretransfer_ms=pretransfer-tls,
+                request_to_first_byte_ms=first-pretransfer,
+                receive_ms=total-first, outside_curl_ms=max(0, wall_ms-total))
+
+
+def eq02_timing_selftest():
+    sample = eq02_curl_timing(["0.001", "0.004", "0.005", "0.020", "0.022"], 25)
+    expected = (1, 3, 1, 15, 2, 3)
+    require(sample["wall_ms"] == 25 and all(
+        abs(sample[key]-value) < 1e-6 for key,value in zip(EQ02_CURL_PHASES,expected)),
+        "eq02_timing_selftest_positive")
+    for fields,wall in (
+            (["0.001","0.004","0.005","0.020"],25),
+            (["0.001","NaN","0.005","0.020","0.022"],25),
+            (["0.001","0.004","0.003","0.020","0.022"],25),
+            (["0.001","0.004","0.005","0.020","0.022"],10),
+            (["0.001","0.004","0.005","0.020","0.022"],float("inf"))):
+        try:
+            eq02_curl_timing(fields,wall)
+        except BrowserGateFailure:
+            continue
+        require(False, "eq02_timing_selftest_invalid_accepted")
+    print("PASS: EQ02 curl timing decomposition and five fail-closed cases.",flush=True)
+
+
 def verify_eq02_http_load(root_arg, container, server_pid):
     """Opt-in multi-device transport diagnostic on the existing disposable stack.
 
@@ -999,26 +1040,31 @@ def verify_eq02_http_load(root_arg, container, server_pid):
              "--max-time", "8", "--cacert", str(ca), "--cert", str(d["cert"]),
              "--key", str(d["key"]), "--resolve", "agent.lanveriq.internal:443:127.0.0.1",
              "-H", "Content-Type: application/json", "--data-binary", "@-",
-             "--write-out", "\n%{http_code} %{http_version} %header{cache-control}",
+             "--write-out", "\n%{http_code} %{http_version} %{time_connect} "
+             "%{time_appconnect} %{time_pretransfer} %{time_starttransfer} %{time_total} "
+             "%header{cache-control}",
              f"https://agent.lanveriq.internal/api/v1/devices/{target}/{route}"],
             input=encoded, capture_output=True, timeout=10, check=False)
         elapsed = (time.monotonic()-start)*1000
         require(result.returncode == 0, "eq02_transport_no_retry")
         raw, sep, meta = result.stdout.decode().rpartition("\n")
         require(bool(sep), "eq02_http_metadata")
-        code, version, cache_control = meta.split(" ", 2)
+        code, version, *remaining = meta.split(" ", 7)
+        require(len(remaining) == 6, "eq02_http_timing_metadata")
+        cache_control = remaining[-1]
+        timing = eq02_curl_timing(remaining[:-1], elapsed)
         require(code == str(expected) and version == "2" and
                 "no-store" in cache_control.lower(),
                 "eq02_status_protocol_no_store")
         if expected != 200:
             require(not raw, "eq02_denied_empty")
-            return None, elapsed
+            return None, timing
         ack = json.loads(raw)
         stamp = ack.get("server_time")
         require(isinstance(stamp, str) and stamp.endswith("Z") and
                 datetime.fromisoformat(stamp.replace("Z", "+00:00")).tzinfo is not None,
                 "eq02_ack_time")
-        return ack, elapsed
+        return ack, timing
 
     def activate(d):
         rid = new_id()
@@ -1119,14 +1165,18 @@ def verify_eq02_http_load(root_arg, container, server_pid):
         """))
 
     def report(label, n, round_no, values):
-        ordered = sorted(values)
-        require(bool(ordered), "eq02_nonempty_latency")
+        require(bool(values), "eq02_nonempty_latency")
+        def quantiles(key):
+            ordered = sorted(v[key] for v in values)
+            return {f"p{p}_ms":round(ordered[math.ceil(p/100*len(ordered))-1],3)
+                    for p in (50,95,99)}
         print("EQ02_HTTP_LATENCY="+json.dumps(dict(
-            devices=n, round=round_no, operation=label, samples=len(ordered),
-            p50_ms=round(ordered[math.ceil(.50*len(ordered))-1],3),
-            p95_ms=round(ordered[math.ceil(.95*len(ordered))-1],3),
-            p99_ms=round(ordered[math.ceil(.99*len(ordered))-1],3),
-            errors=0),separators=(",",":")),flush=True)
+            devices=n, round=round_no, operation=label, samples=len(values),
+            **quantiles("wall_ms"), errors=0),separators=(",",":")),flush=True)
+        print("EQ02_HTTP_PHASES="+json.dumps(dict(
+            devices=n, round=round_no, operation=label, samples=len(values),
+            phases={key:quantiles(key) for key in EQ02_CURL_PHASES}),
+            separators=(",",":")),flush=True)
 
     print("EQ02_HTTP_ENV="+json.dumps(dict(
         sha=os.environ.get("GITHUB_SHA","unknown"), logical_cpus=os.cpu_count(),
@@ -1907,6 +1957,8 @@ if __name__ == "__main__":
     try:
         if len(sys.argv) == 3 and sys.argv[1] == "--pf05-commit":
             verify_pf05_committed_heartbeat(sys.argv[2])
+        elif len(sys.argv) == 2 and sys.argv[1] == "--eq02-timing-selftest":
+            eq02_timing_selftest()
         elif len(sys.argv) == 5 and sys.argv[1] == "--eq02-http":
             verify_eq02_http_load(*sys.argv[2:])
         else:
