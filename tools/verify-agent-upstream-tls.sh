@@ -139,6 +139,11 @@ PF05_WSS_ENABLED=false
 if [[ "$PF05_WSS_MODE" == 1 ]]; then PF05_WSS_ENABLED=true; fi
 # EQ-02 diagnostic only; never enable product flags or combine with EQ-01.
 EQ02_HTTP_MODE="${LANVERIQ_SYNTHETIC_EQ02_HTTP:-0}"
+EQ02_MIXED_MODE="${LANVERIQ_SYNTHETIC_EQ02_MIXED:-0}"
+[[ "$EQ02_MIXED_MODE" == 0 || ( "$EQ02_MIXED_MODE" == 1 && "$EQ02_HTTP_MODE" == 1 ) ]] || {
+    echo "FAIL: EQ-02 mixed requires explicit HTTP mode" >&2
+    exit 1
+}
 [[ "$EQ02_HTTP_MODE" == 0 || ( "$EQ02_HTTP_MODE" == 1 &&
     "$PF05_WSS_MODE" == 1 && "$PF08_METRIC_MODE" == 1 &&
     "$PF03_ASSET_MODE" == 1 && "$EQ01_ACTIVE_MODE" == 0 && "$EQ01_QUEUE_MODE" == 0 &&
@@ -3530,12 +3535,13 @@ PY
             fi
         fi
         # Ordinary single-device/browser/restore evidence is already complete.
-        # Do not add these devices to any Console scope or recovery archive.
+        # EQ02 mixed grants are confined to new isolated users/groups after
+        # ordinary archive creation. Never add to the original Console scope.
         if [[ "$EQ02_HTTP_MODE" == 1 ]]; then
             (
                 export -f make_leaf
                 export TMP
-                timeout --signal=TERM --kill-after=5s 1495s bash -Eeuo pipefail -c '
+                HOME="$BROWSER_HOME" timeout --signal=TERM --kill-after=5s 1495s bash -Eeuo pipefail -c '
                     umask 077
                     test ! -e "$TMP/eq02-identities"
                     for i in $(seq 1 32); do
@@ -3546,7 +3552,7 @@ PY
                     done
                     exec "$1" "$2" --eq02-http "$TMP" "$3" "$4"
                 ' _ "$LANVERIQ_BROWSER_PYTHON" "$ROOT/tools/verify-synthetic-rust-chain-browser.py" \
-                    "$DB_CID" "$APP_PID"
+                    "$DB_CID" "$APP_PID" 3<<< "$SYNTHETIC_PASSWORD"
             )
         fi
         unset SYNTHETIC_PASSWORD

@@ -14,6 +14,7 @@ import uuid
 from pathlib import Path
 from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 import math
 
 from playwright.sync_api import sync_playwright
@@ -903,7 +904,217 @@ def eq02_timing_selftest():
         except BrowserGateFailure:
             continue
         require(False, "eq02_timing_selftest_invalid_accepted")
-    print("PASS: EQ02 curl timing decomposition and five fail-closed cases.",flush=True)
+    for n,counts in ((4,[1]),(16,[4]),(32,[4,4])):
+        ids=[str(uuid.UUID(int=i+1)) for i in range(n)]
+        groups=eq02_socket_partitions(ids)
+        require([len(v) for v in groups]==counts and
+                [d for group in groups for part in group for d in part]==ids and
+                all(len(part)==4 for group in groups for part in group),
+                "eq02_mixed_partition_selftest")
+    print("PASS: EQ02 curl timing decomposition, five fail-closed cases and three partition cases.",flush=True)
+
+
+def eq02_socket_partitions(devices):
+    require(len(devices) in (4,16,32) and len(set(devices)) == len(devices),
+            "eq02_mixed_device_count")
+    return [[devices[i:i+4] for i in range(start,min(start+16,len(devices)),4)]
+            for start in range(0,len(devices),16)]
+
+
+def eq02_mixed_browser(stack, root, password, devices, all_devices):
+    """Disposable real Chromium contexts. Two actors, never one shared session."""
+    require(Path(os.environ.get("HOME","")) == root/"chromium-private-home" and
+            (root/"chromium-private-home/.pki/nssdb").is_dir(),
+            "eq02_mixed_private_nss")
+    playwright = stack.enter_context(sync_playwright())
+    browser = playwright.chromium.launch(headless=True, args=[
+        "--host-resolver-rules=MAP console.lanveriq.internal 127.0.0.1",
+        "--no-proxy-server"])
+    stack.callback(browser.close)
+    pages, rejected = [], []
+    outside = re.compile(r"^(?!https://console\.lanveriq\.internal(?::443)?(?:/(?!/)|$)[^#]*$).+")
+    def deny(route):
+        rejected.append("outbound_origin")
+        route.abort()
+    for actor,partitions in enumerate(eq02_socket_partitions(devices)):
+        context = browser.new_context(ignore_https_errors=False,accept_downloads=False,
+                                      service_workers="block")
+        stack.callback(context.close)
+        context.route(outside,deny)
+        page = context.new_page()
+        page.on("websocket",lambda ws: rejected.append("outbound_socket")
+                if ws.url != "wss://console.lanveriq.internal/ws" else None)
+        page.goto(ORIGIN+"/synthetic-rust-chain",wait_until="domcontentloaded",timeout=30000)
+        page.locator("main[data-candidate-status='signed_out']").wait_for(timeout=30000)
+        login = f"synthetic-eq02-reader-{actor+1}"
+        page.locator("#candidate-username").fill(login)
+        page.locator("#candidate-password").fill(password)
+        page.get_by_role("button",name="安全登录并获取授权设备").click()
+        page.locator("main[data-candidate-status='ready']").wait_for(timeout=30000)
+        require(page.locator("main").get_attribute("data-candidate-principal")==login,
+                "eq02_mixed_exact_principal")
+        admitted = page.evaluate("""async groups => {
+          const slots=[];
+          const wait=async predicate=>{
+            const end=performance.now()+5000;
+            while(!predicate()){
+              if(performance.now()>=end)throw Error('bounded wait');
+              await new Promise(r=>setTimeout(r,20));
+            }
+          };
+          const open=async (i,ids)=>{
+            const start=performance.now(), request='eq02-'+i;
+            const ws=new WebSocket('wss://console.lanveriq.internal/ws');
+            const state={ws,ids,ready:null,accepted:null,hints:0,periodic:0,
+              firstHint:null,baseline:null,closed:false,code:0,error:false,intentional:false};
+            slots[i]=state;
+            ws.onmessage=e=>{
+              try{
+                const m=JSON.parse(e.data), p=m.payload;
+                if(m.protocol_version!==1)throw Error('protocol');
+                if(m.type==='system.ready' && state.ready===null &&
+                    p.protocol_version===1){
+                  state.ready=performance.now()-start;
+                  ws.send(JSON.stringify({protocol_version:1,type:'subscribe',
+                    request_id:request,device_ids:ids}));
+                }else if(m.type==='subscription.accepted' && state.ready!==null &&
+                    state.accepted===null && p.request_id===request &&
+                    JSON.stringify(p.device_ids)===JSON.stringify([...ids].sort())){
+                  state.accepted=performance.now()-start;
+                }else if(m.type==='system.resync_required' && state.accepted!==null &&
+                    Object.keys(p).length===1){
+                  if(p.reason==='committed_health_change'){
+                    state.hints++;
+                    if(state.baseline!==null&&state.firstHint===null)
+                      state.firstHint=performance.now()-state.baseline;
+                  }else if(p.reason==='periodic_reconciliation')state.periodic++;
+                  else state.error=true;
+                }else state.error=true;
+              }catch{state.error=true;}
+            };
+            ws.onclose=e=>{state.closed=true;state.code=e.code;
+              if(!state.intentional)state.error=true;};
+            ws.onerror=()=>{state.error=true;};
+            await wait(()=>state.accepted!==null||state.error||state.closed);
+            if(state.error||state.closed||state.accepted===null)throw Error('admission');
+            return {ready_ms:state.ready,accepted_ms:state.accepted};
+          };
+          const healthy=()=>slots.every(s=>!s.error&&!s.closed&&s.ws.readyState===1);
+          const read=async (path,check)=>{
+            const t=performance.now();
+            const r=await fetch(path,{credentials:'same-origin',cache:'no-store',
+              redirect:'error',mode:'same-origin',signal:AbortSignal.timeout(4000)});
+            if(r.status!==200||!/no-store/i.test(r.headers.get('cache-control')||''))
+              throw Error('REST status');
+            const body=await r.json();
+            if(!check(body))throw Error('REST projection');
+            return performance.now()-t;
+          };
+          const project=(row)=>row.heartbeat_received_at===null?null:
+            Date.parse(row.heartbeat_received_at)/1000;
+          const reads=async expected=>Promise.all(slots.map(async state=>{
+            const first=state.ids[0];
+            const [list,detail,overview]=await Promise.all([
+              read('/api/v1/devices?limit=50',b=>Array.isArray(b.items)&&
+                JSON.stringify(b.items.map(v=>v.device_id).sort())===
+                  JSON.stringify(Object.keys(expected).sort())&&
+                b.items.every(v=>project(v)===expected[v.device_id])),
+              read('/api/v1/devices/'+first,b=>b.device_id===first&&
+                project(b)===expected[first]),
+              read('/api/v1/monitoring/overview',b=>b.total===Object.keys(expected).length)
+            ]);
+            return {list,detail,overview};
+          }));
+          window.__eq02={
+            before:()=>{
+              if(!healthy())throw Error('socket');
+              const now=performance.now();
+              for(const s of slots){s.baseline=now;s.firstHint=null;}
+              return slots.map(s=>s.hints);
+            },
+            after:async (before,expected)=>{
+              await wait(()=>!healthy()||slots.every((s,i)=>s.hints>before[i]&&s.firstHint!==null));
+              if(!healthy())throw Error('socket');
+              const readings=await reads(expected);
+              if(!healthy())throw Error('socket after REST');
+              const done=performance.now();
+              const hintMs=slots.map(s=>s.firstHint);
+              const readMs=slots.map(s=>done-s.baseline);
+              for(const s of slots)s.baseline=null;
+              return {reads:readings,hints:slots.map((s,i)=>s.hints-before[i]),
+                hint_ms:hintMs,authoritative_ms:readMs[0]};
+            },
+            reconnect:async expected=>{
+              if(!healthy())throw Error('socket');
+              const state=slots[0],start=performance.now();
+              state.intentional=true;state.ws.close(1000);
+              await wait(()=>state.closed);
+              if(state.code!==1000)throw Error('close code');
+              const result=await open(0,state.ids);
+              const readings=await reads(expected);
+              return {...result,reconnect_ms:performance.now()-start,close_code:state.code,
+                reads:readings};
+            },
+            finish:async ()=>{
+              if(!healthy())throw Error('socket');
+              for(const s of slots){s.intentional=true;s.ws.close(1000);}
+              await wait(()=>slots.every(s=>s.closed));
+              if(slots.some(s=>s.error||s.code!==1000))throw Error('close code');
+              return slots.map(s=>s.code);
+            }
+          };
+          return await Promise.all(groups.map((ids,i)=>open(i,ids)));
+        }""",partitions)
+        require(len(admitted)==len(partitions) and not rejected,"eq02_mixed_admission")
+        print("EQ02_WSS_ADMISSION="+json.dumps(dict(devices=len(devices),actor=actor+1,
+              connections=len(partitions),samples=admitted),separators=(",",":")),flush=True)
+        if actor == 1:
+            # Only the additional independent principal boundary; reuse the
+            # already-passed PF05 anonymous/origin/ordinary scope negatives.
+            # Fifth connection is within the per-user cap, so this specifically
+            # tests scope rejection, not connection admission.
+            denied = page.evaluate("""async id=>{
+              const rest=await fetch('/api/v1/devices/'+id,{credentials:'same-origin',
+                mode:'same-origin',cache:'no-store',redirect:'error',
+                signal:AbortSignal.timeout(4000)});
+              const result=await new Promise((resolve,reject)=>{
+                const ws=new WebSocket('wss://console.lanveriq.internal/ws');
+                let ready=false,rejected=false,accepted=false;
+                const timer=setTimeout(()=>{ws.close();reject(Error('scope timeout'));},5000);
+                ws.onmessage=e=>{
+                  try{
+                    const m=JSON.parse(e.data);
+                    if(m.type==='system.ready'&&!ready){
+                      ready=true;
+                      ws.send(JSON.stringify({protocol_version:1,type:'subscribe',
+                        request_id:'eq02-cross-scope',device_ids:[id]}));
+                    }else if(m.type==='subscription.rejected'&&
+                        m.payload.request_id==='eq02-cross-scope')rejected=true;
+                    else if(m.type==='subscription.accepted')accepted=true;
+                  }catch{clearTimeout(timer);ws.close();reject(Error('scope frame'));}
+                };
+                ws.onclose=e=>{clearTimeout(timer);resolve({ready,rejected,accepted,code:e.code});};
+                ws.onerror=()=>{};
+              });
+              return {rest:rest.status,noStore:/no-store/i.test(rest.headers.get('cache-control')||''),
+                ...result};
+            }""",all_devices[0])
+            require(denied==dict(rest=404,noStore=True,ready=True,rejected=True,
+                                 accepted=False,code=1008) and not rejected,
+                    "eq02_mixed_cross_principal_denied")
+            print("EQ02_WSS_CROSS_PRINCIPAL_DENIAL=PASS",flush=True)
+        pages.append((page,all_devices[actor*16:(actor+1)*16],len(partitions)))
+    require(sum(p[2] for p in pages)==len(devices)//4,"eq02_mixed_exact_socket_count")
+    return pages,rejected
+
+
+def eq02_mixed_projection(sql, group_ids):
+    # Exact same rounded epoch projection as JpaDeviceDirectoryRepository.
+    quoted = ",".join("'"+str(uuid.UUID(d))+"'" for d in group_ids)
+    return json.loads(sql("SELECT json_object_agg(d.id::text,"
+        "CAST(EXTRACT(EPOCH FROM h.received_at) AS BIGINT)) FROM devices d "
+        "LEFT JOIN device_heartbeat_latest h ON h.device_id=d.id "
+        "WHERE d.id IN ("+quoted+");"))
 
 
 def verify_eq02_http_load(root_arg, container, server_pid):
@@ -918,6 +1129,9 @@ def verify_eq02_http_load(root_arg, container, server_pid):
     import hashlib
     import threading
 
+    mixed = os.environ.get("LANVERIQ_SYNTHETIC_EQ02_MIXED","0")
+    require(mixed in ("0","1"),"eq02_mixed_flag")
+    mixed = mixed == "1"
     require(os.environ.get("LANVERIQ_SYNTHETIC_EQ02_HTTP") == "1" and
             os.environ.get("GITHUB_ACTIONS") == "true" and
             os.environ.get("GITHUB_REF") == "refs/heads/main" and
@@ -973,6 +1187,28 @@ def verify_eq02_http_load(root_arg, container, server_pid):
     require(len(lines) == 32, "eq02_distinct_manifest_count")
     identities = []
     seed = ["BEGIN;", "INSERT INTO device_groups(name) VALUES ('synthetic-eq02-http-load');"]
+    password = None
+    if mixed:
+        with os.fdopen(3,"r",encoding="utf-8") as secret:
+            password = secret.readline().rstrip("\r\n")
+        require(re.fullmatch(r"[0-9a-f]{48}",password) is not None,"eq02_mixed_private_secret")
+        require(sql("SELECT count(*) FROM device_groups WHERE name='synthetic-eq02-http-load-b';")=="0"
+                and sql("SELECT count(*) FROM users WHERE normalized_login IN "
+                        "('synthetic-eq02-reader-1','synthetic-eq02-reader-2');")=="0",
+                "eq02_mixed_fresh_principals")
+        seed.append("INSERT INTO device_groups(name) VALUES ('synthetic-eq02-http-load-b');")
+        # Reuse disposable login hash only, with new independent user IDs and
+        # disjoint least-privilege scopes. Original owner/grants unchanged.
+        for actor,group in ((1,"synthetic-eq02-http-load"),(2,"synthetic-eq02-http-load-b")):
+            seed.append(f"""
+                INSERT INTO users(normalized_login,password_hash)
+                SELECT 'synthetic-eq02-reader-{actor}',password_hash FROM users
+                WHERE normalized_login='synthetic-owner';
+                INSERT INTO user_role_scopes(user_id,role_id,device_group_id)
+                SELECT u.id,r.id,g.id FROM users u CROSS JOIN roles r CROSS JOIN device_groups g
+                WHERE u.normalized_login='synthetic-eq02-reader-{actor}' AND r.code='it_operator'
+                  AND g.name='{group}';
+            """)
     for i, line in enumerate(lines, 1):
         name, device = line.split()
         require(name == f"eq02-{i}" and str(uuid.UUID(device)) == device and
@@ -998,10 +1234,11 @@ def verify_eq02_http_load(root_arg, container, server_pid):
         serial = command(["openssl", "x509", "-in", str(cert), "-noout", "-serial"]).decode().strip()
         require(re.fullmatch(r"serial=[0-9A-Fa-f]+", serial) is not None,
                 "eq02_leaf_serial")
+        group = "synthetic-eq02-http-load-b" if mixed and i>16 else "synthetic-eq02-http-load"
         seed.append(f"""
             INSERT INTO devices(id,group_id,enrollment_state)
             VALUES ('{device}',(SELECT id FROM device_groups
-                WHERE name='synthetic-eq02-http-load'),'pending_certificate');
+                WHERE name='{group}'),'pending_certificate');
             INSERT INTO device_enrollment_csrs(device_id,csr_pem_public,csr_sha256_digest,
                 csr_spki_digest,pending_expires_at,reviewed_by,reviewed_at)
             VALUES ('{device}',convert_from(decode('{public64}','base64'),'UTF8'),
@@ -1019,8 +1256,19 @@ def verify_eq02_http_load(root_arg, container, server_pid):
             "eq02_independent_device_and_leaf")
     sql("\n".join(seed+["COMMIT;"]))
     require(sql("SELECT count(*) FROM devices d JOIN device_groups g ON g.id=d.group_id "
-                "WHERE g.name='synthetic-eq02-http-load' AND d.enrollment_state='pending_certificate';") == "32",
+                "WHERE g.name IN ('synthetic-eq02-http-load','synthetic-eq02-http-load-b') "
+                "AND d.enrollment_state='pending_certificate';") == "32",
             "eq02_pending_fixture_exact")
+
+    if mixed:
+        require(sql("SELECT count(*) FROM users u JOIN user_role_scopes s ON s.user_id=u.id "
+                    "JOIN roles r ON r.id=s.role_id JOIN device_groups g ON g.id=s.device_group_id "
+                    "WHERE r.code='it_operator' AND ((u.normalized_login='synthetic-eq02-reader-1' "
+                    "AND g.name='synthetic-eq02-http-load') OR (u.normalized_login='synthetic-eq02-reader-2' "
+                    "AND g.name='synthetic-eq02-http-load-b'));")=="2"
+                and sql("SELECT count(*) FROM user_role_scopes s JOIN users u ON u.id=s.user_id "
+                        "WHERE u.normalized_login IN ('synthetic-eq02-reader-1','synthetic-eq02-reader-2');")=="2",
+                "eq02_mixed_exact_disjoint_grants")
 
     def new_id():
         return str(uuid.uuid4())
@@ -1183,18 +1431,19 @@ def verify_eq02_http_load(root_arg, container, server_pid):
         kernel=os.uname().release, image=os.environ.get("ImageVersion","unknown"),
         devices=[4,16,32], rounds=3, seconds=120, cadence_seconds=10,
         events_per_batch=10, inventory_ticks=[0,6], transport="fresh curl TLS1.3 HTTP/2",
-        note="synthetic pending fixtures; real activation; not Rust/SQLite or WSS load"),
+        mixed_wss=mixed, note="synthetic pending fixtures; real activation; not Rust/SQLite load"),
         separators=(",",":")),flush=True)
     previous = 0
     for n in (4,16,32):
         selected = identities[:n]
-        with ThreadPoolExecutor(max_workers=n) as pool:
+        with ExitStack() as stack, ThreadPoolExecutor(max_workers=n) as pool:
             activation = list(pool.map(activate, identities[previous:n]))
             report("activate",n,0,activation)
             previous = n
             require(sql("SELECT count(*) FROM devices d JOIN device_groups g ON g.id=d.group_id "
                         "JOIN device_credentials c ON c.device_id=d.id "
-                        "WHERE g.name='synthetic-eq02-http-load' AND d.enrollment_state='active' "
+                        "WHERE g.name IN ('synthetic-eq02-http-load','synthetic-eq02-http-load-b') "
+                        "AND d.enrollment_state='active' "
                         "AND c.status='active';") == str(n), "eq02_exact_activation_count")
             if n == 4:
                 # Independently trusted leaf, wrong device: reject before
@@ -1202,6 +1451,10 @@ def verify_eq02_http_load(root_arg, container, server_pid):
                 wrong = heartbeat(selected[1], new_id())
                 post(selected[0],"heartbeats",wrong,expected=403,path_id=selected[1]["id"])
                 durable(selected[1])
+            pages, rejected = [], []
+            if mixed:
+                pages,rejected = eq02_mixed_browser(stack,root,password,
+                    [d["id"] for d in selected],[d["id"] for d in identities])
             for round_no in range(1,4):
                 # One warm-up of each operation per sender, outside the window.
                 list(pool.map(lambda d: pulse(d, True), selected))
@@ -1213,15 +1466,44 @@ def verify_eq02_http_load(root_arg, container, server_pid):
                         observations.append((proc_sample(),database_sample()))
                         stop.wait(2)
                 measured = {"heartbeat":[], "append10":[], "inventory":[]}
+                web_samples = {"list":[], "detail":[], "overview":[]}
+                hint_count = 0
+                hint_ms, authoritative_ms = [], []
                 start = time.monotonic()
                 with ThreadPoolExecutor(max_workers=1) as observer:
                     future = observer.submit(monitor)
                     try:
                         for tick in range(12):
                             time.sleep(max(0,start+tick*10-time.monotonic()))
+                            before_hints = [p.evaluate("()=>window.__eq02.before()") for p,_,_ in pages]
                             for result in pool.map(lambda d: pulse(d,tick in (0,6)),selected):
                                 for operation, elapsed in result:
                                     measured[operation].append(elapsed)
+                            for (page,scope,count),before in zip(pages,before_hints):
+                                expected = eq02_mixed_projection(sql,scope)
+                                require(set(expected)==set(scope),"eq02_mixed_exact_scope_db")
+                                result = page.evaluate(
+                                    "arg=>window.__eq02.after(arg.before,arg.expected)",
+                                    dict(before=before,expected=expected))
+                                require(len(result["reads"])==count and len(result["hints"])==count
+                                        and all(v>0 for v in result["hints"]) and not rejected,
+                                        "eq02_mixed_committed_hint_and_rest")
+                                hint_count += sum(result["hints"])
+                                observed_hints = result["hint_ms"]
+                                observed_read = result["authoritative_ms"]
+                                require(len(observed_hints)==count and
+                                        all(math.isfinite(v) and 0<=v<=observed_read
+                                            for v in observed_hints) and
+                                        math.isfinite(observed_read) and observed_read>=0,
+                                        "eq02_mixed_hint_timing")
+                                hint_ms.extend(observed_hints)
+                                authoritative_ms.append(observed_read)
+                                for item in result["reads"]:
+                                    require(set(item)==set(web_samples),"eq02_mixed_rest_exact_shape")
+                                    for name,value in item.items():
+                                        require(name in web_samples and math.isfinite(value) and value>=0,
+                                                "eq02_mixed_rest_sample")
+                                        web_samples[name].append(value)
                             require(time.monotonic() <= start+(tick+1)*10,
                                     "eq02_cadence_overrun_no_unbounded_queue")
                         time.sleep(max(0,start+120-time.monotonic()))
@@ -1241,6 +1523,36 @@ def verify_eq02_http_load(root_arg, container, server_pid):
                         len(measured["inventory"]) == 2*n, "eq02_exact_window_count")
                 for label, samples in measured.items():
                     report(label,n,round_no,samples)
+                if mixed:
+                    expected_count = 12*(n//4)
+                    require(all(len(v)==expected_count for v in web_samples.values())
+                            and len(hint_ms)==expected_count
+                            and len(authoritative_ms)==12*len(pages)
+                            and hint_count>=expected_count and not rejected,"eq02_mixed_exact_window")
+                    for operation,values in web_samples.items():
+                        ordered=sorted(values)
+                        print("EQ02_WEB_LATENCY="+json.dumps(dict(devices=n,round=round_no,
+                              operation=operation,samples=len(ordered),errors=0,
+                              **{f"p{p}_ms":round(ordered[math.ceil(p/100*len(ordered))-1],3)
+                                 for p in (50,95,99)}),separators=(",",":")),flush=True)
+                    for phase,values in (("tick_baseline_to_first_committed_hint",hint_ms),
+                                         ("tick_baseline_to_actor_authoritative_read",authoritative_ms)):
+                        ordered=sorted(values)
+                        print("EQ02_WSS_TIMING="+json.dumps(dict(devices=n,round=round_no,
+                              phase=phase,samples=len(ordered),
+                              **{f"p{p}_ms":round(ordered[math.ceil(p/100*len(ordered))-1],3)
+                                 for p in (50,95,99)}),separators=(",",":")),flush=True)
+                    for actor,(page,scope,_) in enumerate(pages,1):
+                        expected=eq02_mixed_projection(sql,scope)
+                        reconnect=page.evaluate("expected=>window.__eq02.reconnect(expected)",expected)
+                        require(reconnect["close_code"]==1000 and not rejected,"eq02_mixed_reconnect")
+                        print("EQ02_WSS_RECONNECT="+json.dumps(dict(devices=n,round=round_no,
+                              actor=actor,ready_ms=reconnect["ready_ms"],
+                              accepted_ms=reconnect["accepted_ms"],reconnect_ms=reconnect["reconnect_ms"],
+                              close_code=reconnect["close_code"]),separators=(",",":")),flush=True)
+                    print("EQ02_WSS_WINDOW="+json.dumps(dict(devices=n,round=round_no,
+                          connections=n//4,committed_hints=hint_count,exact_rest=True),
+                          separators=(",",":")),flush=True)
                 # Explicit replay after the measured window (not an automatic retry).
                 replay = list(pool.map(lambda d: event_ack(d,d["last"]), selected))
                 report("replay10",n,round_no,replay)
@@ -1262,12 +1574,29 @@ def verify_eq02_http_load(root_arg, container, server_pid):
                     database_blocks_read_delta=after_db["blocks_read"]-before_db["blocks_read"],
                     database_blocks_hit_delta=after_db["blocks_hit"]-before_db["blocks_hit"],
                     exact_membership=True),separators=(",",":")),flush=True)
+            for page,_,count in pages:
+                require(page.evaluate("()=>window.__eq02.finish()")==[1000]*count
+                        and not rejected,"eq02_mixed_socket_cleanup")
+                page.get_by_role("button",name="登出并清除数据").click()
+                page.locator("main[data-candidate-status='signed_out']").wait_for(timeout=30000)
+                denied=page.evaluate("""async ()=>{
+                  const r=await fetch('/api/v1/devices?limit=50',{
+                    credentials:'same-origin',mode:'same-origin',cache:'no-store',
+                    redirect:'error',signal:AbortSignal.timeout(4000)});
+                  return {status:r.status,noStore:/no-store/i.test(r.headers.get('cache-control')||'')};
+                }""")
+                require(denied==dict(status=401,noStore=True) and not rejected,
+                        "eq02_mixed_logout_server_denied")
+            if mixed:
+                print(f"EQ02_WSS_CLEANUP devices={n} close1000={n//4} logout401={len(pages)}",
+                      flush=True)
     require(sum(len(d["events"]) for d in identities) == 20280 and
             sum(len(d["heartbeats"]) for d in identities) == 2028 and
             sum(d["revision"] for d in identities) == 468, "eq02_final_exact_totals")
     print("EQ02_HTTP_COMPLETE activation=32 windows=9 stable_seconds=1080 "
           "heartbeats=2028 events=20280 inventory_revisions=468 replayed_events=1560 "
-          "exact_membership=PASS; Web/WSS/Rust queue NOT RUN",flush=True)
+          "exact_membership=PASS; "+("Web/WSS windows=9; Rust queue NOT RUN" if mixed
+          else "Web/WSS/Rust queue NOT RUN"),flush=True)
 
 
 def main():

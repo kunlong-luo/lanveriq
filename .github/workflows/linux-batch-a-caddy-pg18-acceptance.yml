@@ -89,7 +89,11 @@ on:
         type: boolean
         default: false
       eq02_http:
-        description: 'EQ-02 isolated 4/16/32-device HTTPS mixed load (extra <=25 minutes; no WSS/Rust load)'
+        description: 'EQ-02 isolated 4/16/32-device HTTPS load (extra <=25 minutes)'
+        type: boolean
+        default: false
+      eq02_mixed:
+        description: 'Also enable bounded 1/4/8 WSS and authorized REST in the same windows; requires eq02_http'
         type: boolean
         default: false
 
@@ -224,6 +228,7 @@ jobs:
           LANVERIQ_SYNTHETIC_EQ01_ACTIVE: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.eq01_active && '1' || '0' }}
           LANVERIQ_SYNTHETIC_EQ01_QUEUE: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.eq01_queue && '1' || '0' }}
           LANVERIQ_SYNTHETIC_EQ02_HTTP: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.eq02_http && '1' || '0' }}
+          LANVERIQ_SYNTHETIC_EQ02_MIXED: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.eq02_mixed && '1' || '0' }}
           LANVERIQ_SYNTHETIC_INVENTORY_CHAIN: '1'
           LANVERIQ_SYNTHETIC_CADDY_BRIDGE: '1'
           LANVERIQ_SYNTHETIC_LINUX_CSR: '1'
