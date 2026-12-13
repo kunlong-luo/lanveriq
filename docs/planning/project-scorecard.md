@@ -30,10 +30,6 @@ V2.1 基线 `6faf6d6a`；历史 L1/L2、断网/恢复/查询池证据见 [ACTIVE
 
 G-01～10 全部 OPEN，G-05 FROZEN；PF-01～08 限定 DONE。真实 MFA/CA、独立 WORM/KMS/物理恢复、发行签名/Polkit broker、COSMIC L3、法务/隐私/许可仍由[唯一发布门禁](release-gap-register.md)约束。不因评分或开发结项改变；生产联网/采集/自动恢复/远控/CA 签发 OFF。无正式发行件，v0.1 NOT RELEASE READY。
 
-**PF-07 结项复评（2026-12-11）：** 80→80，性能5.5/10；38e8b767 9/9、Batch A #48791270307 3/3、所有人4/4。GPUI与独立L3缺口不变；非发行许可。
+**历史复评：** [PF07/08、EQ01完整固定版](https://github.com/kunlong-luo/lanveriq/blob/80fa8545d1c61d979e9093c7ed7e1b1ee4fdb6be/docs/planning/project-scorecard.md)。PF08 80/100、5.5/10；EQ01并发/调度+0.5，总80→80.5、性能5.5→6，活动CPU/RSS预算未批。
 
-**PF-08 结项复评（2026-12-12）：** 80→80、性能5.5→5.5，PF8/8限定DONE。647531cb 9/9、#48955585783 3/3；1f2a7128 3/3、#48957100266三jobs真实固定指标mTLS/HTTPS/DOM撤权/事件负测/恢复清理PASS，PG18≥165/Web183、Agent128及idle三轮6.18–6.33MiB PASS。复用已计心跳/资产、恢复/监控与L2分，无可比活动资源实测，不重复加分；85/6目标未达。真实采集/独立L3/GPUI性能缺口保留，非发行许可。
-
-**EQ01 复评：** 3da402c0 10/10、Batch A 3/3；满载/背压、并发CAS、真实在途取消PASS，并发+0.5，总80→80.5、性能5.5→6。CPU/RSS不变（活动预算未批）；0f5c8d81 5/5，EQ01限定DONE。
-
-**EQ02 阶段复核（非结项）：** 7c0fcc27/591d3749/c065ec34 各8/8，d79d02ff 10/10；集合化103→4 SQL、同机历史查询P50改善，专项PG226/226，32设备突发池等待仍在；持续HTTPS/WSS/Agent/真实注册吞吐未闭。暂维持查询/存储1/2、CPU/RSS0.5/2、API/吞吐1/2，总80.5、性能6；待既定退出复评，不重复加分。见[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。
+**EQ02 阶段复核（非结项）：** 103→4 SQL、同机历史A/B改善；32设备突发池等待仍在，持续HTTPS/WSS/Agent/注册吞吐待验。总80.5、性能6不变，明细与确切SHA见[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。
