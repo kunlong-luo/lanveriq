@@ -1900,14 +1900,31 @@ async fn eq02_queue_worker(
             let mut remaining = 2048;
             for batch in 0..21 {
                 let start = Instant::now();
-                assert_eq!(
-                    send_local_operational_batch(&store, &pin, ca, identity, true).await?,
-                    Some(DeliveryDisposition::Accepted)
-                );
+                eprintln!("EQ02_QUEUE_DRAIN batch={} stage=send", batch + 1);
+                let outcome =
+                    match send_local_operational_batch(&store, &pin, ca, identity, true).await {
+                        Ok(Some(DeliveryDisposition::Accepted)) => "accepted",
+                        Ok(Some(DeliveryDisposition::Retry { .. })) => "retry",
+                        Ok(Some(DeliveryDisposition::PauseIdentity)) => "identity",
+                        Ok(Some(DeliveryDisposition::Quarantine)) => "quarantine",
+                        Ok(None) => "empty",
+                        Err(TransportError::Network(error)) if error.is_timeout() => "timeout",
+                        Err(TransportError::Network(error)) if error.is_connect() => "connect",
+                        Err(TransportError::Network(_)) => "network",
+                        Err(TransportError::InvalidAcknowledgement) => "ack_invalid",
+                        Err(TransportError::OversizedResponse) => "response_oversized",
+                        Err(TransportError::Store(_)) => "store",
+                        Err(_) => "other",
+                    };
+                eprintln!("EQ02_QUEUE_DRAIN batch={} stage={outcome}", batch + 1);
+                if outcome != "accepted" {
+                    return Err("EQ02 queue drain did not receive exact ACK".into());
+                }
                 samples.push(start.elapsed().as_secs_f64() * 1000.0);
                 remaining -= remaining.min(100);
                 assert_eq!(store.synthetic_queue_status().await?.event_count, remaining);
                 if batch == 0 {
+                    eprintln!("EQ02_QUEUE_DRAIN batch=1 stage=readmit");
                     assert_eq!(store.next_sequence().await?, 2049);
                     assert_eq!(
                         store.append_operational_gap(&pin, &ca_pin, &gap).await?,
@@ -1925,7 +1942,9 @@ async fn eq02_queue_worker(
                 let m = sample()?;
                 rss = rss.max(m.1);
                 pss = pss.max(m.2);
+                eprintln!("EQ02_QUEUE_DRAIN batch={} stage=checked", batch + 1);
             }
+            eprintln!("EQ02_QUEUE_DRAIN batch=21 stage=empty_check");
             assert_eq!(remaining, 0);
             assert_eq!(
                 send_local_operational_batch(&store, &pin, ca, identity, true).await?,
@@ -1935,6 +1954,9 @@ async fn eq02_queue_worker(
         }
         _ => return Err("EQ02 queue phase refused".into()),
     };
+    if phase == "drain" {
+        eprintln!("EQ02_QUEUE_DRAIN batch=21 stage=reopen");
+    }
     store.close().await;
     let reopened = OutboxStore::open_existing_heartbeat_store(&db).await?;
     assert_eq!(

@@ -895,6 +895,18 @@ def eq02_manual_mode(rust, http, queue, mixed, phase):
              else phase is None))
 
 
+def eq02_queue_diagnostic(raw):
+    # Never relay raw worker stderr, identifiers, paths, response or panic text.
+    # Only source-authored bounded batch/stage vocabulary can leave the fixture.
+    pattern = rb"EQ02_QUEUE_DRAIN batch=([1-9]|1[0-9]|2[01]) stage=(send|accepted|retry|identity|quarantine|empty|timeout|connect|network|ack_invalid|response_oversized|store|other|readmit|checked|empty_check|reopen)"
+    marker = "unclassified"
+    for line in raw.splitlines():
+        match = re.fullmatch(pattern, line)
+        if match:
+            marker = "batch="+match[1].decode("ascii")+" stage="+match[2].decode("ascii")
+    return marker
+
+
 def eq02_timing_selftest():
     sample = eq02_curl_timing(["0.001", "0.004", "0.005", "0.020", "0.022"], 25)
     expected = (1, 3, 1, 15, 2, 3)
@@ -930,6 +942,16 @@ def eq02_timing_selftest():
                  ("1","0","0",False,"drain"), ("0","0","2",False,"fill")):
         require(not eq02_manual_mode(*args), "eq02_queue_mode_negative")
     print("PASS: EQ02 exclusive mode five positive and eight fail-closed cases.",flush=True)
+    require(eq02_queue_diagnostic(
+        b"EQ02_QUEUE_DRAIN batch=1 stage=send\n"
+        b"EQ02_QUEUE_DRAIN batch=21 stage=timeout\nprivate panic detail") ==
+        "batch=21 stage=timeout", "eq02_queue_diagnostic_positive")
+    for raw in (b"private error", b"EQ02_QUEUE_DRAIN batch=22 stage=send",
+                b"EQ02_QUEUE_DRAIN batch=1 stage=unknown",
+                b"EQ02_QUEUE_DRAIN batch=1 stage=send extra"):
+        require(eq02_queue_diagnostic(raw) == "unclassified",
+                "eq02_queue_diagnostic_reject")
+    print("PASS: EQ02 queue diagnostic allowlist (one positive, four negative).",flush=True)
 
 
 def eq02_socket_partitions(devices):
@@ -1590,6 +1612,7 @@ def verify_eq02_http_load(root_arg, container, server_pid, queue_phase=None):
         import selectors
         import sqlite3
         import stat
+        import tempfile
 
         binary = (Path(__file__).resolve().parent.parent /
                   "apps/agent/target/release/examples/linux_batch_a_http_synthetic")
@@ -1699,15 +1722,17 @@ def verify_eq02_http_load(root_arg, container, server_pid, queue_phase=None):
                     "eq02_queue_remote_binding_and_acks")
 
         def run_workers(phase, limit):
-            processes, results = [], []
+            processes, results, diagnostics = [], [], []
             server_before, db_before = proc_sample(), database_sample()
             start = time.monotonic()
             try:
                 with selectors.DefaultSelector() as ready:
                     for d in identities:
+                        diagnostic = tempfile.TemporaryFile(dir=work)
+                        diagnostics.append(diagnostic)
                         p = subprocess.Popen([str(binary), "eq02-queue", d["id"], phase, "32"],
                                              stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                             stderr=subprocess.DEVNULL, bufsize=0)
+                                             stderr=diagnostic, bufsize=0)
                         processes.append(p)
                         ready.register(p.stdout, selectors.EVENT_READ, bytearray())
                     deadline = time.monotonic()+45
@@ -1725,10 +1750,17 @@ def verify_eq02_http_load(root_arg, container, server_pid, queue_phase=None):
                     p.stdin.write(b"GO\n")
                     p.stdin.flush()
                 deadline = start+limit
-                for p in processes:
+                for index, p in enumerate(processes, 1):
                     remaining = deadline-time.monotonic()
                     require(remaining > 0, "eq02_queue_worker_deadline")
                     output,_ = p.communicate(timeout=remaining)
+                    if p.returncode != 0:
+                        diagnostic = diagnostics[index-1]
+                        size = diagnostic.seek(0, os.SEEK_END)
+                        diagnostic.seek(max(0, size-8192))
+                        marker = eq02_queue_diagnostic(diagnostic.read(8192))
+                        print(f"EQ02_QUEUE_FAILURE phase={phase} worker={index} "
+                              f"exit={p.returncode} {marker}", flush=True)
                     require(p.returncode == 0 and len(output) < 8192, "eq02_queue_worker_result")
                     result = json.loads(output)
                     require(set(result) == {"phase","count","batch_ms","seconds","ticks",
@@ -1750,6 +1782,8 @@ def verify_eq02_http_load(root_arg, container, server_pid, queue_phase=None):
                     p.wait(timeout=5)
                     p.stdin.close()
                     p.stdout.close()
+                for diagnostic in diagnostics:
+                    diagnostic.close()
             elapsed = time.monotonic()-start
             server_after, db_after = proc_sample(), database_sample()
             def quantile(values):
