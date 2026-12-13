@@ -363,6 +363,19 @@ Service-layer synchronous bursts (milliseconds; P50/P95/P99, 4/16/32 samples res
 
 Wall elapsed 63.867/197.637/289.189ms; pool samples 7/20/29. These are distinct from the steady HTTP/WSS windows and cannot establish a causal connection acquisition duration. PG18 evidence again shows bounded pool saturation under synchronized bursts; measure acquisition and transaction-hold durations before any pool-size or worker changes.
 
+**Cross-run synthesis from existing raw artifacts (no new acceptance execution).** Reparsed four mounted JUnit ZIPs and extracted `EQ02_PG_BURST operation=heartbeat` and `EQ02_PG_BURST_RESOURCES` records from PostgreSqlEventIngestionIT. P95 milliseconds and sampled pending peak for each level:
+
+| Artifact | 4 devices P95 / pending | 16 devices P95 / pending | 32 devices P95 / pending |
+|---|---:|---:|---:|
+| 16642172922 | 16.668 / 0 | 71.771 / 6 | 143.584 / 23 |
+| 16645498538 | 26.217 / 0 | 102.800 / 6 | 228.662 / 22 |
+| 16647721027 | 17.090 / 0 | 79.413 / 6 | 149.384 / 22 |
+| 16650343221 | 23.921 / 0 | 157.511 / 7 | 137.155 / 22 |
+
+All four runs report pool max10 and active peaks4/10/10; all four 32-device P95 values exceed 100ms (service-layer diagnostic only, not the end-to-end HTTP target). The 10ms observer samples active and pending independently; separate peaks are not simultaneous and must not be added as a device count. Across different runners and functional revisions these are repeatable saturation observations, not controlled causal A/B data or a capacity result.
+
+**Next measurement boundary, source reviewed, NOT IMPLEMENTED/RUN:** existing `PostgreSqlEventIngestionIT.independentDeviceBurstsKeepExactAckAndExposePoolAndPlan` already uses Hikari MXBean and service wall-clock timers, bounded workers and deadline, exact receipt/event membership. Existing server build includes Boot Actuator/JPA/Hikari; application.yml limits management web exposure to health, no JMX registration, default endpoint access none. After current mixed evidence, first verify available in-process registry acquisition/usage timers in the isolated IT; snapshot count/total-time deltas across the bounded measured window, without assuming one checkout per transaction or exposing a new endpoint. If only aggregate timers exist, label mean/count as such, not per-operation P95; use bounded test-only per-operation instrumentation if necessary to collect paired acquisition/connection-hold/service-wall samples (connection usage is not pure transaction/SQL time). Preserve exact ACK/membership, 30s existing burst deadline, worker shutdown and pool return-to-baseline, capture timeout/connection count, no user data. No subtracting independent percentiles, no blind pool-size adjustment, no new dependency or production instrumentation/config change. Actual acquisition/usage timing remains unmeasured. This is the next diagnostic design, not an additional run or completed optimization.
+
 Same-run exact verification query A/B (median of three round-level percentiles, 10 samples per round; microseconds, previous JOIN → current scalar; 36 result records):
 
 | History | Batch | P50 old → current | P95 old → current | P50 reduction |
