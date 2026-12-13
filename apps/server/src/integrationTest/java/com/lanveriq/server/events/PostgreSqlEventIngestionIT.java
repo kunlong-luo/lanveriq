@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.zaxxer.hikari.HikariDataSource;
+import com.zaxxer.hikari.metrics.IMetricsTracker;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -12,9 +14,14 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -31,6 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
  * Not included in ./gradlew test or automatic CI integration execution.
  */
 @Testcontainers
+@Import(PostgreSqlEventIngestionIT.PoolTimingConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
         "lanveriq.bootstrap.enabled=false",
         "lanveriq.console.auth.enabled=false",
@@ -65,6 +73,85 @@ class PostgreSqlEventIngestionIT {
 
     @Autowired
     private javax.sql.DataSource dataSource;
+
+    // A transaction is synchronous on its burst worker. Capture only the
+    // Hikari callbacks during that one service call, never setup/teardown,
+    // other threads, or connection IDs. No production metrics configuration.
+    private static final ThreadLocal<PoolTiming> POOL_TIMING = new ThreadLocal<>();
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class PoolTimingConfiguration {
+        @Bean
+        static BeanPostProcessor isolatedPoolTracker() {
+            return new BeanPostProcessor() {
+                @Override
+                public Object postProcessBeforeInitialization(Object bean, String beanName) {
+                    if (bean instanceof HikariDataSource hikari) {
+                        // Never replace an existing tracker or a running pool.
+                        if (hikari.getHikariPoolMXBean() != null
+                                || hikari.getMetricRegistry() != null
+                                || hikari.getMetricsTrackerFactory() != null) {
+                            throw new IllegalStateException("EQ02 isolated pool tracker requires an unstarted, uninstrumented pool");
+                        }
+                        hikari.setMetricsTrackerFactory((poolName, poolStats) -> new IMetricsTracker() {
+                            @Override
+                            public void recordConnectionAcquiredNanos(long elapsedAcquiredNanos) {
+                                var timing = POOL_TIMING.get();
+                                if (timing != null) {
+                                    timing.acquired++;
+                                    timing.acquireNanos += elapsedAcquiredNanos;
+                                }
+                            }
+
+                            @Override
+                            public void recordConnectionUsageMillis(long elapsedBorrowedMillis) {
+                                var timing = POOL_TIMING.get();
+                                if (timing != null) {
+                                    timing.returned++;
+                                    timing.usageMillis += elapsedBorrowedMillis;
+                                }
+                            }
+
+                            @Override
+                            public void recordConnectionTimeout() {
+                                var timing = POOL_TIMING.get();
+                                if (timing != null) timing.timeouts++;
+                            }
+                        });
+                    }
+                    return bean;
+                }
+            };
+        }
+    }
+
+    private static final class PoolTiming {
+        private long acquired;
+        private long returned;
+        private long acquireNanos;
+        private long usageMillis;
+        private long timeouts;
+    }
+
+    private record MeasuredOperation<T>(T result, long wallNanos, PoolTiming pool) {}
+
+    private static <T> MeasuredOperation<T> measurePoolOperation(Supplier<T> operation) {
+        assertTrue(POOL_TIMING.get() == null, "nested pool measurement");
+        var timing = new PoolTiming();
+        POOL_TIMING.set(timing);
+        long begin = System.nanoTime();
+        try {
+            T result = operation.get();
+            long elapsed = System.nanoTime() - begin;
+            assertTrue(timing.acquired > 0, "missing Hikari acquisition callback");
+            assertEquals(timing.acquired, timing.returned, "unpaired checkout/return");
+            assertEquals(0L, timing.timeouts, "Hikari timeout");
+            assertTrue(timing.acquireNanos >= 0 && timing.usageMillis >= 0);
+            return new MeasuredOperation<>(result, elapsed, timing);
+        } finally {
+            POOL_TIMING.remove();
+        }
+    }
 
     private UUID deviceId;
     private VerifiedDeviceCertificate credential;
@@ -275,10 +362,12 @@ class PostgreSqlEventIngestionIT {
             var observations = new java.util.concurrent.atomic.AtomicInteger();
             var workers = Executors.newFixedThreadPool(devices);
             var observer = Executors.newSingleThreadScheduledExecutor();
-            var samples = new java.util.ArrayList<long[]>(devices);
+            var samples = new java.util.ArrayList<List<MeasuredOperation<?>>>(devices);
             long elapsed;
+            assertEquals(0, pool.getActiveConnections(), "isolated pool must be idle before burst");
+            assertEquals(0, pool.getThreadsAwaitingConnection());
             try {
-                var futures = new java.util.ArrayList<java.util.concurrent.Future<long[]>>(devices);
+                var futures = new java.util.ArrayList<java.util.concurrent.Future<List<MeasuredOperation<?>>>>(devices);
                 for (var input : inputs) {
                     futures.add(workers.submit(() -> {
                         ready.countDown();
@@ -288,20 +377,17 @@ class PostgreSqlEventIngestionIT {
                         var heartbeat = new DeviceHeartbeat(1, id, Instant.now().toString(),
                                 "0.1.0", 1, "running", java.util.Map.of(), 0, 0,
                                 null, null, 0, false, List.of(), input.requestId());
-                        long begin = System.nanoTime();
-                        var receipt = heartbeats.ingest(identity, id, heartbeat);
-                        long heartbeatNanos = System.nanoTime() - begin;
-                        assertEquals(input.requestId(), receipt.requestId());
-                        assertTrue(receipt.serverTime() != null);
-                        begin = System.nanoTime();
-                        var appended = ingestion.ingest(identity, id, input.batch());
-                        long appendNanos = System.nanoTime() - begin;
-                        assertEquals(expected, appended.acceptedSequences());
-                        begin = System.nanoTime();
-                        var replayed = ingestion.ingest(identity, id, input.batch());
-                        long replayNanos = System.nanoTime() - begin;
-                        assertEquals(expected, replayed.acceptedSequences());
-                        return new long[]{heartbeatNanos, appendNanos, replayNanos};
+                        var heartbeatResult = measurePoolOperation(
+                                () -> heartbeats.ingest(identity, id, heartbeat));
+                        assertEquals(input.requestId(), heartbeatResult.result().requestId());
+                        assertTrue(heartbeatResult.result().serverTime() != null);
+                        var appendResult = measurePoolOperation(
+                                () -> ingestion.ingest(identity, id, input.batch()));
+                        assertEquals(expected, appendResult.result().acceptedSequences());
+                        var replayResult = measurePoolOperation(
+                                () -> ingestion.ingest(identity, id, input.batch()));
+                        assertEquals(expected, replayResult.result().acceptedSequences());
+                        return List.<MeasuredOperation<?>>of(heartbeatResult, appendResult, replayResult);
                     }));
                 }
                 assertTrue(ready.await(10, TimeUnit.SECONDS));
@@ -326,6 +412,8 @@ class PostgreSqlEventIngestionIT {
                 assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS));
             }
             assertTrue(observations.get() > 0);
+            assertEquals(0, pool.getActiveConnections(), "connections must return after burst");
+            assertEquals(0, pool.getThreadsAwaitingConnection());
             long walBytes = ((Number) entityManager.createNativeQuery("""
                     SELECT pg_wal_lsn_diff(pg_current_wal_lsn(), CAST(:before AS pg_lsn))
                     """).setParameter("before", lsn).getSingleResult()).longValue();
@@ -353,7 +441,23 @@ class PostgreSqlEventIngestionIT {
             String[] operations = {"heartbeat", "append100", "replay100"};
             for (int op = 0; op < operations.length; op++) {
                 final int column = op;
-                long[] times = samples.stream().mapToLong(v -> v[column]).sorted().toArray();
+                long[] times = samples.stream().mapToLong(v -> v.get(column).wallNanos()).sorted().toArray();
+                long[] acquire = samples.stream().mapToLong(v -> v.get(column).pool().acquireNanos).sorted().toArray();
+                long[] usage = samples.stream().mapToLong(v -> v.get(column).pool().usageMillis).sorted().toArray();
+                long acquired = samples.stream().mapToLong(v -> v.get(column).pool().acquired).sum();
+                long returned = samples.stream().mapToLong(v -> v.get(column).pool().returned).sum();
+                assertEquals(devices, times.length);
+                assertEquals(acquired, returned);
+                assertTrue(acquired >= devices);
+                System.out.printf(java.util.Locale.ROOT,
+                        "EQ02_PG_POOL_TIMING devices=%d operation=%s samples=%d checkouts=%d returns=%d acquireP50Us=%d acquireP95Us=%d acquireP99Us=%d usageP50Ms=%d usageP95Ms=%d usageP99Ms=%d timeouts=0%n",
+                        devices, operations[op], times.length, acquired, returned,
+                        acquire[(int) Math.ceil(acquire.length * .50) - 1] / 1000,
+                        acquire[(int) Math.ceil(acquire.length * .95) - 1] / 1000,
+                        acquire[(int) Math.ceil(acquire.length * .99) - 1] / 1000,
+                        usage[(int) Math.ceil(usage.length * .50) - 1],
+                        usage[(int) Math.ceil(usage.length * .95) - 1],
+                        usage[(int) Math.ceil(usage.length * .99) - 1]);
                 System.out.printf(java.util.Locale.ROOT,
                         "EQ02_PG_BURST devices=%d operation=%s samples=%d p50Us=%d p95Us=%d p99Us=%d errors=0%n",
                         devices, operations[op], times.length,
