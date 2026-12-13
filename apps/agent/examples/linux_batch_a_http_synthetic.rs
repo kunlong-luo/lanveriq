@@ -1414,10 +1414,8 @@ async fn eq02_heartbeat_worker(args: &[String]) -> Result<(), Box<dyn std::error
 
     let queue = args.get(1).is_some_and(|value| value == "eq02-queue");
     if args.len() != 5
-        || env::var("LANVERIQ_SYNTHETIC_EQ02_RUST").as_deref()
-            != Ok(if queue { "0" } else { "1" })
-        || env::var("LANVERIQ_SYNTHETIC_EQ02_QUEUE").as_deref()
-            != Ok(if queue { "1" } else { "0" })
+        || env::var("LANVERIQ_SYNTHETIC_EQ02_RUST").as_deref() != Ok(if queue { "0" } else { "1" })
+        || env::var("LANVERIQ_SYNTHETIC_EQ02_QUEUE").as_deref() != Ok(if queue { "1" } else { "0" })
         || env::var("GITHUB_REF").as_deref() != Ok("refs/heads/main")
         || env::var("GITHUB_EVENT_NAME").as_deref() != Ok("workflow_dispatch")
         || env::var("RUNNER_ENVIRONMENT").as_deref() != Ok("github-hosted")
@@ -1739,8 +1737,14 @@ async fn eq02_queue_worker(
             .1
             .split_whitespace()
             .collect();
-        let ticks = fields.get(11).ok_or("EQ02 queue user ticks")?.parse::<u64>()?
-            + fields.get(12).ok_or("EQ02 queue system ticks")?.parse::<u64>()?;
+        let ticks = fields
+            .get(11)
+            .ok_or("EQ02 queue user ticks")?
+            .parse::<u64>()?
+            + fields
+                .get(12)
+                .ok_or("EQ02 queue system ticks")?
+                .parse::<u64>()?;
         let memory = fs::read_to_string("/proc/self/smaps_rollup")?;
         let read = |key: &str| -> Result<u64, Box<dyn std::error::Error>> {
             Ok(memory
