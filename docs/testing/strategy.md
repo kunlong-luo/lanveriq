@@ -388,3 +388,197 @@ Same-run exact verification query A/B (median of three round-level percentiles, 
 | 10000 | 100 | 941 → 829 | 1014 → 1098 | 11.9% |
 
 Keep the accepted scalar exact index lookup and strict ACK/rollback; both batch100 median round P95 values regress (1.6% and 8.3%); no universal tail-latency improvement claim, no cross-runner causal comparison or score increase. All 18 service append/replay cells retain 4 SQL statements per batch. Actual scalar plan for 1/10/100 uses exact (device_id, device_sequence) index, 3/30/300 shared hits. Native job150887732298 step17 in progress, completed-log endpoint 404; no mixed env/metrics verified. Docs950bd103 final 4/4 PASS. No new source/config changes; next checkpoint remains final existing specialist and actual metrics, no duplicate dispatch.
+
+
+**EQ02 mixed specialist final evidence — exact functional SHA 10b3e196, run #49052224321 final 3/3.** PG150887732090 original artifact16650343221 226/226; native150887732298; restore150897870592. Actual log: both flags=1, mixed_wss=true, no failed window, nine complete windows. Hosted four logical CPUs, kernel7.0.0-1020-azure, image20261129.29.1. EQ02_HTTP_ENV to COMPLETE 2026-12-13 02:10:10–02:28:36 UTC (2026-12-12 Pacific), stable 1080s, ~18m27s excluding prior leaf setup. 32 fixture activations, 2028 heartbeats, 20280 events, 468 inventory revisions, 1560 replayed events, exact memberships and ACK, no errors or cadence overrun. Nine stable windows 4/16/32 senders and 1/4/8 WSS, 3 rounds each. 1404 authorized REST samples, 468 socket first-committed-hint and 144 actor authoritative-read timing samples, 647 committed hints (not 647 individual commits), 12 reconnects normal close1000 (49.9–93.6ms), cross-principal WSS rejection/1008 and REST404/no-store PASS, 13 normal close1000 and 4 logout401/no-store. Two independently authenticated contexts at 32, per-context reads concurrent but Python sequences contexts; REST follows upload ACK. No production/DOM capacity or pure commit-to-hint latency claim. Ordinary recovery archive predates specialist load; receiver actual restore/restart/full inventory/Flyway match and both resource cleanup PASS, not restoration of new workload or independent DR. Docs912cdc6a final 2/2 PASS.
+
+HTTP all 39 actual records (ms, nearest-rank P50/P95/P99):
+| Devices | Round | Operation | Samples | P50/P95/P99 | Errors |
+| --- | --- | --- | --- | --- | --- |
+| 4 | 0 | activate | 4 | 43.145/45.948/45.948 | 0 |
+| 4 | 1 | heartbeat | 48 | 25.435/37.770/44.077 | 0 |
+| 4 | 1 | append10 | 48 | 29.039/48.838/63.109 | 0 |
+| 4 | 1 | inventory | 8 | 32.054/46.504/46.504 | 0 |
+| 4 | 1 | replay10 | 4 | 27.369/29.315/29.315 | 0 |
+| 4 | 2 | heartbeat | 48 | 26.432/41.555/43.449 | 0 |
+| 4 | 2 | append10 | 48 | 30.505/52.792/54.472 | 0 |
+| 4 | 2 | inventory | 8 | 26.241/53.297/53.297 | 0 |
+| 4 | 2 | replay10 | 4 | 27.199/29.327/29.327 | 0 |
+| 4 | 3 | heartbeat | 48 | 25.385/34.107/43.885 | 0 |
+| 4 | 3 | append10 | 48 | 27.867/41.819/45.303 | 0 |
+| 4 | 3 | inventory | 8 | 28.047/41.656/41.656 | 0 |
+| 4 | 3 | replay10 | 4 | 25.026/25.636/25.636 | 0 |
+| 16 | 0 | activate | 12 | 71.110/86.801/86.801 | 0 |
+| 16 | 1 | heartbeat | 192 | 99.206/150.643/190.180 | 0 |
+| 16 | 1 | append10 | 192 | 91.597/153.673/171.535 | 0 |
+| 16 | 1 | inventory | 32 | 77.151/133.584/166.881 | 0 |
+| 16 | 1 | replay10 | 16 | 85.355/97.969/97.969 | 0 |
+| 16 | 2 | heartbeat | 192 | 95.847/125.345/132.911 | 0 |
+| 16 | 2 | append10 | 192 | 94.971/132.765/178.886 | 0 |
+| 16 | 2 | inventory | 32 | 101.857/174.632/174.979 | 0 |
+| 16 | 2 | replay10 | 16 | 78.695/96.240/96.240 | 0 |
+| 16 | 3 | heartbeat | 192 | 88.075/113.534/128.122 | 0 |
+| 16 | 3 | append10 | 192 | 86.318/121.225/133.939 | 0 |
+| 16 | 3 | inventory | 32 | 100.388/162.533/164.082 | 0 |
+| 16 | 3 | replay10 | 16 | 83.997/94.977/94.977 | 0 |
+| 32 | 0 | activate | 16 | 77.813/106.598/106.598 | 0 |
+| 32 | 1 | heartbeat | 384 | 163.639/234.938/252.668 | 0 |
+| 32 | 1 | append10 | 384 | 162.065/249.535/306.517 | 0 |
+| 32 | 1 | inventory | 64 | 137.516/231.693/279.441 | 0 |
+| 32 | 1 | replay10 | 32 | 118.431/142.865/153.114 | 0 |
+| 32 | 2 | heartbeat | 384 | 158.621/232.790/270.072 | 0 |
+| 32 | 2 | append10 | 384 | 154.938/226.149/260.880 | 0 |
+| 32 | 2 | inventory | 64 | 176.093/269.227/284.565 | 0 |
+| 32 | 2 | replay10 | 32 | 123.414/155.541/167.640 | 0 |
+| 32 | 3 | heartbeat | 384 | 150.996/224.703/254.076 | 0 |
+| 32 | 3 | append10 | 384 | 157.399/242.939/273.537 | 0 |
+| 32 | 3 | inventory | 64 | 140.906/234.389/273.939 | 0 |
+| 32 | 3 | replay10 | 32 | 146.150/171.182/172.727 | 0 |
+
+HTTP all 39 actual phase records (each cell independent P50/P95/P99 ms; do not add/subtract percentiles; request-to-first-byte includes upload/proxy/server; outside curl includes process/driver/scheduling):
+| Devices | Round | Operation | Samples | Connect | TLS | Pretransfer | Request→first byte | Receive | Outside curl |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 4 | 0 | activate | 4 | 0.164/0.254/0.254 | 6.230/6.381/6.381 | 0.133/0.144/0.144 | 25.913/28.431/28.431 | 0.043/0.352/0.352 | 10.088/11.129/11.129 |
+| 4 | 1 | heartbeat | 48 | 0.167/0.407/1.149 | 6.342/8.434/11.398 | 0.147/0.900/1.177 | 8.228/17.524/21.173 | 0.185/1.366/1.860 | 10.060/15.995/18.093 |
+| 4 | 1 | append10 | 48 | 0.138/1.300/2.784 | 6.718/15.173/16.410 | 0.176/1.594/3.229 | 11.118/15.259/26.617 | 0.040/0.702/1.049 | 10.012/19.574/30.606 |
+| 4 | 1 | inventory | 8 | 0.145/0.336/0.336 | 6.389/18.328/18.328 | 0.171/0.834/0.834 | 11.664/16.685/16.685 | 0.542/1.026/1.026 | 11.821/14.251/14.251 |
+| 4 | 1 | replay10 | 4 | 0.183/0.362/0.362 | 6.293/7.091/7.091 | 0.136/0.178/0.178 | 10.310/12.617/12.617 | 0.041/0.423/0.423 | 10.088/10.139/10.139 |
+| 4 | 2 | heartbeat | 48 | 0.186/0.421/0.877 | 6.554/10.952/14.428 | 0.151/1.090/1.665 | 8.485/12.182/15.501 | 0.049/1.028/2.329 | 10.473/17.809/21.334 |
+| 4 | 2 | append10 | 48 | 0.193/2.118/3.117 | 6.524/13.755/18.164 | 0.164/1.018/1.717 | 9.903/18.130/21.148 | 0.042/0.843/1.730 | 10.813/19.114/22.225 |
+| 4 | 2 | inventory | 8 | 0.209/0.272/0.272 | 7.107/22.138/22.138 | 0.211/1.159/1.159 | 9.042/13.052/13.052 | 0.047/1.021/1.021 | 9.792/19.288/19.288 |
+| 4 | 2 | replay10 | 4 | 0.175/0.307/0.307 | 6.111/7.364/7.364 | 0.139/2.135/2.135 | 8.912/12.598/12.598 | 0.049/0.748/0.748 | 9.613/11.212/11.212 |
+| 4 | 3 | heartbeat | 48 | 0.174/0.373/5.121 | 6.399/7.957/12.648 | 0.147/0.754/1.390 | 7.700/12.100/13.400 | 0.052/0.759/3.370 | 10.446/15.885/17.021 |
+| 4 | 3 | append10 | 48 | 0.165/0.461/1.343 | 6.580/9.907/15.833 | 0.195/1.186/1.489 | 9.256/13.701/21.544 | 0.180/2.059/3.470 | 10.311/17.193/18.849 |
+| 4 | 3 | inventory | 8 | 0.115/0.283/0.283 | 6.928/14.420/14.420 | 0.377/0.768/0.768 | 7.942/19.203/19.203 | 0.836/3.344/3.344 | 11.290/16.719/16.719 |
+| 4 | 3 | replay10 | 4 | 0.163/0.164/0.164 | 5.933/6.941/6.941 | 0.177/0.216/0.216 | 8.392/9.138/9.138 | 0.031/0.511/0.511 | 9.893/10.476/10.476 |
+| 16 | 0 | activate | 12 | 0.107/4.565/4.565 | 12.470/31.278/31.278 | 0.196/2.891/2.891 | 23.338/42.335/42.335 | 0.053/8.297/8.297 | 27.297/47.819/47.819 |
+| 16 | 1 | heartbeat | 192 | 0.204/6.259/10.608 | 25.092/46.299/56.711 | 0.455/4.187/9.793 | 31.374/58.369/79.648 | 0.048/6.110/13.332 | 36.597/58.094/65.290 |
+| 16 | 1 | append10 | 192 | 0.165/10.027/15.206 | 25.018/48.426/74.785 | 0.229/4.960/15.680 | 21.514/39.774/58.796 | 0.042/4.001/7.141 | 40.985/67.296/87.649 |
+| 16 | 1 | inventory | 32 | 0.165/3.348/7.127 | 20.436/43.559/46.428 | 0.276/3.664/7.654 | 21.990/43.386/43.767 | 0.042/2.586/3.187 | 32.144/82.802/98.510 |
+| 16 | 1 | replay10 | 16 | 0.144/8.190/8.190 | 15.681/36.054/36.054 | 0.195/1.389/1.389 | 29.139/49.826/49.826 | 0.058/3.942/3.942 | 30.303/39.079/39.079 |
+| 16 | 2 | heartbeat | 192 | 0.188/6.134/11.183 | 27.205/48.324/59.196 | 0.710/5.684/9.452 | 24.980/40.618/50.762 | 0.049/4.976/8.004 | 36.128/55.561/70.109 |
+| 16 | 2 | append10 | 192 | 0.159/7.032/14.348 | 26.845/50.069/59.390 | 0.279/5.499/12.142 | 18.134/47.139/67.920 | 0.043/4.419/9.166 | 42.844/65.239/78.617 |
+| 16 | 2 | inventory | 32 | 0.227/6.368/28.013 | 23.234/69.194/87.408 | 0.224/2.752/3.855 | 21.092/59.942/69.314 | 0.054/3.565/5.371 | 40.320/114.573/119.932 |
+| 16 | 2 | replay10 | 16 | 0.202/12.208/12.208 | 25.999/42.596/42.596 | 0.205/4.943/4.943 | 10.303/19.795/19.795 | 0.042/5.677/5.677 | 33.079/50.747/50.747 |
+| 16 | 3 | heartbeat | 192 | 0.191/6.281/9.850 | 25.724/41.622/51.243 | 0.431/4.884/6.917 | 21.089/35.975/42.334 | 0.047/3.144/7.890 | 34.984/53.320/60.279 |
+| 16 | 3 | append10 | 192 | 0.152/7.199/13.618 | 24.267/43.048/51.199 | 0.262/4.991/11.125 | 19.791/34.659/41.661 | 0.045/4.239/10.585 | 37.606/58.454/74.171 |
+| 16 | 3 | inventory | 32 | 0.152/13.637/14.746 | 28.021/73.639/75.061 | 0.148/9.769/14.355 | 20.755/47.910/69.760 | 0.046/2.686/16.145 | 47.128/71.735/96.969 |
+| 16 | 3 | replay10 | 16 | 0.110/8.900/8.900 | 19.782/33.975/33.975 | 0.227/3.169/3.169 | 26.533/37.526/37.526 | 0.038/1.637/1.637 | 32.739/51.779/51.779 |
+| 32 | 0 | activate | 16 | 0.136/3.202/3.202 | 16.998/36.108/36.108 | 0.153/6.757/6.757 | 11.813/27.542/27.542 | 0.046/2.583/2.583 | 49.558/64.753/64.753 |
+| 32 | 1 | heartbeat | 384 | 0.149/12.255/34.138 | 55.809/102.287/114.889 | 0.180/11.786/25.071 | 35.922/64.777/82.495 | 0.045/2.098/7.928 | 63.164/111.752/147.921 |
+| 32 | 1 | append10 | 384 | 0.142/10.520/28.046 | 49.051/92.772/136.715 | 0.269/8.598/22.331 | 25.270/63.776/90.973 | 0.038/3.194/10.283 | 77.395/128.679/144.303 |
+| 32 | 1 | inventory | 64 | 0.202/13.842/46.812 | 37.149/86.175/115.509 | 0.178/10.126/14.989 | 27.993/66.205/106.359 | 0.046/2.761/16.264 | 64.242/123.982/136.051 |
+| 32 | 1 | replay10 | 32 | 0.110/14.099/16.161 | 42.029/75.434/78.188 | 0.362/3.727/10.271 | 18.488/30.751/40.382 | 0.043/1.010/1.092 | 44.316/73.696/73.912 |
+| 32 | 2 | heartbeat | 384 | 0.122/11.883/24.166 | 53.228/91.822/108.543 | 0.210/9.738/16.317 | 33.610/63.350/78.324 | 0.042/3.052/9.791 | 62.321/128.026/161.321 |
+| 32 | 2 | append10 | 384 | 0.125/8.489/23.131 | 45.150/92.206/115.399 | 0.193/5.957/14.193 | 19.704/46.224/56.950 | 0.036/1.624/6.317 | 78.469/122.201/143.511 |
+| 32 | 2 | inventory | 64 | 0.119/4.424/39.891 | 56.324/107.850/130.766 | 0.154/9.197/27.364 | 24.458/43.064/53.807 | 0.045/2.054/19.341 | 89.482/131.139/138.835 |
+| 32 | 2 | replay10 | 32 | 0.127/4.923/7.428 | 36.896/73.584/83.031 | 0.163/3.178/4.890 | 23.481/49.582/52.494 | 0.039/2.074/2.344 | 43.857/86.112/94.013 |
+| 32 | 3 | heartbeat | 384 | 0.125/9.559/20.365 | 52.502/100.521/116.902 | 0.175/12.066/24.854 | 32.047/63.003/89.321 | 0.043/1.662/7.461 | 56.001/96.934/122.892 |
+| 32 | 3 | append10 | 384 | 0.137/9.086/23.046 | 43.019/96.247/106.663 | 0.231/6.385/20.106 | 23.667/53.094/67.354 | 0.037/1.765/6.749 | 80.121/128.843/156.674 |
+| 32 | 3 | inventory | 64 | 0.136/4.487/7.858 | 41.352/89.298/108.350 | 0.262/5.166/14.589 | 18.229/60.607/79.116 | 0.044/0.859/4.464 | 68.806/125.727/141.585 |
+| 32 | 3 | replay10 | 32 | 0.110/7.928/11.187 | 38.309/72.712/75.482 | 0.188/2.831/5.421 | 49.755/77.009/93.339 | 0.038/2.899/3.858 | 57.790/91.312/93.122 |
+
+Web all 27 actual records (ms):
+| Devices | Round | Operation | Samples | P50/P95/P99 | Errors |
+| --- | --- | --- | --- | --- | --- |
+| 4 | 1 | list | 12 | 11.400/18.800/18.800 | 0 |
+| 4 | 1 | detail | 12 | 11.600/18.500/18.500 | 0 |
+| 4 | 1 | overview | 12 | 10.200/18.300/18.300 | 0 |
+| 4 | 2 | list | 12 | 12.000/14.100/14.100 | 0 |
+| 4 | 2 | detail | 12 | 11.900/13.500/13.500 | 0 |
+| 4 | 2 | overview | 12 | 11.500/12.800/12.800 | 0 |
+| 4 | 3 | list | 12 | 10.800/13.800/13.800 | 0 |
+| 4 | 3 | detail | 12 | 10.600/13.400/13.400 | 0 |
+| 4 | 3 | overview | 12 | 9.300/11.600/11.600 | 0 |
+| 16 | 1 | list | 48 | 41.900/60.600/65.500 | 0 |
+| 16 | 1 | detail | 48 | 43.100/62.800/64.500 | 0 |
+| 16 | 1 | overview | 48 | 41.900/58.800/61.800 | 0 |
+| 16 | 2 | list | 48 | 34.000/43.500/46.600 | 0 |
+| 16 | 2 | detail | 48 | 34.700/43.400/46.400 | 0 |
+| 16 | 2 | overview | 48 | 32.300/45.500/46.300 | 0 |
+| 16 | 3 | list | 48 | 31.900/44.000/44.800 | 0 |
+| 16 | 3 | detail | 48 | 30.000/38.900/44.300 | 0 |
+| 16 | 3 | overview | 48 | 29.800/38.400/44.200 | 0 |
+| 32 | 1 | list | 96 | 28.700/42.800/48.100 | 0 |
+| 32 | 1 | detail | 96 | 28.500/42.700/48.200 | 0 |
+| 32 | 1 | overview | 96 | 27.500/44.100/47.800 | 0 |
+| 32 | 2 | list | 96 | 25.800/33.000/36.700 | 0 |
+| 32 | 2 | detail | 96 | 26.100/34.400/37.400 | 0 |
+| 32 | 2 | overview | 96 | 25.300/34.600/37.300 | 0 |
+| 32 | 3 | list | 96 | 26.200/35.300/37.000 | 0 |
+| 32 | 3 | detail | 96 | 26.000/34.900/35.900 | 0 |
+| 32 | 3 | overview | 96 | 25.600/34.200/35.700 | 0 |
+
+WSS all 18 actual records (browser tick-baseline, not exact commit latency; ms):
+| Devices | Round | Phase | Samples | P50/P95/P99 |
+| --- | --- | --- | --- | --- |
+| 4 | 1 | tick_baseline_to_first_committed_hint | 55.500/272.300/272.300 |
+| 4 | 1 | tick_baseline_to_actor_authoritative_read | 166.300/292.000/292.000 |
+| 4 | 2 | tick_baseline_to_first_committed_hint | 52.200/272.700/272.700 |
+| 4 | 2 | tick_baseline_to_actor_authoritative_read | 163.600/299.700/299.700 |
+| 4 | 3 | tick_baseline_to_first_committed_hint | 71.100/99.600/99.600 |
+| 4 | 3 | tick_baseline_to_actor_authoritative_read | 154.500/219.700/219.700 |
+| 16 | 1 | tick_baseline_to_first_committed_hint | 281.000/326.200/338.200 |
+| 16 | 1 | tick_baseline_to_actor_authoritative_read | 371.900/627.500/627.500 |
+| 16 | 2 | tick_baseline_to_first_committed_hint | 157.400/324.100/332.100 |
+| 16 | 2 | tick_baseline_to_actor_authoritative_read | 351.800/509.100/509.100 |
+| 16 | 3 | tick_baseline_to_first_committed_hint | 215.400/244.500/245.200 |
+| 16 | 3 | tick_baseline_to_actor_authoritative_read | 325.800/475.600/475.600 |
+| 32 | 1 | tick_baseline_to_first_committed_hint | 248.100/441.600/464.200 |
+| 32 | 1 | tick_baseline_to_actor_authoritative_read | 616.400/822.400/920.700 |
+| 32 | 2 | tick_baseline_to_first_committed_hint | 213.600/419.100/439.900 |
+| 32 | 2 | tick_baseline_to_actor_authoritative_read | 593.500/808.500/848.100 |
+| 32 | 3 | tick_baseline_to_first_committed_hint | 304.300/423.000/456.400 |
+| 32 | 3 | tick_baseline_to_actor_authoritative_read | 611.900/790.100/834.300 |
+
+All 9 resource windows (CPU % of one logical core average, RSS/PSS KiB; 2s PG samples, independent peaks):
+| Devices | Round | Seconds | HTTP/s | CPU | RSS | PSS | Sessions/active/locks | Samples | Relation/WAL bytes | Blocks read/hit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 4 | 1 | 120 | 0.867 | 1.575 | 636832 | 622300 | 10/0/0 | 58 | 393216/697912 | 6/78836 |
+| 4 | 2 | 120 | 0.867 | 1.35 | 601860 | 587328 | 10/0/0 | 58 | 319488/545864 | 0/78907 |
+| 4 | 3 | 120 | 0.867 | 1.242 | 602360 | 587828 | 10/0/0 | 58 | 286720/1308192 | 1/79180 |
+| 16 | 1 | 120 | 3.467 | 5.35 | 715840 | 701308 | 10/0/0 | 57 | 1425408/2147008 | 0/145151 |
+| 16 | 2 | 120 | 3.467 | 3.108 | 731092 | 716560 | 10/1/0 | 57 | 1335296/2146440 | 0/132345 |
+| 16 | 3 | 120 | 3.467 | 2.733 | 724248 | 709716 | 11/1/0 | 57 | 1384448/2792240 | 0/128436 |
+| 32 | 1 | 120 | 6.933 | 3.767 | 716732 | 702198 | 11/1/0 | 57 | 2613248/4850752 | 1/204837 |
+| 32 | 2 | 120 | 6.933 | 3.4 | 710488 | 695953 | 10/0/0 | 57 | 2572288/5510088 | 0/203547 |
+| 32 | 3 | 120 | 6.933 | 2.925 | 702796 | 688262 | 11/1/0 | 57 | 2408448/4849184 | 0/212570 |
+
+All 9 hint windows:
+| Devices | Round | Connections | Committed hints | Exact REST |
+| --- | --- | --- | --- | --- |
+| 4 | 1 | 1 | 12 | true |
+| 4 | 2 | 1 | 12 | true |
+| 4 | 3 | 1 | 12 | true |
+| 16 | 1 | 4 | 70 | true |
+| 16 | 2 | 4 | 63 | true |
+| 16 | 3 | 4 | 52 | true |
+| 32 | 1 | 8 | 145 | true |
+| 32 | 2 | 8 | 151 | true |
+| 32 | 3 | 8 | 130 | true |
+
+All 12 reconnect samples (ms):
+| Devices | Round | Actor | Ready | Accepted | Reconnect | Close |
+| --- | --- | --- | --- | --- | --- | --- |
+| 4 | 1 | 1 | 18.200 | 20.700 | 71.600 | 1000 |
+| 4 | 2 | 1 | 15.200 | 18.500 | 49.900 | 1000 |
+| 4 | 3 | 1 | 13.400 | 15.700 | 52.400 | 1000 |
+| 16 | 1 | 1 | 18.300 | 21.000 | 93.600 | 1000 |
+| 16 | 2 | 1 | 16.000 | 18.100 | 78.900 | 1000 |
+| 16 | 3 | 1 | 13.900 | 16.200 | 73.500 | 1000 |
+| 32 | 1 | 1 | 13.500 | 15.000 | 68.000 | 1000 |
+| 32 | 1 | 2 | 12.400 | 13.800 | 64.800 | 1000 |
+| 32 | 2 | 1 | 16.600 | 18.200 | 72.700 | 1000 |
+| 32 | 2 | 2 | 11.500 | 12.700 | 68.200 | 1000 |
+| 32 | 3 | 1 | 14.600 | 17.100 | 72.500 | 1000 |
+| 32 | 3 | 2 | 14.000 | 15.600 | 75.000 | 1000 |
+
+Admission samples (ms, ready/accepted):
+| Devices | Actor | Connections | Samples |
+| --- | --- | --- | --- |
+| 4 | 1 | 1 | 15.700/18.300 |
+| 16 | 1 | 4 | 14.700/17.000; 35.800/38.300; 57.600/60.200; 79.300/81.600 |
+| 32 | 1 | 4 | 14.200/16.300; 35.300/36.900; 57.300/58.900; 78.400/81.000 |
+| 32 | 2 | 4 | 17.600/19.600; 40.000/41.800; 59.800/61.600; 81.200/82.900 |
+
+**Interpretation:** exact correctness/security and bounded window completion PASS; Web authorized REST all 27 P95 cells ≤62.8ms, target ≤200ms PASS; heartbeat 4-level all ≤100ms, 16/32 all six >100ms (worst234.938ms), mixed performance NOT MET. Earlier HTTPS-only on different runner cannot be used for causal WSS overhead comparison. At 32 devices TLS P95 91.822–102.287ms, outside curl 96.934–128.026ms, request-to-first-byte 63.003–64.777ms. Independent phase percentiles cannot be added or subtracted. Source transport/client reuse review and controlled same-run fresh-vs-reused identity connections if needed, plus exact in-process pool acquisition/usage duration are next; not a finding that DB is the sole bottleneck or that it is innocent. Do not repeat the completed mixed specialist absent a relevant controlled optimization, alter pool/worker/security caps blindly, or change production config. Real Rust multi-instance outbox and full enrollment throughput remain missing. Score stays 80.5/100 perf6/10. No new product change or test files.
