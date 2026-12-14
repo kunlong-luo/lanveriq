@@ -38,7 +38,11 @@ public class AdminManagementHttpSecurityConfiguration {
                         "/api/v1/admin/groups/*/members/*/roles/*/*",
                         "/api/v1/admin/groups/*/rename",
                         "/api/v1/admin/groups/*/members/*/revoke-sessions",
-                        "/api/v1/admin/groups/*/members/*/remove")
+                        "/api/v1/admin/groups/*/members/*/remove",
+                        "/api/v1/admin/member-admissions/request",
+                        "/api/v1/admin/member-admissions/approve",
+                        "/api/v1/admin/member-admissions/accept",
+                        "/api/v1/admin/member-admissions/revoke")
                 .addFilterBefore(new ConsoleRequestGuardFilter(origin), CsrfFilter.class)
                 .addFilterAfter(new ConsoleSessionRevalidationFilter(accounts), SecurityContextHolderFilter.class)
                 .authorizeHttpRequests(auth -> {
@@ -51,6 +55,14 @@ public class AdminManagementHttpSecurityConfiguration {
                                 "/api/v1/admin/groups/*/rename",
                                 "/api/v1/admin/groups/*/members/*/revoke-sessions",
                                 "/api/v1/admin/groups/*/members/*/remove").authenticated();
+                        if (environment.getProperty("lanveriq.admin-management.member-admission-enabled", Boolean.class, false)
+                                && environment.getProperty("lanveriq.admin-management.member-admission-http-enabled", Boolean.class, false)
+                                && !environment.matchesProfiles("prod")) {
+                            auth.requestMatchers(HttpMethod.POST, "/api/v1/admin/member-admissions/request",
+                        "/api/v1/admin/member-admissions/approve",
+                        "/api/v1/admin/member-admissions/accept",
+                        "/api/v1/admin/member-admissions/revoke").authenticated();
+                        }
                     }
                     auth.anyRequest().denyAll();
                 })

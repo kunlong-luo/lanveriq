@@ -211,4 +211,21 @@ class PostgreSqlDeviceTransferIT {
         assertEquals("active",deviceState(f));
         assertEquals(2L,audits(b));
     }
+
+    @Test void disablingTransferWriteFlagCannotRestoreRetiredRealtimeScope() {
+        var f=fixture();
+        var b=approved(f);
+        as(f.sourceOwner());
+        transfer.retireSource(b,f.targetOwner());
+        // Exercise the same deployed V38 schema with the write flag OFF.
+        // No real restart, deployment or configuration write is performed.
+        org.springframework.test.util.ReflectionTestUtils.setField(sockets,"transferEnabled",false);
+        try {
+            assertFalse(sockets.allowed(principal(f.sourceOwner()),Set.of(f.device())));
+            assertFalse(sockets.allowed(principal(f.targetOwner()),Set.of(f.device())));
+            assertEquals("revoked",directory.find(f.device()).orElseThrow().enrollmentState());
+        } finally {
+            org.springframework.test.util.ReflectionTestUtils.setField(sockets,"transferEnabled",true);
+        }
+    }
 }

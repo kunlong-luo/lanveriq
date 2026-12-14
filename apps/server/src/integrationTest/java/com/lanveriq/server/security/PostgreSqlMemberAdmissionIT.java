@@ -12,6 +12,14 @@ import java.util.concurrent.TimeUnit;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.junit.jupiter.api.AfterEach;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import tools.jackson.databind.json.JsonMapper;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -24,10 +32,14 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** Explicit V37 disposable database only; no HTTP, real accounts or host migration. */
+/** Explicit V37 disposable database only; synthetic Servlet commands only, no real accounts or host migration. */
 @Testcontainers
-@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.NONE, properties={
-        "lanveriq.bootstrap.enabled=false", "lanveriq.console.auth.enabled=false",
+@AutoConfigureMockMvc
+@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.MOCK, properties={
+        "lanveriq.bootstrap.enabled=false", "lanveriq.console.auth.enabled=true",
+        "lanveriq.console.auth.origin=https://console.lanveriq.internal",
+        "lanveriq.device-directory.enabled=true","lanveriq.device-directory.http-enabled=true",
+        "lanveriq.admin-management.http-enabled=true","lanveriq.admin-management.member-admission-http-enabled=true",
         "lanveriq.admin-management.member-admission-enabled=true", "spring.flyway.target=37"
 })
 class PostgreSqlMemberAdmissionIT {
@@ -38,6 +50,8 @@ class PostgreSqlMemberAdmissionIT {
 
     @Autowired AdminMemberAdmissionService admission;
     @Autowired JdbcTemplate db;
+    @Autowired MockMvc mvc;
+    @Autowired JsonMapper mapper;
     @Autowired PlatformTransactionManager transactions;
 
     record Fixture(UUID group, UUID requester, UUID approver, UUID target) {}
@@ -297,5 +311,41 @@ class PostgreSqlMemberAdmissionIT {
         assertEquals("approved",state(b));
         assertEquals(0L,roles(f));
         assertEquals(2L,audits(b));
+    }
+
+    private MockHttpServletRequestBuilder command(String action,Object body,UUID actor) {
+        return post("/api/v1/admin/member-admissions/"+action)
+                .secure(true).header("Host","console.lanveriq.internal")
+                .header("Origin","https://console.lanveriq.internal")
+                .header("Sec-Fetch-Site","same-origin")
+                .header("X-Lanveriq-Confirm-Member-Admission",action)
+                .contentType("application/json").content(mapper.writeValueAsBytes(body))
+                .with(authentication(UsernamePasswordAuthenticationToken.authenticated(
+                        new AdminPrincipal(actor,"synthetic","synthetic-test-only",true,0),null,List.of())));
+    }
+
+    @Test void actualServletChainRequiresCsrfOriginAndThreeExactParticipants() throws Exception {
+        var f=fixture();
+        var body=new AdminMemberAdmissionRestController.Request(f.group(),f.target(),"it_operator");
+        mvc.perform(command("request",body,f.requester())).andExpect(status().isForbidden());
+        mvc.perform(command("request",body,f.requester()).with(csrf().asHeader())
+                .header("Origin","https://untrusted.example.test")).andExpect(status().isForbidden());
+        mvc.perform(command("request",body,f.requester()).with(csrf().asHeader())
+                .header("X-Lanveriq-Confirm-Member-Admission","request")).andExpect(status().isBadRequest());
+        assertEquals(0L,db.queryForObject("SELECT count(*) FROM admin_member_admission WHERE device_group_id=?",Long.class,f.group()));
+        var reply=mvc.perform(command("request",body,f.requester()).with(csrf().asHeader()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        var binding=mapper.readValue(reply,AdminMemberAdmissionService.Binding.class);
+        assertEquals(f.target(),binding.target());
+        assertEquals(f.requester(),binding.requester());
+        mvc.perform(command("approve",binding,f.requester()).with(csrf().asHeader())).andExpect(status().isForbidden());
+        mvc.perform(command("approve",binding,f.approver()).with(csrf().asHeader())).andExpect(status().isNoContent());
+        var accept=new AdminMemberAdmissionRestController.Acceptance(binding,f.approver());
+        mvc.perform(command("accept",accept,f.approver()).with(csrf().asHeader())).andExpect(status().isForbidden());
+        mvc.perform(command("accept",accept,f.target()).with(csrf().asHeader())).andExpect(status().isNoContent());
+        mvc.perform(command("accept",accept,f.target()).with(csrf().asHeader())).andExpect(status().isForbidden());
+        assertEquals("consumed",state(binding));
+        assertEquals(1L,roles(f));
+        assertEquals(3L,audits(binding));
     }
 }

@@ -9,8 +9,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Reuses VIEW_HEALTH roles and current DB scope; never caches a grant.
- * One bounded SQL statement verifies identity version and the whole requested
- * device set. No inventory, credential or employee content is projected.
+ * One bounded scope statement verifies identity version and the whole requested
+ * device set. Nonempty subscriptions also probe the schema for a durable
+ * transfer fence. No inventory, credential or employee content is projected.
  */
 @Repository
 class MonitoringSocketAuthorization {
@@ -38,8 +39,9 @@ class MonitoringSocketAuthorization {
                   )) = :requested
             """;
     private final EntityManager manager;
-    // V38 is opt-in only. Legacy schemas and ordinary device-revoke hints
-    // keep their existing semantics while the transfer capability is OFF.
+    // The write switch never removes an already committed retirement fence.
+    // Check schema presence for legacy target34; missing V38 while writes
+    // are enabled is a fail-closed misconfiguration, not a fallback.
     @Value("${lanveriq.admin-management.device-transfer-enabled:false}")
     private boolean transferEnabled;
 
@@ -54,8 +56,15 @@ class MonitoringSocketAuthorization {
                 || ids.stream().anyMatch(id -> id == null || id.equals(new UUID(0, 0)))) {
             return false;
         }
-        String transferFence = transferEnabled ? """
-                AND NOT EXISTS (SELECT 1 FROM admin_device_transfer t
+        boolean hasTransferLedger = false;
+        if (!ids.isEmpty()) {
+            hasTransferLedger = Boolean.TRUE.equals(manager.createNativeQuery(
+                    "SELECT pg_catalog.to_regclass('public.admin_device_transfer') IS NOT NULL")
+                    .setHint("jakarta.persistence.query.timeout", 2000).getSingleResult());
+            if (transferEnabled && !hasTransferLedger) return false;
+        }
+        String transferFence = hasTransferLedger ? """
+                AND NOT EXISTS (SELECT 1 FROM public.admin_device_transfer t
                     WHERE t.source_device_id=d.id AND t.state='source_revoked')
                 """ : "";
         var query = manager.createNativeQuery(ACTIVE_SCOPE + (ids.isEmpty() ? "" : ALL_DEVICES.formatted(transferFence)))
