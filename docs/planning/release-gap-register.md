@@ -16,7 +16,7 @@
 | **G-06 正式业务端到端** | PF-04 同源缺口/ACK PASS；PF-05 [#47976163007](https://github.com/kunlong-luo/lanveriq/actions/runs/47976163007) 真实隔离WSS/撤权/多页/HTTP PASS；[完整前版](https://github.com/kunlong-luo/lanveriq/blob/41e589f8d5fb6a1ebd9067947f89d5068a015325/docs/planning/release-gap-register.md) | 合法真实设备、生产 CA/MFA、真实用户登录/RBAC 与隐私/网络/业务全链授权；PF-06限定DONE（[管理L2/退组 #48017360172](https://github.com/kunlong-luo/lanveriq/actions/runs/48017360172)，新增组/成员/跨组迁移授权缺口保留）；实际本机入口未批准 | 全栈/安全 | **OPEN** |
 | **G-07 法务/隐私/许可证** | 隐私设计和第三方素材审查 | 终端与员工明确告知/授权、数据保留删除、RustDesk AGPL/Pro、产品权属及发行依赖书面批准；RUSTSEC-2026-0649 RustSec/组合锁验证 PASS | 法务/隐私 | **OPEN** |
 | **G-08 生产 SRE/灾备** | 隔离 PG18/Caddy/备份验证；PF-04 同管理域恢复 PASS | 独立密钥、运维、真实升级回滚、监控、灾备恢复、应急签收 | SRE/安全 | **OPEN** |
-| **G-09 真实 UX/Pop!_OS L3** | GPUI 唯一桌面、KDE/X11 限定本机 MVP [证据](local-mvp-tasks.md) | 独立许可 COSMIC/Wayland 实机 GUI、权限、键盘/无障碍、取消/升级/卸载与后台可发现性 | UX/设备所有人 | **OPEN** |
+| **G-09 真实 UX/Pop!_OS L3** | GPUI 唯一桌面、KDE/X11 限定本机 MVP [证据](local-mvp-tasks.md) | 独立许可 COSMIC/Wayland 实机 GUI、权限、键盘/无障碍、取消/升级/卸载与后台可发现性；物理性能未验 | UX/设备所有人 | **OPEN** |
 | **G-10 Windows/RustDesk 范围** | Windows CI、RustDesk 合成协议 RD-2 默认拒绝 | 独立许可证/用户许可/L3，或书面批准 v0.1 OUT OF SCOPE | 产品/法务 | **OPEN / OUT OF SCOPE 待决定** |
 
 **PF-08 限定DONE：** 647531cb 9/9、1f2a7128 3/3，[最终Batch A #48957100266](https://github.com/kunlong-luo/lanveriq/actions/runs/48957100266)三jobs PASS（固定指标mTLS/HTTPS/DOM撤权、事件负测、库存/Flyway恢复、精确清理）；真实采集/独立L3/指标专项恢复未验。[FR证据](../product/functional-closure.md)，G-06/G-08仍OPEN；[历史恢复](https://github.com/kunlong-luo/lanveriq/blob/a4a369ee3a0b252bdd4799fff75a57cd5bdfc626/docs/planning/release-gap-register.md)。
@@ -45,4 +45,4 @@
 2. **G-05/G-09 L3**：具名设备/操作者书面许可，真实 Pop!_OS 24.04 COSMIC / Polkit 对话框/升级回滚/卸载和合法独立无托盘 Agent 生命周期。
 3. **G-01～04/G-07～08/G-06**：官方可信源、独立 WORM、CA/MFA、法务/SRE 与真实业务全链签收；G-10 另定首发范围。只有真实责任人、对应**功能 SHA+CI+L3 证据**、拒绝负测和回滚均齐全才可改变状态。
 
-EQ01/02限定DONE，EQ02 00852f05 8/8。**全部 Gate 保持 OPEN；v0.1 NOT RELEASE READY；生产联网、采集、远控、自动恢复、CA 签发 OFF。**
+EQ01/02限定DONE；EQ03实机未验。**全部 Gate 保持 OPEN；v0.1 NOT RELEASE READY；生产联网、采集、远控、自动恢复、CA 签发 OFF。**
