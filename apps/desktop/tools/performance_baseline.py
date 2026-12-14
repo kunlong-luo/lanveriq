@@ -6,6 +6,7 @@ import pathlib
 import re
 import statistics
 import subprocess
+import sys
 import time
 
 from package_audit import ROOT, NAME, check, digest
@@ -285,21 +286,24 @@ def summary(samples):
                   "min": min(s[key] for s in samples), "max": max(s[key] for s in samples)}
             for key in keys}
 
+def binary_metadata(binary):
+    check(binary.is_file() and not binary.is_symlink(), "missing exact binary")
+    dynamic = subprocess.check_output(["/usr/bin/readelf", "-d", str(binary)], text=True, timeout=20)
+    needed = sorted(set(re.findall(r"\(NEEDED\).*\[([^\]]+)\]", dynamic)))
+    allowed = {"libxcb.so.1", "libxkbcommon.so.0", "libxkbcommon-x11.so.0", "libgcc_s.so.1",
+               "libm.so.6", "libc.so.6", "ld-linux-x86-64.so.2"}
+    check("libc.so.6" in needed and set(needed) <= allowed, "unexpected direct ELF dependency")
+    check(not any(key in dynamic for key in ("(RPATH)", "(RUNPATH)")), "unreviewed runtime path")
+    return {"elf_sha256": digest(binary), "elf_bytes": binary.stat().st_size, "direct_needed": needed}
+
+
 def main():
     check(os.getuid() != 0 and os.geteuid() != 0, "non-root CI only")
     rows = {}
     release_reference = []
     for profile in PROFILES:
         binary = ROOT / "target" / profile / NAME
-        check(binary.is_file() and not binary.is_symlink(), "missing exact binary")
-        dynamic = subprocess.check_output(["/usr/bin/readelf", "-d", str(binary)], text=True, timeout=20)
-        needed = sorted(set(re.findall(r"\(NEEDED\).*\[([^\]]+)\]", dynamic)))
-        allowed = {"libxcb.so.1", "libxkbcommon.so.0", "libxkbcommon-x11.so.0", "libgcc_s.so.1",
-                   "libm.so.6", "libc.so.6", "ld-linux-x86-64.so.2"}
-        check("libc.so.6" in needed and set(needed) <= allowed, "unexpected direct ELF dependency")
-        check(not any(key in dynamic for key in ("(RPATH)", "(RUNPATH)")), "unreviewed runtime path")
-        rows[profile] = {"elf_sha256": digest(binary), "elf_bytes": binary.stat().st_size,
-                         "direct_needed": needed, "samples": []}
+        rows[profile] = {**binary_metadata(binary), "samples": []}
     for index in range(SAMPLES):
         # Alternate first profile to reduce ordering bias; no filesystem cache flush.
         for profile in (PROFILES if index % 2 == 0 else PROFILES[::-1]):
@@ -360,5 +364,86 @@ def main():
         json.dump(report, out, indent=2, sort_keys=True)
     print("PASS: six legacy and three startup/lifecycle synthetic window runs; not cold-cache or physical performance proof")
 
+def paired_deltas(baseline, candidate, keys):
+    check(len(baseline) == len(candidate) == SAMPLES, "missing paired samples")
+    result = {}
+    for key in keys:
+        values = []
+        for before, after in zip(baseline, candidate):
+            check(all(type(s.get(key)) in (int, float) and 0 < s[key] < 2**32
+                      for s in (before, after)), "invalid paired metric")
+            values.append(round(after[key] - before[key], 3))
+        result[key] = {"candidate_minus_baseline": values, "median": statistics.median(values)}
+    return result
+
+
+def thin_lto_comparison():
+    check(os.getuid() != 0 and os.geteuid() != 0, "non-root CI only")
+    check(os.environ.get("GITHUB_ACTIONS") == "true"
+          and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted", "hosted CI only")
+    variants = {"default": ROOT / "target/release" / NAME,
+                "thin": ROOT / "target/eq03-thin/release" / NAME}
+    rows = {key: {**binary_metadata(binary), "samples": [], "startup_samples": []}
+            for key, binary in variants.items()}
+    check(rows["default"]["elf_sha256"] != rows["thin"]["elf_sha256"], "identical comparison ELFs")
+    check(rows["default"]["direct_needed"] == rows["thin"]["direct_needed"], "different direct dependencies")
+    reference = []
+    order = []
+    for index in range(SAMPLES):
+        keys = ("default", "thin") if index % 2 == 0 else ("thin", "default")
+        order.append(list(keys))
+        for key in keys:
+            binary = variants[key]
+            observed = {}
+            def observe(process, wid, env, geometry):
+                observed.update(configuration_observation(process, binary, wid, env, geometry,
+                    reference if key == "default" and not reference else None))
+            sample = smoke(binary=binary, evidence=False, measure=measure, interaction=observe)
+            check(bool(observed), "missing comparison observation")
+            sample.update(observed)
+            check(digest(binary) == rows[key]["elf_sha256"], "comparison ELF changed")
+            rows[key]["samples"].append(sample)
+            print("PERF eq03_thin", key, index + 1, json.dumps(sample, sort_keys=True), flush=True)
+    check(len(reference) == 1, "missing comparison reference heading")
+    for index, keys in enumerate(order):
+        for key in reversed(keys):
+            binary = variants[key]
+            sample = {}
+            def startup(*args):
+                sample.update(startup_observation(*args))
+            def lifecycle(process, wid, env, geometry):
+                sample.update(lifecycle_observation(process, binary, wid, env, geometry, reference[0]))
+            smoke(binary=binary, evidence=False, startup=startup, interaction=lifecycle)
+            check(digest(binary) == rows[key]["elf_sha256"], "comparison startup ELF changed")
+            rows[key]["startup_samples"].append(sample)
+            print("PERF eq03_thin startup", key, index + 1, json.dumps(sample, sort_keys=True), flush=True)
+    for row in rows.values():
+        row["summary"] = summary(row["samples"])
+        row["startup_summary"] = startup_summary(row["startup_samples"])
+    deltas = paired_deltas(rows["default"]["samples"], rows["thin"]["samples"],
+                          ("configuration_rss_kib", "configuration_pss_kib", "pre_exit_peak_rss_kib",
+                           "spawn_to_nonuniform_pixel_probe_ms", "validate_to_stable_pixel_probe_ms"))
+    startup_deltas = paired_deltas(rows["default"]["startup_samples"], rows["thin"]["startup_samples"],
+                                   ("spawn_to_changed_stable_heading_ms",))
+    report = {"schema": "lanveriq.eq03-thin-lto-untrusted-x11-v1",
+              "source_sha": os.environ["GITHUB_SHA"], "lock_sha256": digest(ROOT / "Cargo.lock"),
+              "scope": "SAME_RUNNER_X11_SOFTWARE_RENDERED_UNCONTROLLED_CACHE",
+              "build_difference": "Cargo release default versus CARGO_PROFILE_RELEASE_LTO=thin; separate target directory",
+              "order": order, "startup_order": [list(reversed(keys)) for keys in order],
+              "variants": rows, "paired_deltas": deltas, "startup_paired_deltas": startup_deltas,
+              "cold_cache_control": "NOT_RUN", "physical_gpu": "NOT_RUN",
+              "install_authorized": False, "release_approved": False}
+    with (ROOT / "candidate-eq03-thin.json").open("x", encoding="utf-8") as out:
+        json.dump(report, out, indent=2, sort_keys=True)
+    print("PERF eq03_thin summary", json.dumps({
+        "elf_bytes": {key: row["elf_bytes"] for key, row in rows.items()},
+        "paired_deltas": deltas, "startup_paired_deltas": startup_deltas}, sort_keys=True), flush=True)
+    print("PASS: paired nonrelease build experiment; no default profile or release change")
+
+
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--eq03-thin"]:
+        thin_lto_comparison()
+    else:
+        check(not sys.argv[1:], "unexpected performance arguments")
+        main()

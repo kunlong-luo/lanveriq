@@ -53,7 +53,8 @@ def main(binary=BINARY, evidence=True, measure=None, interaction=None, probe_fix
         assert os.environ.get("GITHUB_ACTIONS") == "true"
         assert os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
         assert not evidence and measure is None and interaction is not None
-        assert binary == ROOT / "target/release/lanveriq-desktop-gpui-candidate"
+        assert binary in (ROOT / "target/release/lanveriq-desktop-gpui-candidate",
+                          ROOT / "target/eq03-thin/release/lanveriq-desktop-gpui-candidate")
         assert not any((probe_fixture, rehearsal_fixture, pairing_fixture, credential_fixture,
                         ordinary_recovery_fixture, heartbeat_profile, heartbeat_refused))
     with tempfile.TemporaryDirectory(prefix="lanveriq-window-smoke-") as temp:

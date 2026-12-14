@@ -1,6 +1,6 @@
 import unittest
 from performance_baseline import (parse_memory, parse_status, parse_mapping_memory, summary,
-                                  MAX_SMAPS, MAX_MAPPING_BYTES, startup_summary)
+                                  MAX_SMAPS, MAX_MAPPING_BYTES, startup_summary, paired_deltas)
 
 class PerformanceBaseline(unittest.TestCase):
     def test_memory_units_and_keys(self):
@@ -74,6 +74,16 @@ class PerformanceBaseline(unittest.TestCase):
                 startup_summary([{**sample, **change}, sample, sample])
         with self.assertRaises(ValueError):
             startup_summary([sample] * 2)
+
+    def test_paired_deltas_keep_signed_pairs(self):
+        before = [{"rss": 100}, {"rss": 120}, {"rss": 110}]
+        after = [{"rss": 95}, {"rss": 121}, {"rss": 100}]
+        self.assertEqual(paired_deltas(before, after, ("rss",))["rss"],
+                         {"candidate_minus_baseline": [-5, 1, -10], "median": -5})
+        for bad in (after[:2], [{"rss": 0}, *after[1:]],
+                    [{"rss": float("nan")}, *after[1:]], [{"other": 95}, *after[1:]]):
+            with self.assertRaises(ValueError):
+                paired_deltas(before, bad, ("rss",))
 
     def test_summary_three_samples(self):
         samples = [{"spawn_to_nonuniform_pixel_probe_ms": v, "rss_kib": v*2, "pss_kib": v,

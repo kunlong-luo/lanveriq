@@ -34,4 +34,4 @@ G-01～10 全部 OPEN，G-05 FROZEN；PF-01～08 限定 DONE。真实 MFA/CA、�
 
 **EQ02 限定DONE（方案A）：** 00852f05 8/8、Batch A 3/3；心跳未达标、独立注册未验、首轮队列根因未知。80.5→80.5、性能6→6。[固定完整复评](https://github.com/kunlong-luo/lanveriq/blob/6c84ddf68283070fa704ad0df2eff17a3ca90d49/docs/planning/project-scorecard.md)。
 
-**EQ03 IN PROGRESS：** V4 b49c643a 5/5，RSS221.66MB未达标，冷启动未验；V5 NOT RUN。80.5/100、性能6/10不变。详见[唯一任务账本](linux-v01-reuse-first-delivery-path-2026-11-24.md)与性能策略，85未达。
+**EQ03 IN PROGRESS：** V5九次PASS，RSS221.75MB未达100MB，合成响应963.629ms，冷缓存未验；ThinLTO待验。80.5/100、性能6/10不变，85未达。详见[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。
