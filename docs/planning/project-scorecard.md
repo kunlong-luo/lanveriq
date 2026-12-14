@@ -32,6 +32,6 @@ G-01～10 全部 OPEN，G-05 FROZEN；PF-01～08 限定 DONE。真实 MFA/CA、�
 
 **历史复评：** [PF07/08、EQ01完整固定版](https://github.com/kunlong-luo/lanveriq/blob/80fa8545d1c61d979e9093c7ed7e1b1ee4fdb6be/docs/planning/project-scorecard.md)。PF08 80/100、5.5/10；EQ01并发/调度+0.5，总80→80.5、性能5.5→6，活动CPU/RSS预算未批。
 
-**EQ02 方案A限定DONE（维护者批准）：** 00852f05最终8/8、Batch A 3/3。103→4 SQL、同机历史A/B改善；池10/16无综合收益；Web P95≤62.8ms；16/32心跳未达标（最差234.938ms）；Rust短时32 P95 88.440→64.362ms；65568队列恢复PASS（首轮根因未知）；注册DB两轮PASS、独立全链未验。复评80.5→80.5、性能6→6；已有分项不重复计分，85未达，详见[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。
+**EQ02 限定DONE（方案A）：** 00852f05 8/8、Batch A 3/3；心跳未达标、独立注册未验、首轮队列根因未知。80.5→80.5、性能6→6。[固定完整复评](https://github.com/kunlong-luo/lanveriq/blob/6c84ddf68283070fa704ad0df2eff17a3ca90d49/docs/planning/project-scorecard.md)。
 
-**EQ03 V4 检查点：** b49c643a 5/5、原生49226264186四jobs；RSS221.66MB未达100MB，单次验证增8/8/4KiB，未证实优化收益或冷启动。80.5→80.5、性能6→6；详见性能策略。
+**EQ03 IN PROGRESS：** V4 b49c643a 5/5，RSS221.66MB未达标，冷启动未验；V5 NOT RUN。80.5/100、性能6/10不变。详见[唯一任务账本](linux-v01-reuse-first-delivery-path-2026-11-24.md)与性能策略，85未达。
