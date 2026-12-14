@@ -275,7 +275,7 @@ public class AdminManagementService {
         return false;
     }
 
-    private void requireOrdinaryGroup(UUID group) {
+    void requireOrdinaryGroup(UUID group) {
         // Never mutate a group with independent development lineage. The
         // mandatory V35 audit trigger additionally protects reserved scopes
         // before the first token/device exists, without a new ACL grant.
@@ -320,7 +320,7 @@ public class AdminManagementService {
         return new Page<>(List.copyOf(result.subList(0, Math.min(result.size(), limit))), next);
     }
 
-    private void lockGroup(UUID group, boolean write) {
+    void lockGroup(UUID group, boolean write) {
         String sql = write ? "SELECT id FROM device_groups WHERE id=:group FOR UPDATE"
                 : "SELECT id FROM device_groups WHERE id=:group FOR KEY SHARE";
         if (manager.createNativeQuery(sql).setParameter("group", group).getResultList().size() != 1)
@@ -328,13 +328,19 @@ public class AdminManagementService {
     }
 
     private void requireLockedOwner(AdminPrincipal actor, UUID group) {
-        var rows = bind(manager.createNativeQuery(OWNER_SCOPE + """
+        requireLockedOwner(actor.userId(), actor.sessionVersion(), group);
+    }
+
+    void requireLockedOwner(UUID actor, long epoch, UUID group) {
+        var rows = manager.createNativeQuery(OWNER_SCOPE + """
                 AND s.device_group_id=:group FOR SHARE OF u,s
-                """), actor).setParameter("group", group).getResultList();
+                """).setParameter("actor", actor).setParameter("epoch", epoch)
+                .setParameter("owner_roles", AdminAction.MANAGE_GROUP.allowedRoleCodes())
+                .setParameter("group", group).getResultList();
         if (rows.size() != 1) throw denied();
     }
 
-    private void appendAudit(AdminPrincipal actor, UUID group, UUID resource, String action) {
+    void appendAudit(AdminPrincipal actor, UUID group, UUID resource, String action) {
         int count = manager.createNativeQuery("""
                 INSERT INTO admin_access_log(principal_id,resource_id,device_group_id,action,outcome)
                 VALUES (:actor,:resource,:group,:action,'allowed')
@@ -348,7 +354,7 @@ public class AdminManagementService {
                 .setParameter("owner_roles", AdminAction.MANAGE_GROUP.allowedRoleCodes());
     }
 
-    private static AdminPrincipal principal() {
+    static AdminPrincipal principal() {
         var auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated()
                 || !(auth.getPrincipal() instanceof AdminPrincipal actor) || !actor.isEnabled())
@@ -361,11 +367,11 @@ public class AdminManagementService {
             throw new IllegalArgumentException("Invalid management page");
     }
 
-    private static void validId(UUID id) {
+    static void validId(UUID id) {
         if (id == null || NIL.equals(id)) throw new IllegalArgumentException("Invalid identifier");
     }
 
-    private static AccessDeniedException denied() {
+    static AccessDeniedException denied() {
         return new AccessDeniedException("Management operation not authorized");
     }
 }
