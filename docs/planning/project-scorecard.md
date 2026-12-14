@@ -32,4 +32,4 @@ G-01～10 全部 OPEN，G-05 FROZEN；PF-01～08 限定 DONE。真实 MFA/CA、�
 
 **历史复评：** [PF07/08、EQ01完整固定版](https://github.com/kunlong-luo/lanveriq/blob/80fa8545d1c61d979e9093c7ed7e1b1ee4fdb6be/docs/planning/project-scorecard.md)。PF08 80/100、5.5/10；EQ01并发/调度+0.5，总80→80.5、性能5.5→6，活动CPU/RSS预算未批。
 
-**EQ02 阶段复核（非结项）：** 103→4 SQL、同机历史A/B改善；32设备池获取P95 136.070ms；同机10/16对照无综合收益、保留10，HTTPS及混合各九轮完整性PASS，Web P95≤62.8ms；混合16/32设备心跳P95未达标；Rust 32实例Client对照P95 88.440→64.362ms；32实例队列65568恢复PASS（首轮故障根因未知），注册DB两轮52生命周期PASS、32吞吐37.792/38.112每秒，全链未验，不加分。总80.5、性能6不变，明细与确切SHA见[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。
+**EQ02 方案A限定DONE（维护者批准）：** 00852f05最终8/8、Batch A 3/3。103→4 SQL、同机历史A/B改善；池10/16无综合收益；Web P95≤62.8ms；16/32心跳未达标（最差234.938ms）；Rust短时32 P95 88.440→64.362ms；65568队列恢复PASS（首轮根因未知）；注册DB两轮PASS、独立全链未验。复评80.5→80.5、性能6→6；已有分项不重复计分，85未达，详见[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。
