@@ -347,6 +347,13 @@ class PostgresEvidenceGateTest(unittest.TestCase):
                     "Missing mandatory test: PostgreSqlCertificateRegistrationIT." + required
                     in error for error in verify_reports(Path(tmp))))
 
+    def test_eq02_registration_burst_evidence_is_mandatory(self):
+        required = "independentDevelopmentRegistrationBurstsKeepExactLifecycleAndAudit"
+        with tempfile.TemporaryDirectory() as tmp:
+            synthetic_reports(Path(tmp), omit=("PostgreSqlCertificateRegistrationIT", required))
+            self.assertIn("Missing mandatory test: PostgreSqlCertificateRegistrationIT." + required,
+                          verify_reports(Path(tmp)))
+
     def test_new_admin_audit_atomicity_suite_is_mandatory(self):
         required = (
             "suppressedBootstrapGrantRollsBackUserAndGroupWithoutAudit",

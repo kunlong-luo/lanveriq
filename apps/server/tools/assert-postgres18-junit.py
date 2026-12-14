@@ -133,6 +133,7 @@ REQUIRED_CASES = {
         "approvedDevelopmentClosureBlocksUnpairedTokenWithoutErasingHistory",
         "approvedDevelopmentClosureRevokesExactActiveCredentialAndRollsBackAuditFailure",
         "approvedDevelopmentConcurrentReviewOnlyOneCommitsAndCloseIsTerminal",
+        "independentDevelopmentRegistrationBurstsKeepExactLifecycleAndAudit",
         "approvedDevelopmentLifecycleUsesIndependentRestrictedJpaLogin",
         "approvedDevelopmentProductServiceEntrypointsUseIndependentRestrictedJpaLogin",
         "independentRolePoliciesIsolateAccountDeviceCredentialAndAuthAudit",

@@ -1270,6 +1270,202 @@ class PostgreSqlCertificateRegistrationIT {
         assertEquals(0L,count("audit"));
     }
 
+    // EQ02: independent synthetic scopes, real six-action database transactions
+    // and ephemeral PKIX. This deliberately measures the existing DB fixture
+    // boundary, not runtime approval custody, HTTP/GPUI or deployed CA capacity.
+    private record RegistrationBurstResult(UUID actor, UUID group, UUID token, UUID device,
+            UUID credential, String fingerprint, UUID issue, UUID pair, UUID review,
+            UUID register, UUID activate, UUID close, long[] nanos) {}
+
+    @Test
+    void independentDevelopmentRegistrationBurstsKeepExactLifecycleAndAudit() throws Exception {
+        for (int devices : new int[]{4, 16, 32}) {
+            var scopes = new java.util.ArrayList<UUID[]>(devices);
+            for (int i = 0; i < devices; i++) {
+                scopes.add(createEmptyDevelopmentScope());
+            }
+            // Same disposable issuer within a tier; scope and root setup are
+            // outside the measurement. No host files or issuer activation.
+            var issuer = syntheticIssuer();
+            var ready = new CountDownLatch(devices);
+            var start = new CountDownLatch(1);
+            var workers = Executors.newFixedThreadPool(devices);
+            var results = new java.util.ArrayList<RegistrationBurstResult>(devices);
+            long elapsed;
+            try {
+                var futures = new java.util.ArrayList<java.util.concurrent.Future<RegistrationBurstResult>>(devices);
+                for (var scope : scopes) {
+                    futures.add(workers.submit(() -> {
+                        ready.countDown();
+                        assertTrue(start.await(15, TimeUnit.SECONDS));
+                        return registerAndCloseMeasured(scope, issuer);
+                    }));
+                }
+                assertTrue(ready.await(10, TimeUnit.SECONDS));
+                long begin = System.nanoTime();
+                long deadline = begin + TimeUnit.SECONDS.toNanos(45);
+                start.countDown();
+                for (var future : futures) {
+                    results.add(future.get(Math.max(1L, deadline - System.nanoTime()),
+                            TimeUnit.NANOSECONDS));
+                }
+                elapsed = System.nanoTime() - begin;
+            } finally {
+                start.countDown();
+                workers.shutdownNow();
+                assertTrue(workers.awaitTermination(15, TimeUnit.SECONDS));
+            }
+            assertEquals(devices, results.size());
+            assertEquals(devices, results.stream().map(RegistrationBurstResult::device).distinct().count());
+            assertEquals(devices, results.stream().map(RegistrationBurstResult::credential).distinct().count());
+            assertEquals(devices, results.stream().map(RegistrationBurstResult::fingerprint).distinct().count());
+            assertEquals(devices, results.stream().map(RegistrationBurstResult::token).distinct().count());
+            for (var result : results) {
+                assertRegistrationBurstMember(result);
+            }
+            // Nearest rank, independently sorted stages, no percentile subtraction.
+            String[] names = {"issue", "csr_pair", "review", "sign_pkix", "register",
+                    "activate", "close", "worker_total"};
+            for (int stage = 0; stage < names.length; stage++) {
+                final int index = stage;
+                long[] sorted = results.stream().mapToLong(r -> r.nanos()[index]).sorted().toArray();
+                System.out.printf(java.util.Locale.ROOT,
+                        "EQ02_REGISTRATION_STAGE devices=%d stage=%s samples=%d p50_us=%d p95_us=%d p99_us=%d%n",
+                        devices, names[stage], sorted.length,
+                        sorted[(int)Math.ceil(sorted.length * 0.50) - 1] / 1000,
+                        sorted[(int)Math.ceil(sorted.length * 0.95) - 1] / 1000,
+                        sorted[(int)Math.ceil(sorted.length * 0.99) - 1] / 1000);
+            }
+            System.out.printf(java.util.Locale.ROOT,
+                    "EQ02_REGISTRATION_BURST devices=%d elapsed_us=%d lifecycles_per_second=%.3f "
+                            + "exact_receipts=%d exact_audits=%d errors=0 closed=%d boundary=synthetic_db%n",
+                    devices, elapsed / 1000, devices * 1_000_000_000.0 / elapsed,
+                    devices * 6, devices * 6, devices);
+        }
+    }
+
+    private RegistrationBurstResult registerAndCloseMeasured(UUID[] scope, SyntheticIssuer issuer)
+            throws Exception {
+        long[] nanos = new long[8];
+        long begin = System.nanoTime();
+        long stage = begin;
+        var issue = persistableIssue(scope, developmentApprovalId());
+        var secret = new EnrollmentTokenCodec().generate();
+        UUID token = persistDevelopmentIssue(issue, secret.verifier());
+        nanos[0] = System.nanoTime() - stage;
+        stage = System.nanoTime();
+        var keys = syntheticP256Keys();
+        var csr = new CertificateSigningRequestValidator().validate(syntheticP256Csr(keys));
+        var pair = pairApproval(issue, token, csr, developmentApprovalId());
+        var pending = persistPair(pair, secret.verifier(), csr);
+        nanos[1] = System.nanoTime() - stage;
+        assertEquals(scope[1], pending.deviceGroupId());
+        var f = new LifecycleFixture(scope, pair, pending.deviceId(), keys, csr);
+        stage = System.nanoTime();
+        var review = lifecycleApproval(f, DevelopmentEnrollmentApproval.Action.REVIEW,
+                pair.approvalId(), null, developmentApprovalId());
+        persistLifecycle(review, null);
+        nanos[2] = System.nanoTime() - stage;
+        stage = System.nanoTime();
+        var leaf = new ClientCertificateProfileValidator(issuer.root(), Clock.systemUTC()).validate(
+                syntheticSignedLeaf(issuer, f.device(), keys), f.device(), csr.spkiSha256Digest());
+        nanos[3] = System.nanoTime() - stage;
+        stage = System.nanoTime();
+        var register = lifecycleApproval(f, DevelopmentEnrollmentApproval.Action.REGISTER,
+                review.approvalId(), leaf, developmentApprovalId());
+        persistLifecycle(register, leaf);
+        nanos[4] = System.nanoTime() - stage;
+        stage = System.nanoTime();
+        var activate = lifecycleApproval(f, DevelopmentEnrollmentApproval.Action.ACTIVATE,
+                register.approvalId(), leaf, developmentApprovalId());
+        persistLifecycle(activate, null);
+        nanos[5] = System.nanoTime() - stage;
+        assertEquals(Boolean.TRUE, transaction().execute(ignored ->
+                registration.alreadyActivatedDevelopment(f.device(), leaf.fingerprint())));
+        UUID credential = (UUID) manager.createNativeQuery(
+                "SELECT id FROM device_credentials WHERE device_id=:id")
+                .setParameter("id", f.device()).getSingleResult();
+        stage = System.nanoTime();
+        var close = closeApproval(f, credential, leaf.fingerprint());
+        persistClose(close);
+        nanos[6] = System.nanoTime() - stage;
+        nanos[7] = System.nanoTime() - begin;
+        return new RegistrationBurstResult(scope[0], scope[1], token, f.device(), credential,
+                leaf.fingerprint(), issue.approvalId(), pair.approvalId(), review.approvalId(),
+                register.approvalId(), activate.approvalId(), close.approvalId(), nanos);
+    }
+
+    private void assertRegistrationBurstMember(RegistrationBurstResult r) {
+        assertEquals(1L, developmentGroupTokenCount(r.group()));
+        assertEquals(1L, pairDeviceCount(r.group()));
+        assertEquals(3L, lifecycleCount(r.device()));
+        assertEquals(1L, ((Number) manager.createNativeQuery(
+                "SELECT count(*) FROM device_credentials WHERE device_id=:id")
+                .setParameter("id", r.device()).getSingleResult()).longValue());
+        assertEquals(Boolean.TRUE, manager.createNativeQuery("""
+                SELECT EXISTS (
+                  SELECT 1 FROM development_enrollment_issue_receipts i
+                  JOIN enrollment_tokens t ON t.id=i.token_id
+                  JOIN development_enrollment_pair_receipts p ON p.issue_approval_id=i.approval_id
+                    AND p.token_id=t.id
+                  JOIN devices d ON d.id=p.device_id AND d.group_id=i.group_id
+                  JOIN device_enrollment_csrs s ON s.device_id=d.id
+                  JOIN development_enrollment_lifecycle_receipts v ON v.parent_approval_id=p.approval_id
+                    AND v.device_id=d.id
+                  JOIN development_enrollment_lifecycle_receipts g ON g.parent_approval_id=v.approval_id
+                    AND g.device_id=d.id
+                  JOIN development_enrollment_lifecycle_receipts a ON a.parent_approval_id=g.approval_id
+                    AND a.device_id=d.id
+                  JOIN device_credentials c ON c.id=g.credential_id AND c.id=a.credential_id
+                    AND c.device_id=d.id
+                  JOIN development_enrollment_close_receipts l ON l.issue_approval_id=i.approval_id
+                    AND l.token_id=t.id AND l.pair_approval_id=p.approval_id
+                    AND l.device_id=d.id AND l.credential_id=c.id
+                  WHERE i.approval_id=:issue AND p.approval_id=:pair AND v.approval_id=:review
+                    AND g.approval_id=:register AND a.approval_id=:activate AND l.approval_id=:close
+                    AND i.admin_id=:actor AND i.group_id=:group AND t.id=:token
+                    AND t.created_by=i.admin_id AND t.group_id=i.group_id AND t.consumed_at=p.consumed_at
+                    AND d.id=:device AND c.id=:credential AND c.client_cert_sha256_fingerprint=:fingerprint
+                    AND p.csr_sha256=s.csr_sha256_digest AND p.spki_sha256=s.csr_spki_digest
+                    AND s.reviewed_by=i.admin_id AND s.reviewed_at=v.consumed_at
+                    AND v.action='review' AND g.action='register' AND a.action='activate'
+                    AND d.enrolled_at=a.consumed_at AND c.credential_epoch_id IS NOT NULL
+                    AND g.fingerprint=c.client_cert_sha256_fingerprint AND a.fingerprint=g.fingerprint
+                    AND l.fingerprint=g.fingerprint AND d.enrollment_state='revoked' AND c.status='revoked'
+                    AND d.revoked_at=l.consumed_at AND c.revoked_at=l.consumed_at
+                )
+                """).setParameter("issue", r.issue()).setParameter("pair", r.pair())
+                .setParameter("review", r.review()).setParameter("register", r.register())
+                .setParameter("activate", r.activate()).setParameter("close", r.close())
+                .setParameter("actor", r.actor()).setParameter("group", r.group())
+                .setParameter("token", r.token()).setParameter("device", r.device())
+                .setParameter("credential", r.credential()).setParameter("fingerprint", r.fingerprint())
+                .getSingleResult());
+        assertEquals(6L, ((Number) manager.createNativeQuery("""
+                SELECT count(*) FROM development_enrollment_approval_claims
+                WHERE (approval_id=:issue AND action='issue') OR (approval_id=:pair AND action='pair')
+                   OR (approval_id=:review AND action='review') OR (approval_id=:register AND action='register')
+                   OR (approval_id=:activate AND action='activate') OR (approval_id=:close AND action='close')
+                """).setParameter("issue", r.issue()).setParameter("pair", r.pair())
+                .setParameter("review", r.review()).setParameter("register", r.register())
+                .setParameter("activate", r.activate()).setParameter("close", r.close())
+                .getSingleResult()).longValue());
+        assertEquals(6L, ((Number) manager.createNativeQuery("""
+                SELECT count(*) FROM admin_access_log WHERE device_group_id=:group
+                """).setParameter("group", r.group()).getSingleResult()).longValue());
+        assertEquals(6L, ((Number) manager.createNativeQuery("""
+                SELECT count(DISTINCT action) FROM admin_access_log
+                WHERE device_group_id=:group AND principal_id=:actor AND outcome='allowed'
+                  AND ((resource_id=:token AND action='development_enrollment_token.issue')
+                    OR (resource_id=:device AND action IN ('development_enrollment_token.pair',
+                       'development_enrollment_device.review','development_enrollment_device.register',
+                       'development_enrollment_device.activate'))
+                    OR (resource_id=:token AND action='development_enrollment_scope.close'))
+                """).setParameter("group", r.group()).setParameter("actor", r.actor())
+                .setParameter("token", r.token()).setParameter("device", r.device())
+                .getSingleResult()).longValue());
+    }
+
     @Test
     void approvedDevelopmentConcurrentReviewOnlyOneCommitsAndCloseIsTerminal() throws Exception {
         var f=lifecycleFixture();
