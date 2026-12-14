@@ -11,6 +11,7 @@ import java.sql.SQLException;
 import java.util.HexFormat;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.security.access.AccessDeniedException;
@@ -320,6 +321,33 @@ public class AdminManagementService {
         return new Page<>(List.copyOf(result.subList(0, Math.min(result.size(), limit))), next);
     }
 
+    void lockUsers(Map<UUID,Long> expected) {
+        List<?> rows = manager.createNativeQuery("""
+                SELECT id,session_version,disabled_at IS NULL FROM users
+                WHERE id IN (:ids) ORDER BY id FOR UPDATE
+                """).setParameter("ids", List.copyOf(expected.keySet())).getResultList();
+        if (rows.size() != expected.size()) throw denied();
+        for (Object row : rows) {
+            Object[] values = (Object[]) row;
+            if (!Boolean.TRUE.equals(values[2])
+                    || !Long.valueOf(((Number) values[1]).longValue()).equals(expected.get(values[0]))) {
+                throw denied();
+            }
+        }
+    }
+
+    void lockOrdinaryGroups(List<UUID> groups) {
+        var rows = manager.createNativeQuery("""
+                SELECT id,name FROM device_groups WHERE id IN (:ids) ORDER BY id FOR UPDATE
+                """).setParameter("ids", groups).getResultList();
+        if (rows.size() != groups.size()) throw denied();
+        for (Object row : rows) {
+            Object[] values = (Object[]) row;
+            if ("local-test-devices".equals(values[1])) throw denied();
+            requireOrdinaryGroup((UUID) values[0]);
+        }
+    }
+
     void lockGroup(UUID group, boolean write) {
         String sql = write ? "SELECT id FROM device_groups WHERE id=:group FOR UPDATE"
                 : "SELECT id FROM device_groups WHERE id=:group FOR KEY SHARE";
@@ -341,10 +369,14 @@ public class AdminManagementService {
     }
 
     void appendAudit(AdminPrincipal actor, UUID group, UUID resource, String action) {
+        appendAudit(actor.userId(), group, resource, action);
+    }
+
+    void appendAudit(UUID actor, UUID group, UUID resource, String action) {
         int count = manager.createNativeQuery("""
                 INSERT INTO admin_access_log(principal_id,resource_id,device_group_id,action,outcome)
                 VALUES (:actor,:resource,:group,:action,'allowed')
-                """).setParameter("actor", actor.userId()).setParameter("resource", resource)
+                """).setParameter("actor", actor).setParameter("resource", resource)
                 .setParameter("group", group).setParameter("action", action).executeUpdate();
         if (count != 1) throw denied();
     }

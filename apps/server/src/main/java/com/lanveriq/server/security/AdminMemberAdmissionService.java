@@ -48,7 +48,7 @@ public class AdminMemberAdmissionService {
         var actor = AdminManagementService.principal();
         var binding = new Binding(UUID.randomUUID(), group, actor.userId(), target, role);
         scope.require(actor.userId(), group, AdminAction.MANAGE_GROUP);
-        lockUsers(Map.of(actor.userId(), actor.sessionVersion()));
+        management.lockUsers(Map.of(actor.userId(), actor.sessionVersion()));
         ordinaryGroup(group);
         management.requireLockedOwner(actor.userId(), actor.sessionVersion(), group);
         requireNotMember(binding);
@@ -71,9 +71,9 @@ public class AdminMemberAdmissionService {
         if (expected == null || actor.userId().equals(expected.requester())
                 || actor.userId().equals(expected.target())) throw AdminManagementService.denied();
         scope.require(actor.userId(), expected.group(), AdminAction.MANAGE_GROUP);
-        var invitation = lockInvitation(expected);
+        var invitation = lockInvitation(expected, actor.userId());
         if (!"pending".equals(invitation.state())) throw AdminManagementService.denied();
-        lockUsers(Map.of(actor.userId(), actor.sessionVersion(), expected.requester(), invitation.requesterEpoch()));
+        management.lockUsers(Map.of(actor.userId(), actor.sessionVersion(), expected.requester(), invitation.requesterEpoch()));
         ordinaryGroup(expected.group());
         management.requireLockedOwner(expected.requester(), invitation.requesterEpoch(), expected.group());
         management.requireLockedOwner(actor.userId(), actor.sessionVersion(), expected.group());
@@ -92,10 +92,10 @@ public class AdminMemberAdmissionService {
         if (expected == null || !actor.userId().equals(expected.target())
                 || expectedApprover == null || expectedApprover.equals(expected.requester())
                 || expectedApprover.equals(expected.target())) throw AdminManagementService.denied();
-        var invitation = lockInvitation(expected);
+        var invitation = lockInvitation(expected, actor.userId());
         if (!"approved".equals(invitation.state()) || !expectedApprover.equals(invitation.approver())
                 || invitation.approverEpoch() == null) throw AdminManagementService.denied();
-        lockUsers(Map.of(actor.userId(), actor.sessionVersion(), expected.requester(), invitation.requesterEpoch(),
+        management.lockUsers(Map.of(actor.userId(), actor.sessionVersion(), expected.requester(), invitation.requesterEpoch(),
                 expectedApprover, invitation.approverEpoch()));
         ordinaryGroup(expected.group());
         management.requireLockedOwner(expected.requester(), invitation.requesterEpoch(), expected.group());
@@ -122,10 +122,10 @@ public class AdminMemberAdmissionService {
     public void revoke(Binding expected) {
         var actor = AdminManagementService.principal();
         if (expected == null) throw AdminManagementService.denied();
-        var invitation = lockInvitation(expected);
+        var invitation = lockInvitation(expected, actor.userId());
         if (!actor.userId().equals(expected.requester()) && !actor.userId().equals(expected.target())
                 && !actor.userId().equals(invitation.approver())) throw AdminManagementService.denied();
-        lockUsers(Map.of(actor.userId(), actor.sessionVersion()));
+        management.lockUsers(Map.of(actor.userId(), actor.sessionVersion()));
         ordinaryGroup(expected.group());
         requireOne(manager.createNativeQuery("""
                 UPDATE admin_member_admission SET state='revoked'
@@ -136,12 +136,20 @@ public class AdminMemberAdmissionService {
 
     // Existing operations never lock this ledger. Its one row serializes
     // approval/accept/revoke; then acquire users in stable order, then group.
-    private Invitation lockInvitation(Binding expected) {
+    private Invitation lockInvitation(Binding expected, UUID actor) {
         List<?> rows = manager.createNativeQuery("""
                 SELECT device_group_id,requested_by,target_id,role_code,requester_epoch,
                        approved_by,approver_epoch,state
-                FROM admin_member_admission WHERE id=:id FOR UPDATE
-                """).setParameter("id", expected.id()).getResultList();
+                FROM admin_member_admission WHERE id=:id AND device_group_id=:group
+                    AND requested_by=:requester AND target_id=:target AND role_code=:role
+                    AND (:actor IN (requested_by,target_id,approved_by) OR
+                         (state='pending' AND EXISTS (
+                             SELECT 1 FROM user_role_scopes s JOIN roles r ON r.id=s.role_id
+                             WHERE s.user_id=:actor AND s.device_group_id=:group AND r.code='owner_security_admin')))
+                FOR UPDATE
+                """).setParameter("id", expected.id()).setParameter("group", expected.group())
+                .setParameter("requester", expected.requester()).setParameter("target", expected.target())
+                .setParameter("role", expected.role()).setParameter("actor", actor).getResultList();
         if (rows.size() != 1) throw AdminManagementService.denied();
         Object[] row = (Object[]) rows.getFirst();
         var actual = new Binding(expected.id(), (UUID) row[0], (UUID) row[1], (UUID) row[2], (String) row[3]);
@@ -150,27 +158,8 @@ public class AdminMemberAdmissionService {
                 row[6] == null ? null : ((Number) row[6]).longValue(), (String) row[7]);
     }
 
-    private void lockUsers(Map<UUID,Long> expected) {
-        List<?> rows = manager.createNativeQuery("""
-                SELECT id,session_version,disabled_at IS NULL FROM users
-                WHERE id IN (:ids) ORDER BY id FOR UPDATE
-                """).setParameter("ids", List.copyOf(expected.keySet())).getResultList();
-        if (rows.size() != expected.size()) throw AdminManagementService.denied();
-        for (Object row : rows) {
-            Object[] values = (Object[]) row;
-            if (!Boolean.TRUE.equals(values[2])
-                    || !Long.valueOf(((Number) values[1]).longValue()).equals(expected.get(values[0]))) {
-                throw AdminManagementService.denied();
-            }
-        }
-    }
-
     private void ordinaryGroup(UUID group) {
-        management.lockGroup(group, true);
-        management.requireOrdinaryGroup(group);
-        if (!Boolean.TRUE.equals(manager.createNativeQuery("""
-                SELECT EXISTS (SELECT 1 FROM device_groups WHERE id=:group AND name<>'local-test-devices')
-                """).setParameter("group", group).getSingleResult())) throw AdminManagementService.denied();
+        management.lockOrdinaryGroups(List.of(group));
     }
 
     private void requireNotMember(Binding expected) {

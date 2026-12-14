@@ -213,4 +213,58 @@ class PostgreSqlMemberAdmissionIT {
         assertEquals(1L,roles(f));
         assertEquals(3L,audits(request));
     }
+
+    @Test void concurrentWithdrawalAndAcceptanceSerializeOneTerminalDecision() throws Exception {
+        var f=fixture();
+        var request=approved(f);
+        var ready=new CountDownLatch(2);
+        var start=new CountDownLatch(1);
+        try (var pool=Executors.newFixedThreadPool(2)) {
+            java.util.concurrent.Callable<Boolean> accept=()->{
+                as(f.target());
+                try {
+                    ready.countDown();
+                    assertTrue(start.await(5,TimeUnit.SECONDS));
+                    admission.accept(request,f.approver());
+                    return true;
+                } catch (AccessDeniedException denied) { return false; }
+                finally { SecurityContextHolder.clearContext(); }
+            };
+            java.util.concurrent.Callable<Boolean> withdraw=()->{
+                as(f.requester());
+                try {
+                    ready.countDown();
+                    assertTrue(start.await(5,TimeUnit.SECONDS));
+                    admission.revoke(request);
+                    return true;
+                } catch (AccessDeniedException denied) { return false; }
+                finally { SecurityContextHolder.clearContext(); }
+            };
+            var a=pool.submit(accept);
+            var r=pool.submit(withdraw);
+            assertTrue(ready.await(5,TimeUnit.SECONDS));
+            start.countDown();
+            boolean accepted=a.get(10,TimeUnit.SECONDS);
+            boolean revoked=r.get(10,TimeUnit.SECONDS);
+            assertTrue(accepted ^ revoked);
+            assertEquals(accepted?"consumed":"revoked",state(request));
+            assertEquals(accepted?1L:0L,roles(f));
+        }
+        assertEquals(3L,audits(request));
+    }
+
+    @Test void unrelatedActorAndMisboundInvitationCannotAlterHistory() {
+        var f=fixture();
+        var request=approved(f);
+        as(user());
+        assertThrows(AccessDeniedException.class,()->admission.revoke(request));
+        as(f.target());
+        var wrong=new AdminMemberAdmissionService.Binding(request.id(),f.group(),f.requester(),f.target(),"security_auditor");
+        assertThrows(AccessDeniedException.class,()->admission.accept(wrong,f.approver()));
+        assertThrows(org.springframework.dao.DataAccessException.class,()->db.update(
+                "UPDATE admin_member_admission SET role_code='security_auditor' WHERE id=?",request.id()));
+        assertEquals("approved",state(request));
+        assertEquals(0L,roles(f));
+        assertEquals(2L,audits(request));
+    }
 }

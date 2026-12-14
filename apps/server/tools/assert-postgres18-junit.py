@@ -13,7 +13,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 
-# Bind evidence to eleven PG18 and one Redis Testcontainers classes and Gradle XML paths.
+# Bind evidence to thirteen PG18 and one Redis Testcontainers classes and Gradle XML paths.
 # A duplicate simple class name in another package is not database evidence.
 PACKAGES = {
     "RedisSharedAclIT": "com.lanveriq.server",
@@ -26,6 +26,7 @@ PACKAGES = {
     "PostgreSqlDeviceDirectoryIT": "com.lanveriq.server.devices",
     "PostgreSqlAdminAuditAtomicityIT": "com.lanveriq.server.security",
     "PostgreSqlMemberAdmissionIT": "com.lanveriq.server.security",
+    "PostgreSqlDeviceTransferIT": "com.lanveriq.server.security",
     "PostgreSqlConsoleSecurityWiringIT": "com.lanveriq.server.security",
     "PostgreSqlRoleSeparationIT": "com.lanveriq.server.security",
     "PostgreSqlFidoMdsAcquisitionReceiptIT": "com.lanveriq.server.security",
@@ -43,7 +44,8 @@ MIN_COUNTS = {
     "PostgreSqlDeviceRevocationIT": 7,
     "PostgreSqlDeviceDirectoryIT": 5,
     "PostgreSqlAdminAuditAtomicityIT": 17,
-    "PostgreSqlMemberAdmissionIT": 5,
+    "PostgreSqlMemberAdmissionIT": 7,
+    "PostgreSqlDeviceTransferIT": 3,
     "PostgreSqlConsoleSecurityWiringIT": 65,
     "PostgreSqlRoleSeparationIT": 6,
     "PostgreSqlFidoMdsAcquisitionReceiptIT": 8,
@@ -52,7 +54,14 @@ MIN_COUNTS = {
 # Independent mandatory negative/transaction evidence. A future suite may
 # contain additional tests, but none of these gates may disappear silently.
 REQUIRED_CASES = {
+    "PostgreSqlDeviceTransferIT": {
+        "dualOwnersRetireOnlySourceIdentityAndFenceRealtimeScope",
+        "wrongOwnerExactBindingEpochAndWithdrawalReject",
+        "targetAuditFailureRollsBackSourceCredentialsAndConsumption",
+    },
     "PostgreSqlMemberAdmissionIT": {
+        "concurrentWithdrawalAndAcceptanceSerializeOneTerminalDecision",
+        "unrelatedActorAndMisboundInvitationCannotAlterHistory",
         "threePartiesCommitExactRoleOnceWithoutRevivingGrant",
         "wrongActorBindingWithdrawalAndRotatedOwnerFailClosed",
         "expiredAndActiveGrantRequestsCannotCommitMembership",
