@@ -15,6 +15,12 @@ on:
       - 'tools/gpui_link_map.py'
       - 'tools/test_gpui_link_map.py'
   workflow_dispatch:
+    inputs:
+      eq03_thin:
+        description: 'Explicitly repeat the nonrelease EQ03 ThinLTO comparison'
+        type: boolean
+        required: false
+        default: false
 permissions:
   contents: read
 jobs:
@@ -303,6 +309,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: Compare isolated ThinLTO Release build (EQ03 nonrelease experiment)
+        if: github.event_name == 'workflow_dispatch' && inputs.eq03_thin == true
         run: |
           test "$(id -u)" -ne 0
           test ! -e target/eq03-thin
@@ -314,7 +321,7 @@ jobs:
           timeout --kill-after=5s 240s xvfb-run -a -s "-screen 0 1280x800x24 -nolisten tcp" \
             dbus-run-session -- /usr/bin/python3 tools/performance_baseline.py --eq03-thin | tee candidate-eq03-thin.txt
       - name: Archive bounded EQ03 experiment (no binaries)
-        if: always()
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.eq03_thin == true
         uses: actions/upload-artifact@v4
         with:
           name: gpui-eq03-thin-experiment

@@ -40,7 +40,7 @@
 
 **PF-08 DONE（2026-12-12，限定开发）：** 647531cb最终9/9、#48955585783 3/3；1f2a7128最终3/3、[Batch A #48957100266](https://github.com/kunlong-luo/lanveriq/actions/runs/48957100266) 三jobs SUCCESS，固定指标mTLS/HTTPS/健康DOM/撤权重读、事件负测、库存/Flyway跨runner恢复及清理PASS。[13项FR](product/functional-closure.md)与[ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)已复评；真实采集/活动资源、独立L3及可选关联保留。默认target34不变，不开启Loop B/C，无本机迁移/采集授权。
 
-**EQ-01/02 限定 DONE；EQ-03 IN PROGRESS；EQ-04～06 TODO。** EQ02方案A：00852f05 8/8、Batch A 3/3；心跳未达标、独立注册未验、首轮队列根因未知。EQ03 V5原CI重跑4/4、Batch A 3/3、文档修复4/4；RSS221.75MB未达100MB，合成交互963.629ms，冷缓存未验。ThinLTO对照待CI。唯一 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。EQ04另批，无本机操作。
+**EQ-01/02 限定 DONE；EQ-03 BLOCKED；EQ-04～06 TODO。** EQ02心跳未达标、独立注册未验、首轮队列根因未知。EQ03 68742066 原生4/4、Batch A 3/3；ThinLTO无稳定收益不采用，RSS约228MB未达100MB，合成启动1527.769ms，冷缓存/物理GPU未验；实验改手动待CI，限定结项待批准。唯一 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。EQ04另批，无本机操作。
 
 **工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 80.5/100（性能 6/10），EQ01复评80→80.5（并发/调度+0.5）；V1 71/100、V2.0 70/100 固定留档。PF 8/8（PF-01～08 限定 DONE）；性能6/10已达，目标85/100未达。Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
 

@@ -13,7 +13,7 @@
 | 产品功能完整度 | 20 | **16.5** | 注册 4/5：PG18六动作与合成联合PASS，独立全链未验；心跳/资产 5/5：PF-02 心跳及 PF-03 f0f959be 完整限定资产联合PASS；恢复/监控 4.5/5：PF-04同源恢复/缺口，PF-05真实WSS/多页/撤权；自动恢复与独立实机未验；管理/诊断/统一流程 3/5：PF06限定DONE；L2/契约/退组，三项授权缺口保留。 |
 | 安全与权限体系 | 15 | **12** | 认证/传输 4/5：合成双 mTLS、会话/Origin/CSRF/RBAC；事务授权 5/5：六动作绑定、RLS/ACL、审批/撤回/过期/原子审计；身份/密钥/运行隔离 3/5：custody/拒绝证据，真实独立 OS/transport/审批发布未验。 |
 | 自动化测试与 CI/CD | 10 | **9** | L1 3/3：单测/构建/类型；L2 4/4：真实 PG18、TLS、Rust、Chromium；证据与回归治理 2/3：强制 JUnit、联合PASS及失败保留，独立四端未验。 |
-| 性能与资源效率 | 10 | **6** | 算法/数据结构 1.5/1.5、并发/调度 1.5/1.5、查询/存储 1/2、CPU/RSS 0.5/2、API/吞吐 1/2、桌面/Web 渲染 0.5/1。PG18/SQLite/HTTP；有界心跳及空闲资源达标，ACK无确定延迟收益；Web三轮PASS；GPUI V5 RSS221.75MB未达标，冷缓存未验。详见[性能证据及计分](../testing/strategy.md#performance)。 |
+| 性能与资源效率 | 10 | **6** | 算法/数据结构 1.5/1.5、并发/调度 1.5/1.5、查询/存储 1/2、CPU/RSS 0.5/2、API/吞吐 1/2、桌面/Web 渲染 0.5/1。PG18/SQLite/HTTP；有界心跳及空闲资源达标，ACK无确定延迟收益；Web三轮PASS；GPUI最新RSS228.65MB未达标，冷缓存未验。详见[性能证据及计分](../testing/strategy.md#performance)。 |
 | 用户体验与操作流程 | 10 | **7** | Web 3/4：统一设计、Chromium、两步签发及 f389fe89 键盘焦点PASS；桌面 3/4：GPUI 唯一入口、KDE/X11 12/12 所有人报告；跨端操作 1/2：合成三动作、普通导入/取消/恢复PASS；独立全链未验。 |
 | 文档与工程治理 | 5 | **5** | 权威/目录 2/2、证据/交接 2/2：单账本、路径 CI 与固定 SHA；评分可复核性 1/1：同口径复评、固定 SHA/CI 与差值。 |
 | **合计** | **100** | **80.5** | 13+12+16.5+12+9+6+7+5=80.5；不是发布阈值。 |
@@ -34,4 +34,4 @@ G-01～10 全部 OPEN，G-05 FROZEN；PF-01～08 限定 DONE。真实 MFA/CA、�
 
 **EQ02 限定DONE（方案A）：** 00852f05 8/8、Batch A 3/3；心跳未达标、独立注册未验、首轮队列根因未知。80.5→80.5、性能6→6。[固定完整复评](https://github.com/kunlong-luo/lanveriq/blob/6c84ddf68283070fa704ad0df2eff17a3ca90d49/docs/planning/project-scorecard.md)。
 
-**EQ03 IN PROGRESS：** V5九次PASS，RSS221.75MB未达100MB，合成响应963.629ms，冷缓存未验；ThinLTO待验。80.5/100、性能6/10不变，85未达。详见[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。
+**EQ03 BLOCKED：** 原生4/4，ThinLTO不采用；RSS228.65MB未达100MB，合成1527.769ms，冷缓存未验。80.5→80.5、性能6→6；85未达。限定结项待批准，详见[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。
