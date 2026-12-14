@@ -40,13 +40,13 @@
 
 **PF-08 DONE（2026-12-12，限定开发）：** 647531cb最终9/9、#48955585783 3/3；1f2a7128最终3/3、[Batch A #48957100266](https://github.com/kunlong-luo/lanveriq/actions/runs/48957100266) 三jobs SUCCESS，固定指标mTLS/HTTPS/健康DOM/撤权重读、事件负测、库存/Flyway跨runner恢复及清理PASS。[13项FR](product/functional-closure.md)与[ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)已复评；真实采集/活动资源、独立L3及可选关联保留。默认target34不变，不开启Loop B/C，无本机迁移/采集授权。
 
-**EQ-01～03 限定 DONE；EQ-04 已独立授权（IN PROGRESS，源码/合成验证，未交付）；EQ-05～06 TODO。** EQ02心跳未达标、独立注册未验、首轮队列根因未知。EQ03方案A：158521b3 5/5、原生4/4；ThinLTO不采用且普通CI跳过。RSS221.05MB未达100MB，合成947.822ms（前次1527.769ms），冷缓存/物理GPU未验。80.5/100、性能6/10。唯一 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。停止EQ03。EQ04仅新组/初始Owner、成员加入、跨组设备迁移三项授权矩阵、受限源码、原子审计及负测；不授真实权限，不批准宿主迁移，原三项缺口仍未实现。
+**EQ-01～03 限定 DONE；EQ-04 IN PROGRESS（A 待独立决策）；EQ-05～06 TODO。** EQ02心跳未达标、独立注册未验、队列首轮根因未知；EQ03 RSS221.05MB未达100MB，合成947.822ms，冷缓存/物理GPU未验。EQ04仅三项授权模型设计、受限源码/合成验证；[矩阵候选](security/authorization-matrix.md)待批准，三项缺口未实现。授权文档2/4，失败及修复见[ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。
 
 **工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 80.5/100（性能 6/10），EQ01复评80→80.5（并发/调度+0.5）；V1 71/100、V2.0 70/100 固定留档。PF 8/8（PF-01～08 限定 DONE）；性能6/10已达，目标85/100未达。Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
 
 **工程配置维护（2026-12-03）：** dev/test/prod（prod 拒绝启动）、显式 mTLS profile；40f2f4ee 8/8 CI SUCCESS，45853ec2 配置元数据检查经同源码 b00450ce 单元 #47030501060 SUCCESS。Gradle、Actuator、HikariCP、查询预算及历史失败见[工程标准](development/standards.md)；生产容量/依赖独立审信未验。
 
-**工程目录与配置治理：** 四应用 tools、单库/Redis/日志、Gradle/Next/Orval、私有 health 基础范围 PASS（15c0289b、bd44396）；真实部署/共享实例/日志独立审信 NOT RUN。[目录审计](governance/repository-layout-audit-2026-11-24.md) 与 [固定前版状态](https://github.com/kunlong-luo/lanveriq/blob/f6bf5a1fc3854fb44c260c0ad2399171ae6ee157/docs/CURRENT_STATUS.md) 保留完整证据。
+**工程目录与配置治理：** 四端工具、单库/Redis/日志、私有health基础PASS；真实部署及独立审信未验。[目录审计](governance/repository-layout-audit-2026-11-24.md) 与 [固定前版状态](https://github.com/kunlong-luo/lanveriq/blob/f6bf5a1fc3854fb44c260c0ad2399171ae6ee157/docs/CURRENT_STATUS.md) 保留完整证据。
 
 ## 证据、历史及维护
 

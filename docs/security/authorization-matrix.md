@@ -69,3 +69,26 @@ PF-06 group-local offboarding candidate: only current same-group owner may remov
 PF-06 offboarding verified on b9dd1583 (#48017360172/#48017360192): existing limited group role removal, exact audit and preserved account/epoch/other group. New group creation/Owner binding, new membership provisioning and device reassignment with historical data remain blocked pending explicit authorization design. No ordinary self-expansion, global user enumeration, revived grant or direct group_id transfer is implied by existing owner scope.
 
 PF-06 limited development DONE (2026-12-08, maintainer explicitly approved option B). Existing scoped management, offboarding and audit verified on b9dd1583; final functional 2023f0ef 8/8, Batch A 3/3. Existing operations remain default-off. New group/initial Owner binding, new membership and cross-group device transfer/history visibility remain unimplemented authorization gaps; no create/join/move routes. Limited exit is not authorization to implement or grant them. Actual grants, registration, PKI, migration and production remain separately controlled. See ACTIVE PLAN.
+
+
+## EQ-04 候选授权决策矩阵（未批准、未实现）
+
+2026-12-14，独立启动仅授权设计、受限源码及隔离合成验证。以下为检查点 A 的候选决策，不是权限、API、迁移或实际业务批准。当前默认拒绝三项新增动作；未批准前不实现。参见唯一 [ACTIVE PLAN](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。
+
+**现有源码约束（f5db35a6）：** AdminAction.MANAGE_GROUP 仅 owner_security_admin 且必须有现存组范围；AdminScopeService/JpaAdminScopeRepository 实时查询角色/组及独立 internal_operational grant。AdminManagementService.changeRole/removeMember/renameGroup 不允许新成员、Owner 或新组；现有用户→组锁和精确审计不能自行扩大授权。V2 role scopes 主键(user,role,group)，V4 独立数据授权；目录及 MonitoringSocketAuthorization 通过 devices.group_id 判断实时可见性，直接迁组可能把历史数据暴露给新组。JpaDeviceRevocationRepository 将旧 device ID 撤销设为终止状态并原子审计；JpaActiveDeviceCredentialGuard 锁设备/凭据。V35 pf01_authority 为受保护开发谱系，不能直接作为普通管理的信任或审批权限；仅复用已验证的精确绑定、单次消费、撤回、审计及事务模式。
+
+| 候选动作 | 请求者及作用域 | 独立批准和目标确认 | 原子结果与默认拒绝 |
+|---|---|---|---|
+| A1 新建设备组/初始Owner | 候选：由另行指定的组织级创建授权主体提出精确新组ID/规范化名称/目标现有账号；不从任何组Owner推导创建权 | 独立创建批准者与请求者及目标账号不同；目标账号主动确认接受Owner；批准绑定准确目标、操作、epoch、期限 | 插入组、唯一初始Owner角色绑定、消费批准及成功审计同事务；无额外data grant；任何失败全回滚；普通组角色、无已定义创建权、重复组、错误目标、禁用账号均拒绝 |
+| A2 成员加入 | 当前普通目标组Owner发起邀请；仅 it_operator 或 security_auditor，一个明确目标现有账号及一项角色 | 同组另一名当前Owner独立批准；目标以自己的有效会话确认同一请求；邀请能力只绑定目标，不提供全局账号枚举 | 用户/组锁下重新校验全部身份及epoch、成员不存在、批准有效且无冲突独立data grant；仅插入所批准角色，绝不更新/复活旧data grant；旧授权冲突拒绝；原账号/其他组不变；缺少第二Owner时拒绝，不自动降级 |
+| A3 跨组设备迁移 | 当前普通源组Owner提出精确设备/源组/目标组；当前目标组Owner独立确认接收；两人不同，不能以双组角色自批 | 候选采用保守的身份隔离：源设备终止撤销，源历史仍属源组；目标仅通过另行批准的注册流程建立新ID/新凭据；无真实CA签发或实际迁移授权 | 原子消费双向批准、撤销旧设备/凭据、登记迁移关系及双组最小审计；不直接更新旧group_id、不复制源历史、不在目标隐式恢复身份；保护保留的源SQLite和未确认队列；目标新身份独立注册成功前明确未完成接入；旧凭据及越权REST/WSS拒绝。受保护谱系、同组迁移、非active源、旧批准/凭据状态变化均拒绝 |
+
+### 共同事务与安全测试边界（候选）
+
+- 所有批准精确绑定不可混用的 action、request ID、请求者、批准者、目标账号/设备、源/目标组、角色/名称、所需会话epoch和当前状态、期限及版本；使用DB时间，锁下校验撤回/过期，唯一消费，不接受客户端角色或审批结论。批准被拒绝或撤回不能消费；重放不产生第二次业务写入。
+- 复用现有服务与数据库事务，逐项核对既有用户、组、设备、凭据、scope及审批锁序，特别是普通设备撤销设备→用户与管理用户→组的交互。未证明兼容前不确定新锁序、不实施迁移。有限事务/锁等待，失败不自动重试不确定写入。业务、消费、双组最小审计原子提交，审计缺失/抑制、唯一冲突、超时全部回滚；历史审计不改写。拒绝日志单独安全记录，不泄露跨组存在性。
+- Web复用管理中心、设计系统、Orval；服务器权威，默认OFF、无权控件不可操作、明确显示待确认/待批准/过期/撤回/已提交/接入未完成。CSRF/Origin、当前会话、精确目标确认及受限错误语义；不自动重放写请求。
+- A3 候选旧ID只保留源组既有合法读权限；旧实时设备流/凭据终止，WSS需提交后通知及发送前实时复查（必须实测提交竞态）；目标不能借迁移关系读源历史，不能继承独立类别授权。并发上报须证明设备/凭据锁与撤销串行，提交前已接受批次仍归源ID，提交后旧凭据拒绝，原精确ACK不得清除其他身份/epoch记录。ACK丢失保留源队列，不转换为目标身份或自动补发；目标新ID仅在另行授权注册成功后接入。源、目标审计投影不得泄漏对方未授权详情。未批准历史保留/新身份语义，不写迁移代码。
+- L1/L2 必测：三个合法路径及错actor/target/role/group、缺失/过期/撤回/重复批准、禁用/epoch变更、CSRF/Origin、未知目标非枚举、旧grant不复活、并发消费/撤回/角色撤销、审计写失败回滚、源目标隔离、迁移前后历史/旧订阅/凭据/在途ACK与队列完整性。可销毁PG18、HTTPS/Chromium、必要WSS/Agent定向回归；不重复已验PF/EQ、不触宿主或真实PKI。
+
+**待维护者独立决策：** A1 是否批准组织级精确创建权与独立批准主体的定义（不得自动成为全局Owner，具体主体的授权来源须明确）；A2 是否批准第二同组Owner+目标确认的三方模型（单Owner时默认阻塞）；A3 是否批准旧ID终止、历史源组保留、目标新身份独立注册的双组方案，而不是沿用旧凭据/ID或转移历史。若需保持原ID连续性，必须另行定义历史分段、凭据epoch与ACK切换原子性。三项尚未批准，A未完成，B/C NOT RUN；不得由文档候选推导实际权限。
