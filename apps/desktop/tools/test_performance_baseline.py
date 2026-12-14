@@ -45,6 +45,23 @@ class PerformanceBaseline(unittest.TestCase):
             with self.assertRaises(ValueError):
                 parse_mapping_memory(bad, elf)
 
+    def test_detailed_mapping_is_bounded_and_redacted(self):
+        elf = "/tmp/synthetic-candidate"
+        raw = ("1000-2000 r-xp 00000000 08:01 1 " + elf + "\n"
+               "Rss: 100 kB\nPss: 80 kB\nShared_Clean: 30 kB\nShared_Dirty: 0 kB\n"
+               "Private_Clean: 50 kB\nPrivate_Dirty: 20 kB\nAnonymous: 20 kB\n")
+        totals = parse_mapping_memory(raw, elf, detailed=True)
+        self.assertEqual(totals["candidate_elf"], {"rss_kib": 100, "pss_kib": 80,
+            "shared_clean_kib": 30, "shared_dirty_kib": 0, "private_clean_kib": 50,
+            "private_dirty_kib": 20, "anonymous_kib": 20})
+        self.assertNotIn(elf, str(totals))
+        for bad in (raw.replace("Anonymous: 20 kB\n", ""), raw + "Private_Dirty: 1 kB\n",
+                    raw.replace("Private_Dirty: 20", "Private_Dirty: 21"),
+                    raw.replace("Anonymous: 20", "Anonymous: 101"),
+                    raw.replace("Shared_Clean: 30 kB", "Shared_Clean: 30 MB")):
+            with self.assertRaises(ValueError):
+                parse_mapping_memory(bad, elf, detailed=True)
+
     def test_summary_three_samples(self):
         samples = [{"spawn_to_nonuniform_pixel_probe_ms": v, "rss_kib": v*2, "pss_kib": v,
                     "configuration_rss_kib": v*3, "configuration_pss_kib": v*2,

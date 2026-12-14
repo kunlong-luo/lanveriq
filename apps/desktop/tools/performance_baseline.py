@@ -64,10 +64,18 @@ def mapping_group(path, executable):
     return "anonymous_or_special"
 
 
-def parse_mapping_memory(raw, executable):
+MAPPING_DETAIL_FIELDS = {"Shared_Clean": "shared_clean_kib", "Shared_Dirty": "shared_dirty_kib",
+                         "Private_Clean": "private_clean_kib", "Private_Dirty": "private_dirty_kib",
+                         "Anonymous": "anonymous_kib"}
+
+
+def parse_mapping_memory(raw, executable, *, detailed=False):
     """Aggregate only fixed categories; never retain paths or virtual addresses."""
     check(len(raw) <= MAX_MAPPING_BYTES, "smaps mapping bound")
-    totals = {group: {"rss_kib": 0, "pss_kib": 0} for group in MAPPING_GROUPS}
+    names = {"Rss": "rss_kib", "Pss": "pss_kib"}
+    if detailed:
+        names.update(MAPPING_DETAIL_FIELDS)
+    totals = {group: dict.fromkeys(names.values(), 0) for group in MAPPING_GROUPS}
     group = None
     fields = {}
     count = 0
@@ -75,10 +83,13 @@ def parse_mapping_memory(raw, executable):
     def finish():
         if group is None:
             return
-        check(set(fields) == {"Rss", "Pss"} and fields["Pss"] <= fields["Rss"],
+        check(set(fields) == set(names) and fields["Pss"] <= fields["Rss"],
               "incomplete mapping memory")
-        totals[group]["rss_kib"] += fields["Rss"]
-        totals[group]["pss_kib"] += fields["Pss"]
+        if detailed:
+            check(sum(fields[k] for k in MAPPING_DETAIL_FIELDS if k != "Anonymous") <= fields["Rss"]
+                  and fields["Anonymous"] <= fields["Rss"], "inconsistent mapping detail")
+        for key, metric in names.items():
+            totals[group][metric] += fields[key]
 
     for line in raw.splitlines():
         header = re.fullmatch(r"[0-9a-f]+-[0-9a-f]+ [r-][w-][x-][ps] [0-9a-f]+ [0-9a-f]+:[0-9a-f]+ +[0-9]+(?: +(.*))?", line)
@@ -88,8 +99,8 @@ def parse_mapping_memory(raw, executable):
             fields = {}
             count += 1
             continue
-        match = re.fullmatch(r"(Rss|Pss):\s+(\d+)\s+kB", line)
-        if match:
+        match = re.fullmatch(r"(Rss|Pss|Shared_Clean|Shared_Dirty|Private_Clean|Private_Dirty|Anonymous):\s+(\d+)\s+kB", line)
+        if match and match.group(1) in names:
             key, value = match.groups()
             check(group is not None and key not in fields and 0 <= int(value) < 2**32,
                   "invalid mapping memory")
@@ -106,7 +117,7 @@ def observe_mapping_memory(process, binary):
     check(process.poll() is None and (proc / "exe").resolve(strict=True) == expected,
           "unexpected mapping child")
     with (proc / "smaps").open("r", encoding="utf-8", errors="replace") as stream:
-        totals = parse_mapping_memory(stream.read(MAX_MAPPING_BYTES + 1), str(expected))
+        totals = parse_mapping_memory(stream.read(MAX_MAPPING_BYTES + 1), str(expected), detailed=True)
     check(process.poll() is None and (proc / "exe").resolve(strict=True) == expected,
           "mapping child changed")
     return totals
@@ -164,8 +175,11 @@ def configuration_observation(process, binary, wid, env, geometry):
     elapsed = time.monotonic_ns() - started
     check(distance(before, after) > 0.1, "offline draft validation not observed")
     check(0 < elapsed <= 20_000_000_000, "invalid interaction observation")
+    after_mapping = observe_mapping_memory(process, binary)
     final = process_memory(process, binary)
     return {"configuration_memory_samples": samples,
+            "post_validation_memory": final,
+            "post_validation_mapping_memory": after_mapping,
             "configuration_mapping_memory": mapping_memory,
             "configuration_rss_kib": statistics.median(x["rss_kib"] for x in samples),
             "configuration_pss_kib": statistics.median(x["pss_kib"] for x in samples),
@@ -217,21 +231,23 @@ def main():
             print("PERF", profile, index + 1, json.dumps(sample, sort_keys=True), flush=True)
     for profile in PROFILES:
         rows[profile]["summary"] = summary(rows[profile]["samples"])
-        rows[profile]["mapping_medians_kib"] = {
-            group: {metric: statistics.median(s["configuration_mapping_memory"][group][metric]
-                                              for s in rows[profile]["samples"])
-                    for metric in ("rss_kib", "pss_kib")}
-            for group in MAPPING_GROUPS}
-        print("PERF mapping medians", profile, json.dumps(rows[profile]["mapping_medians_kib"], sort_keys=True))
+        for label, sample_key in (("mapping_medians_kib", "configuration_mapping_memory"),
+                                  ("post_validation_mapping_medians_kib", "post_validation_mapping_memory")):
+            rows[profile][label] = {
+                group: {metric: statistics.median(s[sample_key][group][metric]
+                                                  for s in rows[profile]["samples"])
+                        for metric in ("rss_kib", "pss_kib", *MAPPING_DETAIL_FIELDS.values())}
+                for group in MAPPING_GROUPS}
+            print("PERF", label, profile, json.dumps(rows[profile][label], sort_keys=True))
         print("PERF summary", profile, json.dumps(rows[profile]["summary"], sort_keys=True))
-    report = {"schema": "lanveriq.gpui.untrusted-x11-performance-v3",
+    report = {"schema": "lanveriq.gpui.untrusted-x11-performance-v4",
               "source_sha": os.environ["GITHUB_SHA"], "lock_sha256": digest(ROOT / "Cargo.lock"),
               "profile_settings": "Cargo dev debug=0 versus default Cargo release",
               "scope": "SAME_RUNNER_X11_SOFTWARE_RENDERED_SINGLE_PROCESS_WARM_CACHE_UNCONTROLLED",
               "startup_metric": "Popen to first positive nonuniform-window-pixel probe including polling overhead",
               "memory_metric": "legacy one-second RSS/PSS; three configuration-page samples one second apart; /proc/status RSS categories and VmHWM before exit, single process only",
               "interaction_metric": "offline draft Return injection to stable changed pixels, includes X11 capture, sleep and polling; not spawn-to-interactive, frame time or input latency alone",
-              "mapping_metric": "one bounded child smaps snapshot after three configuration samples; fixed pathname classes, numeric RSS/PSS only, not allocation or exact driver attribution",
+              "mapping_metric": "bounded child smaps before and after offline validation; fixed pathname classes, RSS/PSS, shared/private clean/dirty and anonymous (overlapping category), not allocator or driver attribution",
               "cold_cache_control": "NOT_RUN", "process_tree_memory": "NOT_RUN",
               "samples_per_profile": SAMPLES, "profiles": rows,
               "tauri_comparison": "NOT_RUN", "physical_cosmic": "NOT_RUN",
