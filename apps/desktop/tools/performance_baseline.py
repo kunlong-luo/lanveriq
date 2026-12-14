@@ -10,7 +10,7 @@ import time
 
 from package_audit import ROOT, NAME, check, digest
 from window_smoke import main as smoke, command, wait_for
-from ui_interaction_smoke import stable_pixels, distance
+from ui_interaction_smoke import stable_pixels, distance, read_pixels, REGIONS, VIEW_DELTA
 from runtime_evidence import system_library
 
 PROFILES = ("debug", "release")
@@ -146,7 +146,7 @@ def measure(process, binary, elapsed_ns):
             "rss_kib": memory["rss_kib"], "pss_kib": memory["pss_kib"]}
 
 
-def configuration_observation(process, binary, wid, env, geometry):
+def configuration_observation(process, binary, wid, env, geometry, reference=None):
     # Ordinary offline window only. Same keyboard order as existing native
     # probe smoke; stop at offline draft validation, never click a probe.
     command(["/usr/bin/xdotool", "windowsize", wid, "900", "620"], env)
@@ -165,6 +165,8 @@ def configuration_observation(process, binary, wid, env, geometry):
             time.sleep(1.0)
         samples.append(process_memory(process, binary))
     mapping_memory = observe_mapping_memory(process, binary)
+    if reference is not None:
+        reference.append(stable_pixels(wid, env, REGIONS["heading"]))
     # Focus validation (four remaining sidebar items, then first control).
     command(["/usr/bin/xdotool", "key", "--clearmodifiers", "--delay", "160",
              "Tab", "Tab", "Tab", "Tab", "Tab"], env)
@@ -189,6 +191,87 @@ def configuration_observation(process, binary, wid, env, geometry):
             "pre_exit_peak_rss_kib": final["peak_rss_kib"],
             "validate_to_stable_pixel_probe_ms": round(elapsed / 1_000_000, 3)}
 
+LIFECYCLE_CYCLES = 3
+
+
+def startup_observation(process, wid, env, geometry, started, first_pixels):
+    # A separate ordinary Release launch: no legacy one-second sampling wait.
+    width, height = geometry()
+    check(width >= 760 and height >= 110, "unexpected initial geometry")
+    command(["/usr/bin/xdotool", "windowactivate", "--sync", wid], env)
+    command(["/usr/bin/xdotool", "mousemove", "5", "5"], env)
+    crop = REGIONS["heading"]
+    before = read_pixels(wid, env, crop)
+    injected = time.monotonic_ns()
+    # Select the third sidebar button without activating Setup on the way.
+    command(["/usr/bin/xdotool", "key", "--clearmodifiers", "--delay", "40",
+             "Tab", "Tab", "Tab", "Return"], env)
+    previous = None
+
+    def changed_and_settled():
+        nonlocal previous
+        check(process.poll() is None, "startup child exited")
+        current = read_pixels(wid, env, crop)
+        settled = (previous is not None and distance(current, previous) <= 0.25
+                   and distance(current, before) > VIEW_DELTA)
+        previous = current
+        return settled
+
+    wait_for(changed_and_settled, seconds=8)
+    observed = time.monotonic_ns()
+    return {"spawn_to_first_pixel_ms": round((first_pixels - started) / 1_000_000, 3),
+            "spawn_to_input_injection_ms": round((injected - started) / 1_000_000, 3),
+            "spawn_to_changed_stable_heading_ms": round((observed - started) / 1_000_000, 3),
+            "input_to_changed_stable_heading_ms": round((observed - injected) / 1_000_000, 3)}
+
+
+def lifecycle_observation(process, binary, wid, env, geometry, reference):
+    # Confirm the initial input selected the independently observed configuration
+    # heading, then revisit About (IME entity) and Configuration three times.
+    command(["/usr/bin/xdotool", "windowsize", wid, "900", "620"], env)
+    wait_for(lambda: geometry() == (900, 620))
+    crop = REGIONS["heading"]
+    initial = stable_pixels(wid, env, crop)
+    check(distance(initial, reference) <= VIEW_DELTA, "startup target did not match configuration")
+    initial_memory = process_memory(process, binary)
+    initial_mapping = observe_mapping_memory(process, binary)
+    about_reference = None
+    cycles = []
+    for _ in range(LIFECYCLE_CYCLES):
+        command(["/usr/bin/xdotool", "key", "--clearmodifiers", "--delay", "80",
+                 *(["Tab"] * 4), "Return"], env)
+        about = stable_pixels(wid, env, crop)
+        check(distance(about, initial) > VIEW_DELTA, "About transition not observed")
+        if about_reference is None:
+            about_reference = about
+        else:
+            check(distance(about, about_reference) <= VIEW_DELTA, "About heading changed")
+        entered = process_memory(process, binary)
+        command(["/usr/bin/xdotool", "key", "--clearmodifiers", "--delay", "80",
+                 *(["shift+Tab"] * 4), "Return"], env)
+        returned = stable_pixels(wid, env, crop)
+        check(distance(returned, reference) <= VIEW_DELTA, "configuration return not observed")
+        cycles.append({"entered_about": entered, "returned_configuration": process_memory(process, binary)})
+    return {"configuration_initial": initial_memory, "configuration_initial_mapping": initial_mapping,
+            "cycles": cycles, "configuration_final_mapping": observe_mapping_memory(process, binary)}
+
+
+def startup_summary(samples):
+    check(len(samples) == SAMPLES, "missing startup samples")
+    keys = ("spawn_to_first_pixel_ms", "spawn_to_input_injection_ms",
+            "spawn_to_changed_stable_heading_ms", "input_to_changed_stable_heading_ms")
+    for sample in samples:
+        check(all(type(sample.get(k)) in (int, float) and 0 < sample[k] <= 120000 for k in keys),
+              "invalid startup sample")
+        first, injected, observed, duration = (sample[k] for k in keys)
+        check(first <= injected < observed and abs(observed - injected - duration) <= 0.002,
+              "inconsistent startup timing")
+        check(len(sample.get("cycles", [])) == LIFECYCLE_CYCLES, "missing lifecycle cycles")
+    return {key: {"median": statistics.median(s[key] for s in samples),
+                  "min": min(s[key] for s in samples), "max": max(s[key] for s in samples)}
+            for key in keys}
+
+
 def summary(samples):
     check(len(samples) == SAMPLES, "missing performance samples")
     keys = ("spawn_to_nonuniform_pixel_probe_ms", "rss_kib", "pss_kib",
@@ -205,6 +288,7 @@ def summary(samples):
 def main():
     check(os.getuid() != 0 and os.geteuid() != 0, "non-root CI only")
     rows = {}
+    release_reference = []
     for profile in PROFILES:
         binary = ROOT / "target" / profile / NAME
         check(binary.is_file() and not binary.is_symlink(), "missing exact binary")
@@ -222,7 +306,8 @@ def main():
             binary = ROOT / "target" / profile / NAME
             interaction = {}
             def observe(process, wid, env, geometry):
-                interaction.update(configuration_observation(process, binary, wid, env, geometry))
+                interaction.update(configuration_observation(process, binary, wid, env, geometry,
+                    release_reference if profile == "release" and not release_reference else None))
             sample = smoke(binary=binary, evidence=False, measure=measure, interaction=observe)
             check(bool(interaction), "missing configuration observation")
             sample.update(interaction)
@@ -240,7 +325,26 @@ def main():
                 for group in MAPPING_GROUPS}
             print("PERF", label, profile, json.dumps(rows[profile][label], sort_keys=True))
         print("PERF summary", profile, json.dumps(rows[profile]["summary"], sort_keys=True))
-    report = {"schema": "lanveriq.gpui.untrusted-x11-performance-v4",
+    check(len(release_reference) == 1, "missing independent Release heading reference")
+    binary = ROOT / "target" / "release" / NAME
+    startup_samples = []
+    for index in range(SAMPLES):
+        sample = {}
+        def observe_startup(*args):
+            sample.update(startup_observation(*args))
+        def observe_lifecycle(process, wid, env, geometry):
+            sample.update(lifecycle_observation(process, binary, wid, env, geometry, release_reference[0]))
+        smoke(binary=binary, evidence=False, startup=observe_startup, interaction=observe_lifecycle)
+        check(digest(binary) == rows["release"]["elf_sha256"], "startup ELF changed")
+        startup_samples.append(sample)
+        print("PERF startup_lifecycle release", index + 1, json.dumps(sample, sort_keys=True), flush=True)
+    startup_metrics = startup_summary(startup_samples)
+    print("PERF startup_lifecycle summary", json.dumps(startup_metrics, sort_keys=True), flush=True)
+    report = {"schema": "lanveriq.gpui.untrusted-x11-performance-v5",
+              "release_startup_lifecycle_samples": startup_samples,
+              "release_startup_lifecycle_summary": startup_metrics,
+              "startup_input_metric": "new Release process to first changed stable heading after keyboard selection, verified against independent configuration heading at 900x620; includes capture, polling and injection overhead; cold cache NOT RUN",
+              "lifecycle_metric": "three About/configuration keyboard round trips per new Release process; single-process RSS/PSS/HWM and initial/final mapping classes; not allocator or leak proof",
               "source_sha": os.environ["GITHUB_SHA"], "lock_sha256": digest(ROOT / "Cargo.lock"),
               "profile_settings": "Cargo dev debug=0 versus default Cargo release",
               "scope": "SAME_RUNNER_X11_SOFTWARE_RENDERED_SINGLE_PROCESS_WARM_CACHE_UNCONTROLLED",
@@ -254,7 +358,7 @@ def main():
               "install_authorized": False, "release_approved": False}
     with (ROOT / "candidate-performance.json").open("x", encoding="utf-8") as out:
         json.dump(report, out, indent=2, sort_keys=True)
-    print("PASS: six clean synthetic native window runs; not a Tauri comparison or physical performance proof")
+    print("PASS: six legacy and three startup/lifecycle synthetic window runs; not cold-cache or physical performance proof")
 
 if __name__ == "__main__":
     main()

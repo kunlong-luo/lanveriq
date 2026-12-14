@@ -45,9 +45,17 @@ def stop(process):
 
 def main(binary=BINARY, evidence=True, measure=None, interaction=None, probe_fixture=False,
          rehearsal_fixture=False, pairing_fixture=False, credential_fixture=None,
-         ordinary_recovery_fixture=False, heartbeat_profile=None, heartbeat_refused=False):
+         ordinary_recovery_fixture=False, heartbeat_profile=None, heartbeat_refused=False,
+         startup=None):
     assert os.getuid() != 0 and os.geteuid() != 0
     assert binary.is_file() and not binary.is_symlink()
+    if startup is not None:
+        assert os.environ.get("GITHUB_ACTIONS") == "true"
+        assert os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+        assert not evidence and measure is None and interaction is not None
+        assert binary == ROOT / "target/release/lanveriq-desktop-gpui-candidate"
+        assert not any((probe_fixture, rehearsal_fixture, pairing_fixture, credential_fixture,
+                        ordinary_recovery_fixture, heartbeat_profile, heartbeat_refused))
     with tempfile.TemporaryDirectory(prefix="lanveriq-window-smoke-") as temp:
         home = pathlib.Path(temp)
         runtime = home / "runtime"
@@ -156,6 +164,8 @@ def main(binary=BINARY, evidence=True, measure=None, interaction=None, probe_fix
                     fields = dict(line.split("=", 1) for line in data.splitlines() if "=" in line)
                     return int(fields["WIDTH"]), int(fields["HEIGHT"])
                 initial = geometry()
+                if startup is not None:
+                    startup(app, wid, env, geometry, started, first_pixels)
                 command(["/usr/bin/xdotool", "windowsize", wid, "760", "540"], env)
                 wait_for(lambda: geometry() == (760, 540) and geometry() != initial)
                 wait_for(colors)

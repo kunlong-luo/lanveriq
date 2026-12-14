@@ -1,6 +1,6 @@
 import unittest
 from performance_baseline import (parse_memory, parse_status, parse_mapping_memory, summary,
-                                  MAX_SMAPS, MAX_MAPPING_BYTES)
+                                  MAX_SMAPS, MAX_MAPPING_BYTES, startup_summary)
 
 class PerformanceBaseline(unittest.TestCase):
     def test_memory_units_and_keys(self):
@@ -61,6 +61,19 @@ class PerformanceBaseline(unittest.TestCase):
                     raw.replace("Shared_Clean: 30 kB", "Shared_Clean: 30 MB")):
             with self.assertRaises(ValueError):
                 parse_mapping_memory(bad, elf, detailed=True)
+
+    def test_startup_summary_requires_consistent_intervals_and_cycles(self):
+        sample = {"spawn_to_first_pixel_ms": 480, "spawn_to_input_injection_ms": 520,
+                  "spawn_to_changed_stable_heading_ms": 900,
+                  "input_to_changed_stable_heading_ms": 380, "cycles": [{}, {}, {}]}
+        self.assertEqual(startup_summary([sample] * 3)["spawn_to_changed_stable_heading_ms"],
+                         {"median": 900, "min": 900, "max": 900})
+        for change in ({"spawn_to_input_injection_ms": 470}, {"input_to_changed_stable_heading_ms": 379},
+                       {"spawn_to_changed_stable_heading_ms": float("nan")}, {"cycles": []}):
+            with self.assertRaises(ValueError):
+                startup_summary([{**sample, **change}, sample, sample])
+        with self.assertRaises(ValueError):
+            startup_summary([sample] * 2)
 
     def test_summary_three_samples(self):
         samples = [{"spawn_to_nonuniform_pixel_probe_ms": v, "rss_kib": v*2, "pss_kib": v,
