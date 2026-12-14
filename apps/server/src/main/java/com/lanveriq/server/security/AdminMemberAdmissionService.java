@@ -52,6 +52,16 @@ public class AdminMemberAdmissionService {
         ordinaryGroup(group);
         management.requireLockedOwner(actor.userId(), actor.sessionVersion(), group);
         requireNotMember(binding);
+        // The group lock serializes new requests. Reject an existing open
+        // invite without waiting for its row/unique-index lock: consumers
+        // lock invitation first and then users/group. Keep the constraint
+        // as a final invariant, not as the normal duplicate-request path.
+        if (Boolean.TRUE.equals(manager.createNativeQuery("""
+                SELECT EXISTS (SELECT 1 FROM admin_member_admission
+                    WHERE device_group_id=:group AND target_id=:target
+                      AND state IN ('pending','approved'))
+                """).setParameter("group", group).setParameter("target", target)
+                .getSingleResult())) throw AdminManagementService.denied();
         // No query against the target account. The exact target UUID is opaque.
         int inserted = manager.createNativeQuery("""
                 INSERT INTO admin_member_admission(id,device_group_id,requested_by,requester_epoch,target_id,role_code)

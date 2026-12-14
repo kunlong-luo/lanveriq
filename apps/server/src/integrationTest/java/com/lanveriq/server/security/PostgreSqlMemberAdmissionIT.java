@@ -9,6 +9,8 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,6 +38,7 @@ class PostgreSqlMemberAdmissionIT {
 
     @Autowired AdminMemberAdmissionService admission;
     @Autowired JdbcTemplate db;
+    @Autowired PlatformTransactionManager transactions;
 
     record Fixture(UUID group, UUID requester, UUID approver, UUID target) {}
 
@@ -266,5 +269,33 @@ class PostgreSqlMemberAdmissionIT {
         assertEquals("approved",state(request));
         assertEquals(0L,roles(f));
         assertEquals(2L,audits(request));
+    }
+
+    @Test void duplicateRequestDoesNotWaitForLockedInvitation() throws Exception {
+        var f=fixture();
+        var b=approved(f);
+        var locked=new CountDownLatch(1);
+        var release=new CountDownLatch(1);
+        try (var pool=Executors.newFixedThreadPool(2)) {
+            var holder=pool.submit(()->new TransactionTemplate(transactions).executeWithoutResult(tx->{
+                db.queryForObject("SELECT id FROM admin_member_admission WHERE id=? FOR UPDATE",UUID.class,b.id());
+                locked.countDown();
+                try { assertTrue(release.await(15,TimeUnit.SECONDS)); }
+                catch (InterruptedException error) { Thread.currentThread().interrupt(); throw new AssertionError(error); }
+            }));
+            try {
+                assertTrue(locked.await(5,TimeUnit.SECONDS));
+                var attempt=pool.submit(()->{
+                    as(f.requester());
+                    try { assertThrows(AccessDeniedException.class,()->admission.request(f.group(),f.target(),"it_operator")); }
+                    finally { SecurityContextHolder.clearContext(); }
+                });
+                attempt.get(3,TimeUnit.SECONDS);
+            } finally { release.countDown(); }
+            holder.get(10,TimeUnit.SECONDS);
+        }
+        assertEquals("approved",state(b));
+        assertEquals(0L,roles(f));
+        assertEquals(2L,audits(b));
     }
 }

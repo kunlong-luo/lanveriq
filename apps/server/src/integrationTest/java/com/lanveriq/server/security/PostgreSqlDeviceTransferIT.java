@@ -4,6 +4,12 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import com.lanveriq.server.devices.DeviceDirectoryService;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,7 +27,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.NONE,properties={
         "lanveriq.bootstrap.enabled=false","lanveriq.console.auth.enabled=false",
         "lanveriq.device-revocation.enabled=true","lanveriq.admin-management.device-transfer-enabled=true",
-        "spring.flyway.target=38"
+        "lanveriq.device-directory.enabled=true","spring.flyway.target=38"
 })
 class PostgreSqlDeviceTransferIT {
     @Container @ServiceConnection
@@ -29,9 +35,11 @@ class PostgreSqlDeviceTransferIT {
             .withDatabaseName("lanveriq_device_transfer_synthetic")
             .withUsername("lanveriq_test").withPassword("synthetic-test-only");
     @Autowired JdbcTemplate db;
+    @Autowired PlatformTransactionManager transactions;
     @Autowired AdminDeviceTransferService transfer;
     @Autowired MonitoringSocketAuthorization sockets;
     @Autowired AdminScopeService scope;
+    @Autowired DeviceDirectoryService directory;
 
     record Fixture(UUID source,UUID target,UUID device,UUID sourceOwner,UUID targetOwner,UUID epoch) {}
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
@@ -116,6 +124,12 @@ class PostgreSqlDeviceTransferIT {
         assertFalse(scope.allowed(f.targetOwner(),f.source(),AdminAction.VIEW_HEALTH));
         assertFalse(sockets.allowed(principal(f.sourceOwner()),Set.of(f.device())));
         assertFalse(sockets.allowed(principal(f.targetOwner()),Set.of(f.device())));
+        var historical=directory.find(f.device()).orElseThrow();
+        assertEquals(f.source(),historical.groupId());
+        assertEquals("revoked",historical.enrollmentState());
+        as(f.targetOwner());
+        assertTrue(directory.find(f.device()).isEmpty());
+        as(f.sourceOwner());
         assertThrows(AccessDeniedException.class,()->transfer.retireSource(b,f.targetOwner()));
         assertEquals(4L,audits(b));
     }
@@ -168,5 +182,33 @@ class PostgreSqlDeviceTransferIT {
         }
         transfer.retireSource(b,f.targetOwner());
         assertEquals("source_revoked",state(b));
+    }
+
+    @Test void duplicateTransferDoesNotWaitForLockedReceipt() throws Exception {
+        var f=fixture();
+        var b=approved(f);
+        var locked=new CountDownLatch(1);
+        var release=new CountDownLatch(1);
+        try (var pool=Executors.newFixedThreadPool(2)) {
+            var holder=pool.submit(()->new TransactionTemplate(transactions).executeWithoutResult(tx->{
+                db.queryForObject("SELECT id FROM admin_device_transfer WHERE id=? FOR UPDATE",UUID.class,b.id());
+                locked.countDown();
+                try { assertTrue(release.await(15,TimeUnit.SECONDS)); }
+                catch (InterruptedException error) { Thread.currentThread().interrupt(); throw new AssertionError(error); }
+            }));
+            try {
+                assertTrue(locked.await(5,TimeUnit.SECONDS));
+                var attempt=pool.submit(()->{
+                    as(f.sourceOwner());
+                    try { assertThrows(AccessDeniedException.class,()->transfer.request(f.source(),f.target(),f.device())); }
+                    finally { SecurityContextHolder.clearContext(); }
+                });
+                attempt.get(3,TimeUnit.SECONDS);
+            } finally { release.countDown(); }
+            holder.get(10,TimeUnit.SECONDS);
+        }
+        assertEquals("approved",state(b));
+        assertEquals("active",deviceState(f));
+        assertEquals(2L,audits(b));
     }
 }

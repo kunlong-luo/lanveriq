@@ -52,6 +52,15 @@ public class AdminDeviceTransferService {
         management.lockUsers(Map.of(actor.userId(),actor.sessionVersion()));
         management.lockOrdinaryGroups(List.of(source));
         management.requireLockedOwner(actor.userId(),actor.sessionVersion(),source);
+        // The device lock serializes requests. Do not wait on a competing
+        // receipt update while holding it; approval/consumption lock receipt
+        // before device. A visible live receipt fails closed even if it is
+        // about to be revoked. No uncertain-write retry.
+        if (Boolean.TRUE.equals(manager.createNativeQuery("""
+                SELECT EXISTS (SELECT 1 FROM admin_device_transfer
+                    WHERE source_device_id=:device AND state IN ('pending','approved','source_revoked'))
+                """).setParameter("device",device).getSingleResult()))
+            throw AdminManagementService.denied();
         UUID epoch=currentCredential(device);
         var binding=new Binding(UUID.randomUUID(),source,target,device,epoch,actor.userId());
         // No target group query or target membership disclosure at this stage.
