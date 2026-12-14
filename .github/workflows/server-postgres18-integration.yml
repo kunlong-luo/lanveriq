@@ -34,6 +34,8 @@ on:
       - 'apps/server/src/main/resources/db/migration/V37__admin_member_admission.sql'
       - 'apps/server/src/main/java/com/lanveriq/server/security/AdminMemberAdmissionService.java'
       - 'apps/server/src/main/java/com/lanveriq/server/security/AdminMemberAdmissionRestController.java'
+      - 'apps/server/src/main/java/com/lanveriq/server/security/ConsoleSessionRevocationRateFilter.java'
+      - 'apps/server/src/test/java/com/lanveriq/server/security/MonitoringSocketProtocolTest.java'
       - 'apps/server/src/main/java/com/lanveriq/server/security/AdminManagementHttpSecurityConfiguration.java'
       - 'apps/server/src/main/java/com/lanveriq/server/security/AdminManagementService.java'
       - 'apps/server/src/integrationTest/java/com/lanveriq/server/security/PostgreSqlMemberAdmissionIT.java'

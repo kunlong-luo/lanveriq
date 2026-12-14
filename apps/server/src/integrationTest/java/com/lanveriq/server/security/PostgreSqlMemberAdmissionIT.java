@@ -348,4 +348,45 @@ class PostgreSqlMemberAdmissionIT {
         assertEquals(1L,roles(f));
         assertEquals(3L,audits(binding));
     }
+
+    @Test void exactReceiptHandoffRequiresParticipantAndCurrentOwnerAndAuditsRead() throws Exception {
+        var f=fixture();
+        var binding=request(f);
+        var receipt=new AdminMemberAdmissionRestController.Receipt(binding.id());
+        UUID unrelated=user();
+        mvc.perform(command("inspect",receipt,unrelated).with(csrf().asHeader())).andExpect(status().isForbidden());
+        mvc.perform(command("inspect",new AdminMemberAdmissionRestController.Receipt(UUID.randomUUID()),f.target())
+                .with(csrf().asHeader())).andExpect(status().isForbidden());
+        var pending=mvc.perform(command("inspect",receipt,f.approver()).with(csrf().asHeader()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        var view=mapper.readValue(pending,AdminMemberAdmissionService.ReceiptView.class);
+        assertEquals(binding,view.binding());
+        assertEquals("pending",view.state());
+        assertEquals(null,view.approver());
+        as(f.approver());
+        admission.approve(binding);
+        var approved=mvc.perform(command("inspect",receipt,f.target()).with(csrf().asHeader()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        view=mapper.readValue(approved,AdminMemberAdmissionService.ReceiptView.class);
+        assertEquals(binding,view.binding());
+        assertEquals(f.approver(),view.approver());
+        assertEquals("approved",view.state());
+        assertEquals(4L,audits(binding));
+        assertEquals(0L,roles(f));
+        db.update("DELETE FROM user_role_scopes WHERE user_id=? AND device_group_id=?",f.requester(),f.group());
+        mvc.perform(command("inspect",receipt,f.requester()).with(csrf().asHeader())).andExpect(status().isForbidden());
+        assertEquals(4L,audits(binding));
+    }
+
+    @Test void admissionRateBudgetRejectsExcessRequestsWithoutBusinessWrites() throws Exception {
+        var f=fixture();
+        var absent=new AdminMemberAdmissionRestController.Receipt(UUID.randomUUID());
+        for (int i=0;i<12;i++)
+            mvc.perform(command("inspect",absent,f.target()).with(csrf().asHeader())).andExpect(status().isForbidden());
+        mvc.perform(command("inspect",absent,f.target()).with(csrf().asHeader()))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Retry-After","60"));
+        assertEquals(0L,db.queryForObject("SELECT count(*) FROM admin_member_admission WHERE device_group_id=?",Long.class,f.group()));
+        assertEquals(0L,roles(f));
+    }
 }

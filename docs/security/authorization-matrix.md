@@ -110,3 +110,7 @@ fa4f4b1e 的 PG18 #49419335243（job152115283465）实际证据门14类至少179
 ### EQ-04 B 第四候选：A2 HTTP命令与持久WSS撤权
 
 6dd2a6fa 实际 PG18 #49421405093 job152122492786 的15类至少183 PASS，含重复请求锁等待拒绝、Server ACK/旧凭据重放隔离和历史目录范围，不代表真实Agent SQLite或WSS验收。新增 AdminMemberAdmissionRestController：仅独立 member-admission-enabled 和 member-admission-http-enabled 同时开启且普通管理链/非prod才可访问四个精确POST；现有Origin/CSRF/会话过滤及独立PF01禁止；1KiB严格JSON、明确动作确认、绑定由事务复核、不暴露账号目录。HTTP候选仅隔离MockMvc测试开关，未启用实际路由、未扩充默认OpenAPI契约，邀请交付/发现UI、请求预算、拒绝审计、Orval/Web及真实HTTPS验收待完成。WSS已退休ID隔离改由V38账本存在性决定而非写入开关；非空范围增加有界schema探测，若写开关开启但表缺失则拒绝。默认34仍不引用不存在的表；关闭开关模拟、实际重启/发送竞态及性能待验，不支持在线迁移。A1和A3目标独立注册权链未解决，门禁不变。本轮CI待验。
+
+### EQ-04 B 第五候选：精确邀请交付与有界访问
+
+b8ed97e7 Server Unit #49422084568 job152124849136 实际失败（439 tests、1 failed、4 skipped），原WSS测试将schema探测及授权结果共用mock。分离两类查询结果及验证调用次数，新增写开关关闭时持久fence和开关开启缺表拒绝用例，不修改持久撤权源码，不把失败记通过。6dd2a6fa BatchA取消无job，保留未验。A2 新增 POST inspect 仅精确receipt UUID，不枚举；目标本人或符合当前同组Owner和邀请关系（待审批Owner或已记录请求/批准者）可读，当前epoch、组保护、成功读取审计同事务；仅返回binding、approver、state（过期投影），不返回epoch/账号目录，不作为授权票据。其他命令仍复核三方。采用独立邀请限流预算60/min全局、12/min账号，复用现有有界本机缓存，429/no-store，无自动重试，不作为权限缓存；多节点限流和拒绝审计未完成。新增PG18必测两项，待实际CI。仍无正式OpenAPI/Orval/Web，真实浏览器、目标账号ID与交付渠道、A3新注册链及Agent/WSS联合验收保留；无实际授权或门禁变化。

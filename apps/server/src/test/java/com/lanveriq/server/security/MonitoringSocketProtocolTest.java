@@ -69,13 +69,17 @@ class MonitoringSocketProtocolTest {
     @Test
     void wholeSetRequiresOneFreshScopedQueryAndNoPartialGrant() {
         var manager = mock(EntityManager.class);
+        var schema = mock(Query.class, RETURNS_SELF);
         var query = mock(Query.class, RETURNS_SELF);
-        when(manager.createNativeQuery(anyString())).thenReturn(query);
+        when(manager.createNativeQuery(startsWith("SELECT pg_catalog.to_regclass"))).thenReturn(schema);
+        when(manager.createNativeQuery(argThat(sql -> sql.contains("u.session_version=:version")))).thenReturn(query);
+        when(schema.getSingleResult()).thenReturn(false);
         when(query.getSingleResult()).thenReturn(true, false);
         var authorization = new MonitoringSocketAuthorization(manager);
         var admin = new AdminPrincipal(UUID.randomUUID(), "synthetic", "hash", true, 7);
         assertTrue(authorization.allowed(admin, Set.of(DEVICE)));
         assertFalse(authorization.allowed(admin, Set.of(DEVICE)));
+        verify(manager, times(2)).createNativeQuery(startsWith("SELECT pg_catalog.to_regclass"));
         verify(manager, times(2)).createNativeQuery(argThat(sql ->
                 sql.contains("u.session_version=:version") && sql.contains("s.device_group_id=d.group_id")
                         && sql.contains("= :requested")));
@@ -83,5 +87,25 @@ class MonitoringSocketProtocolTest {
         verify(query, times(2)).setParameter("roles", AdminAction.VIEW_HEALTH.allowedRoleCodes());
         verify(query, times(2)).setParameter("requested", 1L);
         verify(query, times(2)).getSingleResult();
+        verify(schema, times(2)).getSingleResult();
+    }
+
+    @Test
+    void durableFenceDoesNotDependOnWriteFlagAndMissingSchemaFailsClosed() {
+        var manager = mock(EntityManager.class);
+        var schema = mock(Query.class, RETURNS_SELF);
+        var query = mock(Query.class, RETURNS_SELF);
+        when(manager.createNativeQuery(startsWith("SELECT pg_catalog.to_regclass"))).thenReturn(schema);
+        when(manager.createNativeQuery(argThat(sql -> sql.contains("u.session_version=:version")))).thenReturn(query);
+        when(schema.getSingleResult()).thenReturn(true, false);
+        when(query.getSingleResult()).thenReturn(false);
+        var authorization = new MonitoringSocketAuthorization(manager);
+        var admin = new AdminPrincipal(UUID.randomUUID(), "synthetic", "hash", true, 7);
+        assertFalse(authorization.allowed(admin, Set.of(DEVICE)));
+        verify(manager).createNativeQuery(argThat(sql -> sql.contains("public.admin_device_transfer")
+                && sql.contains("t.state='source_revoked'") && sql.contains("s.device_group_id=d.group_id")));
+        org.springframework.test.util.ReflectionTestUtils.setField(authorization,"transferEnabled",true);
+        assertFalse(authorization.allowed(admin, Set.of(DEVICE)));
+        verify(query, times(1)).getSingleResult();
     }
 }

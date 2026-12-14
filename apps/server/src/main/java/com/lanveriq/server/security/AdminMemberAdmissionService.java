@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * EQ-04 A2: exact, one-use ordinary-group admission. Default OFF, no HTTP entry.
+ * EQ-04 A2: exact, one-use ordinary-group admission. Default OFF, independently gated HTTP entry.
  * Requests never look up arbitrary accounts; only the subject can accept.
  * Existing AdminManagementService remains the authority for Owner scope/audit.
  */
@@ -42,6 +42,41 @@ public class AdminMemberAdmissionService {
     }
     private record Invitation(Binding binding, long requesterEpoch, UUID approver,
                               Long approverEpoch, String state) {}
+
+    /** Exact receipt handoff, no account or invitation enumeration. Only the
+     * subject or a current Owner with the appropriate invitation relationship
+     * may see it. A read audit commits before the projection leaves the proxy.
+     */
+    public record ReceiptView(Binding binding, UUID approver, String state) {}
+
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.REQUIRES_NEW, timeout=5)
+    public ReceiptView inspect(UUID id) {
+        AdminManagementService.validId(id);
+        var actor=AdminManagementService.principal();
+        var rows=manager.createNativeQuery("""
+                SELECT a.device_group_id,a.requested_by,a.target_id,a.role_code,
+                       a.approved_by,a.state,a.expires_at<=clock_timestamp()
+                FROM admin_member_admission a
+                WHERE a.id=:id AND (a.target_id=:actor OR (
+                    (a.requested_by=:actor OR a.approved_by=:actor OR a.state='pending')
+                    AND EXISTS (SELECT 1 FROM user_role_scopes s JOIN roles r ON r.id=s.role_id
+                        WHERE s.user_id=:actor AND s.device_group_id=a.device_group_id
+                          AND r.code='owner_security_admin')))
+                FOR UPDATE OF a
+                """).setParameter("id",id).setParameter("actor",actor.userId()).getResultList();
+        if (rows.size()!=1) throw AdminManagementService.denied();
+        Object[] row=(Object[])rows.getFirst();
+        var binding=new Binding(id,(UUID)row[0],(UUID)row[1],(UUID)row[2],(String)row[3]);
+        management.lockUsers(Map.of(actor.userId(),actor.sessionVersion()));
+        ordinaryGroup(binding.group());
+        if (!actor.userId().equals(binding.target()))
+            management.requireLockedOwner(actor.userId(),actor.sessionVersion(),binding.group());
+        String state=(String)row[5];
+        if (("pending".equals(state)||"approved".equals(state)) && Boolean.TRUE.equals(row[6]))
+            state="expired";
+        management.appendAudit(actor,binding.group(),id,"admin.member.admission.inspect");
+        return new ReceiptView(binding,(UUID)row[4],state);
+    }
 
     @Transactional(timeout=5)
     public Binding request(UUID group, UUID target, String role) {

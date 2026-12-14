@@ -23,7 +23,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Exact command boundary, independently default OFF. No account lookup,
- * invitation discovery, global privileges or production profile access.
+ * invitation enumeration, global privileges or production profile access.
  * The existing management chain owns Origin/CSRF/current-session checks.
  */
 @RestController
@@ -49,6 +49,7 @@ public class AdminMemberAdmissionRestController {
     }
 
     public record Request(UUID group,UUID target,String role) {}
+    public record Receipt(UUID id) {}
     public record Acceptance(AdminMemberAdmissionService.Binding binding,UUID approver) {}
 
     @Operation(operationId="adminRequestMemberAdmission",summary="Request an exact ordinary-group member invitation")
@@ -57,6 +58,13 @@ public class AdminMemberAdmissionRestController {
         var command=read(http,"request",Request.class);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(service.request(command.group(),command.target(),command.role()));
+    }
+
+    @Operation(operationId="adminInspectMemberAdmission",summary="Read an exact invitation with current participant authorization")
+    @PostMapping(path=PREFIX+"inspect",consumes="application/json",produces="application/json")
+    ResponseEntity<AdminMemberAdmissionService.ReceiptView> inspect(HttpServletRequest http) {
+        var command=read(http,"inspect",Receipt.class);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.inspect(command.id()));
     }
 
     @Operation(operationId="adminApproveMemberAdmission",summary="Independent Owner approves the exact invitation")
