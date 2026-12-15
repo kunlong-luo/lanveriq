@@ -1,6 +1,6 @@
 # ADR-0009 — v0.1 Agent 传输协议保留 HTTP/mTLS，按指标评估 gRPC/MQTT
 
-**日期：2026-11-08。状态：推荐 / 待维护者复核具体生产策略。**
+**日期：2026-11-08。状态：ACTIVE（保留现有 REST/mTLS 技术决策）；生产策略及授权仍待独立复核。2026-12-15 UTC EQ-06 更新当前实现说明，不改变原决策。** [固定前版](https://github.com/kunlong-luo/lanveriq/blob/b3a277a4a57be6d7df7fa613ce1cc44d7c72a3f3/docs/architecture/adrs/0009-agent-transport-selection.md)保留早期候选及TLS限制记录。
 **不覆盖：**已接受的 [ADR-0005 REST + WSS](0005-rest-plus-websocket.md)、[ADR-0006 Agent 与 Dashboard 双平面](0006-agent-rest-dashboard-ws.md)。本 ADR 为它们补充所依赖的**工具包、加密信任域、业务 ACK、不足和迁移门槛**，不是新协议上线批准。
 
 ## 问题
@@ -9,9 +9,9 @@ Lanveriq 首发目标为经过授权的 1–10 台 LAN Windows/Linux 设备；�
 
 ## 当前决策：不迁移既有 REST/mTLS
 
-- **设备数据面：**Rust `reqwest 0.13.5` / rustls / Tokio / Serde，通过固定 Agent 主机 HTTPS 上的 mTLS REST 对接 Caddy，再通过有独立证书的 Caddy→Spring/Tomcat mTLS，Spring Security + PostgreSQL 有效证书绑定。客户端保留 SQLx SQLite outbox 并验证服务端业务 ACK。当前已实现零散源码和默认关闭心跳入口；**没有可用的生产设备业务闭环**。
-- **浏览器平面：**Next.js 16 App Router，Spring Session + 受限 REST、未来按管理员/组权限的 WSS 小提示 + TanStack Query 数据重新拉取。**WSS 不运载事件 ACK、资产快照或设备远程命令**。
-- **限制：**`AgentTlsTransport` 当前最低 TLS 版本是 1.2，而上游 Tomcat TLSv1.3-only；**必须在 L2 验证外部 Agent→Caddy 段的版本要求**，如果 v0.1 定为 TLSv1.3-only 则应显式改动客户端与 Caddy 并补负例。无依据不得写“全链路仅 TLS1.3”。
+- **设备数据面：**Rust `reqwest 0.13.5` / rustls / Tokio / Serde，通过固定 Agent 主机 HTTPS 上的 mTLS REST 对接 Caddy，再通过有独立证书的 Caddy→Spring/Tomcat mTLS，Spring Security + PostgreSQL 有效证书绑定。客户端保留 SQLx SQLite outbox 并验证服务端业务 ACK。已有默认关闭的受限心跳、资产、事件与隔离真实双mTLS/PG18联合证据；**没有获批准的生产设备业务闭环**。
+- **浏览器平面：**Next.js 16 App Router，Spring Session + 受限 REST、按管理员/组权限的 WSS 小提示与权威REST重读已在隔离环境验证。**WSS 不运载事件 ACK、资产快照或设备远程命令**。
+- **现行限制：** main 的 AgentTLS min=max TLS1.3、Caddy agent listener TLS1.3、Tomcat `mtls` TLS1.3/client-auth need；[最终Batch A #49451676040](https://github.com/kunlong-luo/lanveriq/actions/runs/49451676040) 3/3 隔离证据见[通信规范](../device-communication-stack.md)及[ACTIVE PLAN](../../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。不将合成双跳验证外推至生产或全部独立负例；真实PKI/网络/设备L3仍未验、未授权。
 - **正确性：**任何 HTTP/2/gRPC/MQTT 的成功交付都不替代 PostgreSQL transaction commit、不可重复事件/快照、服务端活跃证书/当前设备权限、精确 ACK 和 SQLite crash-replay。数据的允许字段和“未知/过期”语义仍由业务契约约束。
 
 ## 排除与条件性候选

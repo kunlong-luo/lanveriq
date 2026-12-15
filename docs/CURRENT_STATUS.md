@@ -40,7 +40,7 @@
 
 **PF-08 DONE（2026-12-12，限定开发）：** 647531cb最终9/9、#48955585783 3/3；1f2a7128最终3/3、[Batch A #48957100266](https://github.com/kunlong-luo/lanveriq/actions/runs/48957100266) 三jobs SUCCESS，固定指标mTLS/HTTPS/健康DOM/撤权重读、事件负测、库存/Flyway跨runner恢复及清理PASS。[13项FR](product/functional-closure.md)与[ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)已复评；真实采集/活动资源、独立L3及可选关联保留。默认target34不变，不开启Loop B/C，无本机迁移/采集授权。
 
-**EQ-01～05 限定 DONE（EQ05方案A）；EQ-06 IN PROGRESS，维护者独立授权。** EQ02心跳未达标/独立注册未验/队列首轮根因未知；EQ03 RSS221.05MB未达100MB，合成947.822ms，冷缓存/物理GPU未验。[授权矩阵](security/authorization-matrix.md)：A2三方HTTPS、A3交付/SQLite通过；A1/A3权源、三项缺口及未验保留。4b788041功能14/14、Batch A 3/3、09bcb6ec文档4/4已核实。EQ05方案A：77a9299a 15/15、Batch A3/3、e0d5a3fe复评4/4；原FAIL保留，e068bae3结项4/4已核，EQ05停止。EQ06启动4/4、A证据复核PASS，B源码审查中。见[ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。
+**EQ-01～05 限定 DONE（EQ05方案A）；EQ-06 IN PROGRESS，维护者独立授权。** EQ02心跳未达标/独立注册未验/队列首轮根因未知；EQ03 RSS221.05MB未达100MB，合成947.822ms，冷缓存/物理GPU未验。[授权矩阵](security/authorization-matrix.md)：A2三方HTTPS、A3交付/SQLite通过；A1/A3权源、三项缺口及未验保留。EQ04/05最终CI及结项详见账本；EQ05 77a9299a 15/15、Batch A3/3、e068bae3结项4/4。EQ06启动及b3a277a4文档各4/4，A/B/C限定复核PASS（非指标达成），D FR/Gate复核中；原FAIL及缺口保留。见[ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。
 
 **工程评分（2026-12-05 维护者批准）：** [V2.1 八维评分](planning/project-scorecard.md) 83/100（性能6/10），EQ05 81→83（质量+1、UI+1）；V1 71/100、V2.0 70/100 固定留档。PF 8/8（PF-01～08 限定 DONE）；质量13/15、性能6达标；总85、架构14、UI9未达，RSS220.87MB>100MB。Gate 0/10，NO-GO。评分不改变开发范围或发行许可。
 
