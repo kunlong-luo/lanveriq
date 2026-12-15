@@ -2476,16 +2476,35 @@ mod tests {
             .unwrap();
         assert_eq!(recovered.batch_id, new.batch_id);
         assert_eq!(recovered.events, new.events);
-        target.acknowledge_operational_batch(&recovered, &new_pin, &ca).await.unwrap();
-        assert_eq!(target.synthetic_queue_status().await.unwrap().event_count, 0);
-        assert_eq!(source.synthetic_queue_status().await.unwrap().event_count, 1);
+        target
+            .acknowledge_operational_batch(&recovered, &new_pin, &ca)
+            .await
+            .unwrap();
+        assert_eq!(
+            target.synthetic_queue_status().await.unwrap().event_count,
+            0
+        );
+        assert_eq!(
+            source.synthetic_queue_status().await.unwrap().event_count,
+            1
+        );
         assert_eq!(source.next_sequence().await.unwrap(), 2);
         let retained: String = sqlx::query_scalar("SELECT batch_id FROM upload_batches")
             .fetch_one(&source.pool)
             .await
             .unwrap();
         assert_eq!(retained, old.batch_id.to_string());
-        assert_eq!(source.pending_batch().await.unwrap(), old.events);
+        // The public synthetic read must also refuse a halted operational
+        // queue. Only the test's private SQL inspection verifies retention.
+        assert!(source.pending_batch().await.is_err());
+        let rows = sqlx::query(
+            "SELECT event_id,device_sequence,policy_version,occurred_at_utc,payload_json,content_digest,bytes \
+             FROM outbox_events ORDER BY device_sequence LIMIT 100",
+        )
+        .fetch_all(&source.pool)
+        .await
+        .unwrap();
+        assert_eq!(parse_batch_rows(rows).unwrap(), old.events);
     }
 
     #[tokio::test]

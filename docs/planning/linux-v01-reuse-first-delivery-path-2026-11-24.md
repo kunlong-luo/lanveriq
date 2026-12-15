@@ -146,6 +146,8 @@ EQ01 冻结范围：A 复用既有同源受限前台会话，真实Release活动
 
 **第九候选格式修复：** 8e6fec23 Agent unit #49427017650 job152141925002、Polkit #49427017485 job152141923889 均在cargo fmt检查失败，测试主体未执行；按原日志格式调整新增Rust测试，不改断言/业务逻辑。修复提交CI待验。
 
+**第九候选第二次回归修复（2026-12-15 UTC）：** 6eb8d67a 最终11 PASS/1 FAIL/1 CANCELLED；PF01 browser #49426412470 PASS，A2 HTTPS #49426412490 native job152141024627再次FAIL（仍仅旧阶段标签；标题修复不足），BatchA取消。8e6fec23 PG18/新浏览器在途。ed8fbbe0 Agent unit #49427157045 job152142426795 实际cargo fmt仍有3条差异，unit/clippy NOT RUN；Windows/Polkit亦FAIL。按完整末段diff修正格式。源码复查另发现 halted operational store 的 public pending_batch() 必须拒绝（verify_event_mode），旧新增测试却要求读取成功；改为显式断言拒绝，并仅通过同一测试私有只读SQL+现有parse_batch_rows核实完整源数据，未修改生产API或降低隔离。此次修复CI待验。A1组织级创建权、A3独立注册权及新CSR绑定须独立授权，不得自行选择；A2三方浏览器未通过、初始target epoch未证明，不提前结项。
+
 **独立授权硬边界：** 此次仅批准三项模型设计、受限源码与隔离合成验证，不批准实际账号/Owner/成员/设备迁移、真实权限授予、真实注册/CA/信任变更、宿主受保护写入、数据库/Agent迁移或生产开关。现有唯一PG18 V35、Redis、设备身份及PKI保护；G05 FROZEN/A03 BLOCKED，所有G01～10 OPEN，真实采集、自动恢复、远控、Loop B/C、生产/正式发行OFF。三项PF06缺口在实际验收前原样保留，不因授权改变发行状态。
 
 ### EQ-03 历史交接（已结项，非当前执行指令）
