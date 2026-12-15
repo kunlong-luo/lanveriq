@@ -16,7 +16,7 @@
 | 18 库存快照/轻量健康分离 | 796ab73a transport10/10；7e4fef79 PG18限频/单SQL授权≥165 PASS、Web183/183；1746fa4e契约4/4；647531cb 9/9、#48955585783 3/3固定指标前台mTLS/普通心跳保留/授权HTTPS/撤权；1f2a7128 #48957100266 3/3实际健康DOM六标签/时间、默认拒绝/授权/撤权后重读PASS | 真实OS采样、活动资源与指标专项恢复仍NOT RUN；默认关闭、无本机迁移/采集授权，非独立L3 |
 | 19 UUIDv7/可选替换关联 | V1 `devices.id DEFAULT uuidv7()`；PG18 native UUIDv7强制用例、服务端分配、同UUID跨端呈现 | 可选 `replaces_device_id` FK/禁止自替换存在；未核实审计授权产品入口及防循环验收，不视为已交付，不擅开管理写权限 |
 | 20 Monitoring Center | 同源scope、queue/gap、三态、WSS/REST及实际分页 | 独立物理设备及生产负载未验 |
-| 22 基础登录/RBAC/WSS | Cookie/CSRF、session fixation、跨组404/匿名拒绝、撤权、logout401 | PF06新组/成员加入/跨组迁移授权缺口；真实MFA未验 |
+| 22 基础登录/RBAC/WSS | Cookie/CSRF、session fixation、跨组404/匿名拒绝、撤权、logout401 | PF06三项授权缺口保留；EQ04限定DONE（A2合成三方HTTPS通过，A1/A3权源阻塞；真实授权/迁移未验）；真实MFA未验 |
 
 隔离日志已见GPUI退出、会话撤销、精确fixture grant cleanup、跨runner恢复无宿主端口。9a137abb最终8/8、Batch A #48908841498三jobs SUCCESS；源job150418672988、接收job150424851915实际精确资源清理PASS，10个模拟场景ok；6b7d205b #48913123872源150434078642、接收150439661957实际清理亦PASS；647531cb #48955585783源150574182077及接收150579097291、1f2a7128 #48957100266源150579217225及接收150583758740真实清理PASS。未验证Next子进程完整退出/异常路径实际清理，不将runner自动清理等同产品清理。真实本机操作不重复；已有PF07四项所有人报告非独立L3。所有G门禁OPEN、G05 FROZEN，生产/自动恢复/发行OFF。PF01～08均限定开发DONE；不视为所有FR真实完整交付，不自动进入下一阶段。当前交接见[ACTIVE PLAN](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。
 
