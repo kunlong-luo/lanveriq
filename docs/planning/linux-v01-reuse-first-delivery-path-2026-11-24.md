@@ -109,25 +109,28 @@ PF-01～08 限定 DONE，不重开；[固定结项账本23269a36](https://github
 | EQ-02 | 多设备全链性能、PG18查询/池/锁、持续吞吐与恢复 | EQ01 | 批准分级负载，延迟/错误/资源/数据正确性，达标或明确容量阻塞 | DONE（限定开发，方案 A） |
 | EQ-03 | GPUI RSS/PSS/峰值、冷启动交互就绪、图形归因 | PF07/08；真实硬件需独立许可 | 固定Release/renderer对照，达标或明确阻塞，不改100MB/1s目标 | 限定 DONE（方案A；目标/缺口保留） |
 | EQ-04 | 新组/Owner、成员加入、跨组迁移；现有AdminScope/Session/Audit | EQ01～03 限定DONE；2026-12-14 独立授权 | 三项授权矩阵、原子审计、越权/撤权负测；不赋真实权限 | DONE（方案A限定开发；A1/A3权源及三项缺口保留） |
-| EQ-05 | 四端定向复杂度、生命周期、UI/UX | 相关EQ01～04 | 可复核改善、受影响回归；不全面重写 | TODO |
+| EQ-05 | 四端定向复杂度、生命周期、UI/UX | EQ01～04限定DONE；2026-12-14本地独立授权 | A–E有限检查点、可复核改善、受影响回归及联合验收；不全面重写 | IN PROGRESS（A） |
 | EQ-06 | 集中工程复评与发行差距治理 | EQ01～05 | 精确SHA/CI/证据、V2.1及FR/Gate统一复核、停止 | TODO |
 
 EQ01 冻结范围：A 复用既有同源受限前台会话，真实Release活动基线三轮≥300s、固定30s cadence/12 ACK上限内，记录所有样本、单核CPU、RSS/PSS/HWM、线程/子进程、精确ACK、停止和持久checkpoint；不启用真实OS指标。B 复用现有有界SQLite/事件/断网证据，仅补活动积压、背压、事件提交后未收到ACK/恢复及取消的缺失证据。C 仅有明确热点或错误才改产品；必要受影响CI与一次联合退出、复评停止。不重复PF验收，不改空闲RSS≤30MB/CPU≤0.5%目标；活动预算需独立复核，不从空闲值外推、不事后降标加分。G05 FROZEN、Loop B/C不启动，禁止真实采集、默认自动恢复、安装/授权、真实注册/CA、宿主V36/V11迁移、生产/发行；EQ02不提前实施。
 
 ### 当前交接（覆盖更新，不累积日志）
 
-**EQ-04 方案A正式限定开发 DONE（维护者明确批准，2026-12-15 UTC）：** 本次批准仅调整专项退出范围：按已验合成证据结项，保留全部未达标、授权阻塞及未验事项，更新文档及工程复评后停止，不启动EQ05。完整启动授权、九候选、失败/取消、修复、原安全矩阵与冻结检查点保存在[结项前固定账本 5487c1c6](https://github.com/kunlong-luo/lanveriq/blob/5487c1c6db501543d9d450344c6b7b9da95353ab/docs/planning/linux-v01-reuse-first-delivery-path-2026-11-24.md#当前交接覆盖更新不累积日志)及[授权矩阵](../security/authorization-matrix.md)，不删除历史。证据文档5487c1c6最终4/4（docs49429793197、Next49429793228、RD249429793240、preview49429793277）SUCCESS。
+**EQ-05 启动（2026-12-14 本地 / 2026-12-15 UTC，维护者独立授权，IN PROGRESS）。** EQ04方案A限定DONE并明确释放唯一写入权，本获授权会话承接main唯一写入。基线[09bcb6ec](https://github.com/kunlong-luo/lanveriq/commit/09bcb6ecb57f47e39bfd914343de3edf324416b2)实际HEAD，文档push 4/4 SUCCESS（docs #49432210755、Next #49432210726、RD2 #49432210771、preview #49432210645）；最终功能[4b788041](https://github.com/kunlong-luo/lanveriq/commit/4b7880419bed56a8358806a03432fcf9467eece9) push 14/14 SUCCESS；[Batch A #49429239193](https://github.com/kunlong-luo/lanveriq/actions/runs/49429239193)三jobs152150879733/152150880157/152159390258 SUCCESS，第二runner同GitHub管理域非独立DR。完整EQ04授权、分层CI、失败/取消/ignored/NOT RUN及三项矩阵见[固定结项账本09bcb6ec](https://github.com/kunlong-luo/lanveriq/blob/09bcb6ecb57f47e39bfd914343de3edf324416b2/docs/planning/linux-v01-reuse-first-delivery-path-2026-11-24.md#当前交接覆盖更新不累积日志)、[授权矩阵](../security/authorization-matrix.md)，不重开PF01～08/EQ01～04。V2.1 81/100、架构13/15、代码质量12/15、UI/UX7/10、性能6/10；目标85/100、14/15、13/15、UI/UX向9/10改善、性能≥6/10，不预授分。
 
-**最终功能与分层证据：** 4b788041 最终14/14 SUCCESS；Batch A #49429239193 三jobs152150879733/152150880157/152159390258全部SUCCESS。PG18 #49429239140 job152149719897 实际15类至少191 PASS、零失败/错误/跳过；Server/L1/Next/Chromium/owner build/native smoke/PF01 TLS #49429239286 SUCCESS；HTTPS #49429239147 两jobs SUCCESS，native152149720412实际A2三方浏览器PASS、archive152149720833 SUCCESS。871281b5 OpenAPI/Orval #49425189502 实际11 GET/15 POST与生成/typecheck PASS，后续未改契约。a0a740e4 Agent #49427540626 job152143763497 跨身份SQLite测试ok，核心129 PASS/0 FAIL/1 ignored，format/clippy/Windows/Polkit/APT PASS，8/9、BatchA取消。8e6fec23 Batch A #49427017677三jobs152142222965/152142223695/152150691818 SUCCESS，既有真实Rust/双mTLS/Chromium、PG18及第二隔离runner恢复，非独立DR/真实迁移。最终BatchA原日志：PG18 job152150879733 00:32:12Z 15类至少191 PASS/0 failed/errored/skipped；native job152150880157 00:38:53–00:45:36Z 真实TLS/ scoped HTTP、SQLite压力精确receipt、资产/固定指标/撤权、自然online→stale→offline、WSS 1008/重连/分页、断网revision2保留及恢复精确ACK、Chromium授权与logout、资源清理PASS；恢复job152159390258 00:45:57Z 第二可销毁runner PG18.7恢复重启、完整库存/Flyway一致、无宿主端口及清理PASS（同GitHub管理域，非独立DR）。非A3真实迁移专项。结项文档cb4eed81最终2 PASS/2 FAIL：RD2 #49430215849、preview #49430215697 SUCCESS；docs #49430215742 job152153084229、Next #49430215723 job152153085149 实际日志均为release-gap-register.md超过LIVE简洁限制。治理源码限额CURRENT_STATUS 8000、release-gap 7500、scorecard 5500 UTF-8 bytes；本次仅压缩后两份（原7719/5986 bytes，修复后7260/5260 bytes），完整旧版[固定cb4eed81](https://github.com/kunlong-luo/lanveriq/commit/cb4eed818813cee3031fcf8de281b393467dd60d)保存，不修改检查、评分、授权或任何产品源码；修复文档d05e875f最终3/3 SUCCESS（docs #49430802518 job152155126377原日志canonical/全部相对链接/发行边界/目录验证PASS、29 tests/0 fail；RD2 #49430802780、preview #49430802674 SUCCESS）。该SHA未触发Next（web-unit.yml路径规则），非PASS或FAIL；前4b788041 Next已PASS，cb4eed81 Next仅文档治理失败。状态页补证08661be7最终4/4 SUCCESS（docs #49431116190、Next #49431116027、RD2 #49431116142、preview #49431116136），关闭cb4eed81文档治理回归问题，历史失败保留。证据提交9da976b1最终2/2 SUCCESS（docs #49431757269、RD2 #49431757617）；本次补齐唯一剩余最终BatchA，功能验收证据闭合，停止EQ04，不为记录文档提交自身CI反复制造新文档提交，不改workflow/产品源码/评分/授权，不重复启动Batch A。
+**冻结范围：** 四端定向复杂度、重复/职责/错误处理、Server事务/服务、Agent异步任务/资源、Web会话/请求、GPUI Entity/页面生命周期及既有Web/GPUI设计系统布局、导航、表单、真实状态、反馈、键盘、窄屏和无障碍。复用既有组件、测试与工具；算法/结构/模式须有源码证据，不全面重写、过度抽象、新框架/依赖或重复工具。不改变事务边界、原子审计、身份隔离、严格ACK、mTLS/TLS1.3、RBAC/Origin/session及默认拒绝，不缓存授权或用UI代替服务端授权。普通范围内修复直接推进，重大架构、安全授权、范围、退出条件变更须独立批准。
 
-| 范围 | 限定结项实证 | 明确保留 |
+| 检查点 | 有限实施与验收 | 当前 |
 | --- | --- | --- |
-| A1 创建设备组/初始Owner | 已审查权源，未实施 | BLOCKED：组织级创建权及独立批准来源未定义；不借首启bootstrap或现有组Owner扩权 |
-| A2 成员加入 | V37默认OFF、六精确POST、三方事务/epoch/过期/撤回/并发/原子role+audit、后建账号隔离、最小拒绝审计、限流、OpenAPI/Orval/真实隔离HTTPS四会话PASS | 初始目标epoch/可信ID交付、分布式限流、全部过滤器拒绝审计及真实账号/MFA/授权 NOT RUN；PF06成员缺口保留至独立实际验收 |
-| A3 跨组迁移 | V38默认OFF内部双Owner、源身份/凭据撤销、旧group与历史保留、目标最小交付、Server旧凭据/ACK及持久scope fence、独立SQLite halt/跨身份ACK分层PASS | BLOCKED：目标新身份独立注册/CSR签发权源、一次性receipt绑定及安全恢复未定；A3 HTTP/Web完整流程、真实WSS发送竞态、真实旧outbox/mTLS联合与真实迁移 NOT RUN，不重标旧历史或借普通token/PF01绕过 |
-| 其他历史差距 | EQ01～03、PF01～08限定结项不重开 | EQ01活动资源预算、EQ02持续心跳未达标/独立注册未验/首轮队列根因未知、EQ03 RSS221.05MB未达100MB/受控冷缓存与物理GPU未验；全部原性能、独立信任/L3/发行差距保留，85目标未达 |
+| A 工程审查与范围冻结 | 核实基线/权威/写入权/CI，按真实方法、职责、重复及生命周期筛选四端候选，记录保留/排除及对应测试，冻结具体可交付改动 | IN PROGRESS（授权、基线、目录初筛完成，方法级待审） |
+| B 代码质量及生命周期 | 现有模块小步优化事务、任务取消/等待/释放、请求/会话失效、Entity/页面资源归属；保持负测并补竞态/错误回归 | TODO |
+| C Web/GPUI UI/UX | 既有设计系统、真实状态、布局/组件/导航/表单/反馈/键盘/窄屏/无障碍，复用Chromium/原生测试，不伪造在线/授权/成功 | TODO |
+| D 集中回归与联合验收 | 受影响L1、必要PG18/TLS/SQLite/Chromium/GPUI L2与一次集中Batch A，既有性能工具可比回归，精确SHA/run/环境，失败/取消/未执行单列 | TODO |
+| E 工程复评及限定结项 | 最终功能及文档CI、固定V2.1证据复评、必要SPEC/状态/交接，满足批准退出才限定DONE停止；否则IN PROGRESS/BLOCKED，不自行降标、不启动EQ06 | TODO |
 
-**复评与停止：** V2.1 80.5→81/100（产品功能“管理/诊断/统一流程”3→3.5，A2真实隔离三方业务及A3有界分层增量；其余不变，安全事务原已5/5、不重复计分，性能6/10不变）。本次限定DONE不意味着三项授权缺口关闭、所有测试通过或发布批准。停止EQ04源码/测试扩展及写入，释放唯一写入会话；EQ05/06 TODO，须独立批准。所有历史失败、取消、ignored/NOT RUN及仍在途CI保留，未有最终结果不得补记通过。无本机操作请求。G05 FROZEN/A03 BLOCKED，G01～10 OPEN，默认Flyway target34、既有唯一宿主V35 PG18/Redis/身份/PKI未操作；V37/V38仅源码与隔离合成；实际账号/权限/迁移/注册/CA/生产联网/采集/自动恢复/远控/Loop B/C/正式发行OFF。
+A初筛（基线Git树文件字节仅定位，非圈复杂度/缺陷证明）：Server EnrollmentSelectionService.java 46198 B（安全敏感）；Agent store.rs 110031 B（含测试）、heartbeat_runtime.rs 25953 B、runtime.rs 17857 B；Web staged-console-route-boundary.tsx 37074 B、staged-admin-management-panel.tsx 18882 B；GPUI main.rs 79135 B、runtime_metadata.rs 38926 B、probe_channel.rs 26107 B。下一动作核对实际方法、调用者、既有测试及安全边界，筛选可回归小范围，不按大小机械拆分。当前无产品源码改动、新功能CI或本机操作请求；启动文档CI待核实，非产品验收。远端无法观察本机未提交工作树，不覆盖本机修改。
+
+**保留边界：** PF06新组/Owner、成员加入、跨组迁移三项真实授权缺口；EQ04 A1组织级创建权/独立批准来源、A3独立目标身份注册/CSR签发权源及receipt/恢复BLOCKED，A2/A3原未验（真实账号/MFA/迁移、A3 HTTP/Web/WSS/旧outbox联合）；EQ01活动预算、EQ02持续心跳未达标/独立注册未验/首轮队列根因未知、EQ03 RSS221.05MB未达100MB/受控冷缓存/物理GPU未验。全部历史失败、未达标、独立L3/真实物理NOT RUN见固定账本和release-gap，不改目标/门禁。G05 FROZEN/A03 BLOCKED、G01～10 OPEN；默认Flyway target34、既有唯一宿主V35 PG18/Redis/身份/PKI不操作，V37/V38仅已有源码/隔离证据；默认自动恢复、真实采集、远控、实际权限、真实注册、CA签发、生产、正式发行、Loop B/C OFF，无EQ06授权。
 
 ### EQ-03 历史交接（已结项，非当前执行指令）
 
