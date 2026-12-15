@@ -338,6 +338,18 @@ impl HeartbeatView {
         }
         false
     }
+    /// Presentation only: before the session begins, zero is not an
+    /// observed delivery result. After it begins, count exact ACKs only.
+    pub fn ack_label(self) -> String {
+        match self.phase {
+            HeartbeatPhase::Unavailable | HeartbeatPhase::Ready | HeartbeatPhase::Consented =>
+                "本次持久确认 ACK：尚未启动".into(),
+            _ => format!("本次持久确认 ACK：{} / 12", self.accepted),
+        }
+    }
+    pub fn stop_button_label(self) -> &'static str {
+        if self.phase == HeartbeatPhase::Stopping { "正在停止…" } else { "停止心跳" }
+    }
     pub fn queue_label(self) -> String {
         match self.queue {
             None => "合成事件队列：未知 · 缺口状态：未知".into(),
@@ -392,6 +404,28 @@ mod tests {
         assert!(duplicate.apply(frame));
         assert!(!duplicate.apply(frame));
         assert_eq!(duplicate.phase, HeartbeatPhase::Refused);
+    }
+
+    #[test]
+    fn heartbeat_feedback_distinguishes_not_started_progress_and_stopping() {
+        let unavailable = HeartbeatView::new(false);
+        assert_eq!(unavailable.ack_label(), "本次持久确认 ACK：尚未启动");
+        let mut view = HeartbeatView::new(true);
+        assert_eq!(view.ack_label(), unavailable.ack_label());
+        view.consent(true);
+        assert_eq!(view.ack_label(), unavailable.ack_label());
+        assert!(view.begin());
+        assert_eq!(view.ack_label(), "本次持久确认 ACK：0 / 12");
+        assert!(view.apply(HeartbeatEvent::Ack));
+        assert_eq!(view.ack_label(), "本次持久确认 ACK：1 / 12");
+        assert!(view.stop());
+        assert_eq!(view.stop_button_label(), "正在停止…");
+        assert!(view.apply(HeartbeatEvent::Ack));
+        assert!(!view.apply(HeartbeatEvent::Stopped));
+        assert_eq!(view.ack_label(), "本次持久确认 ACK：2 / 12");
+        assert_eq!(view.stop_button_label(), "停止心跳");
+        assert!(!view.apply(HeartbeatEvent::Ack));
+        assert_eq!(view.ack_label(), "本次持久确认 ACK：2 / 12");
     }
 
     #[test]

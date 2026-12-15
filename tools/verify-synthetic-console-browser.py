@@ -1398,12 +1398,49 @@ def verify_local_owner_web(browser, password, db_container):
         first = a.locator(".device-row-heading strong").inner_text()
         require(first in expected[0] and a.locator(".device-row-heading").count() == 1,
                 "mvp14_first_page")
+        # EQ-05: editing a draft must not page the previous authorized query.
+        prefix = a.get_by_role("textbox", name="设备名称前缀")
+        next_page = a.get_by_role("button", name="下一页", exact=True)
+        previous_page = a.get_by_role("button", name="上一页", exact=True)
+        apply_button = a.get_by_role("button", name="应用筛选", exact=True)
+        pending_filters = a.get_by_text("当前筛选尚未应用；先应用有效筛选或重置查询，再翻页。", exact=True)
+        require(next_page.is_enabled(), "eq05_applied_query_can_page")
+        prefix.fill("SyntheticBrowserA-2")
+        pending_filters.wait_for()
+        require(next_page.is_disabled() and previous_page.is_disabled() and
+                apply_button.is_enabled() and
+                a.locator(".device-row-heading strong").inner_text() == first,
+                "eq05_dirty_draft_preserves_applied_page")
+        prefix.fill("字" * 65)
+        error = a.get_by_text("名称前缀最多 64 个字符，不能包含控制字符或无效字符。", exact=True)
+        error.wait_for()
+        require(apply_button.is_disabled() and next_page.is_disabled() and
+                prefix.get_attribute("aria-invalid") == "true" and
+                error.get_attribute("id") in (prefix.get_attribute("aria-describedby") or "").split(),
+                "eq05_invalid_prefix_linked_and_blocks_actions")
+        prefix.press("Enter")
+        require(a.locator('[data-local-owner-state="ready"]').count() == 1 and
+                a.locator(".device-row-heading strong").inner_text() == first,
+                "eq05_invalid_submit_preserves_page")
+        prefix.fill("")
+        pending_filters.wait_for(state="hidden")
+        require(next_page.is_enabled() and prefix.get_attribute("aria-invalid") == "false",
+                "eq05_reverted_draft_restores_paging")
         a.get_by_role("button", name="下一页", exact=True).click()
         a.locator('[data-local-owner-state="ready"]').wait_for()
         second = a.locator(".device-row-heading strong").inner_text()
         require(second in expected[0] and second != first and
                 a.get_by_role("button", name="下一页", exact=True).is_disabled(),
                 "mvp14_next_page")
+        prefix.fill("SyntheticBrowserA-1")
+        pending_filters.wait_for()
+        require(previous_page.is_disabled() and next_page.is_disabled() and
+                a.locator(".device-row-heading strong").inner_text() == second,
+                "eq05_dirty_draft_blocks_previous_page")
+        prefix.fill("")
+        pending_filters.wait_for(state="hidden")
+        require(previous_page.is_enabled(), "eq05_applied_previous_cursor_restored")
+        print("PASS: EQ-05 applied-query pagination, draft and accessible validation", flush=True)
         a.get_by_role("button", name="上一页", exact=True).click()
         a.locator('[data-local-owner-state="ready"]').wait_for()
         require(a.locator(".device-row-heading strong").inner_text() == first,

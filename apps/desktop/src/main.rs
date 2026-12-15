@@ -1142,7 +1142,7 @@ impl Render for Desktop {
                             cx.notify();
                         })))
                     .child(Label::new(self.heartbeat.label()))
-                    .child(Label::new(format!("本次已持久确认 ACK：{}", self.heartbeat.accepted)))
+                    .child(Label::new(self.heartbeat.ack_label()))
                     .child(Label::new(self.heartbeat.queue_label()).text_size(px(13.)).text_color(cx.theme().muted_foreground))
                     .child(div().flex().flex_wrap().gap_2()
                         .child(Button::new("heartbeat-start").primary().label("开始心跳")
@@ -1172,7 +1172,7 @@ impl Render for Desktop {
                                     }
                                 }).detach();
                             })))
-                        .child(Button::new("heartbeat-stop").label("停止心跳")
+                        .child(Button::new("heartbeat-stop").label(self.heartbeat.stop_button_label())
                             .disabled(self.heartbeat.phase != HeartbeatPhase::Running)
                             .on_click(cx.listener(|this, _, _, cx| {
                                 if this.heartbeat.stop() && !request_heartbeat_stop() {
