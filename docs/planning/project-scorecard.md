@@ -38,4 +38,4 @@ G-01～10 全部 OPEN，G-05 FROZEN；PF-01～08 限定 DONE。真实 MFA/CA、�
 
 **EQ04 限定DONE（方案A）：** 80.5→81（管理+0.5）；A1/A3及未验保留。[固定81分前版](https://github.com/kunlong-luo/lanveriq/blob/7f7178b17b40f36d84bf8156ad85299f9fe8289f/docs/planning/project-scorecard.md)保留完整证据。
 
-**EQ05 复评（退出待独立批准）：** 77a9299a 15/15、Batch A #49451676040 3/3；生命周期3.5→4.5、Web及桌面各3→3.5，总81→83；性能6不变，85/架构14/UI9未达，未关闭Gate。分项依据及缺口见ACTIVE PLAN。
+**EQ05 限定DONE（方案A）：** 77a9299a 15/15、Batch A #49451676040 3/3；生命周期3.5→4.5、Web及桌面各3→3.5，总81→83；性能6不变，85/架构14/UI9未达，未关闭Gate。分项依据及缺口见ACTIVE PLAN。

@@ -16,7 +16,7 @@
 | **G-06 正式业务端到端** | PF04/05 ACK/WSS/撤权、PF06管理/退组、EQ04 A2三方HTTPS及A3分层PASS；[完整证据](linux-v01-reuse-first-delivery-path-2026-11-24.md) | 真实设备、CA/MFA、用户RBAC、隐私/网络及业务授权；[三项授权缺口](../security/authorization-matrix.md)保留，A1/A3权源阻塞，实际注册/迁移/WSS竞态未验，本机入口未批准 | 全栈/安全 | **OPEN** |
 | **G-07 法务/隐私/许可证** | 隐私设计和第三方素材审查 | 终端与员工明确告知/授权、数据保留删除、RustDesk AGPL/Pro、产品权属及发行依赖书面批准；RUSTSEC-2026-0649 RustSec/组合锁验证 PASS | 法务/隐私 | **OPEN** |
 | **G-08 生产 SRE/灾备** | 隔离 PG18/Caddy/备份验证；PF-04 同管理域恢复 PASS | 独立密钥、运维、真实升级回滚、监控、灾备恢复、应急签收 | SRE/安全 | **OPEN** |
-| **G-09 真实 UX/Pop!_OS L3** | GPUI 唯一桌面、KDE/X11 限定本机 MVP [证据](local-mvp-tasks.md) | 独立许可 COSMIC/Wayland 实机 GUI、权限、键盘/无障碍、取消/升级/卸载与后台可发现性；物理性能未验 | UX/设备所有人 | **OPEN** |
+| **G-09 真实 UX/Pop!_OS L3** | GPUI/KDE本机MVP；EQ05 77a9299a 原生/HTTPS回归PASS | 独立实机COSMIC/Wayland、权限、辅助技术、取消/升级/卸载；RSS220.87MB>100MB，冷缓存/物理GPU未验 | UX/设备所有人 | **OPEN** |
 | **G-10 Windows/RustDesk 范围** | Windows CI、RustDesk 合成协议 RD-2 默认拒绝 | 独立许可证/用户许可/L3，或书面批准 v0.1 OUT OF SCOPE | 产品/法务 | **OPEN / OUT OF SCOPE 待决定** |
 
 **PF-08 限定DONE：** 647531cb 9/9、1f2a7128 3/3，[最终Batch A #48957100266](https://github.com/kunlong-luo/lanveriq/actions/runs/48957100266)三jobs PASS（固定指标mTLS/HTTPS/DOM撤权、事件负测、库存/Flyway恢复、精确清理）；真实采集/独立L3/指标专项恢复未验。[FR证据](../product/functional-closure.md)，G-06/G-08仍OPEN；[历史恢复](https://github.com/kunlong-luo/lanveriq/blob/a4a369ee3a0b252bdd4799fff75a57cd5bdfc626/docs/planning/release-gap-register.md)。
