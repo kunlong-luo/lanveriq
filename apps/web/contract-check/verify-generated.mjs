@@ -37,6 +37,13 @@ const required = [
   'adminManagedGroups',
   'adminChangeRole',
   'adminRevokeDevice',
+  '/api/v1/admin/member-admissions/self',
+  'adminMemberAdmissionSelf',
+  'adminRequestMemberAdmission',
+  'adminInspectMemberAdmission',
+  'adminApproveMemberAdmission',
+  'adminAcceptMemberAdmission',
+  'adminRevokeMemberAdmission',
   '@tanstack/react-query',
   'useQuery',
   'useMutation',
@@ -51,7 +58,7 @@ for (const expected of required) {
 // parameters and requires these headers to remain optional.
 for (const header of ['X-Enrollment-Groups-After', 'X-Enrollment-Pending-After',
   'X-Lanveriq-Audit-Read', 'X-Lanveriq-Confirm-Role', 'X-Lanveriq-Confirm-Group',
-  'X-Lanveriq-Expected-Name-Sha256', 'X-Lanveriq-Confirm-Sessions', 'X-Lanveriq-Confirm-Device', 'X-Lanveriq-Confirm-Member-Removal']) {
+  'X-Lanveriq-Expected-Name-Sha256', 'X-Lanveriq-Confirm-Sessions', 'X-Lanveriq-Confirm-Device', 'X-Lanveriq-Confirm-Member-Removal', 'X-Lanveriq-Confirm-Member-Admission']) {
   if (!code.toLowerCase().includes(header.toLowerCase())) {
     throw new Error(`Orval generated client missing enrollment cursor header: ${header}`);
   }

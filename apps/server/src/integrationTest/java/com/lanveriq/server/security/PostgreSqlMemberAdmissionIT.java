@@ -389,4 +389,24 @@ class PostgreSqlMemberAdmissionIT {
         assertEquals(0L,db.queryForObject("SELECT count(*) FROM admin_member_admission WHERE device_group_id=?",Long.class,f.group()));
         assertEquals(0L,roles(f));
     }
+
+    @Test void selfIdentityIsCurrentAuthenticatedAccountOnly() throws Exception {
+        var f=fixture();
+        var self=post("/api/v1/admin/member-admissions/self").secure(true)
+                .header("Host","console.lanveriq.internal")
+                .header("Origin","https://console.lanveriq.internal")
+                .header("Sec-Fetch-Site","same-origin")
+                .header("X-Lanveriq-Confirm-Member-Admission","self")
+                .with(authentication(UsernamePasswordAuthenticationToken.authenticated(
+                        new AdminPrincipal(f.target(),"synthetic","synthetic-test-only",true,0),null,List.of())));
+        mvc.perform(self).andExpect(status().isForbidden());
+        var result=mvc.perform(self.with(csrf().asHeader())).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        var value=mapper.readTree(result);
+        assertEquals(1,value.size());
+        assertEquals(f.target().toString(),value.get("id").asText());
+        mvc.perform(command("self",new AdminMemberAdmissionRestController.Receipt(f.requester()),f.target())
+                .with(csrf().asHeader())).andExpect(status().isBadRequest());
+        assertEquals(0L,roles(f));
+    }
 }

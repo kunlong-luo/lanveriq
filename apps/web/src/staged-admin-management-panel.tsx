@@ -5,7 +5,8 @@ import { Card, CardHeader, CardContent, CardTitle, CardDescription } from './com
 import { Input } from './components/ui/input';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from './components/ui/table';
 import { createStagedAdminManagement, validManagementName, type ManagedGroup, type ManagedMember,
-  type ManagementAudit, type ManagementPage, type ManagementAction, type ManagedRole } from './lib/staged-admin-management';
+  type ManagementAudit, type ManagementPage, type ManagementAction, type ManagedRole,
+  validAdmissionId, type AdmissionReceipt } from './lib/staged-admin-management';
 import type { BrowserFetch } from './lib/staged-console-read';
 
 const CONSOLE='https://console.lanveriq.internal';
@@ -30,6 +31,7 @@ export function StagedAdminManagementPanel({principal,onLocked,onMutation,device
   principal:string;onLocked:()=>void;onMutation:()=>void;device?:Readonly<{id:string;label:string}>;
 }>) {
   const [screen,setScreen]=useState<Screen>({kind:'idle'});
+  const [showAdmission,setShowAdmission]=useState(false);
   const [pending,setPending]=useState<ManagementAction|null>(null);
   const [name,setName]=useState('');
   const [busy,setBusy]=useState(false);
@@ -67,6 +69,8 @@ export function StagedAdminManagementPanel({principal,onLocked,onMutation,device
   const groups=(cursor?:string)=>run(async client=>({kind:'groups',page:await client.groups(cursor)}));
   const members=(group:ManagedGroup,cursor?:string)=>run(async client=>({kind:'members',group,page:await client.members(group.id,cursor)}));
   const audit=(group:ManagedGroup,cursor?:string)=>run(async client=>({kind:'audit',group,page:await client.audit(group.id,cursor)}));
+  if(showAdmission&&!device)return <MemberAdmissionPanel principal={principal} onLocked={onLocked}
+    onMutation={onMutation} onBack={()=>setShowAdmission(false)}/>;
   return <Card className="detail-tabs-card">
     <CardHeader><CardTitle>{device?'设备安全操作':'管理中心'}</CardTitle>
       <CardDescription>隔离管理候选 · 服务端逐次授权；不代表生产许可。</CardDescription></CardHeader>
@@ -77,6 +81,8 @@ export function StagedAdminManagementPanel({principal,onLocked,onMutation,device
       : <div className="top-actions">
         <button type="button" className="secondary-action" disabled={busy||pending!==null}
           onClick={()=>groups()}>读取授权设备组</button>
+        <button type="button" className="secondary-action" disabled={busy||pending!==null}
+          onClick={()=>{setScreen({kind:'idle'});setShowAdmission(true);}}>成员邀请（隔离候选）</button>
       </div>}
       {screen.kind==='groups'&&<>
         <Table scrollRegionLabel="授权设备组"><TableHeader><TableRow><TableHead>设备组</TableHead><TableHead>操作</TableHead></TableRow></TableHeader>
@@ -144,6 +150,106 @@ export function StagedAdminManagementPanel({principal,onLocked,onMutation,device
           onClick={()=>run(client=>client.apply(pending),true)}>确认执行</button>
       </section>}
       <p className="freshness-note">每页最多 50 条；没有全局授权、后台轮询或持久化管理数据。</p>
+    </CardContent>
+  </Card>;
+}
+
+/** Explicit owner-management candidate only; server independently gates every command.
+ * Receipt IDs are manually handed off via a trusted channel, never placed in URLs/storage. */
+function MemberAdmissionPanel({principal,onLocked,onMutation,onBack}:Readonly<{
+  principal:string;onLocked:()=>void;onMutation:()=>void;onBack:()=>void;
+}>) {
+  const [own,setOwn]=useState('');
+  const [group,setGroup]=useState('');
+  const [target,setTarget]=useState('');
+  const [role,setRole]=useState<ManagedRole>('it_operator');
+  const [receiptId,setReceiptId]=useState('');
+  const [receipt,setReceipt]=useState<AdmissionReceipt|null>(null);
+  const [pending,setPending]=useState<'request'|'approve'|'accept'|'revoke'|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState('仅隔离候选；需服务端独立开启。没有全局账号查询。');
+  const current=useRef<AbortController|null>(null);
+  useEffect(()=>()=>{current.current?.abort();current.current=null;},[]);
+  function run(work:(client:ReturnType<typeof createStagedAdminManagement>,active:()=>boolean)=>Promise<void>){
+    if(current.current)return;
+    const controller=new AbortController();current.current=controller;
+    setBusy(true);setPending(null);setReceipt(null);setMessage('正在重新验证会话，请勿重复提交。');
+    const fetcher:BrowserFetch=(input,init)=>window.fetch(input,{...init,
+      signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10000)])});
+    const active=()=>current.current===controller&&!controller.signal.aborted;
+    void (async()=>{
+      try{
+        const client=createStagedAdminManagement(CONSOLE,window.location.origin,principal,fetcher);
+        await work(client,active);
+      }catch{
+        if(active()){setOwn('');setReceipt(null);setReceiptId('');setGroup('');setTarget('');
+          setMessage('请求未确认或功能未开启；请重新验证，不自动重试。');onLocked();}
+      }finally{if(active()){current.current=null;setBusy(false);}}
+    })();
+  }
+  const disabled=busy||pending!==null;
+  const canRequest=!!own&&validAdmissionId(group)&&validAdmissionId(target)&&target!==own;
+  return <Card className="detail-tabs-card">
+    <CardHeader><CardTitle>成员邀请</CardTitle><CardDescription>请求、独立审批、本人确认；不提供账号搜索。</CardDescription></CardHeader>
+    <CardContent>
+      <p role="status" aria-live="polite">{message}</p>
+      <button type="button" className="secondary-action" disabled={disabled} onClick={onBack}>返回管理中心</button>
+      <div className="directory-controls">
+        <button type="button" className="secondary-action" disabled={disabled} onClick={()=>run(async (client,active)=>{
+          const id=await client.admissionSelf();if(!active())return;setOwn(id);setMessage('已核实当前账号 ID。仅通过可信渠道交付。');
+        })}>明确读取本人账号 ID</button>
+        {own&&<label>本人账号 ID<Input readOnly value={own}/></label>}
+      </div>
+      <form className="directory-controls" onSubmit={event=>{event.preventDefault();if(canRequest&&!disabled)setPending('request');}}>
+        <label>来源设备组 ID<Input value={group} maxLength={36} disabled={disabled} onChange={e=>setGroup(e.target.value)}/></label>
+        <label>目标本人账号 ID<Input value={target} maxLength={36} disabled={disabled} onChange={e=>setTarget(e.target.value)}/></label>
+        <label>邀请角色<select value={role} disabled={disabled} onChange={e=>setRole(e.target.value==='security_auditor'?'security_auditor':'it_operator')}>
+          <option value="it_operator">IT 运维</option><option value="security_auditor">安全审计员</option>
+        </select></label>
+        <button type="submit" className="secondary-action" disabled={disabled||!canRequest}>准备发起邀请</button>
+      </form>
+      <form className="directory-controls" onSubmit={event=>{event.preventDefault();if(validAdmissionId(receiptId)&&!disabled)run(async (client,active)=>{
+        const value=await client.inspectAdmission(receiptId);if(!active())return;setReceipt(value);setMessage('已核实邀请，读取已审计。');
+      });}}>
+        <label>精确邀请 ID<Input value={receiptId} maxLength={36} disabled={disabled} onChange={e=>{setReceiptId(e.target.value);setReceipt(null);}}/></label>
+        <button type="submit" className="secondary-action" disabled={disabled||!validAdmissionId(receiptId)}>读取邀请</button>
+      </form>
+      {receipt&&<section aria-label="精确邀请详情">
+        <dl><dt>邀请 ID</dt><dd>{receipt.binding.id}</dd>
+          <dt>设备组 ID</dt><dd>{receipt.binding.group}</dd><dt>发起者 ID</dt><dd>{receipt.binding.requester}</dd>
+          <dt>目标账号 ID</dt><dd>{receipt.binding.target}</dd><dt>角色</dt><dd>{labels[receipt.binding.role]}</dd>
+          <dt>审批者 ID</dt><dd>{receipt.approver??'尚未审批'}</dd><dt>状态</dt><dd>{({pending:'待审批',approved:'待本人确认',consumed:'已消费',revoked:'已撤回',expired:'已过期'})[receipt.state]}</dd></dl>
+        <div className="top-actions">
+          <button type="button" className="secondary-action" disabled={disabled||!own||receipt.state!=='pending'||own===receipt.binding.requester||own===receipt.binding.target}
+            onClick={()=>setPending('approve')}>准备独立审批</button>
+          <button type="button" className="secondary-action" disabled={disabled||!own||receipt.state!=='approved'||own!==receipt.binding.target}
+            onClick={()=>setPending('accept')}>准备本人确认</button>
+          <button type="button" className="danger-action" disabled={disabled||!own||!['pending','approved','expired'].includes(receipt.state)||![receipt.binding.requester,receipt.binding.target,receipt.approver].includes(own)}
+            onClick={()=>setPending('revoke')}>准备撤回</button>
+        </div>
+      </section>}
+      {pending&&<section aria-label="确认成员邀请操作" className="disabled-actions">
+        <div><strong>{pending==='request'?'确认发起：'+group+' / '+target+' / '+labels[role]:
+          '确认'+({approve:'独立审批',accept:'本人加入',revoke:'撤回'}[pending])+'：'+receipt?.binding.id}</strong>
+          <p>请核实精确 ID 与角色。服务端再次检查全部权限；不确定结果不可自动重试。</p></div>
+        <button type="button" className="secondary-action" onClick={()=>setPending(null)}>取消</button>
+        <button type="button" className="danger-action" disabled={busy} onClick={()=>{
+          if(pending==='request')run(async (client,active)=>{
+            const binding=await client.requestAdmission(group,target,role);
+            if(!active())return;
+            if(binding.requester!==own)throw new Error('Mismatched requester');
+            setReceiptId(binding.id);setReceipt({binding,approver:null,state:'pending'});
+            setMessage('邀请已发起，精确 ID 仅通过可信渠道交付。');
+          });
+          else if(receipt){const action=pending,view=receipt;run(async (client,active)=>{
+            await client.applyAdmission(action,view);
+            if(!active())return;
+            setMessage('操作已确认，请明确重新读取邀请状态。');
+            if(action==='accept')onMutation();
+          });}
+        }}>确认执行</button>
+      </section>}
+      <p className="freshness-note">不保存邀请、账号 ID 或 CSRF 到浏览器存储，不后台查询，不自动重试。</p>
     </CardContent>
   </Card>;
 }

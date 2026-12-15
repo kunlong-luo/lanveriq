@@ -48,8 +48,10 @@ import org.springframework.test.web.servlet.MockMvc;
         properties = {
                 "springdoc.api-docs.enabled=true",
                 "springdoc.swagger-ui.enabled=false",
-                "springdoc.paths-to-match=/api/v1/devices,/api/v1/devices/*,/api/v1/devices/*/network,/api/v1/monitoring/overview,/api/v1/auth/session,/api/v1/auth/csrf,/api/v1/enrollments,/api/v1/enrollments/selection,/api/v1/devices/*/enrollment-csr,/api/v1/devices/*/client-certificates,/api/v1/devices/*/revoke,/api/v1/admin/groups,/api/v1/admin/groups/*/members,/api/v1/admin/groups/*/audit,/api/v1/admin/groups/*/rename,/api/v1/admin/groups/*/members/*/roles/*/*,/api/v1/admin/groups/*/members/*/revoke-sessions,/api/v1/admin/groups/*/members/*/remove",
+                "springdoc.paths-to-match=/api/v1/devices,/api/v1/devices/*,/api/v1/devices/*/network,/api/v1/monitoring/overview,/api/v1/auth/session,/api/v1/auth/csrf,/api/v1/enrollments,/api/v1/enrollments/selection,/api/v1/devices/*/enrollment-csr,/api/v1/devices/*/client-certificates,/api/v1/devices/*/revoke,/api/v1/admin/groups,/api/v1/admin/groups/*/members,/api/v1/admin/groups/*/audit,/api/v1/admin/groups/*/rename,/api/v1/admin/groups/*/members/*/roles/*/*,/api/v1/admin/groups/*/members/*/revoke-sessions,/api/v1/admin/groups/*/members/*/remove,/api/v1/admin/member-admissions/request,/api/v1/admin/member-admissions/inspect,/api/v1/admin/member-admissions/approve,/api/v1/admin/member-admissions/accept,/api/v1/admin/member-admissions/revoke,/api/v1/admin/member-admissions/self",
                 "lanveriq.admin-management.http-enabled=true",
+                "lanveriq.admin-management.member-admission-enabled=true",
+                "lanveriq.admin-management.member-admission-http-enabled=true",
                 "lanveriq.device-revocation.enabled=true",
                 "lanveriq.device-revocation.http-enabled=true",
                 "lanveriq.enrollment.console-http-enabled=true",
@@ -79,7 +81,7 @@ class DeviceDirectoryOpenApiContractTest {
             ConsoleAuthenticationOpenApiConfiguration.class,
             ConsoleEnrollmentRestController.class,
             ConsoleEnrollmentHttpSecurityConfiguration.class,
-            AdminManagementRestController.class, AdminManagementHttpSecurityConfiguration.class,
+            AdminManagementRestController.class, AdminMemberAdmissionRestController.class, AdminManagementHttpSecurityConfiguration.class,
             DeviceRevocationRestController.class, DeviceRevocationHttpSecurityConfiguration.class})
     static class ContractOnlyApplication {
         // Spring Security docs permission exists ONLY in this nested test
@@ -100,6 +102,7 @@ class DeviceDirectoryOpenApiContractTest {
     @Autowired private MockMvc mvc;
     @MockitoBean private DeviceDirectoryService directory;
     @MockitoBean private AdminManagementService management;
+    @MockitoBean private AdminMemberAdmissionService memberAdmission;
     @MockitoBean private AdminSessionRevocationService sessions;
     @MockitoBean private DeviceRevocationService revocation;
     @MockitoBean private MonitoringOverviewService monitoring;
@@ -135,6 +138,8 @@ class DeviceDirectoryOpenApiContractTest {
         assertTrue(body.contains("\"/api/v1/devices/{deviceId}/enrollment-csr\""));
         assertTrue(body.contains("\"/api/v1/devices/{deviceId}/client-certificates\""));
 
+        assertTrue(body.contains("\"/api/v1/admin/member-admissions/accept\""));
+        assertTrue(body.contains("\"/api/v1/admin/member-admissions/self\""));
         Path output = Path.of("build", "contracts", "openapi.json");
         Files.createDirectories(output.getParent());
         Files.writeString(output, body, StandardCharsets.UTF_8);

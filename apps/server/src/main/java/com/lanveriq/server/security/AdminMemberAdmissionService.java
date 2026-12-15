@@ -1,6 +1,7 @@
 package com.lanveriq.server.security;
 
 import jakarta.persistence.EntityManager;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -30,7 +31,10 @@ public class AdminMemberAdmissionService {
         this.scope = scope;
     }
 
-    public record Binding(UUID id, UUID group, UUID requester, UUID target, String role) {
+    @Schema(name="AdminMemberAdmissionBinding")
+    public record Binding(@Schema(requiredMode=Schema.RequiredMode.REQUIRED) UUID id, @Schema(requiredMode=Schema.RequiredMode.REQUIRED) UUID group,
+                          @Schema(requiredMode=Schema.RequiredMode.REQUIRED) UUID requester, @Schema(requiredMode=Schema.RequiredMode.REQUIRED) UUID target,
+                          @Schema(requiredMode=Schema.RequiredMode.REQUIRED,allowableValues={"it_operator","security_auditor"}) String role) {
         public Binding {
             for (UUID value : new UUID[]{id, group, requester, target}) {
                 AdminManagementService.validId(value);
@@ -47,7 +51,10 @@ public class AdminMemberAdmissionService {
      * subject or a current Owner with the appropriate invitation relationship
      * may see it. A read audit commits before the projection leaves the proxy.
      */
-    public record ReceiptView(Binding binding, UUID approver, String state) {}
+    @Schema(name="AdminMemberAdmissionReceipt")
+    public record ReceiptView(@Schema(requiredMode=Schema.RequiredMode.REQUIRED) Binding binding,
+                              @Schema(nullable=true,requiredMode=Schema.RequiredMode.NOT_REQUIRED) UUID approver,
+                              @Schema(requiredMode=Schema.RequiredMode.REQUIRED,allowableValues={"pending","approved","consumed","revoked","expired"}) String state) {}
 
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.REQUIRES_NEW, timeout=5)
     public ReceiptView inspect(UUID id) {

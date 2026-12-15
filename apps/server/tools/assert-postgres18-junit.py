@@ -45,7 +45,7 @@ MIN_COUNTS = {
     "PostgreSqlDeviceRevocationIT": 7,
     "PostgreSqlDeviceDirectoryIT": 5,
     "PostgreSqlAdminAuditAtomicityIT": 17,
-    "PostgreSqlMemberAdmissionIT": 11,
+    "PostgreSqlMemberAdmissionIT": 12,
     "PostgreSqlDeviceTransferIT": 5,
     "PostgreSqlTransferEventIsolationIT": 2,
     "PostgreSqlConsoleSecurityWiringIT": 65,
@@ -68,6 +68,7 @@ REQUIRED_CASES = {
         "targetAuditFailureRollsBackSourceCredentialsAndConsumption",
     },
     "PostgreSqlMemberAdmissionIT": {
+        "selfIdentityIsCurrentAuthenticatedAccountOnly",
         "exactReceiptHandoffRequiresParticipantAndCurrentOwnerAndAuditsRead",
         "admissionRateBudgetRejectsExcessRequestsWithoutBusinessWrites",
         "actualServletChainRequiresCsrfOriginAndThreeExactParticipants",

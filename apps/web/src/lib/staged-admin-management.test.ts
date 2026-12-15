@@ -71,3 +71,39 @@ describe('PF-06 isolated management transport',()=>{
     expect(()=>createStagedAdminManagement(origin,'https://other.example','synthetic-owner',vi.fn())).toThrow();
   });
 });
+describe('EQ-04 exact admission transport',()=>{
+  const requester='00000000-0000-7000-8000-000000000003';
+  const approver='00000000-0000-7000-8000-000000000004';
+  const binding={id:'00000000-0000-7000-8000-000000000005',group:group.id,requester,target:target.id,role:'it_operator' as const};
+  const receipt={binding,approver,state:'approved' as const};
+  const csrf=()=>json({csrfToken:'synthetic-csrf'});
+  it('reads only own identity and exact invitation, with explicit fresh CSRF',async()=>{
+    const a=mock(session(),csrf(),json({id:target.id}),session());
+    expect(await a.client.admissionSelf()).toBe(target.id);
+    expect(a.fetcher.mock.calls[2][1]?.body).toBeUndefined();
+    const r=mock(session(),csrf(),json(receipt),session());
+    expect(await r.client.inspectAdmission(binding.id)).toEqual(receipt);
+    expect(r.fetcher.mock.calls[2][1]).toMatchObject({method:'POST',body:JSON.stringify({id:binding.id}),
+      headers:{'X-Lanveriq-Confirm-Member-Admission':'inspect','X-CSRF-TOKEN':'synthetic-csrf'}});
+  });
+  it('requires exact returned binding and refuses sensitive or inconsistent projections',async()=>{
+    const r=mock(session(),csrf(),json(binding),session());
+    expect(await r.client.requestAdmission(group.id,target.id,'it_operator')).toEqual(binding);
+    for(const value of [{...receipt,epoch:7},{...receipt,approver:null},
+      {...receipt,binding:{...binding,id:group.id}},{...receipt,binding:{...binding,role:'owner_security_admin'}}]){
+      const a=mock(session(),csrf(),json(value),session());
+      await expect(a.client.inspectAdmission(binding.id)).rejects.toThrow();
+    }
+  });
+  it('accepts only exact approved receipt and never retries ambiguous mutation',async()=>{
+    const a=mock(session(),csrf(),empty(),session());
+    await a.client.applyAdmission('accept',receipt);
+    expect(a.fetcher.mock.calls[2][1]?.body).toBe(JSON.stringify({binding,approver}));
+    const b=mock(session(),csrf(),new Response(null,{status:429}));
+    await expect(b.client.applyAdmission('accept',receipt)).rejects.toThrow();
+    expect(b.fetcher).toHaveBeenCalledTimes(3);
+    const c=mock();
+    await expect(c.client.applyAdmission('accept',{...receipt,state:'pending',approver:null})).rejects.toThrow();
+    expect(c.fetcher).not.toHaveBeenCalled();
+  });
+});

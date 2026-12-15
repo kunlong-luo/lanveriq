@@ -21,6 +21,8 @@ import type {
   EnrollmentCertificateReceipt,
   AdminManagedGroup, AdminManagedMember, AdminManagementAudit,
   AdminManagedGroupPage, AdminManagedMemberPage, AdminManagementAuditPage,
+  AdminMemberAdmissionRequest, AdminMemberAdmissionBinding, AdminMemberAdmissionReceiptId,
+  AdminMemberAdmissionReceipt, AdminMemberAdmissionAcceptance, AdminMemberAdmissionSelf,
 } from '../.generated-contract/model';
 import { validateScopedDirectoryPage } from '../src/lib/console-device-projection';
 import type { DirectoryState } from '../src/components/device-directory';
@@ -70,3 +72,10 @@ export const managementAuditRequired: AllRequired<AdminManagementAudit,'id'|'act
 export const managementGroupItemsRequired: AllRequired<AdminManagedGroupPage,'items'> = true;
 export const managementMemberItemsRequired: AllRequired<AdminManagedMemberPage,'items'> = true;
 export const managementAuditItemsRequired: AllRequired<AdminManagementAuditPage,'items'> = true;
+
+export const admissionRequestRequired: AllRequired<AdminMemberAdmissionRequest,'group'|'target'|'role'> = true;
+export const admissionBindingRequired: AllRequired<AdminMemberAdmissionBinding,'id'|'group'|'requester'|'target'|'role'> = true;
+export const admissionReceiptIdRequired: AllRequired<AdminMemberAdmissionReceiptId,'id'> = true;
+export const admissionReceiptRequired: AllRequired<AdminMemberAdmissionReceipt,'binding'|'state'> = true;
+export const admissionAcceptRequired: AllRequired<AdminMemberAdmissionAcceptance,'binding'|'approver'> = true;
+export const admissionSelfRequired: AllRequired<AdminMemberAdmissionSelf,'id'> = true;

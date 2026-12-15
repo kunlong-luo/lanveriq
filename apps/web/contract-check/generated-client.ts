@@ -11,6 +11,8 @@ import {
   csrf, consoleLogin, consoleLogout, current, list, find, overview,
   getCsrfUrl, getConsoleLoginUrl, getConsoleLogoutUrl,
   useConsoleLogin, useConsoleLogout, useList, useCurrent,
+  useAdminRequestMemberAdmission, useAdminInspectMemberAdmission, useAdminApproveMemberAdmission,
+  useAdminAcceptMemberAdmission, useAdminRevokeMemberAdmission, useAdminMemberAdmissionSelf,
 } from '../.generated-contract/lanveriq';
 import type {
   ConsoleCsrfToken, ConsoleLoginBody, ConsoleSessionInfo,
@@ -59,3 +61,10 @@ export const loginIsMutation: MutationOnly<ReturnType<typeof useConsoleLogin>> =
 export const logoutIsMutation: MutationOnly<ReturnType<typeof useConsoleLogout>> = true;
 export const directoryIsQuery: QueryOnly<ReturnType<typeof useList>> = true;
 export const sessionIsQuery: QueryOnly<ReturnType<typeof useCurrent>> = true;
+
+export const admissionRequestIsMutation: MutationOnly<ReturnType<typeof useAdminRequestMemberAdmission>> = true;
+export const admissionInspectIsMutation: MutationOnly<ReturnType<typeof useAdminInspectMemberAdmission>> = true;
+export const admissionApproveIsMutation: MutationOnly<ReturnType<typeof useAdminApproveMemberAdmission>> = true;
+export const admissionAcceptIsMutation: MutationOnly<ReturnType<typeof useAdminAcceptMemberAdmission>> = true;
+export const admissionRevokeIsMutation: MutationOnly<ReturnType<typeof useAdminRevokeMemberAdmission>> = true;
+export const admissionSelfIsMutation: MutationOnly<ReturnType<typeof useAdminMemberAdmissionSelf>> = true;

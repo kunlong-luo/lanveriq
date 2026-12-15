@@ -284,3 +284,7 @@ Admin: secure session with MFA support and role/device-group scopes; Agent: revo
 PF-06 b9dd1583 actual offboarding and generated contract PASS: Owner HTTPS #48017360172, PG18 #48017360192, Springdoc/Orval #48017360096 (11 GET/9 POST). Existing no-store scoped transport and default-off boundary unchanged. No create/join/move endpoint authorized.
 
 **PF-06 limited development DONE (2026-12-08, approved option B):** b9dd1583 verified management/offboarding L2 and 11 GET/9 POST generated contract; final functional 2023f0ef 8/8, Batch A 3/3. Earlier candidate/pending statements superseded within this scope. New group/Owner creation, new membership and cross-group device transfer/history authority remain unimplemented and unapproved; no such routes. Default-off gates unchanged. See ACTIVE PLAN for exact exit/evidence.
+
+### EQ-04 A2 成员邀请候选契约（隔离、默认 OFF）
+
+`/api/v1/admin/member-admissions/{self,request,inspect,approve,accept,revoke}` 六个精确 POST 仅在普通管理链、非 prod、独立服务和 HTTP 开关同时开启时存在。Origin、X-CSRF-TOKEN、X-Lanveriq-Confirm-Member-Admission（动作名）必需；无 URL 查询，self 无请求体，仅返回当前账号 `{id}`；其余严格有界 JSON，request `{group,target,role}` 返回精确 binding，inspect `{id}` 返回 `{binding,approver,state}`，approve/revoke 提交 binding，accept 提交 `{binding,approver}`，后者三项 204。400/401/403/429 无响应体候选，不自动重试。角色仅 it_operator/security_auditor；服务器逐次复核，精确 receipt ID 不是授权票据。Springdoc 隔离测试生成，现有 Python gate/Orval build-only bridge 检查，不开启真实文档服务。Web 复用同源显式操作，实际三方浏览器验收仍待完成；无 A1/A3 新授权入口、默认 Flyway target34 不变。

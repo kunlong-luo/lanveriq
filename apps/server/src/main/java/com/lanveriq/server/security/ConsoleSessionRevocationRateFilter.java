@@ -24,6 +24,7 @@ final class ConsoleSessionRevocationRateFilter extends OncePerRequestFilter {
             .maximumSize(10000).expireAfterAccess(Duration.ofMinutes(10)).build();
     private static final java.util.Set<String> ADMISSION_PATHS = java.util.Set.of(
             "/api/v1/admin/member-admissions/request","/api/v1/admin/member-admissions/inspect",
+            "/api/v1/admin/member-admissions/self",
             "/api/v1/admin/member-admissions/approve","/api/v1/admin/member-admissions/accept",
             "/api/v1/admin/member-admissions/revoke");
 

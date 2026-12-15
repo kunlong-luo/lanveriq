@@ -1,6 +1,11 @@
 package com.lanveriq.server.security;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
@@ -48,11 +53,27 @@ public class AdminMemberAdmissionRestController {
         this.service=service;
     }
 
-    public record Request(UUID group,UUID target,String role) {}
-    public record Receipt(UUID id) {}
-    public record Acceptance(AdminMemberAdmissionService.Binding binding,UUID approver) {}
+    @Schema(name="AdminMemberAdmissionRequest")
+    public record Request(@Schema(requiredMode=Schema.RequiredMode.REQUIRED) UUID group,@Schema(requiredMode=Schema.RequiredMode.REQUIRED) UUID target,
+                          @Schema(requiredMode=Schema.RequiredMode.REQUIRED,allowableValues={"it_operator","security_auditor"}) String role) {}
+    @Schema(name="AdminMemberAdmissionReceiptId")
+    public record Receipt(@Schema(requiredMode=Schema.RequiredMode.REQUIRED) UUID id) {}
+    @Schema(name="AdminMemberAdmissionAcceptance")
+    public record Acceptance(@Schema(requiredMode=Schema.RequiredMode.REQUIRED) AdminMemberAdmissionService.Binding binding,@Schema(requiredMode=Schema.RequiredMode.REQUIRED) UUID approver) {}
+    @Schema(name="AdminMemberAdmissionSelf")
+    public record Self(@Schema(requiredMode=Schema.RequiredMode.REQUIRED) UUID id) {}
 
-    @Operation(operationId="adminRequestMemberAdmission",summary="Request an exact ordinary-group member invitation")
+    @Operation(operationId="adminRequestMemberAdmission",summary="Request an exact ordinary-group member invitation",parameters={
+            @Parameter(name="Origin",in=ParameterIn.HEADER,required=true,schema=@Schema(type="string")),
+            @Parameter(name="X-CSRF-TOKEN",in=ParameterIn.HEADER,required=true,schema=@Schema(type="string")),
+            @Parameter(name=CONFIRM,in=ParameterIn.HEADER,required=true,schema=@Schema(type="string",allowableValues={"request"}))},
+            requestBody=@io.swagger.v3.oas.annotations.parameters.RequestBody(required=true,
+                content=@Content(mediaType="application/json",schema=@Schema(implementation=Request.class))))
+    @ApiResponse(responseCode="200",description="Confirmed command",content=@Content(mediaType="application/json",schema=@Schema(implementation=AdminMemberAdmissionService.Binding.class)))
+    @ApiResponse(responseCode="400",description="Invalid command",content=@Content)
+    @ApiResponse(responseCode="401",description="Current session required",content=@Content)
+    @ApiResponse(responseCode="403",description="Denied",content=@Content)
+    @ApiResponse(responseCode="429",description="Rate limited; no automatic retry",content=@Content)
     @PostMapping(path=PREFIX+"request",consumes="application/json",produces="application/json")
     ResponseEntity<AdminMemberAdmissionService.Binding> request(HttpServletRequest http) {
         var command=read(http,"request",Request.class);
@@ -60,21 +81,51 @@ public class AdminMemberAdmissionRestController {
                 .body(service.request(command.group(),command.target(),command.role()));
     }
 
-    @Operation(operationId="adminInspectMemberAdmission",summary="Read an exact invitation with current participant authorization")
+    @Operation(operationId="adminInspectMemberAdmission",summary="Read an exact invitation with current participant authorization",parameters={
+            @Parameter(name="Origin",in=ParameterIn.HEADER,required=true,schema=@Schema(type="string")),
+            @Parameter(name="X-CSRF-TOKEN",in=ParameterIn.HEADER,required=true,schema=@Schema(type="string")),
+            @Parameter(name=CONFIRM,in=ParameterIn.HEADER,required=true,schema=@Schema(type="string",allowableValues={"inspect"}))},
+            requestBody=@io.swagger.v3.oas.annotations.parameters.RequestBody(required=true,
+                content=@Content(mediaType="application/json",schema=@Schema(implementation=Receipt.class))))
+    @ApiResponse(responseCode="200",description="Confirmed command",content=@Content(mediaType="application/json",schema=@Schema(implementation=AdminMemberAdmissionService.ReceiptView.class)))
+    @ApiResponse(responseCode="400",description="Invalid command",content=@Content)
+    @ApiResponse(responseCode="401",description="Current session required",content=@Content)
+    @ApiResponse(responseCode="403",description="Denied",content=@Content)
+    @ApiResponse(responseCode="429",description="Rate limited; no automatic retry",content=@Content)
     @PostMapping(path=PREFIX+"inspect",consumes="application/json",produces="application/json")
     ResponseEntity<AdminMemberAdmissionService.ReceiptView> inspect(HttpServletRequest http) {
         var command=read(http,"inspect",Receipt.class);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.inspect(command.id()));
     }
 
-    @Operation(operationId="adminApproveMemberAdmission",summary="Independent Owner approves the exact invitation")
+    @Operation(operationId="adminApproveMemberAdmission",summary="Independent Owner approves the exact invitation",parameters={
+            @Parameter(name="Origin",in=ParameterIn.HEADER,required=true,schema=@Schema(type="string")),
+            @Parameter(name="X-CSRF-TOKEN",in=ParameterIn.HEADER,required=true,schema=@Schema(type="string")),
+            @Parameter(name=CONFIRM,in=ParameterIn.HEADER,required=true,schema=@Schema(type="string",allowableValues={"approve"}))},
+            requestBody=@io.swagger.v3.oas.annotations.parameters.RequestBody(required=true,
+                content=@Content(mediaType="application/json",schema=@Schema(implementation=AdminMemberAdmissionService.Binding.class))))
+    @ApiResponse(responseCode="204",description="Confirmed command",content=@Content)
+    @ApiResponse(responseCode="400",description="Invalid command",content=@Content)
+    @ApiResponse(responseCode="401",description="Current session required",content=@Content)
+    @ApiResponse(responseCode="403",description="Denied",content=@Content)
+    @ApiResponse(responseCode="429",description="Rate limited; no automatic retry",content=@Content)
     @PostMapping(path=PREFIX+"approve",consumes="application/json")
     ResponseEntity<Void> approve(HttpServletRequest http) {
         service.approve(read(http,"approve",AdminMemberAdmissionService.Binding.class));
         return done();
     }
 
-    @Operation(operationId="adminAcceptMemberAdmission",summary="Target accepts the exact invitation and approver")
+    @Operation(operationId="adminAcceptMemberAdmission",summary="Target accepts the exact invitation and approver",parameters={
+            @Parameter(name="Origin",in=ParameterIn.HEADER,required=true,schema=@Schema(type="string")),
+            @Parameter(name="X-CSRF-TOKEN",in=ParameterIn.HEADER,required=true,schema=@Schema(type="string")),
+            @Parameter(name=CONFIRM,in=ParameterIn.HEADER,required=true,schema=@Schema(type="string",allowableValues={"accept"}))},
+            requestBody=@io.swagger.v3.oas.annotations.parameters.RequestBody(required=true,
+                content=@Content(mediaType="application/json",schema=@Schema(implementation=Acceptance.class))))
+    @ApiResponse(responseCode="204",description="Confirmed command",content=@Content)
+    @ApiResponse(responseCode="400",description="Invalid command",content=@Content)
+    @ApiResponse(responseCode="401",description="Current session required",content=@Content)
+    @ApiResponse(responseCode="403",description="Denied",content=@Content)
+    @ApiResponse(responseCode="429",description="Rate limited; no automatic retry",content=@Content)
     @PostMapping(path=PREFIX+"accept",consumes="application/json")
     ResponseEntity<Void> accept(HttpServletRequest http) {
         var command=read(http,"accept",Acceptance.class);
@@ -82,22 +133,54 @@ public class AdminMemberAdmissionRestController {
         return done();
     }
 
-    @Operation(operationId="adminRevokeMemberAdmission",summary="Participant withdraws the exact invitation")
+    @Operation(operationId="adminRevokeMemberAdmission",summary="Participant withdraws the exact invitation",parameters={
+            @Parameter(name="Origin",in=ParameterIn.HEADER,required=true,schema=@Schema(type="string")),
+            @Parameter(name="X-CSRF-TOKEN",in=ParameterIn.HEADER,required=true,schema=@Schema(type="string")),
+            @Parameter(name=CONFIRM,in=ParameterIn.HEADER,required=true,schema=@Schema(type="string",allowableValues={"revoke"}))},
+            requestBody=@io.swagger.v3.oas.annotations.parameters.RequestBody(required=true,
+                content=@Content(mediaType="application/json",schema=@Schema(implementation=AdminMemberAdmissionService.Binding.class))))
+    @ApiResponse(responseCode="204",description="Confirmed command",content=@Content)
+    @ApiResponse(responseCode="400",description="Invalid command",content=@Content)
+    @ApiResponse(responseCode="401",description="Current session required",content=@Content)
+    @ApiResponse(responseCode="403",description="Denied",content=@Content)
+    @ApiResponse(responseCode="429",description="Rate limited; no automatic retry",content=@Content)
     @PostMapping(path=PREFIX+"revoke",consumes="application/json")
     ResponseEntity<Void> revoke(HttpServletRequest http) {
         service.revoke(read(http,"revoke",AdminMemberAdmissionService.Binding.class));
         return done();
     }
 
-    private <T> T read(HttpServletRequest http,String action,Class<T> type) {
+    @Operation(operationId="adminMemberAdmissionSelf",summary="Read only the current authenticated account UUID",parameters={
+            @Parameter(name="Origin",in=ParameterIn.HEADER,required=true,schema=@Schema(type="string")),
+            @Parameter(name="X-CSRF-TOKEN",in=ParameterIn.HEADER,required=true,schema=@Schema(type="string")),
+            @Parameter(name=CONFIRM,in=ParameterIn.HEADER,required=true,schema=@Schema(type="string",allowableValues={"self"}))})
+    @ApiResponse(responseCode="200",description="Confirmed command",content=@Content(mediaType="application/json",schema=@Schema(implementation=Self.class)))
+    @ApiResponse(responseCode="400",description="Invalid command",content=@Content)
+    @ApiResponse(responseCode="401",description="Current session required",content=@Content)
+    @ApiResponse(responseCode="403",description="Denied",content=@Content)
+    @ApiResponse(responseCode="429",description="Rate limited; no automatic retry",content=@Content)
+    @PostMapping(path=PREFIX+"self",produces="application/json")
+    ResponseEntity<Self> self(HttpServletRequest http) throws IOException {
+        requireCommand(http,"self");
+        if (http.getContentLengthLong()>0 || http.getInputStream().read()!=-1)
+            throw new IllegalArgumentException("Invalid identity command");
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(new Self(AdminManagementService.principal().userId()));
+    }
+
+    private void requireCommand(HttpServletRequest http,String action) {
         if (!http.isSecure()) throw new AccessDeniedException("Management HTTPS required");
         var confirmation=Collections.list(http.getHeaders(CONFIRM));
-        long length=http.getContentLengthLong();
         if (confirmation.size()!=1 || !action.equals(confirmation.getFirst())
-                || http.getQueryString()!=null || length<1 || length>MAX_BYTES
-                || http.getHeader("Transfer-Encoding")!=null
+                || http.getQueryString()!=null || http.getHeader("Transfer-Encoding")!=null
                 || http.getHeader("Content-Encoding")!=null)
             throw new IllegalArgumentException("Invalid invitation command");
+    }
+
+    private <T> T read(HttpServletRequest http,String action,Class<T> type) {
+        requireCommand(http,action);
+        long length=http.getContentLengthLong();
+        if (length<1 || length>MAX_BYTES) throw new IllegalArgumentException("Invalid invitation command");
         try {
             byte[] bytes=http.getInputStream().readNBytes(MAX_BYTES+1);
             if (bytes.length!=length) throw new IllegalArgumentException("Invalid invitation command");

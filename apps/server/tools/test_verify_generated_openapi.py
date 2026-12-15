@@ -177,12 +177,51 @@ def fixture():
             op["requestBody"] = {"required": True, "content": {"text/plain": {
                 "schema": {"type": "string", "minLength": 1, "maxLength": 120}}}}
         doc["paths"][path] = {"post": op}
+    for name, fields in module["ADMISSION_FIELDS"].items():
+        properties = {field: {"type": "string", "format": "uuid"} for field in fields}
+        if "binding" in fields:
+            properties["binding"] = {"$ref": "#/components/schemas/AdminMemberAdmissionBinding"}
+        if "role" in fields:
+            properties["role"] = {"type": "string", "enum": ["it_operator", "security_auditor"]}
+        if "state" in fields:
+            properties["state"] = {"type": "string", "enum": ["pending", "approved", "consumed", "revoked", "expired"]}
+        doc["components"]["schemas"][name] = {"type": "object", "properties": properties,
+                                               "required": sorted(module["ADMISSION_REQUIRED"][name])}
+    for path in module["ADMISSION_PATHS"]:
+        confirmation = header("X-Lanveriq-Confirm-Member-Admission")
+        confirmation["schema"]["enum"] = [path.rsplit("/", 1)[-1]]
+        op = {"security": [{"consoleSession": []}],
+              "parameters": [header("Origin"), header("X-CSRF-TOKEN"), confirmation],
+              "responses": {code: {"description": "Denied"} for code in ("400", "401", "403", "429")}}
+        if path in module["ADMISSION_RESPONSES"]:
+            op["responses"]["200"] = {"content": {"application/json": {"schema": {
+                "$ref": "#/components/schemas/" + module["ADMISSION_RESPONSES"][path]}}}}
+        else:
+            op["responses"]["204"] = {"description": "Confirmed"}
+        if path in module["ADMISSION_REQUESTS"]:
+            op["requestBody"] = {"required": True, "content": {"application/json": {"schema": {
+                "$ref": "#/components/schemas/" + module["ADMISSION_REQUESTS"][path]}}}}
+        doc["paths"][path] = {"post": op}
     return doc
 
 
 class ContractGateTest(unittest.TestCase):
     def test_synthetic_complete_contract_accepts(self):
         self.assertEqual([], validate(fixture()))
+
+    def test_admission_contract_rejects_role_expansion_or_wrong_receipt(self):
+        sample = fixture()
+        sample["components"]["schemas"]["AdminMemberAdmissionBinding"]["properties"]["role"]["enum"].append("owner_security_admin")
+        self.assertTrue(validate(sample))
+        sample = fixture()
+        sample["paths"][module["ADMISSION_PREFIX"] + "accept"]["post"]["requestBody"]["required"] = False
+        self.assertTrue(validate(sample))
+        sample = fixture()
+        sample["paths"][module["ADMISSION_PREFIX"] + "inspect"]["post"]["parameters"][-1]["schema"]["enum"] = ["accept"]
+        self.assertTrue(validate(sample))
+        sample = fixture()
+        sample["components"]["schemas"]["AdminMemberAdmissionSelf"]["properties"]["sessionVersion"] = {}
+        self.assertTrue(validate(sample))
 
     def test_management_contract_rejects_missing_confirmation_secret_and_body_drift(self):
         for path in module["MANAGEMENT_WRITES"]:

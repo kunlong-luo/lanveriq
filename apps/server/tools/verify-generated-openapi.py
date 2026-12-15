@@ -61,13 +61,37 @@ MANAGEMENT_FIELDS = {
 MANAGEMENT_REQUIRED = {
     name: fields - {"resourceId", "nextCursor"} for name, fields in MANAGEMENT_FIELDS.items()
 }
+ADMISSION_PREFIX = "/api/v1/admin/member-admissions/"
+ADMISSION_REQUESTS = {
+    ADMISSION_PREFIX + "request": "AdminMemberAdmissionRequest",
+    ADMISSION_PREFIX + "inspect": "AdminMemberAdmissionReceiptId",
+    ADMISSION_PREFIX + "approve": "AdminMemberAdmissionBinding",
+    ADMISSION_PREFIX + "accept": "AdminMemberAdmissionAcceptance",
+    ADMISSION_PREFIX + "revoke": "AdminMemberAdmissionBinding",
+}
+ADMISSION_RESPONSES = {
+    ADMISSION_PREFIX + "request": "AdminMemberAdmissionBinding",
+    ADMISSION_PREFIX + "inspect": "AdminMemberAdmissionReceipt",
+    ADMISSION_PREFIX + "self": "AdminMemberAdmissionSelf",
+}
+ADMISSION_PATHS = set(ADMISSION_REQUESTS) | set(ADMISSION_RESPONSES)
+ADMISSION_FIELDS = {
+    "AdminMemberAdmissionRequest": {"group", "target", "role"},
+    "AdminMemberAdmissionReceiptId": {"id"},
+    "AdminMemberAdmissionBinding": {"id", "group", "requester", "target", "role"},
+    "AdminMemberAdmissionAcceptance": {"binding", "approver"},
+    "AdminMemberAdmissionReceipt": {"binding", "approver", "state"},
+    "AdminMemberAdmissionSelf": {"id"},
+}
+ADMISSION_REQUIRED = {name: fields - ({"approver"} if name == "AdminMemberAdmissionReceipt" else set())
+                      for name, fields in ADMISSION_FIELDS.items()}
 GET_PATHS |= set(MANAGEMENT_READS)
-POST_PATHS = AUTH_POST_PATHS | set(ENROLLMENT_REQUESTS) | set(MANAGEMENT_WRITES)
+POST_PATHS = AUTH_POST_PATHS | set(ENROLLMENT_REQUESTS) | set(MANAGEMENT_WRITES) | ADMISSION_PATHS
 EXPECTED_METHODS = {
     **{path: "get" for path in GET_PATHS},
     **{path: "post" for path in POST_PATHS},
 }
-SESSION_SECURITY_PATHS = GET_PATHS - {"/api/v1/auth/csrf"} | {"/api/v1/auth/logout"} | set(ENROLLMENT_REQUESTS) | set(MANAGEMENT_WRITES)
+SESSION_SECURITY_PATHS = GET_PATHS - {"/api/v1/auth/csrf"} | {"/api/v1/auth/logout"} | set(ENROLLMENT_REQUESTS) | set(MANAGEMENT_WRITES) | ADMISSION_PATHS
 EXPECTED_FIELDS = {
     "device_id", "group_id", "group_name", "label", "enrollment_state",
     "last_seen_at", "heartbeat_received_at", "agent_version",
@@ -115,6 +139,7 @@ ENROLLMENT_FIELDS = {
 REQUIRED_FIELDS_BY_SCHEMA = {
     **ENROLLMENT_FIELDS,
     **MANAGEMENT_REQUIRED,
+    **ADMISSION_REQUIRED,
     "DeviceHealthSummary": REQUIRED_HEALTH_FIELDS,
     "ScopedDeviceDirectoryPage": {"items"},
     "ScopedMonitoringOverview": OVERVIEW_FIELDS,
@@ -187,7 +212,7 @@ def validate(spec: object) -> list[str]:
             errors.append(f"Missing or nonexclusive consoleSession authentication: {path}")
         if not requires_cookie and security:
             errors.append(f"Pre-login CSRF/login route must not require a session: {path}")
-        expected_status = "201" if path in ENROLLMENT_REQUESTS else ("204" if verb == "post" else "200")
+        expected_status = "201" if path in ENROLLMENT_REQUESTS else ("200" if path in ADMISSION_RESPONSES else ("204" if verb == "post" else "200"))
         response = op.get("responses", {}).get(expected_status, {})
         if not isinstance(response, dict) or not response:
             errors.append(f"Missing {expected_status} success response: {path}")
@@ -214,6 +239,26 @@ def validate(spec: object) -> list[str]:
                     errors.append("Selection requires exactly two optional UUID cursor headers")
             elif cursor_params:
                 errors.append(f"Cursor headers are selection-only: {path}")
+        elif path in ADMISSION_PATHS:
+            params = op.get("parameters", [])
+            expected_headers = {"Origin", "X-CSRF-TOKEN", "X-Lanveriq-Confirm-Member-Admission"}
+            if (len(params) != 3 or {p.get("name") for p in params} != expected_headers
+                    or any(p.get("in") != "header" or p.get("required") is not True
+                           or p.get("schema", {}).get("type") != "string" for p in params)):
+                errors.append(f"Admission requires exactly three confirmation headers: {path}")
+            confirmation = next((p for p in params if p.get("name") == "X-Lanveriq-Confirm-Member-Admission"), {})
+            if confirmation.get("schema", {}).get("enum") != [path.rsplit("/", 1)[-1]]:
+                errors.append(f"Admission confirmation action changed: {path}")
+            if path in ADMISSION_RESPONSES:
+                schema = response.get("content", {}).get("application/json", {}).get("schema")
+                if schema != {"$ref": "#/components/schemas/" + ADMISSION_RESPONSES[path]}:
+                    errors.append(f"Admission response schema changed: {path}")
+            elif response.get("content"):
+                errors.append(f"Admission mutation must have empty success response: {path}")
+            for code in ("400", "401", "403", "429"):
+                denial = op.get("responses", {}).get(code)
+                if not isinstance(denial, dict) or denial.get("content"):
+                    errors.append(f"Missing empty admission denial {code}: {path}")
         elif path in MANAGEMENT_READS or path in MANAGEMENT_WRITES:
             params = op.get("parameters", [])
             headers = [p for p in params if isinstance(p, dict) and p.get("in") == "header"]
@@ -290,6 +335,12 @@ def validate(spec: object) -> list[str]:
                 if (not request or request.get("required") is not True
                         or body != {"$ref": "#/components/schemas/" + ENROLLMENT_REQUESTS[path]}):
                     errors.append(f"Missing exact enrollment request schema: {path}")
+            elif path in ADMISSION_REQUESTS:
+                content = (request or {}).get("content", {})
+                body = content.get("application/json", {}).get("schema")
+                if (not request or request.get("required") is not True or set(content) != {"application/json"}
+                        or body != {"$ref": "#/components/schemas/" + ADMISSION_REQUESTS[path]}):
+                    errors.append(f"Admission request body changed: {path}")
             elif path == MANAGEMENT_RENAME:
                 content = (request or {}).get("content", {})
                 schema = content.get("text/plain", {}).get("schema", {})
@@ -407,6 +458,21 @@ def validate(spec: object) -> list[str]:
         fields = schema.get("properties", {}) if isinstance(schema, dict) else {}
         if not isinstance(fields, dict) or set(fields) != expected:
             errors.append(f"Management projection changed: {name}")
+    for name, expected in ADMISSION_FIELDS.items():
+        schema = schemas.get(name, {})
+        fields = schema.get("properties", {}) if isinstance(schema, dict) else {}
+        if not isinstance(fields, dict) or set(fields) != expected:
+            errors.append(f"Admission projection changed: {name}")
+            continue
+        for field in expected - {"role", "state", "binding"}:
+            if fields[field].get("format") != "uuid":
+                errors.append(f"Admission identity must be UUID: {name}.{field}")
+        if "binding" in expected and fields["binding"] != {"$ref": "#/components/schemas/AdminMemberAdmissionBinding"}:
+            errors.append(f"Admission binding reference changed: {name}")
+        if "role" in expected and set(fields["role"].get("enum", [])) != {"it_operator", "security_auditor"}:
+            errors.append(f"Admission role expanded: {name}")
+        if "state" in expected and set(fields["state"].get("enum", [])) != {"pending", "approved", "consumed", "revoked", "expired"}:
+            errors.append(f"Admission state changed: {name}")
     for page_name, child in MANAGEMENT_READS.values():
         items = schemas.get(page_name, {}).get("properties", {}).get("items", {}).get("items")
         if items != {"$ref": "#/components/schemas/" + child}:
