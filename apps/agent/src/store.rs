@@ -2408,11 +2408,36 @@ mod tests {
             .unwrap();
         assert_eq!(old.events, new.events);
         assert_ne!(old.batch_id, new.batch_id);
-        assert!(source.prepare_operational_batch(&new_pin, &ca).await.is_err());
-        assert!(source.enable_local_operational_events(&new_pin, &ca, true).await.is_err());
-        assert!(target.acknowledge_operational_batch(&old, &new_pin, &ca).await.is_err());
-        assert!(source.acknowledge_operational_batch(&new, &old_pin, &ca).await.is_err());
-        assert!(source.acknowledge_operational_batch(&old, &new_pin, &ca).await.is_err());
+        assert!(
+            source
+                .prepare_operational_batch(&new_pin, &ca)
+                .await
+                .is_err()
+        );
+        assert!(
+            source
+                .enable_local_operational_events(&new_pin, &ca, true)
+                .await
+                .is_err()
+        );
+        assert!(
+            target
+                .acknowledge_operational_batch(&old, &new_pin, &ca)
+                .await
+                .is_err()
+        );
+        assert!(
+            source
+                .acknowledge_operational_batch(&new, &old_pin, &ca)
+                .await
+                .is_err()
+        );
+        assert!(
+            source
+                .acknowledge_operational_batch(&old, &new_pin, &ca)
+                .await
+                .is_err()
+        );
         // Simulate the existing transport's identity-refusal disposition;
         // this is not a real server call or a migration/recovery command.
         source.halt_operational_batch(&old_pin, &ca).await.unwrap();
@@ -2420,11 +2445,35 @@ mod tests {
         target.close().await;
         let source = OutboxStore::open(&source_path).await.unwrap();
         let target = OutboxStore::open(&target_path).await.unwrap();
-        assert!(source.prepare_operational_batch(&old_pin, &ca).await.is_err());
-        assert!(source.prepare_operational_batch(&new_pin, &ca).await.is_err());
-        assert!(source.acknowledge_operational_batch(&old, &old_pin, &ca).await.is_err());
-        assert!(source.enable_local_operational_events(&old_pin, &ca, true).await.is_err());
-        let recovered = target.prepare_operational_batch(&new_pin, &ca).await.unwrap().unwrap();
+        assert!(
+            source
+                .prepare_operational_batch(&old_pin, &ca)
+                .await
+                .is_err()
+        );
+        assert!(
+            source
+                .prepare_operational_batch(&new_pin, &ca)
+                .await
+                .is_err()
+        );
+        assert!(
+            source
+                .acknowledge_operational_batch(&old, &old_pin, &ca)
+                .await
+                .is_err()
+        );
+        assert!(
+            source
+                .enable_local_operational_events(&old_pin, &ca, true)
+                .await
+                .is_err()
+        );
+        let recovered = target
+            .prepare_operational_batch(&new_pin, &ca)
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(recovered.batch_id, new.batch_id);
         assert_eq!(recovered.events, new.events);
         target.acknowledge_operational_batch(&recovered, &new_pin, &ca).await.unwrap();
@@ -2432,7 +2481,9 @@ mod tests {
         assert_eq!(source.synthetic_queue_status().await.unwrap().event_count, 1);
         assert_eq!(source.next_sequence().await.unwrap(), 2);
         let retained: String = sqlx::query_scalar("SELECT batch_id FROM upload_batches")
-            .fetch_one(&source.pool).await.unwrap();
+            .fetch_one(&source.pool)
+            .await
+            .unwrap();
         assert_eq!(retained, old.batch_id.to_string());
         assert_eq!(source.pending_batch().await.unwrap(), old.events);
     }

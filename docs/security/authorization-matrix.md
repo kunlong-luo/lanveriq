@@ -132,3 +132,5 @@ b8ed97e7 Server Unit #49422084568 job152124849136 实际失败（439 tests、1 f
 ### EQ-04 B 第九候选：目标端最小交付与独立队列隔离
 
 4b8ee764实际HTTPS #49426278598 archive PASS/native FAIL（job152139359885 PF06管理/退组PASS后owner_web_runtime_eq04_admission，具体异常未知）；6eb8d67a修复待验。浏览器仅新增固定阶段标签诊断，不记录真实异常/UUID/密码。A3新增内部inspectTarget/approveTarget，精确receipt ID和目标组、当前Owner/epoch及原双Owner批准事务，目标投影只含id/targetGroup/state，已退休不产生注册/CA权限，无HTTP/UI。普通注册未绑定迁移receipt，独立PF01要求独占组及无既有设备，禁止复用其授权记录或退回普通token绕过逐次授权；A3新身份独立注册仍BLOCKED，须确定精确新CSR/授权来源及一次性绑定。Agent两独立临时SQLite的相同事件/序列、不同device/epoch/batch交叉ACK/重绑/持久halt负测待CI；仅模拟身份拒绝，不是实际mTLS或迁移。无实际授权、宿主写入、默认开关或发行变化。
+
+**第九候选补证：** 6eb8d67a PG18 #49426412436 job152139827104 实际15类至少190 PASS、零失败/错误/跳过。8e6fec23 Agent unit #49427017650、Polkit #49427017485 实际cargo fmt失败，未执行新增Rust测试主体；仅修复格式，待CI，不将其视为Agent验收。
