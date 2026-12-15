@@ -126,6 +126,23 @@ impl Desktop {
         }
     }
 
+    // Clear the editor value before releasing its Entity; invalidate the
+    // matching deadline without changing any durable enrollment state.
+    fn clear_pairing_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(input) = self.pairing_input.take() {
+            input.update(cx, |state, cx| state.set_value("", window, cx));
+        }
+        self.pairing_input_deadline = None;
+        self.pairing_input_invalid = false;
+    }
+
+    fn clear_import_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(input) = self.import_input.take() {
+            input.update(cx, |state, cx| state.set_value("", window, cx));
+        }
+        self.import_deadline = None;
+    }
+
     // All navigation uses the same cleanup and authorization-preserving transition.
     fn navigate_to(&mut self, destination: Page, window: &mut Window, cx: &mut Context<Self>) {
         let this = self;
@@ -156,23 +173,16 @@ impl Desktop {
                     this.ordinary_activation = PairingState::Consumed;
                 }
             }
-            if let Some(input) = this.import_input.take() {
-                input.update(cx, |state, cx| state.set_value("", window, cx));
-            }
-            this.import_deadline = None;
+            this.clear_import_editor(window, cx);
             if (this.credential_lifecycle || this.ordinary_recovery) && this.workspace.page() == Page::Enrollment {
                 this.pairing = PairingState::Consumed;
             } else {
                 this.pairing.cancel();
             }
-            if let Some(input) = this.pairing_input.take() {
-                input.update(cx, |state, cx| state.set_value("", window, cx));
-            }
-            this.pairing_input_deadline = None;
+            this.clear_pairing_editor(window, cx);
             // Only the explicitly isolated input lifecycle starts its
             // test timer on entry. Ordinary pairing waits for consent
             // and an observed PreparedCsr identity.
-            this.pairing_input_invalid = false;
             if this.input_lifecycle && destination == Page::Enrollment
                 && this.credential_action == CredentialAction::Pair && this.pairing == PairingState::Ready {
                 this.start_pairing_input(window, cx);
@@ -208,15 +218,8 @@ impl Desktop {
         self.pairing.invalidate();
         self.ordinary_import.invalidate();
         self.ordinary_activation.invalidate();
-        if let Some(input) = self.pairing_input.take() {
-            input.update(cx, |state, cx| state.set_value("", window, cx));
-        }
-        if let Some(input) = self.import_input.take() {
-            input.update(cx, |state, cx| state.set_value("", window, cx));
-        }
-        self.pairing_input_deadline = None;
-        self.import_deadline = None;
-        self.pairing_input_invalid = false;
+        self.clear_pairing_editor(window, cx);
+        self.clear_import_editor(window, cx);
     }
 
     // Start the bounded masked editor only when its session is eligible.
@@ -928,10 +931,7 @@ impl Render for Desktop {
                                 }).ok();
                             }).detach();
                         } else if !*checked {
-                            if let Some(input) = this.import_input.take() {
-                                input.update(cx, |state, cx| state.set_value("", window, cx));
-                            }
-                            this.import_deadline = None;
+                            this.clear_import_editor(window, cx);
                         }
                         cx.notify();
                     })))

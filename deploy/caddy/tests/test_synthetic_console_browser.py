@@ -473,7 +473,9 @@ class SyntheticChromiumGateTest(unittest.TestCase):
         # invalidate the old epoch and ownership before abort callbacks run.
         self.assertIn("useState(createRouteOperationScope)", staged_route)
         self.assertIn("epoch += 1;\n    const previous = active;\n"
-                      "    active = null;\n    previous?.abort();", staged_route)
+                      "    active = null;\n    focusPending = false;\n"
+                      "    previous?.abort();", staged_route)
+        self.assertIn("const pending = focusPending && active !== null && !active.signal.aborted;", staged_route)
         self.assertIn("return active === controller && !controller.signal.aborted;", staged_route)
         self.assertIn("return epoch === token && owns(controller);", staged_route)
         self.assertIn("return epoch === token && active !== null && !active.signal.aborted;", staged_route)

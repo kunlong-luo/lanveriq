@@ -27,11 +27,18 @@ public class DeviceDirectoryService {
 
     @Transactional(readOnly = true)
     public DeviceDirectoryPage list(UUID afterDeviceId, int limit) {
-        return list(afterDeviceId, limit, DeviceDirectoryListQuery.unfiltered());
+        return listScoped(afterDeviceId, limit, DeviceDirectoryListQuery.unfiltered());
     }
 
     @Transactional(readOnly = true)
     public DeviceDirectoryPage list(
+            UUID afterDeviceId, int limit, DeviceDirectoryListQuery query) {
+        return listScoped(afterDeviceId, limit, query);
+    }
+
+    // Both public entry points own the read-only transaction. The private
+    // implementation does not depend on self-invocation of a Spring proxy.
+    private DeviceDirectoryPage listScoped(
             UUID afterDeviceId, int limit, DeviceDirectoryListQuery query) {
         Objects.requireNonNull(query, "Validated query contract required");
         if (limit < 1 || limit > MAX_PAGE_SIZE) {
@@ -51,9 +58,7 @@ public class DeviceDirectoryService {
 
     @Transactional(readOnly = true)
     public Optional<DeviceDirectoryEntry> find(UUID deviceId) {
-        if (deviceId == null || deviceId.equals(new UUID(0, 0))) {
-            throw new IllegalArgumentException("Canonical device ID required");
-        }
+        requireCanonicalDeviceId(deviceId);
         return repository.find(requireAdmin(), deviceId);
     }
 
@@ -65,10 +70,14 @@ public class DeviceDirectoryService {
      */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
     public Optional<DeviceDirectoryEntry.NetworkDetail> findNetwork(UUID deviceId) {
+        requireCanonicalDeviceId(deviceId);
+        return repository.findNetwork(requireAdmin(), deviceId);
+    }
+
+    private static void requireCanonicalDeviceId(UUID deviceId) {
         if (deviceId == null || deviceId.equals(new UUID(0, 0))) {
             throw new IllegalArgumentException("Canonical device ID required");
         }
-        return repository.findNetwork(requireAdmin(), deviceId);
     }
 
     static UUID requireAdmin() {

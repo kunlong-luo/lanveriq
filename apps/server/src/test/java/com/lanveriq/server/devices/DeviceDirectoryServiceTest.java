@@ -107,6 +107,18 @@ class DeviceDirectoryServiceTest {
     }
 
     @Test
+    void bothDirectoryEntryPointsRejectInvalidInputsWithoutRepositoryAccess() {
+        login(true);
+        assertThrows(NullPointerException.class, () -> service.list(null, 10, null));
+        assertThrows(IllegalArgumentException.class, () -> service.list(null, 0));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.list(null, 0, DeviceDirectoryListQuery.unfiltered()));
+        assertThrows(IllegalArgumentException.class, () -> service.findNetwork(null));
+        assertThrows(IllegalArgumentException.class, () -> service.find(new UUID(0, 0)));
+        Mockito.verifyNoInteractions(repo);
+    }
+
+    @Test
     void missingDeviceUsesNonEnumeratingEmptyResult() {
         login(true);
         when(repo.find(adminId, device1)).thenReturn(Optional.empty());

@@ -173,8 +173,8 @@ def validate(root=DESKTOP):
     assert main.count("this.navigate_to(destination, window, cx);") == 2
     for anchor in ("this.local_probe.invalidate()", "this.heartbeat.consent(false)",
                    "this.heartbeat.stop()", "this.recovery.invalidate()",
-                   "this.clear_prepared_handoff()", "this.pairing_input.take()",
-                   "this.import_input.take()", "this.workspace.navigate(destination)"):
+                   "this.clear_prepared_handoff()", "this.clear_pairing_editor(window, cx)",
+                   "this.clear_import_editor(window, cx)", "this.workspace.navigate(destination)"):
         assert anchor in navigation
     guide = main.split('section_title("本机操作指引")', 1)[1].split("if page == Page::Service", 1)[0]
     assert "Page::LOCAL_WORKFLOW" in guide and "this.navigate_to(destination, window, cx);" in guide
@@ -187,11 +187,21 @@ def validate(root=DESKTOP):
     for anchor in ("self.clear_prepared_handoff()", "self.recovery.invalidate()",
                    "self.ordinary_prepare.invalidate()", "self.pairing.invalidate()",
                    "self.ordinary_import.invalidate()", "self.ordinary_activation.invalidate()",
-                   "self.pairing_input.take()", "self.import_input.take()",
-                   "self.pairing_input_deadline = None", "self.import_deadline = None",
-                   "self.pairing_input_invalid = false"):
+                   "self.clear_pairing_editor(window, cx)", "self.clear_import_editor(window, cx)"):
         assert anchor in clear
-    assert clear.count('state.set_value("", window, cx)') == 2
+    pairing_editor = main.split("fn clear_pairing_editor(", 1)[1].split("fn clear_import_editor(", 1)[0]
+    import_editor = main.split("fn clear_import_editor(", 1)[1].split("fn navigate_to(", 1)[0]
+    for editor, field, deadline in (
+        (pairing_editor, "pairing_input", "pairing_input_deadline"),
+        (import_editor, "import_input", "import_deadline"),
+    ):
+        assert f'if let Some(input) = self.{field}.take() {{\n' in editor
+        assert 'input.update(cx, |state, cx| state.set_value("", window, cx));' in editor
+        assert editor.count('state.set_value("", window, cx)') == 1
+        assert f"self.{deadline} = None;" in editor
+        assert editor.index(f"self.{field}.take()") < editor.index('state.set_value("", window, cx)') < editor.index(f"self.{deadline} = None;")
+        assert "background_spawn" not in editor and ".begin()" not in editor
+    assert "self.pairing_input_invalid = false;" in pairing_editor
     assert "background_spawn" not in clear and ".begin()" not in clear
     for button in ("recovery-clear", "prepare-cancel", "pairing-cancel",
                    "ordinary-import-clear", "ordinary-activate-clear"):

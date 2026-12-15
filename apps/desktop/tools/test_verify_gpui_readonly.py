@@ -40,6 +40,9 @@ class GPUIReadonlyTests(unittest.TestCase):
         original = path.read_text()
         for old in ("self.ordinary_activation.invalidate();", "self.import_input.take()",
                     "self.pairing_input_deadline = None;",
+                    "self.clear_pairing_editor(window, cx);",
+                    "self.clear_import_editor(window, cx);",
+                    "this.clear_pairing_editor(window, cx);",
                     "this.clear_ordinary_enrollment(window, cx);"):
             self.mutate("src/main.rs", old, "/* cancellation removed */")
             with self.assertRaises(AssertionError):
