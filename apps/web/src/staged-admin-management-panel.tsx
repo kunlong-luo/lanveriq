@@ -190,7 +190,7 @@ function MemberAdmissionPanel({principal,onLocked,onMutation,onBack}:Readonly<{
   const disabled=busy||pending!==null;
   const canRequest=!!own&&validAdmissionId(group)&&validAdmissionId(target)&&target!==own;
   return <Card className="detail-tabs-card">
-    <CardHeader><CardTitle>成员邀请</CardTitle><CardDescription>请求、独立审批、本人确认；不提供账号搜索。</CardDescription></CardHeader>
+    <CardHeader><CardTitle role="heading" aria-level={2}>成员邀请</CardTitle><CardDescription>请求、独立审批、本人确认；不提供账号搜索。</CardDescription></CardHeader>
     <CardContent>
       <p role="status" aria-live="polite">{message}</p>
       <button type="button" className="secondary-action" disabled={disabled} onClick={onBack}>返回管理中心</button>

@@ -126,3 +126,5 @@ b8ed97e7 Server Unit #49422084568 job152124849136 实际失败（439 tests、1 f
 ### EQ-04 B 第八候选：A2 三方真实 HTTPS 浏览器验收
 
 871281b5最终14 PASS/1 CANCELLED（BatchA未验），证据文档46d16ea4 2/2。复用现有 native Owner HTTPS CI 的隔离 PG18/Caddy/Next/Spring/Chromium，不新建工具。独立EQ04合成flag仅托管Linux非root、既有native PF06安全前置满足时允许临时Server target37及A2两开关，默认34/正式配置不变。合成账号、组、设备仅测试fixture；四个独立浏览器会话，真实管理中心操作本人ID、取消、发起、审批、接受，真实同源负测与PG18最终角色、允许/拒绝最小审计、登出清理。未执行前记NOT RUN，不视为真实账号/可信交付、初始epoch、生产/发行证明。A1/A3未解边界及全部缺口保留。
+
+**第八候选回归修复：** 923ea88a PG18 #49425633960 job152137148192 实际249 tests/1 failed：旧过期测试人工回填邀请至11分钟前但目标刚创建，撤回被新时间边界拒绝。仅将该合成fixture目标创建时间设为12分钟前以保持原测试前提；后建账号拒绝负测及授权实现均不变。真实UI标题补heading语义。修复后结果未取得，失败和BatchA取消保留。

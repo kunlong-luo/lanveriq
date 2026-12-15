@@ -153,6 +153,11 @@ class PostgreSqlMemberAdmissionIT {
 
     @Test void expiredAndActiveGrantRequestsCannotCommitMembership() {
         var f=fixture();
+        // This specific expired fixture deliberately backdates the immutable
+        // invitation by eleven minutes. Its synthetic target must already
+        // exist at that time; the separate late-account test stays unchanged.
+        assertEquals(1,db.update("UPDATE users SET created_at=clock_timestamp()-interval '12 minutes' WHERE id=?",f.target()));
+
         var expired=new AdminMemberAdmissionService.Binding(UUID.randomUUID(),f.group(),f.requester(),f.target(),"it_operator");
         db.update("""
                 INSERT INTO admin_member_admission(id,device_group_id,requested_by,requester_epoch,target_id,role_code,requested_at,expires_at)
