@@ -4,19 +4,21 @@
 
 | FR | 已核证的开发证据 | 剩余证据/范围 |
 | --- | --- | --- |
-| 01 单LAN Server/管理员启动 | 单Spring/PG18、默认回环/default-deny、真实隔离登录/CSRF | 正式管理员bootstrap、真实授权LAN与独立部署未验 |
-| 02 一次性注册/撤销 | JUnit六动作/事务审计及PF01 TLS成功；实际凭据过期/吊销拒绝 | 独立审批/信任、真实注册未验 |
-| 03 认证心跳/健康 | 同源Rust TLS1.3、精确ACK、GPUI显式运行/停/离页 | 独立宿主、真实在线未验 |
-| 04 在线/延迟/离线 | 同设备server time自然跨阈值，scoped REST及DOM | 非生产设备 |
-| 05 SQLite有界队列/断网重送 | 实际Caddy outage/SQLite revision retained/恢复ACK、GPUI队列压力/不写入 | 默认自动恢复OFF、真实LAN故障未验 |
-| 06 幂等事件批次/ACK | 6b7d205b 9/9，Agent核心126 PASS/1 ignored；Batch A #48913123872/source150434078642真实gap/离线保留/精确ACK/重放/409/403/halt PASS；PG18事务负测复用 | 受限开发L2已验；非POST提交后丢失ACK场景、普通CLI/已安装service/真实采集仍NOT RUN |
-| 14 缺口/不支持 | PF04 同源pressure receipt→JSON→DOM；PF03受限来源证据 | 真实采集与v0.3录制缺口不验 |
-| 16 WSS/REST重同步 | 实际订阅/重连、REST、跨组拒绝、撤权1008/清空、logout | 非生产规模 |
-| 17 资产CPU/RAM/磁盘/OS/NIC/IP/MAC | 实际Linux OS/CPU/RAM；合成child rows、授权审计及事务回滚 | 磁盘/NIC真实主机采集未验，不宣称全字段实采 |
-| 18 库存快照/轻量健康分离 | 796ab73a transport10/10；7e4fef79 PG18限频/单SQL授权≥165 PASS、Web183/183；1746fa4e契约4/4；647531cb 9/9、#48955585783 3/3固定指标前台mTLS/普通心跳保留/授权HTTPS/撤权；1f2a7128 #48957100266 3/3实际健康DOM六标签/时间、默认拒绝/授权/撤权后重读PASS | 真实OS采样、活动资源与指标专项恢复仍NOT RUN；默认关闭、无本机迁移/采集授权，非独立L3 |
-| 19 UUIDv7/可选替换关联 | V1 `devices.id DEFAULT uuidv7()`；PG18 native UUIDv7强制用例、服务端分配、同UUID跨端呈现 | 可选 `replaces_device_id` FK/禁止自替换存在；未核实审计授权产品入口及防循环验收，不视为已交付，不擅开管理写权限 |
-| 20 Monitoring Center | 同源scope、queue/gap、三态、WSS/REST及实际分页 | 独立物理设备及生产负载未验 |
-| 22 基础登录/RBAC/WSS | Cookie/CSRF、session fixation、跨组404/匿名拒绝、撤权、logout401 | PF06三项授权缺口保留；EQ04限定DONE（A2合成三方HTTPS通过，A1/A3权源阻塞；真实授权/迁移未验）；真实MFA未验 |
+| 01 单LAN Server/管理员启动 | 单Spring/PG18、默认回环/default-deny、真实隔离登录/CSRF | 正式管理员bootstrap、真实授权LAN与独立部署未验; 关联G03/G04/G06/G08 |
+| 02 一次性注册/撤销 | JUnit六动作/事务审计及PF01 TLS成功；实际凭据过期/吊销拒绝 | 独立审批/信任、真实注册未验; 关联G03/G04/G06 |
+| 03 认证心跳/健康 | 同源Rust TLS1.3、精确ACK、GPUI显式运行/停/离页 | 独立宿主、真实在线未验; 关联G04/G06/G08/G09 |
+| 04 在线/延迟/离线 | 同设备server time自然跨阈值，scoped REST及DOM | 非生产设备; 关联G06/G09 |
+| 05 SQLite有界队列/断网重送 | 实际Caddy outage/SQLite revision retained/恢复ACK、GPUI队列压力/不写入 | 默认自动恢复OFF、真实LAN故障未验; 关联G05/G06/G08 |
+| 06 幂等事件批次/ACK | 6b7d205b 9/9，Agent核心126 PASS/1 ignored；Batch A #48913123872/source150434078642真实gap/离线保留/精确ACK/重放/409/403/halt PASS；PG18事务负测复用 | 受限开发L2已验；非POST提交后丢失ACK场景、普通CLI/已安装service/真实采集仍NOT RUN; 关联G06/G08 |
+| 14 缺口/不支持 | PF04 同源pressure receipt→JSON→DOM；PF03受限来源证据 | 真实采集与v0.3录制缺口不验; 关联G06/G07/G09 |
+| 16 WSS/REST重同步 | 实际订阅/重连、REST、跨组拒绝、撤权1008/清空、logout | 非生产规模; 关联G06/G08 |
+| 17 资产CPU/RAM/磁盘/OS/NIC/IP/MAC | 实际Linux OS/CPU/RAM；合成child rows、授权审计及事务回滚 | 磁盘/NIC真实主机采集未验，不宣称全字段实采; 关联G06/G07/G09 |
+| 18 库存快照/轻量健康分离 | 796ab73a transport10/10；7e4fef79 PG18限频/单SQL授权≥165 PASS、Web183/183；1746fa4e契约4/4；647531cb 9/9、#48955585783 3/3固定指标前台mTLS/普通心跳保留/授权HTTPS/撤权；1f2a7128 #48957100266 3/3实际健康DOM六标签/时间、默认拒绝/授权/撤权后重读PASS | 真实OS采样、活动资源与指标专项恢复仍NOT RUN；默认关闭、无本机迁移/采集授权，非独立L3; 关联G06/G07/G08 |
+| 19 UUIDv7/可选替换关联 | V1 `devices.id DEFAULT uuidv7()`；PG18 native UUIDv7强制用例、服务端分配、同UUID跨端呈现 | 可选 `replaces_device_id` FK/禁止自替换存在；未核实审计授权产品入口及防循环验收，不视为已交付，不擅开管理写权限; 关联G06（可选关联另审） |
+| 20 Monitoring Center | 同源scope、queue/gap、三态、WSS/REST及实际分页 | 独立物理设备及生产负载未验; 关联G06/G09 |
+| 22 基础登录/RBAC/WSS | Cookie/CSRF、session fixation、跨组404/匿名拒绝、撤权、logout401 | PF06三项授权缺口保留；EQ04限定DONE（A2合成三方HTTPS通过，A1/A3权源阻塞；真实授权/迁移未验）；真实MFA未验; 关联G03/G06 |
+
+**2026-12-15 UTC EQ-06 FR复核：** 对照PRD逐项核对上述13项，追加关联Gate用于追溯，不新增验收门槛或重复计分；实际最终PF02 1c7b7768 5/5、PF03 f0f959be 13/13、PF07 38e8b767 9/9、PF08 6b7d205b/647531cb各9/9、1f2a7128 3/3，六个对应Batch A各3/3重新查询SUCCESS，EQ04 A2 HTTPS双jobs及EQ05最终Batch A 3/3仍SUCCESS。FR19 V1实际UUIDv7、nullable FK/禁止自替换，非可选审计授权/防循环产品验收；EQ01 withheld/replay及EQ04分层退休不能概括覆盖FR06原NOT RUN。真实独立部署及上述缺口均保留；详细SHA/run/jobs、历史失败见[ACTIVE PLAN](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)，[门禁权威](../planning/release-gap-register.md)仍0/10关闭。旧版矩阵固定[64c78280](https://github.com/kunlong-luo/lanveriq/blob/64c7828021df02833c1ba7392b74c77dfcdc89b2/docs/product/functional-closure.md)；13项覆盖不等于13项正式验收通过。
 
 隔离日志已见GPUI退出、会话撤销、精确fixture grant cleanup、跨runner恢复无宿主端口。9a137abb最终8/8、Batch A #48908841498三jobs SUCCESS；源job150418672988、接收job150424851915实际精确资源清理PASS，10个模拟场景ok；6b7d205b #48913123872源150434078642、接收150439661957实际清理亦PASS；647531cb #48955585783源150574182077及接收150579097291、1f2a7128 #48957100266源150579217225及接收150583758740真实清理PASS。未验证Next子进程完整退出/异常路径实际清理，不将runner自动清理等同产品清理。真实本机操作不重复；已有PF07四项所有人报告非独立L3。所有G门禁OPEN、G05 FROZEN，生产/自动恢复/发行OFF。PF01～08均限定开发DONE；不视为所有FR真实完整交付，不自动进入下一阶段。当前交接见[ACTIVE PLAN](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。
 

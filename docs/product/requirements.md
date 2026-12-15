@@ -1,4 +1,4 @@
-> **2026-11-13 当前状态优先说明：** [Linux-first 上线差距与验收账本](../planning/release-readiness-2026-11-13.md) 是最新证据入口。`main` `758f8d9a` 的 Rust→Caddy→Tomcat TLS1.3→PG18 严格 ACK 已通过 [隔离 L2 #43356545857](https://github.com/kunlong-luo/lanveriq/actions/runs/43356545857)，不应再按旧记录认定“完全未运行”。但整批 A/B/C/D/E、正式 Pop!_OS 设备运行、Next.js/WSS/生产部署仍未完成；首发范围收敛到 **Pop!_OS 24 Linux-only**，Windows 11 另行 L3 验收，远控 RD-2 继续 OFF。本文原有时间线保留为历史，任何生产或真实数据启用须单独获批。
+> **2026-12-15 UTC EQ-06 当前状态优先说明：** [CURRENT_STATUS](../CURRENT_STATUS.md) 为当前事实，[ACTIVE PLAN](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 为唯一任务账本，[FR证据矩阵](functional-closure.md) 与[唯一发行差距](../planning/release-gap-register.md) 记录限定开发及真实退出。v0.1 13项FR均有对应分层开发证据，PF01～08、EQ01～05限定DONE；最终功能77a9299a 15/15、Batch A #49451676040 3/3；EQ06完成集中复评、待独立退出决定，不等于真实完整交付。原2026-11-13证据/时间线见[固定前版](https://github.com/kunlong-luo/lanveriq/blob/64c7828021df02833c1ba7392b74c77dfcdc89b2/docs/product/requirements.md)。Linux-first Pop!_OS24目标不改变，Windows/RustDesk首发G10正式范围待独立书面决定；远控/生产/真实采集/正式发行OFF。本文FR编号、里程碑与非目标不变。
 
 # Product requirements document (PRD)
 
@@ -54,7 +54,7 @@ Covert monitoring, hidden installs, permission bypass, keylogging, password/clip
 - Staff receive clear prior notice and can see when optional screen recording is active.
 - Admin role restrictions protect device-specific queries, video, exports and policy changes.
 - No claims of perfect 24-hour visibility during suspend, logout, permissions denial, failures or offline time.
-- Early CI only runs unit tests; separate targeted manual security and recovery checks are mandatory before deployment.
+- Follow the current [L1/L2/L3 strategy](../testing/strategy.md): path-filtered checks, actual isolated integration, and separately authorized real-device/security/recovery acceptance before deployment. Historical unit-only rule is superseded, not a waiver of manual checks.
 - Dashboard WSS push is scope-filtered and ephemeral; network reconnect must fetch canonical REST state, not invent events or silently retain stale status.
 
 ## Traceability

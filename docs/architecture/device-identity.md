@@ -1,9 +1,9 @@
 # Device identity and replacement policy
 
-**2026-11-08 代码现实校正：** PostgreSQL `uuidv7()`、内部 JPA 一次性注册/签叶子审核与设备有效证书绑定已有部分**源码及合成数据库测试**；不能再笼统说“身份完全未实现”。但 `enroll` HTTP、真实 Rust Agent 生成/保管私钥、人工签发及 mTLS 激活和端到端设备接入 **仍未交付**。默认关闭的 heartbeat POST 是新 A1 源码，不等于注册已经启用。查看 [Batch A](../development/batch-a-first-heartbeat-implementation.md)、[协议基线](device-communication-stack.md)。原技术设计正文继续有效。
+> **2026-12-15 UTC EQ-06 当前实现复核：** V1实际 `devices.id UUID PRIMARY KEY DEFAULT uuidv7()`、`replaces_device_id` nullable FK及禁止自替换CHECK；已有PF01六动作与隔离Rust/双mTLS/PG18、同UUID跨端证据，见[FR19](../product/functional-closure.md)、[ACTIVE PLAN](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。原早期状态保留于[固定前版](https://github.com/kunlong-luo/lanveriq/blob/64c7828021df02833c1ba7392b74c77dfcdc89b2/docs/architecture/device-identity.md)。可选替换关联的授权产品入口、审计及防循环验收未核实；EQ04 A3仅源退休/交付分层，目标独立新CSR及注册权源BLOCKED，不允许迁移或复制旧身份。真实注册/CA/宿主保管/L3未验或未授权。
 
 
-**Status:** v0.1 design, not implemented. **Canonical field:** PostgreSQL `devices.id UUID PRIMARY KEY DEFAULT uuidv7()`. REST/JSON name: `device_id`. The server **allocates** this value when a one-use token is consumed and a `pending_certificate` enrollment is recorded (proposed D-07 flow); the Agent persists the returned value and its own key, and presents it on every authenticated heartbeat/event batch.
+**Status:** v0.1 identity design with scoped implementation and isolated L2 evidence; actual independent enrollment and optional audited replacement remain unverified. **Canonical field:** PostgreSQL `devices.id UUID PRIMARY KEY DEFAULT uuidv7()`. REST/JSON name: `device_id`. The server **allocates** this value when a one-use token is consumed and a `pending_certificate` enrollment is recorded (proposed D-07 flow); the Agent persists the returned value and its own key, and presents it on every authenticated heartbeat/event batch.
 
 PostgreSQL 18 provides `uuidv7()` natively: https://www.postgresql.org/docs/18/functions-uuid.html . RFC 9562 defines UUIDv7: https://www.rfc-editor.org/rfc/rfc9562.html . UUIDv7 is time-sortable but **not** secret, a hardware fingerprint, a proof of possession or an access token. Never authorize a request just because its path contains a known device ID.
 
