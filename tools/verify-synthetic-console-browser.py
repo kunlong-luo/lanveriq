@@ -2045,22 +2045,34 @@ $eq04_seed$;
         second_owner=enter(approver)
         owner=enter(requester)
         require(len({subject,second_owner,owner})==3,"eq04_distinct_actor_ids")
-        checkpoint = "request_ui"
+        checkpoint = "request_group"
         requester.get_by_label("来源设备组 ID",exact=True).fill(group)
+        checkpoint = "request_target"
         requester.get_by_label("目标本人账号 ID",exact=True).fill(subject)
-        requester.get_by_label("邀请角色",exact=True).select_option("it_operator")
+        checkpoint = "request_role"
+        requester.get_by_role("combobox",name="邀请角色",exact=True).select_option("it_operator")
+        checkpoint = "request_cancel"
         requester.get_by_role("button",name="准备发起邀请",exact=True).click()
-        requester.get_by_role("button",name="取消",exact=True).click()
+        requester.get_by_role("region",name="确认成员邀请操作").wait_for()
+        requester.get_by_role("region",name="确认成员邀请操作").get_by_role("button",name="取消",exact=True).click()
+        checkpoint = "request_cancel_db"
         private_synthetic_pg_sql(db_container,"""
-DO $ BEGIN IF EXISTS (SELECT 1 FROM admin_member_admission) THEN
-    RAISE EXCEPTION 'EQ04 cancelled command wrote ledger'; END IF; END $;
+DO $eq04_cancel$
+BEGIN
+    IF EXISTS (SELECT 1 FROM admin_member_admission) THEN
+        RAISE EXCEPTION 'EQ04 cancelled command wrote ledger';
+    END IF;
+END
+$eq04_cancel$;
 """)
+        checkpoint = "request_confirm"
         binding=confirm(requester,"准备发起邀请","request",200)
         require(set(binding)=={"id","group","requester","target","role"} and
                 binding["group"]==group and binding["target"]==subject and
                 binding["requester"]==owner and binding["role"]=="it_operator",
                 "eq04_exact_request_binding")
         receipt_id=binding["id"]
+        checkpoint = "request_receipt"
         requester.get_by_role("region",name="精确邀请详情").wait_for()
         require(requester.get_by_role("button",name="准备独立审批",exact=True).is_disabled(),
                 "eq04_self_approve_ui_denied")

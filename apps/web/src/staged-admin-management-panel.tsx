@@ -203,7 +203,7 @@ function MemberAdmissionPanel({principal,onLocked,onMutation,onBack}:Readonly<{
       <form className="directory-controls" onSubmit={event=>{event.preventDefault();if(canRequest&&!disabled)setPending('request');}}>
         <label>来源设备组 ID<Input value={group} maxLength={36} disabled={disabled} onChange={e=>setGroup(e.target.value)}/></label>
         <label>目标本人账号 ID<Input value={target} maxLength={36} disabled={disabled} onChange={e=>setTarget(e.target.value)}/></label>
-        <label>邀请角色<select value={role} disabled={disabled} onChange={e=>setRole(e.target.value==='security_auditor'?'security_auditor':'it_operator')}>
+        <label>邀请角色<select aria-label="邀请角色" value={role} disabled={disabled} onChange={e=>setRole(e.target.value==='security_auditor'?'security_auditor':'it_operator')}>
           <option value="it_operator">IT 运维</option><option value="security_auditor">安全审计员</option>
         </select></label>
         <button type="submit" className="secondary-action" disabled={disabled||!canRequest}>准备发起邀请</button>

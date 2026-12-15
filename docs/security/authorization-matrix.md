@@ -136,3 +136,5 @@ b8ed97e7 Server Unit #49422084568 job152124849136 实际失败（439 tests、1 f
 **第九候选补证：** 6eb8d67a PG18 #49426412436 job152139827104 实际15类至少190 PASS、零失败/错误/跳过。8e6fec23 Agent unit #49427017650、Polkit #49427017485 实际cargo fmt失败，未执行新增Rust测试主体；仅修复格式，待CI，不将其视为Agent验收。
 
 **第九候选第二次回归修复：** 6eb8d67a 最终11 PASS/1 FAIL/1 CANCELLED，A2 HTTPS #49426412490 native job152141024627仍失败；PF01 browser通过。ed8fbbe0 Agent unit #49427157045 job152142426795 cargo fmt仍失败，unit/clippy未执行。按实际末段差异修复；测试中的 halted operational queue 必须拒绝 public pending_batch()，改为断言拒绝并仅使用测试私有只读SQL核实源事件完整保留。不改运行时授权、队列API或恢复规则。本次修复待验。
+
+**第九候选第三次验收收敛：** 8e6fec23 PG18 #49427017613 job152141924381 实际15类至少191 PASS、零失败/错误/跳过，目标最小交付/精确审批、来源隐藏、epoch拒绝及不签发令牌负测通过。HTTPS #49427017588 archive PASS/native FAIL（job152142509293，eq04_runtime_request_ui）；本人ID之前阶段通过，具体异常未披露。取消断言DO单$分隔符明确无效，修复具名$eq04_cancel$块；角色select显式可访问名称、精确combobox，取消限制确认区域、细化固定阶段诊断。不是已确认唯一失败根因，须实际浏览器复验；不放宽测试、未操作真实权限或数据库。a0a740e4 Agent测试仍在途，不计PASS；A1/A3授权来源仍待独立决策。
