@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Activity, Fingerprint, LockKeyhole, LogOut, Monitor, RefreshCcw } from 'lucide-react';
 import { LoginFrame } from './components/login-preview';
 import { ConsoleShell } from './components/console-shell';
@@ -674,6 +674,26 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
   </main>;
 }
 
+const ownerPageLimits = ['1','20','50','100'] as const;
+
+// Presentation only: compare the draft with the last authorized query.
+// Do not page the old cursor while the form displays unapplied filters.
+export function ownerDirectoryDraft(prefix: string, group: string, limit: string,
+  groups: ReadonlyMap<string,string>, applied: ScopedDirectoryOptions) {
+  const normalizedPrefix = prefix.trim();
+  const validPrefix = Array.from(normalizedPrefix).length <= 64 &&
+    Array.from(prefix).every(char => {
+      const point = char.codePointAt(0)!;
+      return point > 31 && !(point >= 127 && point <= 159) && !(point >= 0xd800 && point <= 0xdfff);
+    });
+  const validGroup = group === '' || groups.has(group);
+  const validLimit = ownerPageLimits.some(value => value === limit);
+  const changed = normalizedPrefix !== (applied.labelPrefix ?? '') ||
+    group !== (applied.groupId ?? '') || limit !== String(applied.limit ?? 50);
+  const valid = validPrefix && validGroup && validLimit;
+  return {normalizedPrefix, validPrefix, validGroup, validLimit, changed, valid, canPage: valid && !changed};
+}
+
 /** The form is mounted only for a freshly verified page; no stored rows or credentials. */
 function OwnerDirectoryControls({page, request, onRead}: Readonly<{
   page: Extract<DirectoryState,{kind:'ready'}>;
@@ -686,39 +706,41 @@ function OwnerDirectoryControls({page, request, onRead}: Readonly<{
   const groups = new Map<string,string>();
   for (const row of page.rows) if (row.groupId) groups.set(row.groupId,row.group);
   if (group && !groups.has(group) && group === request.options.groupId) groups.set(group,'当前筛选设备组');
-  const validPrefix = Array.from(prefix.trim()).length <= 64 &&
-    Array.from(prefix).every(char => {
-      const point = char.codePointAt(0)!;
-      return point > 31 && !(point >= 127 && point <= 159) && !(point >= 0xd800 && point <= 0xdfff);
-    });
+  const prefixHintId = useId();
+  const prefixErrorId = useId();
+  const draft = ownerDirectoryDraft(prefix, group, limit, groups, request.options);
   return <div className="scoped-directory-controls">
     <form className="directory-controls" onSubmit={event => {
       event.preventDefault();
-      if (!validPrefix || (group && !groups.has(group))) return;
-      onRead({options:{limit:Number(limit),labelPrefix:prefix.trim() || undefined,groupId:group || undefined},previous:[]});
+      if (!draft.valid) return;
+      onRead({options:{limit:Number(limit),labelPrefix:draft.normalizedPrefix || undefined,groupId:group || undefined},previous:[]});
     }}>
       <label className="directory-search"><span className="sr-only">设备名称前缀</span>
         <Input aria-label="设备名称前缀" placeholder="按设备名称前缀搜索" value={prefix}
-          onChange={event => setPrefix(event.target.value)} aria-invalid={!validPrefix}/></label>
+          onChange={event => setPrefix(event.target.value)} aria-invalid={!draft.validPrefix}
+          aria-describedby={draft.validPrefix ? prefixHintId : prefixHintId+' '+prefixErrorId}/></label>
       <div className="directory-select"><ConsoleSelect label="服务端设备组筛选" value={group}
         disabled={false} onChange={setGroup} options={[{value:'',label:'全部授权设备组'},
           ...Array.from(groups,([value,label])=>({value,label}))]}/></div>
       <div className="directory-sort"><ConsoleSelect label="每页条数" value={limit} disabled={false}
-        onChange={value => {if (['1','20','50','100'].includes(value)) setLimit(value);}}
-        options={['1','20','50','100'].map(value=>({value,label:value+' 条/页'}))}/></div>
-      <button type="submit" className="primary-action" disabled={!validPrefix}>应用筛选</button>
+        onChange={value => {if (ownerPageLimits.some(option => option === value)) setLimit(value);}}
+        options={ownerPageLimits.map(value=>({value,label:value+' 条/页'}))}/></div>
+      <button type="submit" className="primary-action" disabled={!draft.valid}>应用筛选</button>
       <button type="button" className="secondary-action" onClick={()=>onRead(initialOwnerQuery)}>重置查询</button>
     </form>
-    <p className="freshness-note">名称按前缀匹配；设备组选项仅来自当前授权页。筛选或调整每页条数后从第一页查询。</p>
-    {!validPrefix && <p role="alert">名称前缀最多 64 个字符，不能包含控制字符。</p>}
+    <p id={prefixHintId} className="freshness-note">名称按前缀匹配；设备组选项仅来自当前授权页。筛选或调整每页条数后从第一页查询。</p>
+    {!draft.validPrefix && <p id={prefixErrorId} role="alert">名称前缀最多 64 个字符，不能包含控制字符或无效字符。</p>}
+    {!draft.validGroup && <p role="alert">设备组不在当前可选范围，请重新选择或重置查询。</p>}
+    {!draft.validLimit && <p role="alert">每页条数无效，请重新选择或重置查询。</p>}
+    {!draft.canPage && <p role="status">当前筛选尚未应用；先应用有效筛选或重置查询，再翻页。</p>}
     <div className="top-actions" aria-label="服务端分页">
-      <button type="button" className="secondary-action" disabled={!request.previous.length} onClick={() => {
-        if (!request.previous.length) return;
+      <button type="button" className="secondary-action" disabled={!draft.canPage || !request.previous.length} onClick={() => {
+        if (!draft.canPage || !request.previous.length) return;
         onRead({options:{...request.options,after:request.previous.at(-1)},previous:request.previous.slice(0,-1)});
       }}>上一页</button>
       <span aria-live="polite">第 {request.previous.length+1} 页</span>
-      <button type="button" className="secondary-action" disabled={!page.hasMore || !page.nextCursor} onClick={() => {
-        if (!page.hasMore || !page.nextCursor) return;
+      <button type="button" className="secondary-action" disabled={!draft.canPage || !page.hasMore || !page.nextCursor} onClick={() => {
+        if (!draft.canPage || !page.hasMore || !page.nextCursor) return;
         onRead({options:{...request.options,after:page.nextCursor},previous:[...request.previous,request.options.after]});
       }}>下一页</button>
     </div>

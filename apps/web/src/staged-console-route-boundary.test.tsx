@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { StagedConsoleRouteBoundary, createRouteOperationScope, invalidateRouteSession, routeRequestSignal, type SyntheticRouteView } from './staged-console-route-boundary';
+import { StagedConsoleRouteBoundary, createRouteOperationScope, invalidateRouteSession, ownerDirectoryDraft, routeRequestSignal, type SyntheticRouteView } from './staged-console-route-boundary';
 
 describe('NXT-08-A isolated App Router multi-page session boundary', () => {
   it.each(['overview', 'devices', 'monitoring'] as const)(
@@ -168,6 +168,39 @@ describe('route operation lifecycle (no authorization cache)', () => {
     a.invalidate();
     expect(b.current(other.token, other.controller)).toBe(true);
     expect(first.controller.signal.aborted).toBe(true);
+  });
+});
+
+describe('owner directory filter draft and authorized cursor presentation', () => {
+  const groups = new Map([['group-a','Group A']]);
+  it('permits paging only for the applied normalized filters, independent of cursor', () => {
+    expect(ownerDirectoryDraft('', '', '50', groups, {}).canPage).toBe(true);
+    expect(ownerDirectoryDraft(' A ', 'group-a', '20', groups,
+      {labelPrefix:'A',groupId:'group-a',limit:20,after:'old-cursor'})).toMatchObject({
+        normalizedPrefix:'A', valid:true, changed:false, canPage:true,
+      });
+    for (const draft of [
+      ownerDirectoryDraft('A', '', '50', groups, {}),
+      ownerDirectoryDraft('', 'group-a', '50', groups, {}),
+      ownerDirectoryDraft('', '', '20', groups, {}),
+    ]) {
+      expect(draft).toMatchObject({valid:true, changed:true, canPage:false});
+    }
+  });
+
+  it('rejects invalid prefixes, unavailable groups and unsupported page sizes', () => {
+    for (const prefix of ['字'.repeat(65), 'A\n', '\u007f', '\ud800']) {
+      expect(ownerDirectoryDraft(prefix, '', '50', groups, {})).toMatchObject({
+        validPrefix:false, valid:false, canPage:false,
+      });
+    }
+    expect(ownerDirectoryDraft('字'.repeat(64), '', '50', groups, {}).validPrefix).toBe(true);
+    expect(ownerDirectoryDraft('', 'unavailable-group', '50', groups, {})).toMatchObject({
+      validGroup:false, valid:false, canPage:false,
+    });
+    expect(ownerDirectoryDraft('', '', '51', groups, {})).toMatchObject({
+      validLimit:false, valid:false, canPage:false,
+    });
   });
 });
 
