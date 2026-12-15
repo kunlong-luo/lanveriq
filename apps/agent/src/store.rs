@@ -2375,6 +2375,69 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn retired_source_queue_cannot_be_rebound_or_acked_by_new_identity() {
+        let dir = tempfile::tempdir().unwrap();
+        let source_path = dir.path().join("source.sqlite");
+        let target_path = dir.path().join("target.sqlite");
+        let source = OutboxStore::open(&source_path).await.unwrap();
+        let target = OutboxStore::open(&target_path).await.unwrap();
+        let old_pin = operational_fixture(&source).await;
+        let new_pin = operational_fixture(&target).await;
+        let ca = "b".repeat(64);
+        assert_ne!(old_pin.device_id, new_pin.device_id);
+        assert_ne!(old_pin.credential_epoch_id, new_pin.credential_epoch_id);
+        // Identical event IDs/payloads and local sequence values are intentional:
+        // only the owner/epoch, persisted batch identity and exact membership
+        // can distinguish these independent queues. No real identities are used.
+        let gap = operational_gap();
+        for (db, pin) in [(&source, &old_pin), (&target, &new_pin)] {
+            db.enable_local_operational_events(pin, &ca, true)
+                .await
+                .unwrap();
+            assert_eq!(db.append_operational_gap(pin, &ca, &gap).await.unwrap(), 1);
+        }
+        let old = source
+            .prepare_operational_batch(&old_pin, &ca)
+            .await
+            .unwrap()
+            .unwrap();
+        let new = target
+            .prepare_operational_batch(&new_pin, &ca)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(old.events, new.events);
+        assert_ne!(old.batch_id, new.batch_id);
+        assert!(source.prepare_operational_batch(&new_pin, &ca).await.is_err());
+        assert!(source.enable_local_operational_events(&new_pin, &ca, true).await.is_err());
+        assert!(target.acknowledge_operational_batch(&old, &new_pin, &ca).await.is_err());
+        assert!(source.acknowledge_operational_batch(&new, &old_pin, &ca).await.is_err());
+        assert!(source.acknowledge_operational_batch(&old, &new_pin, &ca).await.is_err());
+        // Simulate the existing transport's identity-refusal disposition;
+        // this is not a real server call or a migration/recovery command.
+        source.halt_operational_batch(&old_pin, &ca).await.unwrap();
+        source.close().await;
+        target.close().await;
+        let source = OutboxStore::open(&source_path).await.unwrap();
+        let target = OutboxStore::open(&target_path).await.unwrap();
+        assert!(source.prepare_operational_batch(&old_pin, &ca).await.is_err());
+        assert!(source.prepare_operational_batch(&new_pin, &ca).await.is_err());
+        assert!(source.acknowledge_operational_batch(&old, &old_pin, &ca).await.is_err());
+        assert!(source.enable_local_operational_events(&old_pin, &ca, true).await.is_err());
+        let recovered = target.prepare_operational_batch(&new_pin, &ca).await.unwrap().unwrap();
+        assert_eq!(recovered.batch_id, new.batch_id);
+        assert_eq!(recovered.events, new.events);
+        target.acknowledge_operational_batch(&recovered, &new_pin, &ca).await.unwrap();
+        assert_eq!(target.synthetic_queue_status().await.unwrap().event_count, 0);
+        assert_eq!(source.synthetic_queue_status().await.unwrap().event_count, 1);
+        assert_eq!(source.next_sequence().await.unwrap(), 2);
+        let retained: String = sqlx::query_scalar("SELECT batch_id FROM upload_batches")
+            .fetch_one(&source.pool).await.unwrap();
+        assert_eq!(retained, old.batch_id.to_string());
+        assert_eq!(source.pending_batch().await.unwrap(), old.events);
+    }
+
+    #[tokio::test]
     async fn old_synthetic_history_cannot_be_rebound_or_relabelled() {
         let dir = tempfile::tempdir().unwrap();
         let store = OutboxStore::open(&dir.path().join("old.sqlite"))

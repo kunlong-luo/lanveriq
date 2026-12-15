@@ -46,7 +46,7 @@ MIN_COUNTS = {
     "PostgreSqlDeviceDirectoryIT": 5,
     "PostgreSqlAdminAuditAtomicityIT": 17,
     "PostgreSqlMemberAdmissionIT": 14,
-    "PostgreSqlDeviceTransferIT": 5,
+    "PostgreSqlDeviceTransferIT": 6,
     "PostgreSqlTransferEventIsolationIT": 2,
     "PostgreSqlConsoleSecurityWiringIT": 65,
     "PostgreSqlRoleSeparationIT": 6,
@@ -61,6 +61,7 @@ REQUIRED_CASES = {
         "inFlightEventWaitsForRetirementCommitAndCannotObtainAck",
     },
     "PostgreSqlDeviceTransferIT": {
+        "targetOpaqueHandoffCannotExposeSourceOrAuthorizeEnrollment",
         "disablingTransferWriteFlagCannotRestoreRetiredRealtimeScope",
         "duplicateTransferDoesNotWaitForLockedReceipt",
         "dualOwnersRetireOnlySourceIdentityAndFenceRealtimeScope",

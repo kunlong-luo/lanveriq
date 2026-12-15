@@ -228,4 +228,38 @@ class PostgreSqlDeviceTransferIT {
             org.springframework.test.util.ReflectionTestUtils.setField(sockets,"transferEnabled",true);
         }
     }
+
+    @Test void targetOpaqueHandoffCannotExposeSourceOrAuthorizeEnrollment() {
+        var f=fixture();
+        var b=request(f);
+        assertThrows(AccessDeniedException.class,()->transfer.inspectTarget(b.id(),f.target()));
+        assertThrows(AccessDeniedException.class,()->transfer.approveTarget(b.id(),f.target()));
+        as(owner(f.target()));
+        // A different current target Owner may inspect a pending invitation,
+        // but is no longer a participant after another Owner approves.
+        UUID other=AdminManagementService.principal().userId();
+        assertEquals("pending",transfer.inspectTarget(b.id(),f.target()).state());
+        as(f.targetOwner());
+        assertThrows(AccessDeniedException.class,()->transfer.inspectTarget(b.id(),f.source()));
+        assertThrows(AccessDeniedException.class,()->transfer.approveTarget(UUID.randomUUID(),f.target()));
+        var pending=transfer.inspectTarget(b.id(),f.target());
+        assertEquals(new AdminDeviceTransferService.TargetHandoff(b.id(),f.target(),"pending"),pending);
+        assertEquals(List.of("id","targetGroup","state"),java.util.Arrays.stream(
+                AdminDeviceTransferService.TargetHandoff.class.getRecordComponents())
+                .map(java.lang.reflect.RecordComponent::getName).toList());
+        transfer.approveTarget(b.id(),f.target());
+        as(other);
+        assertThrows(AccessDeniedException.class,()->transfer.inspectTarget(b.id(),f.target()));
+        as(f.sourceOwner());
+        transfer.retireSource(b,f.targetOwner());
+        as(f.targetOwner());
+        assertEquals("source_revoked",transfer.inspectTarget(b.id(),f.target()).state());
+        assertThrows(AccessDeniedException.class,()->transfer.approveTarget(b.id(),f.target()));
+        assertEquals(0L,db.queryForObject("SELECT count(*) FROM devices WHERE group_id=?",Long.class,f.target()));
+        assertEquals(0L,db.queryForObject("SELECT count(*) FROM enrollment_tokens WHERE group_id=?",Long.class,f.target()));
+        assertTrue(directory.find(f.device()).isEmpty());
+        db.update("UPDATE users SET session_version=1 WHERE id=?",f.targetOwner());
+        assertThrows(AccessDeniedException.class,()->transfer.inspectTarget(b.id(),f.target()));
+        assertEquals(7L,audits(b));
+    }
 }

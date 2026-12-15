@@ -42,6 +42,64 @@ public class AdminDeviceTransferService {
 
     private record Receipt(long requesterEpoch, UUID approver, Long approverEpoch, String state) {}
 
+    /** Target-side minimal handoff. This receipt is NOT enrollment authority.
+     * No source group/device/credential/requester fields leave this method.
+     * No account/group discovery, issuance, pairing or activation is performed.
+     */
+    public record TargetHandoff(UUID id, UUID targetGroup, String state) {}
+
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.REQUIRES_NEW, timeout=5)
+    public TargetHandoff inspectTarget(UUID id, UUID targetGroup) {
+        var actor=AdminManagementService.principal();
+        AdminManagementService.validId(id);
+        AdminManagementService.validId(targetGroup);
+        scope.require(actor.userId(),targetGroup,AdminAction.MANAGE_GROUP);
+        var rows=manager.createNativeQuery("""
+                SELECT state,approved_by,approver_epoch,expires_at>clock_timestamp()
+                FROM admin_device_transfer WHERE id=:id AND target_group_id=:group
+                  AND requested_by<>:actor
+                  AND (state='pending' OR approved_by=:actor)
+                FOR UPDATE
+                """).setParameter("id",id).setParameter("group",targetGroup)
+                .setParameter("actor",actor.userId()).getResultList();
+        if (rows.size()!=1) throw AdminManagementService.denied();
+        Object[] row=(Object[])rows.getFirst();
+        management.lockUsers(Map.of(actor.userId(),actor.sessionVersion()));
+        management.lockOrdinaryGroups(List.of(targetGroup));
+        management.requireLockedOwner(actor.userId(),actor.sessionVersion(),targetGroup);
+        String state=(String)row[0];
+        if (("pending".equals(state)||"approved".equals(state))&&!Boolean.TRUE.equals(row[3]))
+            state="expired";
+        if (!"pending".equals(row[0]) && (row[2]==null ||
+                ((Number)row[2]).longValue()!=actor.sessionVersion()))
+            throw AdminManagementService.denied();
+        // Terminal retirement conveys only state, never a registration grant.
+        management.appendAudit(actor,targetGroup,id,"admin.device.transfer.target.inspect");
+        return new TargetHandoff(id,targetGroup,state);
+    }
+
+    /** Approve the exact stored receipt using only its opaque ID and the
+     * target's own group. The full source binding remains inside Server.
+     * The existing approval transaction still rechecks both Owners/epoch.
+     */
+    @Transactional(timeout=5)
+    public void approveTarget(UUID id, UUID targetGroup) {
+        var actor=AdminManagementService.principal();
+        AdminManagementService.validId(id);
+        AdminManagementService.validId(targetGroup);
+        scope.require(actor.userId(),targetGroup,AdminAction.MANAGE_GROUP);
+        var rows=manager.createNativeQuery("""
+                SELECT source_group_id,source_device_id,source_credential_epoch,requested_by
+                FROM admin_device_transfer WHERE id=:id AND target_group_id=:group
+                    AND state='pending' AND requested_by<>:actor
+                FOR UPDATE
+                """).setParameter("id",id).setParameter("group",targetGroup)
+                .setParameter("actor",actor.userId()).getResultList();
+        if (rows.size()!=1) throw AdminManagementService.denied();
+        Object[] row=(Object[])rows.getFirst();
+        approve(new Binding(id,(UUID)row[0],targetGroup,(UUID)row[1],(UUID)row[2],(UUID)row[3]));
+    }
+
     @Transactional(timeout=5)
     public Binding request(UUID source, UUID target, UUID device) {
         var actor=AdminManagementService.principal();

@@ -1957,6 +1957,7 @@ END
 $eq04_seed$;
 """)
     extra = []
+    checkpoint = "setup"
     def command(page, action, payload, csrf=True):
         # Negative cases deliberately use real browser fetch, not intercepted routes.
         return page.evaluate("""async ({action,payload,csrf}) => {
@@ -2009,6 +2010,7 @@ $eq04_seed$;
         page.get_by_role("region",name="确认成员邀请操作").wait_for()
         return observe(page,action,status,lambda: page.get_by_role("button",name="确认执行",exact=True).click())
     try:
+        checkpoint = "additional_login"
         for login in ("synthetic-eq04-approver","synthetic-eq04-target"):
             context=browser.new_context(ignore_https_errors=False,accept_downloads=False,service_workers="block")
             contexts.append(context)
@@ -2038,10 +2040,12 @@ $eq04_seed$;
         group=next(g["id"] for g in groups["items"] if g["name"]=="SyntheticEQ04Admission")
         require(target.get_by_text("SyntheticEQ04ScopedDevice",exact=True).count()==0,
                 "eq04_target_before_admission")
+        checkpoint = "own_identity_ui"
         subject=enter(target)
         second_owner=enter(approver)
         owner=enter(requester)
         require(len({subject,second_owner,owner})==3,"eq04_distinct_actor_ids")
+        checkpoint = "request_ui"
         requester.get_by_label("来源设备组 ID",exact=True).fill(group)
         requester.get_by_label("目标本人账号 ID",exact=True).fill(subject)
         requester.get_by_label("邀请角色",exact=True).select_option("it_operator")
@@ -2060,13 +2064,16 @@ DO $ BEGIN IF EXISTS (SELECT 1 FROM admin_member_admission) THEN
         requester.get_by_role("region",name="精确邀请详情").wait_for()
         require(requester.get_by_role("button",name="准备独立审批",exact=True).is_disabled(),
                 "eq04_self_approve_ui_denied")
+        checkpoint = "negative_http"
         require(command(requester,"approve",binding)["status"]==403,"eq04_self_approve_denied")
         require(command(outsider,"inspect",{"id":receipt_id})=={"status":403,"empty":True,"noStore":True},
                 "eq04_unrelated_inspect_denied")
         require(command(outsider,"inspect",{"id":receipt_id},csrf=False)["status"]==403,
                 "eq04_csrf_denied")
+        checkpoint = "approve_ui"
         inspect(approver,receipt_id,"pending")
         confirm(approver,"准备独立审批","approve")
+        checkpoint = "accept_ui"
         value=inspect(target,receipt_id,"approved")
         require(value["binding"]==binding and value["approver"]==second_owner,"eq04_exact_approval")
         confirm(target,"准备本人确认","accept")
@@ -2075,6 +2082,7 @@ DO $ BEGIN IF EXISTS (SELECT 1 FROM admin_member_admission) THEN
         require(target.get_by_text("SyntheticBrowserA-1",exact=True).count()==0 and
                 target.get_by_text("SyntheticBrowserB-1",exact=True).count()==0,
                 "eq04_target_scope_only")
+        checkpoint = "post_commit"
         inspect(requester,receipt_id,"consumed")
         require(command(target,"accept",{"binding":binding,"approver":second_owner})["status"]==403,
                 "eq04_accept_replay_denied")
@@ -2105,6 +2113,7 @@ BEGIN
 END
 $eq04_assert$;
 """)
+        checkpoint = "logout"
         for page in (approver,target):
             page.get_by_role("button",name="安全登出并清除数据",exact=True).click()
             page.wait_for_url(CONSOLE+"/login",wait_until="domcontentloaded")
@@ -2113,6 +2122,10 @@ $eq04_assert$;
                     "eq04_logout_clears_scope")
         print("EQ-04 A2 SYNTHETIC BROWSER PASS: real HTTPS three-party UI, explicit cancellation, "
               "cross-scope/CSRF/replay denial, exact PG18 role and minimum audit, logout.",flush=True)
+    except BrowserGateFailure:
+        raise
+    except Exception:
+        raise BrowserGateFailure("eq04_runtime_"+checkpoint) from None
     finally:
         for context in extra:
             context.close()
