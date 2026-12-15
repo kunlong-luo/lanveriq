@@ -24,16 +24,16 @@ V2.1 基线 `6faf6d6a`；历史 L1/L2、断网/恢复/查询池证据见 [ACTIVE
 
 0=无证据，部分分=有界证据，满分=约定能力及必要验证成立。检查点退出或证据实质变化时复评，记录功能 SHA/CI/环境、旧→新、理由及缺口；允许扣分，PENDING/NOT RUN 不计新分，不重复计分，不为提分扩大 PF。口径调整须维护者批准、固定前版；90/100 仅愿景。
 
-**历史复评与实测明细：** [PF-07 结项固定版](https://github.com/kunlong-luo/lanveriq/blob/a4a369ee3a0b252bdd4799fff75a57cd5bdfc626/docs/planning/project-scorecard.md) 及 ACTIVE PLAN；保留历次差值和失败，不重复计分。
+**历次完整复评及CI：** [固定前版cb4eed81](https://github.com/kunlong-luo/lanveriq/blob/cb4eed818813cee3031fcf8de281b393467dd60d/docs/planning/project-scorecard.md)及ACTIVE PLAN；历史失败与差值保留，不重复计分。
 
 ## 生产发布能力：NO-GO（0/10 已关闭）
 
 G-01～10 全部 OPEN，G-05 FROZEN；PF-01～08 限定 DONE。真实 MFA/CA、独立 WORM/KMS/物理恢复、发行签名/Polkit broker、COSMIC L3、法务/隐私/许可仍由[唯一发布门禁](release-gap-register.md)约束。不因评分或开发结项改变；生产联网/采集/自动恢复/远控/CA 签发 OFF。无正式发行件，v0.1 NOT RELEASE READY。
 
-**历史复评：** [PF07/08、EQ01完整固定版](https://github.com/kunlong-luo/lanveriq/blob/80fa8545d1c61d979e9093c7ed7e1b1ee4fdb6be/docs/planning/project-scorecard.md)。PF08 80/100、5.5/10；EQ01并发/调度+0.5，总80→80.5、性能5.5→6，活动CPU/RSS预算未批。
+**历史复评：** PF08 80/100、5.5/10；EQ01 80→80.5、5.5→6，活动预算未批。
 
-**EQ02 限定DONE（方案A）：** 00852f05 8/8、Batch A 3/3；心跳未达标、独立注册未验、首轮队列根因未知。80.5→80.5、性能6→6。[固定完整复评](https://github.com/kunlong-luo/lanveriq/blob/6c84ddf68283070fa704ad0df2eff17a3ca90d49/docs/planning/project-scorecard.md)。
+**EQ02 限定DONE（方案A）：** 80.5、性能6不变；心跳/独立注册/首轮队列缺口保留，详见ACTIVE PLAN。
 
-**EQ03 限定DONE（方案A）：** 158521b3 5/5，ThinLTO不采用；RSS221.05MB未达100MB，合成947.822ms/前次1527.769ms，冷缓存未验。80.5→80.5、性能6→6；85未达。[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。
+**EQ03 限定DONE（方案A）：** 80.5、性能6不变；ThinLTO不采用，RSS221.05MB未达100MB，冷缓存未验。
 
-**EQ04 限定DONE（方案A）：** 4b788041 A2 HTTPS #49429239147 双jobs PASS、PG18 #49429239140 ≥191 PASS；a0a740e4 Agent #49427540626 跨身份SQLite PASS；8e6fec23 BatchA #49427017677 3/3。管理/诊断/统一流程3→3.5，产品16.5→17，总80.5→81；安全事务已5/5不重复计分，其他不变，性能6→6，85未达。A1/A3权源、三项PF06缺口、未验及在途CI保留，详见[ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。
+**EQ04 限定DONE（方案A）：** A2 HTTPS #49429239147、PG18 #49429239140 ≥191 PASS；Agent #49427540626 跨身份SQLite PASS。管理流程3→3.5，总80.5→81；安全事务不重复计分，性能6不变。A1/A3及未验保留，详见ACTIVE PLAN。
