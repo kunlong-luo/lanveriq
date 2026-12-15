@@ -126,6 +126,10 @@ export function createStagedAdminManagement(expected:string,browser:string,princ
       if(!response.headers.get('content-type')?.toLowerCase().startsWith('application/json'))
         throw new Error('Invalid management response');
       value=await response.json();
+    }else if(path.startsWith('/api/v1/admin/member-admissions/')){
+      // Fetch exposes a null-body HTTP 204 as empty text. Validate at the
+      // actual transport boundary before the final session recheck.
+      if(await response.text()!=='')throw new Error('Unexpected admission response body');
     }
     await session();
     return value;

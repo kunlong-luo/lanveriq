@@ -1975,6 +1975,8 @@ $eq04_seed$;
                 noStore:r.headers.get('cache-control')?.split(',').some(v=>v.trim().toLowerCase()==='no-store')};
         }""", {"action":action,"payload":payload,"csrf":csrf})
     def observe(page, action, status, click):
+        nonlocal checkpoint
+        checkpoint = action+"_network"
         with page.expect_response(lambda r: r.request.method == "POST"
                 and urlsplit(r.url).path == "/api/v1/admin/member-admissions/"+action) as observed:
             click()
@@ -1982,11 +1984,18 @@ $eq04_seed$;
         require(response.status == status and any(v.strip().lower()=="no-store"
                 for v in response.headers.get("cache-control","").split(",")),
                 "eq04_expected_http_"+action)
+        checkpoint = action+"_response"
+        require(response.finished() is None,"eq04_response_finished_"+action)
         if status == 200:
             data=response.json()
             require(isinstance(data,dict),"eq04_json_"+action)
             return data
-        require(not response.body(),"eq04_empty_"+action)
+        # 204 has no response content by HTTP semantics. Chromium DevTools
+        # may not retain a body resource for it; the actual Fetch client
+        # checks empty text, and the UI success state plus exact PG18 rows
+        # prove the command finished. Never issue a second POST for evidence.
+        require(response.headers.get("content-length","0") == "0",
+                "eq04_empty_length_"+action)
     def enter(page):
         page.get_by_role("button",name="成员邀请（隔离候选）",exact=True).click()
         page.get_by_role("heading",name="成员邀请",exact=True).wait_for()
@@ -1999,16 +2008,29 @@ $eq04_seed$;
                 "eq04_own_identity_ui")
         return value["id"]
     def inspect(page, receipt_id, expected):
-        page.get_by_label("精确邀请 ID",exact=True).fill(receipt_id)
+        nonlocal checkpoint
+        checkpoint = "inspect_"+expected+"_input"
+        page.get_by_role("textbox",name="精确邀请 ID",exact=True).fill(receipt_id)
         value=observe(page,"inspect",200,lambda: page.get_by_role("button",name="读取邀请",exact=True).click())
-        require(value.get("state")==expected and value.get("binding",{}).get("id")==receipt_id,
+        require(set(value)=={"binding","approver","state"} and value.get("state")==expected
+                and value.get("binding",{}).get("id")==receipt_id
+                and (expected!="pending" or value["approver"] is None),
                 "eq04_inspect_exact")
+        checkpoint = "inspect_"+expected+"_render"
         page.get_by_role("region",name="精确邀请详情").wait_for()
         return value
     def confirm(page, label, action, status=204):
+        nonlocal checkpoint
+        checkpoint = action+"_prepare"
         page.get_by_role("button",name=label,exact=True).click()
-        page.get_by_role("region",name="确认成员邀请操作").wait_for()
-        return observe(page,action,status,lambda: page.get_by_role("button",name="确认执行",exact=True).click())
+        checkpoint = action+"_confirmation"
+        region=page.get_by_role("region",name="确认成员邀请操作")
+        region.wait_for()
+        result=observe(page,action,status,lambda: region.get_by_role("button",name="确认执行",exact=True).click())
+        checkpoint = action+"_client_commit"
+        if action=="approve":
+            page.get_by_text("操作已确认，请明确重新读取邀请状态。",exact=True).wait_for()
+        return result
     try:
         checkpoint = "additional_login"
         for login in ("synthetic-eq04-approver","synthetic-eq04-target"):
@@ -2089,6 +2111,7 @@ $eq04_cancel$;
         value=inspect(target,receipt_id,"approved")
         require(value["binding"]==binding and value["approver"]==second_owner,"eq04_exact_approval")
         confirm(target,"准备本人确认","accept")
+        checkpoint = "accept_scope_refresh"
         target.locator('[data-local-owner-state="ready"]').wait_for()
         target.get_by_text("SyntheticEQ04ScopedDevice",exact=True).wait_for()
         require(target.get_by_text("SyntheticBrowserA-1",exact=True).count()==0 and

@@ -364,6 +364,9 @@ class PostgreSqlMemberAdmissionIT {
                 .with(csrf().asHeader())).andExpect(status().isForbidden());
         var pending=mvc.perform(command("inspect",receipt,f.approver()).with(csrf().asHeader()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        var projection=mapper.readTree(pending);
+        assertEquals(3,projection.size());
+        assertTrue(projection.has("approver") && projection.get("approver").isNull());
         var view=mapper.readValue(pending,AdminMemberAdmissionService.ReceiptView.class);
         assertEquals(binding,view.binding());
         assertEquals("pending",view.state());

@@ -83,6 +83,14 @@ describe('EQ-04 exact admission transport',()=>{
     expect(a.fetcher.mock.calls[2][1]?.body).toBeUndefined();
     const r=mock(session(),csrf(),json(receipt),session());
     expect(await r.client.inspectAdmission(binding.id)).toEqual(receipt);
+    const pending={binding,approver:null,state:'pending' as const};
+    const p=mock(session(),csrf(),json(pending),session());
+    expect(await p.client.inspectAdmission(binding.id)).toEqual(pending);
+    const missing=mock(session(),csrf(),json({binding,state:'pending'}),session());
+    await expect(missing.client.inspectAdmission(binding.id)).rejects.toThrow();
+    const approved=mock(session(),csrf(),empty(),session());
+    await approved.client.applyAdmission('approve',pending);
+    expect(approved.fetcher.mock.calls[2][1]?.body).toBe(JSON.stringify(binding));
     expect(r.fetcher.mock.calls[2][1]).toMatchObject({method:'POST',body:JSON.stringify({id:binding.id}),
       headers:{'X-Lanveriq-Confirm-Member-Admission':'inspect','X-CSRF-TOKEN':'synthetic-csrf'}});
   });
