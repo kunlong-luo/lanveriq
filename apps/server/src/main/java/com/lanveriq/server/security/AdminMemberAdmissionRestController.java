@@ -40,6 +40,7 @@ import tools.jackson.databind.json.JsonMapper;
         "lanveriq.admin-management.member-admission-http-enabled"},havingValue="true")
 @SecurityRequirement(name="consoleSession")
 public class AdminMemberAdmissionRestController {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(AdminMemberAdmissionRestController.class);
     private static final String PREFIX="/api/v1/admin/member-admissions/";
     private static final int MAX_BYTES=1024;
     private static final String CONFIRM="X-Lanveriq-Confirm-Member-Admission";
@@ -202,7 +203,21 @@ public class AdminMemberAdmissionRestController {
         return ResponseEntity.badRequest().cacheControl(CacheControl.noStore()).build();
     }
     @ExceptionHandler(AccessDeniedException.class)
-    ResponseEntity<Void> denied() {
+    ResponseEntity<Void> denied(HttpServletRequest http) {
+        // This handler runs after the transactional service has rolled back.
+        // Only a constant route action is used, never the submitted target
+        // or receipt. Security-filter and malformed-request denials remain
+        // distinct and are not covered by this business-denial audit.
+        String path=http.getServletPath().isEmpty()?http.getRequestURI():http.getServletPath();
+        if (path.startsWith(PREFIX)) {
+            String command=path.substring(PREFIX.length());
+            try {
+                service.recordHttpDenial(command);
+            } catch (RuntimeException unavailable) {
+                // Fixed diagnostic: no exception/body/identifier is logged.
+                LOG.warn("LANVERIQ_MEMBER_ADMISSION_DENIAL_AUDIT_UNAVAILABLE");
+            }
+        }
         return ResponseEntity.status(403).cacheControl(CacheControl.noStore()).build();
     }
 }

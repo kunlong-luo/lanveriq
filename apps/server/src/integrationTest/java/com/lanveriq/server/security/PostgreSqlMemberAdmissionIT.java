@@ -409,4 +409,49 @@ class PostgreSqlMemberAdmissionIT {
                 .with(csrf().asHeader())).andExpect(status().isBadRequest());
         assertEquals(0L,roles(f));
     }
+
+    @Test void accountCreatedAfterOpaqueRequestCannotReadConsumeOrWithdrawIt() {
+        var f=fixture();
+        UUID late=UUID.randomUUID();
+        as(f.requester());
+        var binding=admission.request(f.group(),late,"it_operator");
+        as(f.approver());
+        admission.approve(binding);
+        assertEquals(1,db.update("""
+                INSERT INTO users(id,normalized_login,password_hash,created_at)
+                VALUES (?,?,'synthetic-not-a-login-hash',clock_timestamp())
+                """,late,"synthetic."+UUID.randomUUID()));
+        as(late);
+        assertThrows(AccessDeniedException.class,()->admission.inspect(binding.id()));
+        assertThrows(AccessDeniedException.class,()->admission.accept(binding,f.approver()));
+        assertThrows(AccessDeniedException.class,()->admission.revoke(binding));
+        assertEquals("approved",state(binding));
+        assertEquals(0L,db.queryForObject("SELECT count(*) FROM user_role_scopes WHERE user_id=?",Long.class,late));
+        assertEquals(2L,audits(binding));
+        as(f.requester());
+        admission.revoke(binding);
+        assertEquals("revoked",state(binding));
+    }
+
+    @Test void httpBusinessDenialAuditsOnlyCurrentActorAndConstantAction() throws Exception {
+        var f=fixture();
+        var binding=approved(f);
+        UUID unrelated=user();
+        var known=new AdminMemberAdmissionRestController.Receipt(binding.id());
+        var unknown=new AdminMemberAdmissionRestController.Receipt(UUID.randomUUID());
+        for(var receipt:List.of(known,unknown)) {
+            var response=mvc.perform(command("inspect",receipt,unrelated).with(csrf().asHeader()))
+                    .andExpect(status().isForbidden()).andReturn().getResponse();
+            assertEquals(0,response.getContentAsByteArray().length);
+        }
+        assertEquals(2L,db.queryForObject("""
+                SELECT count(*) FROM admin_access_log
+                WHERE principal_id=? AND action='admin.member.admission.denied.inspect'
+                    AND outcome='denied' AND device_group_id IS NULL AND resource_id IS NULL
+                """,Long.class,unrelated));
+        assertEquals(2L,db.queryForObject("SELECT count(*) FROM admin_access_log WHERE principal_id=?",Long.class,unrelated));
+        assertEquals(2L,audits(binding));
+        assertEquals("approved",state(binding));
+        assertEquals(0L,roles(f));
+    }
 }

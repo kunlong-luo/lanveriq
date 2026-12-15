@@ -288,3 +288,5 @@ PF-06 b9dd1583 actual offboarding and generated contract PASS: Owner HTTPS #4801
 ### EQ-04 A2 成员邀请候选契约（隔离、默认 OFF）
 
 `/api/v1/admin/member-admissions/{self,request,inspect,approve,accept,revoke}` 六个精确 POST 仅在普通管理链、非 prod、独立服务和 HTTP 开关同时开启时存在。Origin、X-CSRF-TOKEN、X-Lanveriq-Confirm-Member-Admission（动作名）必需；无 URL 查询，self 无请求体，仅返回当前账号 `{id}`；其余严格有界 JSON，request `{group,target,role}` 返回精确 binding，inspect `{id}` 返回 `{binding,approver,state}`，approve/revoke 提交 binding，accept 提交 `{binding,approver}`，后者三项 204。400/401/403/429 无响应体候选，不自动重试。角色仅 it_operator/security_auditor；服务器逐次复核，精确 receipt ID 不是授权票据。Springdoc 隔离测试生成，现有 Python gate/Orval build-only bridge 检查，不开启真实文档服务。Web 复用同源显式操作，实际三方浏览器验收仍待完成；无 A1/A3 新授权入口、默认 Flyway target34 不变。
+
+EQ-04 A2 后建账号和业务拒绝候选：目标本人读取、消费、撤回须满足账号创建时间不晚于邀请创建时间；不会在请求或审批阶段查询任意目标账号。Controller业务403另行最小审计（仅当前有效actor与固定动作、无目标或组标识），拒绝响应仍空且no-store；故障不转为成功。过滤器拒绝及完整浏览器/初始epoch证据未完成。

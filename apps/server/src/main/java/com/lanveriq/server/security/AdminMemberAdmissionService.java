@@ -20,6 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
         name="member-admission-enabled", havingValue="true")
 public class AdminMemberAdmissionService {
     private static final Set<String> ROLES = Set.of("it_operator", "security_auditor");
+    private static final Set<String> AUDITED_COMMANDS =
+            Set.of("self","request","inspect","approve","accept","revoke");
     private final EntityManager manager;
     private final AdminManagementService management;
     private final AdminScopeService scope;
@@ -56,6 +58,24 @@ public class AdminMemberAdmissionService {
                               @Schema(nullable=true,requiredMode=Schema.RequiredMode.NOT_REQUIRED) UUID approver,
                               @Schema(requiredMode=Schema.RequiredMode.REQUIRED,allowableValues={"pending","approved","consumed","revoked","expired"}) String state) {}
 
+    /**
+     * Record an authenticated HTTP business denial after the command has
+     * unwound its transaction. Never persist caller-supplied invitation,
+     * group, target, body, headers, or reason. No group projection can
+     * expose the record. A failed audit never converts a denial to success.
+     */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.REQUIRES_NEW, timeout=3)
+    public void recordHttpDenial(String command) {
+        if (!AUDITED_COMMANDS.contains(command)) throw AdminManagementService.denied();
+        var actor=AdminManagementService.principal();
+        management.lockUsers(Map.of(actor.userId(),actor.sessionVersion()));
+        requireOne(manager.createNativeQuery("""
+                INSERT INTO admin_access_log(principal_id,action,outcome)
+                VALUES (:actor,:action,'denied')
+                """).setParameter("actor",actor.userId())
+                .setParameter("action","admin.member.admission.denied."+command).executeUpdate());
+    }
+
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.REQUIRES_NEW, timeout=5)
     public ReceiptView inspect(UUID id) {
         AdminManagementService.validId(id);
@@ -64,7 +84,9 @@ public class AdminMemberAdmissionService {
                 SELECT a.device_group_id,a.requested_by,a.target_id,a.role_code,
                        a.approved_by,a.state,a.expires_at<=clock_timestamp()
                 FROM admin_member_admission a
-                WHERE a.id=:id AND (a.target_id=:actor OR (
+                WHERE a.id=:id AND ((a.target_id=:actor AND EXISTS (
+                    SELECT 1 FROM users target WHERE target.id=:actor
+                        AND target.created_at<=a.requested_at)) OR (
                     (a.requested_by=:actor OR a.approved_by=:actor OR a.state='pending')
                     AND EXISTS (SELECT 1 FROM user_role_scopes s JOIN roles r ON r.id=s.role_id
                         WHERE s.user_id=:actor AND s.device_group_id=a.device_group_id
@@ -76,7 +98,9 @@ public class AdminMemberAdmissionService {
         var binding=new Binding(id,(UUID)row[0],(UUID)row[1],(UUID)row[2],(String)row[3]);
         management.lockUsers(Map.of(actor.userId(),actor.sessionVersion()));
         ordinaryGroup(binding.group());
-        if (!actor.userId().equals(binding.target()))
+        if (actor.userId().equals(binding.target()))
+            requireExistingTarget(binding);
+        else
             management.requireLockedOwner(actor.userId(),actor.sessionVersion(),binding.group());
         String state=(String)row[5];
         if (("pending".equals(state)||"approved".equals(state)) && Boolean.TRUE.equals(row[6]))
@@ -152,6 +176,10 @@ public class AdminMemberAdmissionService {
         ordinaryGroup(expected.group());
         management.requireLockedOwner(expected.requester(), invitation.requesterEpoch(), expected.group());
         management.requireLockedOwner(expectedApprover, invitation.approverEpoch(), expected.group());
+        // Preserve the no-account-lookup request/approval contract while
+        // refusing a subject created after the immutable request timestamp.
+        // Caller is now the target and its current account row is locked.
+        requireExistingTarget(expected);
         requireNotMember(expected);
         var grants = manager.createNativeQuery("""
                 SELECT revoked_at IS NULL FROM user_data_grants
@@ -179,6 +207,7 @@ public class AdminMemberAdmissionService {
                 && !actor.userId().equals(invitation.approver())) throw AdminManagementService.denied();
         management.lockUsers(Map.of(actor.userId(), actor.sessionVersion()));
         ordinaryGroup(expected.group());
+        if (actor.userId().equals(expected.target())) requireExistingTarget(expected);
         requireOne(manager.createNativeQuery("""
                 UPDATE admin_member_admission SET state='revoked'
                 WHERE id=:id AND state IN ('pending','approved')
@@ -194,6 +223,9 @@ public class AdminMemberAdmissionService {
                        approved_by,approver_epoch,state
                 FROM admin_member_admission WHERE id=:id AND device_group_id=:group
                     AND requested_by=:requester AND target_id=:target AND role_code=:role
+                    AND (target_id<>:actor OR EXISTS (
+                        SELECT 1 FROM users subject WHERE subject.id=:actor
+                          AND subject.created_at<=admin_member_admission.requested_at))
                     AND (:actor IN (requested_by,target_id,approved_by) OR
                          (state='pending' AND EXISTS (
                              SELECT 1 FROM user_role_scopes s JOIN roles r ON r.id=s.role_id
@@ -212,6 +244,15 @@ public class AdminMemberAdmissionService {
 
     private void ordinaryGroup(UUID group) {
         management.lockOrdinaryGroups(List.of(group));
+    }
+
+    private void requireExistingTarget(Binding expected) {
+        if (!Boolean.TRUE.equals(manager.createNativeQuery("""
+                SELECT EXISTS (SELECT 1 FROM admin_member_admission a
+                    JOIN users u ON u.id=a.target_id
+                    WHERE a.id=:id AND u.id=:target AND u.created_at<=a.requested_at)
+                """).setParameter("id",expected.id()).setParameter("target",expected.target())
+                .getSingleResult())) throw AdminManagementService.denied();
     }
 
     private void requireNotMember(Binding expected) {
