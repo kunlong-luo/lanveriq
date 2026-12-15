@@ -125,6 +125,22 @@ PF06_MANAGEMENT_ENABLED=false
     exit 1
 }
 if [[ "$PF06_MANAGEMENT_MODE" == 1 ]]; then PF06_MANAGEMENT_ENABLED=true; fi
+# Only the already-gated disposable native Owner job may opt in.
+# No host or ordinary CLI invocation, and no default Flyway change.
+EQ04_ADMISSION_MODE="${LANVERIQ_SYNTHETIC_EQ04_ADMISSION:-0}"
+EQ04_ADMISSION_ENABLED=false
+EQ04_CONSOLE_FLYWAY_TARGET=34
+[[ "$EQ04_ADMISSION_MODE" == 0 || ( "$EQ04_ADMISSION_MODE" == 1 &&
+    "$PF06_MANAGEMENT_MODE" == 1 && "${RUNNER_OS:-}" == Linux &&
+    "${RUNNER_ENVIRONMENT:-}" == github-hosted && "${GITHUB_ACTIONS:-}" == true &&
+    "$(id -u)" != 0 ) ]] || {
+    echo "FAIL: EQ-04 admission requires disposable hosted native Owner fixture" >&2
+    exit 1
+}
+if [[ "$EQ04_ADMISSION_MODE" == 1 ]]; then
+    EQ04_ADMISSION_ENABLED=true
+    EQ04_CONSOLE_FLYWAY_TARGET=37
+fi
 PF05_WSS_MODE="${LANVERIQ_SYNTHETIC_PF05_WSS:-0}"
 PF05_WSS_ENABLED=false
 [[ "$PF05_WSS_MODE" == 0 || ( "$PF05_WSS_MODE" == 1 &&
@@ -821,6 +837,9 @@ java -jar "$ROOT/apps/server/build/libs/lanveriq-server-0.1.0-SNAPSHOT.jar" \
     --lanveriq.device-directory.http-enabled="$CONSOLE_ENABLED" \
     --lanveriq.monitoring.overview-http-enabled="$CONSOLE_ENABLED" \
     --lanveriq.admin-management.http-enabled="$PF06_MANAGEMENT_ENABLED" \
+    --lanveriq.admin-management.member-admission-enabled="$EQ04_ADMISSION_ENABLED" \
+    --lanveriq.admin-management.member-admission-http-enabled="$EQ04_ADMISSION_ENABLED" \
+    --spring.flyway.target="$EQ04_CONSOLE_FLYWAY_TARGET" \
     --lanveriq.device-revocation.enabled="$PF06_MANAGEMENT_ENABLED" \
     --lanveriq.device-revocation.http-enabled="$PF06_MANAGEMENT_ENABLED" \
     --logging.level.com.lanveriq.server.security.ConsoleRequestGuardFilter=DEBUG \

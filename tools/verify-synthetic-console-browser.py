@@ -1191,6 +1191,13 @@ def verify_local_owner_web(browser, password, db_container):
             os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted" and
             os.environ.get("GITHUB_ACTIONS") == "true")), "pf06_hosted_native_gate")
 
+    admission_mode = os.environ.get("LANVERIQ_SYNTHETIC_EQ04_ADMISSION", "0")
+    require(admission_mode in ("0", "1") and (admission_mode == "0" or (
+            management_mode == "1" and native and os.environ.get("RUNNER_OS") == "Linux"
+            and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+            and os.environ.get("GITHUB_ACTIONS") == "true" and os.getuid() != 0)),
+            "eq04_hosted_native_gate")
+
     def allowed_hmr(url):
         parts = urlsplit(url)
         return native and parts.scheme == "wss" and parts.netloc == "console.lanveriq.internal" and parts.path == "/_next/hmr"
@@ -1868,6 +1875,10 @@ $pf06_offboard$;
 """)
             print("PF-06 MEMBER OFFBOARDING PASS: group-local membership removed, account/epoch retained, exact audit.")
 
+            if admission_mode == "1":
+                stage = "eq04_admission"
+                verify_eq04_admission(browser, a, b, password, db_container, contexts, blocked, allowed_hmr)
+
         stage = "offline"
         contexts[0].set_offline(True)
         a.locator('[data-local-owner-state="locked"]').wait_for()
@@ -1910,6 +1921,202 @@ $pf06_offboard$;
     finally:
         for context in contexts:
             context.close()
+
+
+def verify_eq04_admission(browser, requester, outsider, password, db_container,
+                          contexts, blocked, allowed_hmr):
+    """A2: real three-party UI on disposable Caddy/Next/Spring/PG18 only.
+    Fixed synthetic provisioning is setup, never an account creation feature.
+    No credential/UUID/screenshot/trace is printed; no API interception.
+    """
+    private_synthetic_pg_sql(db_container, """
+DO $eq04_seed$
+DECLARE actor uuid; grp uuid; second_owner uuid; subject uuid; hash text;
+BEGIN
+    IF to_regclass('public.admin_member_admission') IS NULL
+       OR EXISTS (SELECT 1 FROM device_groups WHERE name='SyntheticEQ04Admission') THEN
+        RAISE EXCEPTION 'EQ04 requires fresh isolated V37 fixture';
+    END IF;
+    SELECT id,password_hash INTO STRICT actor,hash FROM users
+        WHERE normalized_login='synthetic-browser-a';
+    INSERT INTO device_groups(name) VALUES ('SyntheticEQ04Admission') RETURNING id INTO grp;
+    INSERT INTO users(normalized_login,password_hash) VALUES ('synthetic-eq04-approver',hash)
+        RETURNING id INTO second_owner;
+    INSERT INTO users(normalized_login,password_hash) VALUES ('synthetic-eq04-target',hash)
+        RETURNING id INTO subject;
+    INSERT INTO user_role_scopes(user_id,role_id,device_group_id)
+        SELECT actor,id,grp FROM roles WHERE code='owner_security_admin';
+    INSERT INTO user_role_scopes(user_id,role_id,device_group_id)
+        SELECT second_owner,id,grp FROM roles WHERE code='owner_security_admin';
+    INSERT INTO devices(group_id,device_label,enrollment_state)
+        VALUES (grp,'SyntheticEQ04ScopedDevice','active');
+    IF EXISTS (SELECT 1 FROM user_role_scopes WHERE user_id=subject) THEN
+        RAISE EXCEPTION 'EQ04 target must begin without scope';
+    END IF;
+END
+$eq04_seed$;
+""")
+    extra = []
+    def command(page, action, payload, csrf=True):
+        # Negative cases deliberately use real browser fetch, not intercepted routes.
+        return page.evaluate("""async ({action,payload,csrf}) => {
+            const headers={'X-Lanveriq-Confirm-Member-Admission':action,
+                'Content-Type':'application/json'};
+            if(csrf){
+                const c=await fetch('/api/v1/auth/csrf',{credentials:'same-origin',cache:'no-store',redirect:'error'});
+                if(c.status!==200)throw new Error('CSRF bootstrap failed');
+                headers['X-CSRF-TOKEN']=(await c.json()).csrfToken;
+            }
+            const r=await fetch('/api/v1/admin/member-admissions/'+action,{method:'POST',
+                credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',
+                referrerPolicy:'no-referrer',headers,body:JSON.stringify(payload)});
+            return {status:r.status,empty:(await r.text()).length===0,
+                noStore:r.headers.get('cache-control')?.split(',').some(v=>v.trim().toLowerCase()==='no-store')};
+        }""", {"action":action,"payload":payload,"csrf":csrf})
+    def observe(page, action, status, click):
+        with page.expect_response(lambda r: r.request.method == "POST"
+                and urlsplit(r.url).path == "/api/v1/admin/member-admissions/"+action) as observed:
+            click()
+        response=observed.value
+        require(response.status == status and any(v.strip().lower()=="no-store"
+                for v in response.headers.get("cache-control","").split(",")),
+                "eq04_expected_http_"+action)
+        if status == 200:
+            data=response.json()
+            require(isinstance(data,dict),"eq04_json_"+action)
+            return data
+        require(not response.body(),"eq04_empty_"+action)
+    def enter(page):
+        page.get_by_role("button",name="成员邀请（隔离候选）",exact=True).click()
+        page.get_by_role("heading",name="成员邀请",exact=True).wait_for()
+        value=observe(page,"self",200,lambda: page.get_by_role("button",
+                     name="明确读取本人账号 ID",exact=True).click())
+        require(set(value)=={"id"} and re.fullmatch(r"[0-9a-f-]{36}",value["id"]),
+                "eq04_own_id_only")
+        page.get_by_label("本人账号 ID",exact=True).wait_for()
+        require(page.get_by_label("本人账号 ID",exact=True).input_value()==value["id"],
+                "eq04_own_identity_ui")
+        return value["id"]
+    def inspect(page, receipt_id, expected):
+        page.get_by_label("精确邀请 ID",exact=True).fill(receipt_id)
+        value=observe(page,"inspect",200,lambda: page.get_by_role("button",name="读取邀请",exact=True).click())
+        require(value.get("state")==expected and value.get("binding",{}).get("id")==receipt_id,
+                "eq04_inspect_exact")
+        page.get_by_role("region",name="精确邀请详情").wait_for()
+        return value
+    def confirm(page, label, action, status=204):
+        page.get_by_role("button",name=label,exact=True).click()
+        page.get_by_role("region",name="确认成员邀请操作").wait_for()
+        return observe(page,action,status,lambda: page.get_by_role("button",name="确认执行",exact=True).click())
+    try:
+        for login in ("synthetic-eq04-approver","synthetic-eq04-target"):
+            context=browser.new_context(ignore_https_errors=False,accept_downloads=False,service_workers="block")
+            contexts.append(context)
+            extra.append(context)
+            def restrict(route):
+                blocked.append("eq04_external_origin")
+                route.abort()
+            context.route(DISALLOWED_NETWORK_URL,restrict)
+            page=context.new_page()
+            page.set_default_timeout(20000)
+            page.on("websocket",lambda ws: None if allowed_hmr(ws.url) else blocked.append("eq04_websocket"))
+            page.goto(CONSOLE+"/login",wait_until="domcontentloaded")
+            page.locator('[data-local-owner-state="signed_out"]').wait_for()
+            page.locator("#local-owner-user").fill(login)
+            page.locator("#local-owner-password").fill(password)
+            page.get_by_role("button",name="安全登录",exact=True).click()
+            page.wait_for_url(CONSOLE+"/devices",wait_until="domcontentloaded")
+            page.locator('[data-local-owner-state="ready"]').wait_for()
+        approver,target=[c.pages[0] for c in extra]
+        require(len({session_cookie(requester.context),session_cookie(outsider.context),
+                     session_cookie(approver.context),session_cookie(target.context)})==4,
+                "eq04_distinct_browser_sessions")
+        requester.goto(CONSOLE+"/devices",wait_until="domcontentloaded")
+        requester.locator('[data-local-owner-state="ready"]').wait_for()
+        groups=strict_json(requester.evaluate(FETCH_SCRIPT,{"path":"/api/v1/admin/groups?limit=50",
+                            "method":"GET","form":None,"csrfToken":None}),200,"eq04_groups")
+        group=next(g["id"] for g in groups["items"] if g["name"]=="SyntheticEQ04Admission")
+        require(target.get_by_text("SyntheticEQ04ScopedDevice",exact=True).count()==0,
+                "eq04_target_before_admission")
+        subject=enter(target)
+        second_owner=enter(approver)
+        owner=enter(requester)
+        require(len({subject,second_owner,owner})==3,"eq04_distinct_actor_ids")
+        requester.get_by_label("来源设备组 ID",exact=True).fill(group)
+        requester.get_by_label("目标本人账号 ID",exact=True).fill(subject)
+        requester.get_by_label("邀请角色",exact=True).select_option("it_operator")
+        requester.get_by_role("button",name="准备发起邀请",exact=True).click()
+        requester.get_by_role("button",name="取消",exact=True).click()
+        private_synthetic_pg_sql(db_container,"""
+DO $ BEGIN IF EXISTS (SELECT 1 FROM admin_member_admission) THEN
+    RAISE EXCEPTION 'EQ04 cancelled command wrote ledger'; END IF; END $;
+""")
+        binding=confirm(requester,"准备发起邀请","request",200)
+        require(set(binding)=={"id","group","requester","target","role"} and
+                binding["group"]==group and binding["target"]==subject and
+                binding["requester"]==owner and binding["role"]=="it_operator",
+                "eq04_exact_request_binding")
+        receipt_id=binding["id"]
+        requester.get_by_role("region",name="精确邀请详情").wait_for()
+        require(requester.get_by_role("button",name="准备独立审批",exact=True).is_disabled(),
+                "eq04_self_approve_ui_denied")
+        require(command(requester,"approve",binding)["status"]==403,"eq04_self_approve_denied")
+        require(command(outsider,"inspect",{"id":receipt_id})=={"status":403,"empty":True,"noStore":True},
+                "eq04_unrelated_inspect_denied")
+        require(command(outsider,"inspect",{"id":receipt_id},csrf=False)["status"]==403,
+                "eq04_csrf_denied")
+        inspect(approver,receipt_id,"pending")
+        confirm(approver,"准备独立审批","approve")
+        value=inspect(target,receipt_id,"approved")
+        require(value["binding"]==binding and value["approver"]==second_owner,"eq04_exact_approval")
+        confirm(target,"准备本人确认","accept")
+        target.locator('[data-local-owner-state="ready"]').wait_for()
+        target.get_by_text("SyntheticEQ04ScopedDevice",exact=True).wait_for()
+        require(target.get_by_text("SyntheticBrowserA-1",exact=True).count()==0 and
+                target.get_by_text("SyntheticBrowserB-1",exact=True).count()==0,
+                "eq04_target_scope_only")
+        inspect(requester,receipt_id,"consumed")
+        require(command(target,"accept",{"binding":binding,"approver":second_owner})["status"]==403,
+                "eq04_accept_replay_denied")
+        private_synthetic_pg_sql(db_container, """
+DO $eq04_assert$
+DECLARE grp uuid; subject uuid; requester uuid; approver uuid; receipt uuid;
+BEGIN
+    SELECT id INTO STRICT grp FROM device_groups WHERE name='SyntheticEQ04Admission';
+    SELECT id INTO STRICT subject FROM users WHERE normalized_login='synthetic-eq04-target';
+    SELECT id INTO STRICT requester FROM users WHERE normalized_login='synthetic-browser-a';
+    SELECT id INTO STRICT approver FROM users WHERE normalized_login='synthetic-eq04-approver';
+    SELECT id INTO STRICT receipt FROM admin_member_admission WHERE device_group_id=grp
+        AND requested_by=requester AND approved_by=approver AND target_id=subject
+        AND state='consumed' AND role_code='it_operator';
+    IF (SELECT count(*) FROM user_role_scopes WHERE user_id=subject)<>1
+       OR NOT EXISTS (SELECT 1 FROM user_role_scopes s JOIN roles r ON r.id=s.role_id
+            WHERE s.user_id=subject AND s.device_group_id=grp AND r.code='it_operator')
+       OR (SELECT count(*) FROM admin_access_log WHERE resource_id=receipt AND device_group_id=grp
+            AND action IN ('admin.member.admission.request','admin.member.admission.approve',
+                           'admin.member.admission.accept') AND outcome='allowed')<>3
+       OR (SELECT count(*) FROM admin_access_log WHERE device_group_id=grp
+            AND action='admin.member.admission.inspect' AND outcome='allowed')<>3
+       OR (SELECT count(*) FROM admin_access_log WHERE action IN (
+            'admin.member.admission.denied.inspect','admin.member.admission.denied.approve',
+            'admin.member.admission.denied.accept') AND outcome='denied'
+            AND device_group_id IS NULL AND resource_id IS NULL)<>3
+    THEN RAISE EXCEPTION 'EQ04 exact committed role/audit mismatch'; END IF;
+END
+$eq04_assert$;
+""")
+        for page in (approver,target):
+            page.get_by_role("button",name="安全登出并清除数据",exact=True).click()
+            page.wait_for_url(CONSOLE+"/login",wait_until="domcontentloaded")
+            page.locator('[data-local-owner-state="signed_out"]').wait_for()
+            require(page.get_by_text("SyntheticEQ04ScopedDevice",exact=True).count()==0,
+                    "eq04_logout_clears_scope")
+        print("EQ-04 A2 SYNTHETIC BROWSER PASS: real HTTPS three-party UI, explicit cancellation, "
+              "cross-scope/CSRF/replay denial, exact PG18 role and minimum audit, logout.",flush=True)
+    finally:
+        for context in extra:
+            context.close()
+            contexts.remove(context)
 
 
 def session_cookie(context):

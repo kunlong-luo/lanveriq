@@ -19,6 +19,8 @@ on:
       - 'apps/web/src/lib/staged-admin-management*.ts'
       - 'apps/web/src/staged-admin-management-panel.tsx'
       - 'apps/server/src/main/java/com/lanveriq/server/security/*AdminManagement*.java'
+      - 'apps/server/src/main/java/com/lanveriq/server/security/AdminMemberAdmission*.java'
+      - 'apps/server/src/main/resources/db/migration/V37__admin_member_admission.sql'
       - 'apps/server/src/main/java/com/lanveriq/server/security/*SessionRevocation*.java'
       - 'apps/server/src/main/java/com/lanveriq/server/events/*DeviceRevocation*.java'
       - 'apps/web/tools/install-local-owner-web.mjs'
@@ -88,6 +90,7 @@ jobs:
           LANVERIQ_SYNTHETIC_LOCAL_OWNER_WEB: '1'
           LANVERIQ_SYNTHETIC_OWNER_NATIVE: ${{ matrix.runtime == 'native' && '1' || '0' }}
           LANVERIQ_SYNTHETIC_PF06_MANAGEMENT: ${{ matrix.runtime == 'native' && '1' || '0' }}
+          LANVERIQ_SYNTHETIC_EQ04_ADMISSION: ${{ matrix.runtime == 'native' && '1' || '0' }}
           LANVERIQ_SYNTHETIC_CADDY_BRIDGE: '1'
           LANVERIQ_SYNTHETIC_CONSOLE_SESSION: '1'
           LANVERIQ_SYNTHETIC_BROWSER_PROBE: '1'
