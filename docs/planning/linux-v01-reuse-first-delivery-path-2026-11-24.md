@@ -122,13 +122,13 @@ EQ01 冻结范围：A 复用既有同源受限前台会话，真实Release活动
 
 | 检查点 | 有限实施与验收 | 当前 |
 | --- | --- | --- |
-| A 工程审查与范围冻结 | 核实基线/权威/写入权/CI，按真实方法、职责、重复及生命周期筛选四端候选，记录保留/排除及对应测试，冻结具体可交付改动 | IN PROGRESS（授权、基线、目录初筛完成，方法级待审） |
-| B 代码质量及生命周期 | 现有模块小步优化事务、任务取消/等待/释放、请求/会话失效、Entity/页面资源归属；保持负测并补竞态/错误回归 | TODO |
+| A 工程审查与范围冻结 | 核实基线/权威/写入权/CI，按真实方法、职责、重复及生命周期筛选四端候选，记录保留/排除及对应测试，冻结具体可交付改动 | IN PROGRESS（基线与四端首轮方法审查完成；Server/GPUI具体范围待收敛） |
+| B 代码质量及生命周期 | 现有模块小步优化事务、任务取消/等待/释放、请求/会话失效、Entity/页面资源归属；保持负测并补竞态/错误回归 | IN PROGRESS（Agent/Web首批候选，CI待验） |
 | C Web/GPUI UI/UX | 既有设计系统、真实状态、布局/组件/导航/表单/反馈/键盘/窄屏/无障碍，复用Chromium/原生测试，不伪造在线/授权/成功 | TODO |
 | D 集中回归与联合验收 | 受影响L1、必要PG18/TLS/SQLite/Chromium/GPUI L2与一次集中Batch A，既有性能工具可比回归，精确SHA/run/环境，失败/取消/未执行单列 | TODO |
 | E 工程复评及限定结项 | 最终功能及文档CI、固定V2.1证据复评、必要SPEC/状态/交接，满足批准退出才限定DONE停止；否则IN PROGRESS/BLOCKED，不自行降标、不启动EQ06 | TODO |
 
-A初筛（基线Git树文件字节仅定位，非圈复杂度/缺陷证明）：Server EnrollmentSelectionService.java 46198 B（安全敏感）；Agent store.rs 110031 B（含测试）、heartbeat_runtime.rs 25953 B、runtime.rs 17857 B；Web staged-console-route-boundary.tsx 37074 B、staged-admin-management-panel.tsx 18882 B；GPUI main.rs 79135 B、runtime_metadata.rs 38926 B、probe_channel.rs 26107 B。下一动作核对实际方法、调用者、既有测试及安全边界，筛选可回归小范围，不按大小机械拆分。当前无产品源码改动、新功能CI或本机操作请求；启动文档CI待核实，非产品验收。远端无法观察本机未提交工作树，不覆盖本机修改。
+A初筛（基线Git树文件字节仅定位，非圈复杂度/缺陷证明）：Server EnrollmentSelectionService.java 46198 B（安全敏感）；Agent store.rs 110031 B（含测试）、heartbeat_runtime.rs 25953 B、runtime.rs 17857 B；Web staged-console-route-boundary.tsx 37074 B、staged-admin-management-panel.tsx 18882 B；GPUI main.rs 79135 B、runtime_metadata.rs 38926 B、probe_channel.rs 26107 B。下一动作核对实际方法、调用者、既有测试及安全边界，筛选可回归小范围，不按大小机械拆分。启动文档63103e2a最终4/4 SUCCESS（docs49448296655、Next49448296727、RD249448296676、preview49448296622），非产品验收。首批源码候选：Agent runtime.rs 的run_profile将打开SQLite后的队列归属检查、观察回执、idle-only schema检查及原有heartbeat session置于单一结果作用域，原4处close收敛至1处await close，错误映射/顺序/关闭后报告保持；不声称future强制drop时也await close，不改调度、ACK、存储/迁移、采集或子进程协议。复用既有真实SQLite owner/queue/ACK/取消负测。Web staged-console-route-boundary.tsx 将独立focusResult ref并入原operation scope，begin/invalidate清除旧焦点、仅当前请求消费一次；保留session/epoch/AbortSignal/服务器复核、禁止旧授权数据回写。原测试文件补两项焦点消费/取消/跨epoch负测。Server EnrollmentSelectionService MANDATORY/REQUIRES_NEW/只读、实际DB角色/锁检查不机械合并；GPUI navigate_to/clear_ordinary_enrollment及detached worker先审查纯UI清理和不可逆动作完成语义，不取消已提交事务。先核实本候选受影响CI，再收敛Server/GPUI及C，不为每个局部实验另开账本或重复Batch A。当前新源码测试、性能回归及联合验收尚未核实，81/100、性能6不变；本机工具链/未提交工作树不可用，无本机操作请求。
 
 **保留边界：** PF06新组/Owner、成员加入、跨组迁移三项真实授权缺口；EQ04 A1组织级创建权/独立批准来源、A3独立目标身份注册/CSR签发权源及receipt/恢复BLOCKED，A2/A3原未验（真实账号/MFA/迁移、A3 HTTP/Web/WSS/旧outbox联合）；EQ01活动预算、EQ02持续心跳未达标/独立注册未验/首轮队列根因未知、EQ03 RSS221.05MB未达100MB/受控冷缓存/物理GPU未验。全部历史失败、未达标、独立L3/真实物理NOT RUN见固定账本和release-gap，不改目标/门禁。G05 FROZEN/A03 BLOCKED、G01～10 OPEN；默认Flyway target34、既有唯一宿主V35 PG18/Redis/身份/PKI不操作，V37/V38仅已有源码/隔离证据；默认自动恢复、真实采集、远控、实际权限、真实注册、CA签发、生产、正式发行、Loop B/C OFF，无EQ06授权。
 

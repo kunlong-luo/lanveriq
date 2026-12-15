@@ -66,11 +66,13 @@ export function invalidateRouteSession(status: Status): Status {
 export function createRouteOperationScope() {
   let epoch = 0;
   let active: AbortController | null = null;
+  let focusPending = false;
 
   function invalidate() {
     epoch += 1;
     const previous = active;
     active = null;
+    focusPending = false;
     previous?.abort();
   }
 
@@ -79,11 +81,17 @@ export function createRouteOperationScope() {
   }
 
   return {
-    begin() {
+    begin(focusResult = false) {
       invalidate();
       const controller = new AbortController();
       active = controller;
+      focusPending = focusResult;
       return {token: epoch, controller};
+    },
+    consumeResultFocus(): boolean {
+      const pending = focusPending && active !== null && !active.signal.aborted;
+      focusPending = false;
+      return pending;
     },
     invalidate,
     owns,
@@ -123,17 +131,15 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
   const [ownerQuery, setOwnerQuery] = useState<OwnerQuery>(initialOwnerQuery);
   const [ownerDetail, setOwnerDetail] = useState<ScopedDeviceDetail | null>(null);
   const [networkDetail,setNetworkDetail] = useState<RestrictedNetworkDetail|null>(null);
-  const focusResult = useRef(false);
+  const [operation] = useState(createRouteOperationScope);
   const resultHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (status === 'ready' && focusResult.current) {
-      focusResult.current = false;
+    if (status === 'ready' && operation.consumeResultFocus()) {
       resultHeading.current?.focus();
     }
-  }, [status]);
+  }, [status, operation]);
   const username = useRef<HTMLInputElement>(null);
   const password = useRef<HTMLInputElement>(null);
-  const [operation] = useState(createRouteOperationScope);
   const {current} = operation;
 
   function erase() {
@@ -159,8 +165,8 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
     };
   }
 
-  function startOperation() {
-    const started = operation.begin();
+  function startOperation(focusResult = false) {
+    const started = operation.begin(focusResult);
     erase();
     return started;
   }
@@ -349,8 +355,7 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
     if (!localOwner && deviceId !== undefined &&
         (directory.kind !== 'ready' || !directory.rows.some(row => row.id === deviceId))) return;
     const previous = principal;
-    focusResult.current = true;
-    const {token, controller} = startOperation();
+    const {token, controller} = startOperation(true);
     setStatus('working');
     try {
       const {auth, reader} = clients(controller);
@@ -404,7 +409,6 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
   function cancelPending() {
     if (status !== 'checking' && status !== 'working') return;
     operation.invalidate();
-    focusResult.current = false;
     erase();
     // An aborted browser request is not proof that a server transaction
     // was cancelled. Only explicit verified logout releases the lock.

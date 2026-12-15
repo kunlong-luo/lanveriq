@@ -132,6 +132,33 @@ describe('route operation lifecycle (no authorization cache)', () => {
     expect(scope.isCurrentEpoch(next.token)).toBe(false);
   });
 
+  it('consumes result focus once for the current requested operation only', () => {
+    const scope = createRouteOperationScope();
+    scope.begin();
+    expect(scope.consumeResultFocus()).toBe(false);
+    scope.begin(true);
+    expect(scope.consumeResultFocus()).toBe(true);
+    expect(scope.consumeResultFocus()).toBe(false);
+  });
+
+  it('discards focus from superseded, locked or aborted operations', () => {
+    const scope = createRouteOperationScope();
+    const old = scope.begin(true);
+    scope.begin();
+    expect(old.controller.signal.aborted).toBe(true);
+    expect(scope.consumeResultFocus()).toBe(false);
+    scope.begin(true);
+    scope.invalidate();
+    expect(scope.consumeResultFocus()).toBe(false);
+    const cancelled = scope.begin(true);
+    cancelled.controller.abort();
+    expect(scope.consumeResultFocus()).toBe(false);
+    scope.begin();
+    expect(scope.consumeResultFocus()).toBe(false);
+    scope.begin(true);
+    expect(scope.consumeResultFocus()).toBe(true);
+  });
+
   it('does not share operations across route instances', () => {
     const a = createRouteOperationScope();
     const b = createRouteOperationScope();

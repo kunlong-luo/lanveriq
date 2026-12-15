@@ -233,43 +233,41 @@ mod local_heartbeat {
         let store = OutboxStore::open_existing_heartbeat_store(&profile.state_file)
             .await
             .map_err(|_| "STATE_UNAVAILABLE")?;
-        // Read only the owner-bound synthetic queue before the idle-only
-        // guard. A nonempty queue can be shown, but must still refuse POST.
-        let queue = match store.owner_queue_status(profile.device_id).await {
-            Ok(queue) => queue,
-            Err(_) => {
-                store.close().await;
-                return Err("STATE_SCHEMA_OR_OWNER_REJECTED");
+        // Keep every post-open result inside this scope so each normal
+        // success or refusal awaits the same pool close before reporting.
+        let result = async {
+            // Read only the owner-bound synthetic queue before the idle-only
+            // guard. A nonempty queue can be shown, but must still refuse POST.
+            let queue = store
+                .owner_queue_status(profile.device_id)
+                .await
+                .map_err(|_| "STATE_SCHEMA_OR_OWNER_REJECTED")?;
+            if !queue_observed(&queue) {
+                return Err("DESKTOP_PIPE_UNAVAILABLE");
             }
-        };
-        if !queue_observed(&queue) {
-            store.close().await;
-            return Err("DESKTOP_PIPE_UNAVAILABLE");
-        }
-        if store
-            .prepare_local_development_schema(profile.device_id, profile.policy_version)
+            store
+                .prepare_local_development_schema(profile.device_id, profile.policy_version)
+                .await
+                .map_err(|_| "STATE_SCHEMA_OR_OWNER_REJECTED")?;
+            println!("SESSION: foreground only; Ctrl+C stops after the current attempt");
+            let mut sampler = crate::inventory_platform::LinuxHostMetricSampler::default();
+            run_local_development_heartbeat_session_observed(
+                &store,
+                Some(&profile.approved_ca_sha256),
+                &ca,
+                &identity,
+                profile.device_id,
+                profile.policy_version,
+                (stop, observed, |sent_at: &str| {
+                    sampler.poll(approved_metrics, std::time::Instant::now(), sent_at)
+                }),
+            )
             .await
-            .is_err()
-        {
-            store.close().await;
-            return Err("STATE_SCHEMA_OR_OWNER_REJECTED");
+            .map_err(|_| "SESSION_REFUSED_OR_UNCERTAIN")
         }
-        println!("SESSION: foreground only; Ctrl+C stops after the current attempt");
-        let mut sampler = crate::inventory_platform::LinuxHostMetricSampler::default();
-        let result = run_local_development_heartbeat_session_observed(
-            &store,
-            Some(&profile.approved_ca_sha256),
-            &ca,
-            &identity,
-            profile.device_id,
-            profile.policy_version,
-            (stop, observed, |sent_at: &str| {
-                sampler.poll(approved_metrics, std::time::Instant::now(), sent_at)
-            }),
-        )
         .await;
         store.close().await;
-        let report = result.map_err(|_| "SESSION_REFUSED_OR_UNCERTAIN")?;
+        let report = result?;
         println!("ACKNOWLEDGED_COUNT={}", report.accepted);
         match report.end {
             HeartbeatSessionEnd::Stopped => println!("SESSION_END=STOPPED"),
