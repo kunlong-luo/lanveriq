@@ -120,7 +120,7 @@ EQ01 冻结范围：A 复用既有同源受限前台会话，真实Release活动
 
 | ID | 范围与依赖 | 有限退出 | 状态 |
 | --- | --- | --- | --- |
-| PR-01 | A1组织创建/独立审批权源、A2残余控制、A3独立目标注册/CSR-receipt绑定；复用AdminScope/Session/Audit/PG18/事务 | 逐项权源决策；批准范围内源码及定向L1/L2；实际CI、复评、权威文档及交接；无批准则明确BLOCKED | BLOCKED（独立启动，基线和定向静态复核完成，具体决策待批） |
+| PR-01 | A1组织创建/独立审批权源、A2残余控制、A3独立目标注册/CSR-receipt绑定；复用AdminScope/Session/Audit/PG18/事务 | 逐项权源决策；批准范围内源码及定向L1/L2；实际CI、复评、权威文档及交接；无批准则明确BLOCKED | IN PROGRESS（A2本人意向/epoch获批；A1/A3权源BLOCKED） |
 | PR-02～06 | 总体批准，单项范围及独立授权待核对 | 各自冻结范围及退出，不继承实际权限 | NOT STARTED |
 
 ### 当前交接（覆盖更新，不累积日志）
@@ -130,11 +130,11 @@ EQ01 冻结范围：A 复用既有同源受限前台会话，真实Release活动
 | 检查点 | 有限退出 | 当前状态 |
 | --- | --- | --- |
 | A 基线 | exact SHA/CI及前序限定结项、差异核实 | PASS（非新增验收） |
-| B 决策 | A1/A2/A3主体、来源、绑定、撤销及不可枚举逐项明确 | 静态复核PASS；决策BLOCKED |
+| B 决策 | A1/A2/A3主体、来源、绑定、撤销及不可枚举逐项明确 | 静态复核PASS；A2部分批准，A1/A3权源BLOCKED |
 | C 源码/隔离验证 | 仅批准变更；受影响L1/L2及负测实际通过；无批准不写权限/路由/迁移 | NOT RUN |
 | D 复评/交接 | 确切功能/文档CI、固定V2.1、未验与下一动作；限定DONE须满足退出或另批，否则BLOCKED停止 | 83→83、6→6；本次文档CI待验 |
 
-**B 源码与决策：** AdminPrincipal#getAuthorities为空，AdminAction.MANAGE_GROUP及AdminScopeService限现有组；JpaFirstAdminBootstrapRepository仅首次创建，非组织权源。AdminMemberAdmissionService request/approve不查目标，accept锁下核当前target epoch、created_at≤requested_at及请求/审批者epoch，V37无初始target epoch绑定；Controller仅业务403独立最小审计，过滤器/400/429未覆盖，可信交付和跨节点限制未证。AdminDeviceTransferService TargetHandoff明确非enrollment authority；AuthenticatedEnrollmentTokenIssuer组内签发及ReviewedDeviceCertificateRegistrationService CSR/SPKI核验不推导receipt授权，V35保护谱系不得复用为普通授权。候选和定向验收见[授权矩阵](../security/authorization-matrix.md)。A1/A3权源、A2残余语义待具体批准；未改产品源码、权限、路由、迁移、默认开关、PKI或宿主。无本会话本地源码候选，外部工作树未独立检查。核实本次文档CI后停于BLOCKED；下一动作仅维护者逐项决策，不启动PR02。
+**B 源码与决策：** AdminPrincipal#getAuthorities为空，AdminAction.MANAGE_GROUP及AdminScopeService限现有组；JpaFirstAdminBootstrapRepository仅首次创建，非组织权源。AdminMemberAdmissionService request/approve不查目标，accept锁下核当前target epoch、created_at≤requested_at及请求/审批者epoch，V37无初始target epoch绑定；Controller仅业务403独立最小审计，过滤器/400/429未覆盖，可信交付和跨节点限制未证。AdminDeviceTransferService TargetHandoff明确非enrollment authority；AuthenticatedEnrollmentTokenIssuer组内签发及ReviewedDeviceCertificateRegistrationService CSR/SPKI核验不推导receipt授权，V35保护谱系不得复用为普通授权。候选和定向验收见[授权矩阵](../security/authorization-matrix.md)。维护者后续认可A1/A3候选但具体权源仍BLOCKED，批准A2目标本人主动意向及初始epoch绑定，审计/限流继续细化。399cc7d7文档push 4/4 SUCCESS（49991039937/49991040086/49991039891/49991039895）。C下一动作：增量迁移、精确意向/epoch事务、接口契约及定向PG18负测；旧V37历史保留，不允许旧邀请绕过新控制。源码与新增测试仍NOT RUN；未改真实权限、PKI或宿主；外部工作树未独立检查。不启动PR02。
 
 ### EQ-06 历史交接（已结项，非当前指令）
 

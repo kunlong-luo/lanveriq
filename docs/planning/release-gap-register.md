@@ -45,4 +45,4 @@
 2. **G-05/G-09 L3**：具名设备/操作者书面许可，真实 Pop!_OS 24.04 COSMIC / Polkit 对话框/升级回滚/卸载和合法独立无托盘 Agent 生命周期。
 3. **G-01～04/G-07～08/G-06**：官方可信源、独立 WORM、CA/MFA、法务/SRE 与真实业务全链签收；G-10 另定首发范围。只有真实责任人、对应**功能 SHA+CI+L3 证据**、拒绝负测和回滚均齐全才可改变状态。
 
-EQ01～06限定DONE；EQ06方案A获批，83/100、性能6/10，复评4/4、结项2/4，修复ce3bb24f 4/4。13 FR/10 Gate复核及原失败见ACTIVE PLAN；PR01权源待决，G06差距不变；G10待书面决定。**全部 Gate OPEN；v0.1 NOT RELEASE READY；生产联网、采集、远控、自动恢复、CA 签发 OFF。**
+EQ01～06限定DONE；EQ06方案A获批，83/100、性能6/10，复评4/4、结项2/4，修复ce3bb24f 4/4。13 FR/10 Gate复核及原失败见ACTIVE PLAN；PR01 A2部分获批、A1/A3权源BLOCKED，G06差距不变；G10待书面决定。**全部 Gate OPEN；v0.1 NOT RELEASE READY；生产联网、采集、远控、自动恢复、CA 签发 OFF。**
