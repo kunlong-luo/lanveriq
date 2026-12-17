@@ -42,7 +42,7 @@
 
 **EQ-01～06 限定 DONE（EQ06 维护者批准方案A）。** 功能77a9299a 15/15、Batch A3/3；复评74025d56 4/4；结项1054047a 2/4 FAIL，修复ce3bb24f 4/4 SUCCESS。EQ02心跳超标/独立注册未验/队列首轮根因未知，GPUI RSS/冷缓存/物理GPU缺口保留；[授权矩阵](security/authorization-matrix.md) A1/A3权源及PF06三项缺口不变。13 FR/10 Gate复核非正式验收。全部原始指标、FAIL/取消/ignored/NOT RUN及交接见[ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。EQ06已停止。
 
-**PR01～06总体获批；仅PR01独立启动（2026-12-16本地）。** A1/A3候选认可、权源BLOCKED；A2本人意向/epoch获批，审计限流待细化；源码/测试未完成；PR02～06未启动。详见ACTIVE PLAN及授权矩阵。
+**PR01～06总体获批；仅PR01独立启动（2026-12-16本地）。** A1/A3候选认可、权源BLOCKED；A2本人意向/epoch获批；V39基础4ad0622e CI 4/4、Batch A #49993677197 3/3 SUCCESS；事务整合/定向负测及审计限流未完成；PR02～06未启动。详见ACTIVE PLAN及授权矩阵。
 
 **工程评分（V2.1）：** [八维评分](planning/project-scorecard.md) 83/100（性能6/10）；质量13/15、性能6达标；总85、架构14、UI9未达，RSS220.87MB>100MB。历史评分及差值见评分权威。Gate 0/10，NO-GO；评分非发行许可。
 
