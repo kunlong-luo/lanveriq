@@ -32,4 +32,6 @@ G-01～10 全部 OPEN，G-05 FROZEN；PF-01～08 限定 DONE。真实 MFA/CA、�
 
 **历史分值及完整证据：** [固定EQ05版64c78280](https://github.com/kunlong-luo/lanveriq/blob/64c7828021df02833c1ba7392b74c77dfcdc89b2/docs/planning/project-scorecard.md)；PF08 80/5.5，EQ01 80.5/6，EQ02/03不变，EQ04 81/6，EQ05 83/6。EQ05 77a9299a 15/15、Batch A3/3，质量+1/UI+1；历史FAIL及差距见ACTIVE PLAN。
 
-**EQ06集中复评（2026-12-15 UTC 方案A限定DONE）：** 83→83、性能6→6，八维不变；85/架构14/UI9未达，权源/性能/独立L3差距保留。功能77a9299a 15/15、Batch A3/3、复评74025d56 4/4；结项1054047a 2/4，文档修复CI待验。逐维理由、原FAIL及交接见ACTIVE PLAN；不降标、不加分、非发行批准。
+**EQ06集中复评（2026-12-15 UTC 方案A限定DONE）：** 83→83、性能6→6，八维不变；85/架构14/UI9未达，权源/性能/独立L3差距保留。功能77a9299a 15/15、Batch A3/3、复评74025d56 4/4；结项1054047a 2/4，修复ce3bb24f 4/4 SUCCESS。逐维理由、原FAIL及交接见ACTIVE PLAN；不降标、不加分、非发行批准。
+
+**PR01启动：** 83→83、6→6；仅复核，A1/A3 BLOCKED、A2待决，无新增证据/分值。

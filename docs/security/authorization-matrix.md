@@ -146,3 +146,15 @@ b8ed97e7 Server Unit #49422084568 job152124849136 实际失败（439 tests、1 f
 ### EQ-04 方案 A 限定结项（维护者批准，2026-12-15 UTC）
 
 4b788041 最终14/14 SUCCESS；Batch A #49429239193 三jobs152150879733/152150880157/152159390258全部SUCCESS。A2 #49429239147 双jobs通过，native实际三方HTTPS、PG18角色/最小审计、登出PASS；PG18 #49429239140 至少191 PASS；Agent a0a740e4 #49427540626 跨身份SQLite PASS；前8e6fec23 Batch A #49427017677 三jobs PASS。A1权源BLOCKED；A2仅合成完整，初始target epoch、可信交付、全部拒绝审计、分布式限流及实际授权未验；A3仅源退休/最小交付/历史/Server ACK/持久scope fence/SQLite分层通过，目标独立注册/新CSR/receipt绑定权源BLOCKED，完整HTTP/Web、实际WSS发送竞态/真实旧outbox mTLS/迁移NOT RUN。三项PF06缺口仍保留，不改变实际权限或发行Gate。V2.1 81/100、6/10；停止EQ04，不启动EQ05。结项文档修复d05e875f 3/3（docs #49430802518实际29 PASS）、08661be7回归4/4、9da976b1 2/2；最终BatchA实际PG18/双mTLS/Chromium及第二隔离runner恢复PASS，非真实迁移/独立DR；完整证据、历史失败、取消与未验见[唯一账本](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。
+
+### PR-01 权源决策检查点（2026-12-16本地 / 2026-12-17 UTC，独立任务授权；具体候选尚未批准）
+
+基线ce3bb24f，功能77a9299a；既有EQ04三方合成与源退休证据不重复。任务授权不等于权限、身份、签发或注册批准。
+
+| 决策 | 已核实边界 | 待维护者批准的最小候选（非实现授权） |
+| --- | --- | --- |
+| A1 | AdminPrincipal无全局authority，MANAGE_GROUP限已有组，首次bootstrap非一般权源，V35仅保护开发 | 独立组织治理主体签收精确、可撤销、有期限的组织创建权及独立批准权；请求者/批准者/目标Owner互异。明确授予者、保管/撤销、组织边界及首批主体来源；不从组Owner、首次bootstrap、配置/客户端或PF01推导。无具体权源则BLOCKED。 |
+| A2 | request/approve不查目标，accept核当前epoch和created_at而非初始epoch；业务403最小审计，过滤器/400/429及跨节点未覆盖 | 建议目标本人当前会话主动生成短时一次性邀请意向，精确绑定目标/组/角色/epoch及期限，经另批可信渠道交付；Owner不得探测任意账号或取得账号存在性/epoch。会话变化、过期、撤回、重放拒绝；分别确定安全过滤器/400/429最小审计和跨节点限流权威/预算，禁止敏感日志和自动重试。绑定时点、交付、审计范围及跨节点依赖待决，不擅改协议。 |
+| A3 | TargetHandoff非注册权；组内token及CSR/SPKI审核不绑定退休receipt；PF01保护谱系不可作为普通授权 | 独立目标注册审批和签发权源待明确；候选将退休receipt、目标组、全新device ID、CSR摘要/SPKI、批准者/epoch、期限/版本/一次性消费绑定。独立注册逐次审核，签发仍另行授权；旧身份/历史/队列留源，不自动迁移，不将receipt作为bearer注册权限。权源及失败恢复未定则BLOCKED。 |
+
+后续必要验证（NOT RUN）：A1三方互异、伪造/越界/撤销/过期/并发唯一消费、审计失败全回滚；A2非枚举、旧epoch/后建目标/重放/撤权拒绝、原角色及其他grant不变、审计/限流负测；A3错receipt/CSR/SPKI/组/新旧ID、过期/并发、历史隔离、WSS发送前复查、旧outbox真实隔离mTLS与精确ACK。仅批准变更触发现有PG18/HTTPS/Agent定向回归；不新增实际角色、迁移、签发、注册、宿主或生产操作。A1/A3 BLOCKED、A2具体残余决策待批；无新增功能/CI，不关闭PF06三项差距。

@@ -110,11 +110,33 @@ PF-01～08 限定 DONE，不重开；[固定结项账本23269a36](https://github
 | EQ-03 | GPUI RSS/PSS/峰值、冷启动交互就绪、图形归因 | PF07/08；真实硬件需独立许可 | 固定Release/renderer对照，达标或明确阻塞，不改100MB/1s目标 | 限定 DONE（方案A；目标/缺口保留） |
 | EQ-04 | 新组/Owner、成员加入、跨组迁移；现有AdminScope/Session/Audit | EQ01～03 限定DONE；2026-12-14 独立授权 | 三项授权矩阵、原子审计、越权/撤权负测；不赋真实权限 | DONE（方案A限定开发；A1/A3权源及三项缺口保留） |
 | EQ-05 | 四端定向复杂度、生命周期、UI/UX | EQ01～04限定DONE；2026-12-14本地独立授权 | A–E有限检查点、可复核改善、受影响回归及联合验收；不全面重写 | DONE（限定开发，维护者批准方案A；保留差距） |
-| EQ-06 | 集中工程复评与发行差距治理 | EQ01～05限定DONE；2026-12-14本地独立授权 | 精确SHA/CI/证据、V2.1及FR/Gate统一复核、停止 | DONE（维护者批准方案 A 限定开发；复评CI 4/4；结项文档CI待核实，原目标及差距保留） |
+| EQ-06 | 集中工程复评与发行差距治理 | EQ01～05限定DONE；2026-12-14本地独立授权 | 精确SHA/CI/证据、V2.1及FR/Gate统一复核、停止 | DONE（维护者批准方案 A 限定开发；复评CI 4/4；结项修复ce3bb24f 4/4 SUCCESS，原目标及差距保留） |
 
 EQ01 冻结范围：A 复用既有同源受限前台会话，真实Release活动基线三轮≥300s、固定30s cadence/12 ACK上限内，记录所有样本、单核CPU、RSS/PSS/HWM、线程/子进程、精确ACK、停止和持久checkpoint；不启用真实OS指标。B 复用现有有界SQLite/事件/断网证据，仅补活动积压、背压、事件提交后未收到ACK/恢复及取消的缺失证据。C 仅有明确热点或错误才改产品；必要受影响CI与一次联合退出、复评停止。不重复PF验收，不改空闲RSS≤30MB/CPU≤0.5%目标；活动预算需独立复核，不从空闲值外推、不事后降标加分。G05 FROZEN、Loop B/C不启动，禁止真实采集、默认自动恢复、安装/授权、真实注册/CA、宿主V36/V11迁移、生产/发行；EQ02不提前实施。
 
+### 2026-12-16 本地 / 2026-12-17 UTC 维护者批准方案 A：v0.1 产品就绪与独立验收准备（PR-01～06）
+
+总体阶段批准，独立实施授权仅PR01。PF01～08、EQ01～06限定DONE，不重开。PR02～06为本阶段未启动任务位；本次授权未逐项复述原任务卡，各自启动前核对维护者批准的具体范围，不自行重编或执行。阶段方向为安全权源、剩余性能、独立实机、发行差距与产品准备；原指标不变，V2.1目标85/100、性能≥6/10，基线83/6，不预授分。G05 FROZEN、A03 BLOCKED、Loop B/C不启动、生产/正式发行OFF。
+
+| ID | 范围与依赖 | 有限退出 | 状态 |
+| --- | --- | --- | --- |
+| PR-01 | A1组织创建/独立审批权源、A2残余控制、A3独立目标注册/CSR-receipt绑定；复用AdminScope/Session/Audit/PG18/事务 | 逐项权源决策；批准范围内源码及定向L1/L2；实际CI、复评、权威文档及交接；无批准则明确BLOCKED | BLOCKED（独立启动，基线和定向静态复核完成，具体决策待批） |
+| PR-02～06 | 总体批准，单项范围及独立授权待核对 | 各自冻结范围及退出，不继承实际权限 | NOT STARTED |
+
 ### 当前交接（覆盖更新，不累积日志）
+
+**PR01 检查点A/B（维护者独立授权）：** 基线 [ce3bb24f](https://github.com/kunlong-luo/lanveriq/commit/ce3bb24f7ddd4a1fed7a1b5808be376e3b2be381)；ce3bb24f push 4/4 SUCCESS（docs #49486079468、Next #49486079228、preview #49486079206、RD2 #49486079307）。原1054047a 2/4限额FAIL保留于历史。实际77a9299a push15/15 SUCCESS；[Batch A #49451676040](https://github.com/kunlong-luo/lanveriq/actions/runs/49451676040) jobs152231306386/152231306948/152238390860均SUCCESS。compare 77a9299a→ce3bb24f ahead10/behind0，13文件仅AGENTS/docs，功能/锁/迁移/工具未改；复用原证据，不重复验收。V2.1 83/100、性能6/10；历史未达、FAIL/取消/ignored/NOT RUN及授权、发行差距保留。
+
+| 检查点 | 有限退出 | 当前状态 |
+| --- | --- | --- |
+| A 基线 | exact SHA/CI及前序限定结项、差异核实 | PASS（非新增验收） |
+| B 决策 | A1/A2/A3主体、来源、绑定、撤销及不可枚举逐项明确 | 静态复核PASS；决策BLOCKED |
+| C 源码/隔离验证 | 仅批准变更；受影响L1/L2及负测实际通过；无批准不写权限/路由/迁移 | NOT RUN |
+| D 复评/交接 | 确切功能/文档CI、固定V2.1、未验与下一动作；限定DONE须满足退出或另批，否则BLOCKED停止 | 83→83、6→6；本次文档CI待验 |
+
+**B 源码与决策：** AdminPrincipal#getAuthorities为空，AdminAction.MANAGE_GROUP及AdminScopeService限现有组；JpaFirstAdminBootstrapRepository仅首次创建，非组织权源。AdminMemberAdmissionService request/approve不查目标，accept锁下核当前target epoch、created_at≤requested_at及请求/审批者epoch，V37无初始target epoch绑定；Controller仅业务403独立最小审计，过滤器/400/429未覆盖，可信交付和跨节点限制未证。AdminDeviceTransferService TargetHandoff明确非enrollment authority；AuthenticatedEnrollmentTokenIssuer组内签发及ReviewedDeviceCertificateRegistrationService CSR/SPKI核验不推导receipt授权，V35保护谱系不得复用为普通授权。候选和定向验收见[授权矩阵](../security/authorization-matrix.md)。A1/A3权源、A2残余语义待具体批准；未改产品源码、权限、路由、迁移、默认开关、PKI或宿主。无本会话本地源码候选，外部工作树未独立检查。核实本次文档CI后停于BLOCKED；下一动作仅维护者逐项决策，不启动PR02。
+
+### EQ-06 历史交接（已结项，非当前指令）
 
 **EQ-06 启动基线（历史：2026-12-14 本地 / 2026-12-15 UTC，维护者独立授权）。** EQ01～05限定DONE，EQ05方案A退出并释放唯一写入权；本授权任务承接唯一main写入。实际HEAD [e068bae3](https://github.com/kunlong-luo/lanveriq/commit/e068bae39d26654d3610963da0b0dbba3ab68878) push 4/4 SUCCESS（docs #49458511996、Next #49458512014、RD2 #49458511991、preview #49458512027）。最终功能 [77a9299a](https://github.com/kunlong-luo/lanveriq/commit/77a9299a228fd2e608d63b2018bfaaa5653ef7ea) push 15/15 SUCCESS；[Batch A #49451676040](https://github.com/kunlong-luo/lanveriq/actions/runs/49451676040) 三jobs 152231306386/152231306948/152238390860 SUCCESS（第三job同GitHub管理域，非独立DR）；复评e0d5a3fe push 4/4 SUCCESS（docs49458285933、Next49458285747、RD249458285778、preview49458285768）。实际compare 77a9299a→e068bae3 ahead4，仅AGENTS及七个docs文件改变，非新增功能测试。EQ05全部检查点、失败/取消/ignored/NOT RUN、原始指标和退出批准固定于[完整结项账本 e068bae3](https://github.com/kunlong-luo/lanveriq/blob/e068bae39d26654d3610963da0b0dbba3ab68878/docs/planning/linux-v01-reuse-first-delivery-path-2026-11-24.md#当前交接覆盖更新不累积日志)，前序历史链继续有效，不重开PF01～08/EQ01～05。V2.1 83/100（13+13+17+12+9+6+8+5），目标85、架构14/15、质量13/15、性能6/10、UI9/10；不得预授分。
 
@@ -144,7 +166,7 @@ EQ01 冻结范围：A 复用既有同源受限前台会话，真实Release活动
 
 **保留边界：** PF06新组/Owner、成员加入、跨组迁移三项真实授权缺口；EQ04 A1组织级创建权/独立批准来源、A3独立目标身份注册/CSR签发权源及receipt/恢复BLOCKED；A2真实账号/MFA、A3真实迁移/HTTP/Web/WSS/旧outbox联合NOT RUN。EQ01活动预算未批，EQ02持续心跳未达标/独立注册未验/首轮队列根因未知，EQ03 RSS221.05MB及EQ05 RSS220.87MB均>100MB；EQ05 GPUI合成946.793ms非冷缓存，冷缓存/物理GPU、专门视觉/辅助技术及独立L3未验；0c92ab7a Server静态FAIL及全部前序失败/未达标/取消/ignored/NOT RUN保留于固定账本、原CI及release-gap。G05 FROZEN/A03 BLOCKED，G01～10 OPEN/NO-GO；G10范围待决定。默认Flyway target34、既有唯一宿主V35 PG18/Redis/身份/PKI不操作，V37/V38仅已有源码/隔离证据。无实际权限/真实注册/签发/安装/迁移/生产联网/采集/远控/自动恢复/正式发行/Loop B/C授权。阶段目标未达不视为达标；本次仅依维护者方案A限定退出，不自动启动下一专项。
 
-**最终交接：EQ-06 方案A限定 DONE；PF01～08、EQ01～06均限定DONE。** 最终功能77a9299a，最终复评74025d56（4/4 SUCCESS）。[原结项1054047a](https://github.com/kunlong-luo/lanveriq/commit/1054047a9e14480026f3a29a7d88f8eb343174da) push 2/4： [RD2 #49482420126](https://github.com/kunlong-luo/lanveriq/actions/runs/49482420126)、[preview #49482420216](https://github.com/kunlong-luo/lanveriq/actions/runs/49482420216) SUCCESS；[docs #49482420194](https://github.com/kunlong-luo/lanveriq/actions/runs/49482420194) job152328926324 与 [Next #49482420100](https://github.com/kunlong-luo/lanveriq/actions/runs/49482420100) job152328926560 原日志均FAIL于 verify-documentation-baseline.mjs:343 CURRENT_STATUS 超限，Next后续测试/构建SKIPPED。提交前按原UTF-8阈值复核：CURRENT_STATUS 8191>8000、release-gap 7515>7500（潜在后续失败，非实测FAIL）、scorecard 5491/5500。仅压缩三份LIVE文档重复摘要至原限额内，详情仍由本账本和固定1054047a保留；不改检查器/阈值/功能/门禁。修复提交CI待核实，实际Actions为准；无本任务未提交源码/实验，外部工作树未独立检查。仅核实修复CI，SUCCESS后释放唯一写入权并停止（不为记录自身CI循环提交）；若失败仅处理结项文档阻塞。无下一任务授权，不恢复G05，不开启生产/正式发行；后续须独立授权。
+**最终交接：EQ-06 方案A限定 DONE；PF01～08、EQ01～06均限定DONE。** 最终功能77a9299a，最终复评74025d56（4/4 SUCCESS）。[原结项1054047a](https://github.com/kunlong-luo/lanveriq/commit/1054047a9e14480026f3a29a7d88f8eb343174da) push 2/4： [RD2 #49482420126](https://github.com/kunlong-luo/lanveriq/actions/runs/49482420126)、[preview #49482420216](https://github.com/kunlong-luo/lanveriq/actions/runs/49482420216) SUCCESS；[docs #49482420194](https://github.com/kunlong-luo/lanveriq/actions/runs/49482420194) job152328926324 与 [Next #49482420100](https://github.com/kunlong-luo/lanveriq/actions/runs/49482420100) job152328926560 原日志均FAIL于 verify-documentation-baseline.mjs:343 CURRENT_STATUS 超限，Next后续测试/构建SKIPPED。提交前按原UTF-8阈值复核：CURRENT_STATUS 8191>8000、release-gap 7515>7500（潜在后续失败，非实测FAIL）、scorecard 5491/5500。仅压缩三份LIVE文档重复摘要至原限额内，详情仍由本账本和固定1054047a保留；不改检查器/阈值/功能/门禁。ce3bb24f push 4/4 SUCCESS（docs #49486079468、Next #49486079228、preview #49486079206、RD2 #49486079307），EQ06释放唯一写入权并停止。无本任务未提交源码/实验，外部工作树未独立检查。原时点无下一任务授权；后续PR01独立授权见当前交接。不恢复G05，不开启生产/正式发行。
 
 ### EQ-03 历史交接（已结项，非当前执行指令）
 

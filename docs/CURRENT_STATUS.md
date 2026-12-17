@@ -40,13 +40,13 @@
 
 **PF-08 DONE（2026-12-12，限定开发）：** 647531cb最终9/9、#48955585783 3/3；1f2a7128最终3/3、[Batch A #48957100266](https://github.com/kunlong-luo/lanveriq/actions/runs/48957100266) 三jobs SUCCESS，固定指标mTLS/HTTPS/健康DOM/撤权重读、事件负测、库存/Flyway跨runner恢复及清理PASS。[13项FR](product/functional-closure.md)与[ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)已复评；真实采集/活动资源、独立L3及可选关联保留。默认target34不变，不开启Loop B/C，无本机迁移/采集授权。
 
-**EQ-01～06 限定 DONE（EQ06 维护者批准方案A）。** 功能77a9299a 15/15、Batch A3/3；复评74025d56 4/4；结项1054047a 2/4（文档限额FAIL，修复CI待验）。EQ02心跳超标/独立注册未验/队列首轮根因未知，GPUI RSS/冷缓存/物理GPU缺口保留；[授权矩阵](security/authorization-matrix.md) A1/A3权源及PF06三项缺口不变。13 FR/10 Gate复核非正式验收。全部原始指标、FAIL/取消/ignored/NOT RUN及交接见[ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。仅核实修复CI后停止，无下一阶段授权。
+**EQ-01～06 限定 DONE（EQ06 维护者批准方案A）。** 功能77a9299a 15/15、Batch A3/3；复评74025d56 4/4；结项1054047a 2/4 FAIL，修复ce3bb24f 4/4 SUCCESS。EQ02心跳超标/独立注册未验/队列首轮根因未知，GPUI RSS/冷缓存/物理GPU缺口保留；[授权矩阵](security/authorization-matrix.md) A1/A3权源及PF06三项缺口不变。13 FR/10 Gate复核非正式验收。全部原始指标、FAIL/取消/ignored/NOT RUN及交接见[ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。EQ06已停止。
+
+**PR01～06总体获批；仅PR01独立启动（2026-12-16本地）。** A1/A3权源BLOCKED，A2残余待决；静态复核，未改源码/真实权限；PR02～06未启动。详见ACTIVE PLAN及授权矩阵。
 
 **工程评分（V2.1）：** [八维评分](planning/project-scorecard.md) 83/100（性能6/10）；质量13/15、性能6达标；总85、架构14、UI9未达，RSS220.87MB>100MB。历史评分及差值见评分权威。Gate 0/10，NO-GO；评分非发行许可。
 
 **工程配置维护（2026-12-03）：** dev/test/prod（prod 拒绝启动）、显式 mTLS profile；40f2f4ee 8/8 CI SUCCESS，45853ec2 配置元数据检查经同源码 b00450ce 单元 #47030501060 SUCCESS。Gradle、Actuator、HikariCP、查询预算及历史失败见[工程标准](development/standards.md)；生产容量/依赖独立审信未验。
-
-**目录与配置治理：** 四端工具、单库/Redis/日志、私有health基础PASS；真实部署/独立审信未验。[目录审计](governance/repository-layout-audit-2026-11-24.md)保留证据。
 
 ## 证据、历史及维护
 
