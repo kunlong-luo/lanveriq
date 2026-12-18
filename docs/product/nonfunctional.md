@@ -18,6 +18,21 @@
 | Upgrades | migrations with backup, compatible API contract | unit migration tests |
 | UX | keyboard-accessible management; clear error/empty states | manual review |
 
+## M2/M3 design goals (not measured or approved for implementation)
+
+| Metric | Initial engineering target |
+| --- | --- |
+| Agent idle CPU | ≤1% of one core; retain stricter existing EQ budgets independently |
+| Agent base memory | ≤100 MB excluding media encoding; retain stricter existing EQ budgets independently |
+| Viewing/recording CPU | average ≤5%, hardware-tier measurements |
+| Viewing frame rate | 5 FPS default, configurable 1–15 |
+| Recording | 720p default; prefer hardware encoding |
+| LAN viewing latency | P95 ≤2 seconds |
+| Retention | configurable 7/30/90 days |
+| Capacity and bandwidth | configurable quotas, bounded offline cache, lower FPS/bitrate or stop capture when exceeding budget |
+
+Media files are stored separately from PostgreSQL business data/indexes. Decimal estimate: GB = devices × Mbps × hours/day × 3600 × days ÷ 8000. For 20 devices, 0.5 Mbps, 8 hours/day, 30 days: 1,080 GB raw, 1,296 GB (+20%); simultaneous ingress 10 Mbps. Excludes backups, audio and indexes; no throughput or performance result is implied.
+
 **Sizing example:** at an average 2 Mbit/s, uninterrupted 24-h recording creates about 21.6 GB per device/day. Ten devices for fourteen days need roughly 3.0 TB raw, excluding replicas, logs and capacity headroom. Actual capacity depends on frame rate, encoder, actual hours and screen content.
 
 **Status:** All latency/performance values are **targets, not measurements**. OS session recording reliability, Wayland support and specific Linux distributions are unverified; the MVP must expose capability flags instead of promising universal coverage.

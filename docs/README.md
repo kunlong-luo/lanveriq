@@ -10,7 +10,7 @@
 | --- | --- |
 | 什么已经实现、哪次真实 CI 通过？ | [CURRENT_STATUS.md](CURRENT_STATUS.md)（LIVE-FACT） |
 | 能上线了吗、哪些 G-01～G-10 还缺外部批准？ | [release-gap register](planning/release-gap-register.md)（LIVE-GAP） |
-| 下一阶段优先实施什么？ | [Linux 首发实施路线](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)（ACTIVE PLAN：PF-01～08 产品功能；G-05 专项暂时冻结，Gate OPEN） |
+| 下一阶段优先实施什么？ | [核心产品交付路线](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)（ACTIVE PLAN：SO-01 唯一当前任务；M2～M4 待批准；PR-01～06 暂缓，G-05 FROZEN，Gate OPEN） |
 | 如何一个任务一个会话完成本机 MVP？ | [本机 MVP 任务与交接清单](planning/local-mvp-tasks.md)（LOCAL TASK LEDGER，不替代发布 Gate） |
 | 后端环境和启动方式？ | [server README](../apps/server/README.md)、[IDEA](development/intellij-idea.md) |
 | 工程配置和依赖规范？ | [standards](development/standards.md) |

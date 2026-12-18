@@ -1,11 +1,18 @@
-> **2026-12-15 UTC EQ-06 当前状态优先说明：** [CURRENT_STATUS](../CURRENT_STATUS.md) 为当前事实，[ACTIVE PLAN](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md) 为唯一任务账本，[FR证据矩阵](functional-closure.md) 与[唯一发行差距](../planning/release-gap-register.md) 记录限定开发及真实退出。v0.1 13项FR均有对应分层开发证据，PF01～08、EQ01～06限定DONE（EQ06维护者批准方案A）；最终功能77a9299a 15/15、Batch A #49451676040 3/3；EQ06集中复评83/100、性能6/10，74025d56复评文档4/4 SUCCESS，结项文档CI待核实；原目标、失败、授权阻塞及NOT RUN保留，不等于真实完整交付。无下一阶段授权，G05保持冻结。原2026-11-13证据/时间线见[固定前版](https://github.com/kunlong-luo/lanveriq/blob/64c7828021df02833c1ba7392b74c77dfcdc89b2/docs/product/requirements.md)。Linux-first Pop!_OS24目标不改变，Windows/RustDesk首发G10正式范围待独立书面决定；远控/生产/真实采集/正式发行OFF。本文FR编号、里程碑与非目标不变。
+> **2026-12-17 direction:** Core delivery takes priority; SO-01 alone is approved for source and disposable synthetic acceptance. Existing limited PF/EQ results, PR-01 V39 foundation, failures, release gates and authorization blockers are preserved in the [ACTIVE PLAN](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md). Actual registration, issuance, installation or collection requires separate approval.
 
 # Product requirements document (PRD)
 
-**Status:** D0 approved, source/L2 partial, NOT production-ready | **Product:** LAN-first Linux device management; approved VPN/WAN by separate gate, activity audit in later milestones.
+**Status:** D0 approved, source/L2 partial, NOT production-ready | **Product:** Privately deployed Windows/Linux enterprise endpoint management and authorized visual monitoring; Linux is the first actual acceptance platform, Windows remains unverified.
 
 ## Problem and outcomes
 Small offices need a simple private-server tool to review endpoint availability, declared application activity and selected security events without external clouds, a message broker or a complex distributed deployment. The product favors predictable installation, lightweight agents and recoverable event delivery.
+
+## Product delivery scope
+- SO-01: one authorized Owner, real device registration, activation, heartbeat, directory and truthful online state; isolated acceptance before any real device.
+- M2: explicitly authorized, disclosed, read-only live screen viewing with visible capture state, scoped access, revocation and audit. No keyboard, mouse, remote execution or RD-2.
+- M3: authorized recording and controlled playback; configurable storage, retention and bandwidth, gaps and expiry, PostgreSQL metadata separate from media files.
+- M4: minimal necessary app usage, process and authorized file-event audit; never collect passwords, keystrokes, private communications or clipboard content.
+- M2–M4 require separate sequential approval. No employee monitoring on the basis of installation notice alone; actual deployment needs appropriate authorization, notice, protection and retention.
 
 ## Personas
 1. Device user: knows collection scope; sees policy and capture status; can report an issue.
@@ -41,7 +48,7 @@ Small offices need a simple private-server tool to review endpoint availability,
 | FR-22 | **Baseline** administrator login, role/group isolation and WSS subscription authorization | v0.1 |
 | FR-23 | Secure reviewed recording case/approval and retention expiry before showing stored media | v0.3 |
 
-**Product center reference:** [Monitoring Center](../development/monitoring-center.md), [Recording & Playback Center](../development/recording-playback-center.md), [Functional closure](functional-closure.md). **Monitoring Center means device/collector health, not live-screen streaming.** Recording remains a separate notified and OS-authorized V0.3 feature; backend video upload alone does not close the playback loop.
+**Product center reference:** [Monitoring Center](../development/monitoring-center.md), [Recording & Playback Center](../development/recording-playback-center.md), [Functional closure](functional-closure.md). **Current implemented Monitoring Center means device/collector health, not live-screen streaming.** M2 is the independently approved future expansion, not RD-2. Recording remains a separate notified and OS-authorized V0.3 feature; backend video upload alone does not close the playback loop.
 
 **Inventory reference:** [Hardware/network field inventory](../architecture/device-inventory.md), [device identity](../architecture/device-identity.md), and [inventory tests](../testing/device-inventory-checklist.md). IP/MAC are diagnostic device properties, not immutable identities. Hardware serials and personally revealing identifiers are off by default.
 
@@ -49,9 +56,9 @@ Small offices need a simple private-server tool to review endpoint availability,
 Covert monitoring, hidden installs, permission bypass, keylogging, password/clipboard/message collection, webcam/microphone, arbitrary remote-shell, AI/LLM, public SaaS, enterprise MDM and high-volume video analytics. Having a company-owned device does not eliminate privacy obligations.
 
 ## Acceptance constraints
-- Linux-only v0.1 pilot on one authorized Pop!_OS 24.04 device; Windows 11 is a separate future native L3 gate. All capabilities must report actual state.
+- SO-01 first authorized physical pilot on one Pop!_OS 24.04 KDE/X11 device; Windows is a formal support target with a separate native L3 gate, currently NOT RUN. All capabilities must report actual state.
 - Enroll → heartbeat → disconnect → local queue → reconnect → duplicate-safe server delivery is reproducible.
-- Staff receive clear prior notice and can see when optional screen recording is active.
+- Staff receive clear prior notice and can inspect active collection/viewing/recording status; installation notice alone is not authorization for ongoing collection.
 - Admin role restrictions protect device-specific queries, video, exports and policy changes.
 - No claims of perfect 24-hour visibility during suspend, logout, permissions denial, failures or offline time.
 - Follow the current [L1/L2/L3 strategy](../testing/strategy.md): path-filtered checks, actual isolated integration, and separately authorized real-device/security/recovery acceptance before deployment. Historical unit-only rule is superseded, not a waiver of manual checks.
