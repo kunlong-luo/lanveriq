@@ -87,6 +87,13 @@ jobs:
           FROM ubuntu@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
           RUN apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=15 -o APT::Update::Error-Mode=any update && apt-get -o Acquire::Retries=3 install -y --no-install-recommends python3 openssl strace xvfb xauth openbox xdotool xclip x11-utils mesa-vulkan-drivers libgl1-mesa-dri libvulkan1 libgl1 libegl1 libxcb1 libxkbcommon0 libxkbcommon-x11-0 libx11-xcb1 libfontconfig1 dbus-x11 fonts-noto-cjk imagemagick && rm -rf /var/lib/apt/lists/*
           DOCKER
+      - name: Resolve the synthetic heartbeat host to the existing loopback edge
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          printf '127.0.0.1 agent.lanveriq.internal\n' | sudo tee -a /etc/hosts >/dev/null
+          test "$(getent ahostsv4 agent.lanveriq.internal | awk 'NR==1 {print $1}')" = 127.0.0.1
       - name: Real Chromium issue, actual GPUI consent, Rust pairing and same-device activation
         env:
           LANVERIQ_BROWSER_PYTHON: ${{ runner.temp }}/lanveriq-playwright/bin/python

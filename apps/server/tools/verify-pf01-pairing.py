@@ -1350,7 +1350,11 @@ if browser:
     sent_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     heartbeat = subprocess.run([rust, str(parent), ca, "--heartbeat"],
                                input=sent_at.encode(), capture_output=True, check=False, timeout=25)
-    assert heartbeat.returncode == 0, f"SO-01 Rust heartbeat failed ({heartbeat.returncode})"
+    if heartbeat.returncode:
+        known = re.fullmatch(rb'Error: "(SO01 heartbeat [a-zA-Z ]{1,70})"\n', heartbeat.stderr)
+        if known:
+            print("FAIL: " + known[1].decode("ascii"), flush=True)
+        raise SystemExit("FAIL: SO-01 Rust heartbeat did not complete")
     assert b"PASS: exact mTLS heartbeat acknowledged and recorded in SQLite" in heartbeat.stdout
     assert sql(f"SELECT count(*) FROM device_heartbeat_request_ids WHERE device_id='{device}'") == "1"
     browser.expect_connectivity(device, "online", "在线", heartbeat_received=True)

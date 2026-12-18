@@ -86,17 +86,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         identity.push(b'\n');
         identity.extend_from_slice(&fs::read(bundle.join("device-p256-private.pem"))?);
         let transport =
-            AgentTlsTransport::new("https://agent.lanveriq.internal", &fs::read(ca)?, &identity)?;
-        let store = OutboxStore::open(&root.join("so01-heartbeat.sqlite")).await?;
+            AgentTlsTransport::new("https://agent.lanveriq.internal", &fs::read(ca)?, &identity)
+                .map_err(|_| "SO01 heartbeat transport setup")?;
+        let store = OutboxStore::open(&root.join("so01-heartbeat.sqlite"))
+            .await
+            .map_err(|_| "SO01 heartbeat SQLite setup")?;
         let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
         let outcome = run_explicit_heartbeat_once(&store, device, true, now, 30, |id| {
             let mut body = Heartbeat::synthetic(device, sent_at);
             body.request_id = id;
             async move { transport.send_heartbeat(&body).await }
         })
-        .await?;
+        .await
+        .map_err(|_| "SO01 heartbeat transport or durable checkpoint failure")?;
         if outcome != HeartbeatAttemptOutcome::Accepted {
-            return Err("exact synthetic heartbeat was not acknowledged".into());
+            return Err("SO01 heartbeat exact ACK refused".into());
         }
         println!("PASS: exact mTLS heartbeat acknowledged and recorded in SQLite");
         return Ok(());
