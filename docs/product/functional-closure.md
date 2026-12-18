@@ -1,3 +1,5 @@
+> **SO-01 当前证据（2026-12-17 本地）**：隔离 Chromium 已验证同一个设备的 Owner 注册、离线临时 CA、双 mTLS 激活、SQLite 精确心跳 ACK、目录在线和老化离线。真实 Linux 试点授权待定，Windows NOT RUN。确切 SHA、CI 和失败记录见 [ACTIVE PLAN](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。
+
 ## PF-08 Loop A FR 限定开发结项（2026-12-12）
 
 **隔离开发结项，非真实部署/发行：** PRD [requirements](requirements.md) 的 v0.1 13项（FR01～06/14/16～20/22），功能 SHA 38e8b767，实际 [Batch A #48791270307](https://github.com/kunlong-luo/lanveriq/actions/runs/48791270307) 三 jobs SUCCESS；PG18 job150012885332 的强制JUnit gate 至少163 PASS，Rust/GPUI/Chromium job150012884786，跨runner恢复 job150025716020。至 e78e53fa 仅文档；后续 9a137abb 仅验收工具/测试/CI；d3e21d8c Server新HTTP候选4/4 L1 SUCCESS；57f0cbdb Agent V11/受限gap核心L1 PASS（原Batch A排队取消）；6b7d205b FR06受限联合9/9、Batch A 3/3实际PASS；FR18 796ab73a Agent L1、7e4fef79真实PG18≥165 PASS及Web183/183 PASS；1746fa4e实际生成契约4/4 SUCCESS；647531cb最终9/9及Batch A #48955585783 3/3真实固定指标mTLS/PG18/授权HTTPS及撤权PASS；1f2a7128最终3/3、[Batch A #48957100266](https://github.com/kunlong-luo/lanveriq/actions/runs/48957100266)三jobs SUCCESS（源150579217225、PG150579217479、接收150583758740）；真实固定指标健康DOM/默认拒绝/授权/撤权后重读及清理PASS，PF08限定DONE。复用不重复计分。以下按开发范围与仍欠证据分层，不替代真实许可。

@@ -79,7 +79,7 @@ Ctrl+C 仅停止本次进程。IDEA 内可使用 Terminal 执行相同命令；�
 
 隔离验收显式选择 `singleowner,mtls`。须同时启用现有 Console 登录、Enrollment Console 与客户端证书校验，另设 `lanveriq.enrollment.registration-http-enabled=true`、`lanveriq.enrollment.single-owner-id=<现有组 Owner UUID>`、`lanveriq.enrollment.single-owner-console-peer-sha256=<Console 上游客户端证书 DER SHA-256>`。此 profile 与 bootstrap、普通 dev/test/prod 和独立审批开发模式互斥。Agent 配对、激活、心跳以及目录继续使用各自的开关、TLS 和授权边界。
 
-现有 Console CSR 读取返回公开 JSON。独立 Linux 管理电脑上的签发工具接收这份 JSON、独立确认的设备 UUID 和 CA 证书指纹。它验证 P-256 CSR 签名及 CSR/SPKI 摘要，签发一天期单一 clientAuth 叶证书，并拒绝同一 CA/CSR 的重复输出。工具需要 Python 3 和系统 `python3-cryptography`（40 或以上），私钥放在管理员本人拥有的 0700 目录，文件为 0600 或 0400。加密 PEM 使用 `--encrypted-key` 交互解锁。签发后只交回公开叶证书，保留原签发结果以防重复。Linux 真机退出条件见 [ACTIVE PLAN](../../docs/planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。
+隔离 Console 的「离线签发用公开 CSR 复核记录」提供可交付的 JSON。独立 Linux 管理电脑上的签发工具接收这份 JSON、独立确认的设备 UUID 和 CA 证书指纹。它验证 P-256 CSR 签名及 CSR/SPKI 摘要，签发一天期单一 clientAuth 叶证书，并拒绝同一 CA/CSR 的重复输出。工具需要 Python 3 和系统 `python3-cryptography`（40 或以上），私钥放在管理员本人拥有的 0700 目录，文件为 0600 或 0400。加密 PEM 使用 `--encrypted-key` 交互解锁。签发后只交回公开叶证书，保留原签发结果以防重复。Linux 真机退出条件见 [ACTIVE PLAN](../../docs/planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。
 
 
 五份 Server YAML 不保留注释；说明与本机示例集中于本 README。仅在已批准本机范围添加以下覆盖，不提交这些修改。dev 主文档如需覆盖已批准可丢弃密码或 Flyway 目标，合并进同一 `spring` 节点，仅填写实际已批准值：

@@ -24,7 +24,7 @@ V2.1 基线 `6faf6d6a`；历史 L1/L2、断网/恢复/查询池证据见 [ACTIVE
 
 0=无证据，部分分=有界证据，满分=约定能力及必要验证成立。检查点退出或证据实质变化时复评，记录功能 SHA/CI/环境、旧→新、理由及缺口；允许扣分，PENDING/NOT RUN 不计新分，不重复计分，不为提分扩大 PF。口径调整须维护者批准、固定前版；90/100 仅愿景。
 
-**历次完整复评及CI：** [固定前版cb4eed81](https://github.com/kunlong-luo/lanveriq/blob/cb4eed818813cee3031fcf8de281b393467dd60d/docs/planning/project-scorecard.md)及ACTIVE PLAN；历史失败与差值保留，不重复计分。
+**复评：** SO-01 隔离 ae092e67 #50241630117，83→83、6→6，真机待授权。历次证据见 [ACTIVE PLAN](linux-v01-reuse-first-delivery-path-2026-11-24.md)。
 
 ## 生产发布能力：NO-GO（0/10 已关闭）
 
