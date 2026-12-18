@@ -68,7 +68,8 @@ class DbRoleSeparationProfileTest(unittest.TestCase):
         ):
             self.assertIn(setting, text)
         script = (REPOSITORY / "tools/verify-agent-upstream-tls.sh").read_text(encoding="utf-8")
-        self.assertEqual(3, script.count("--spring.profiles.active=mtls"))
+        self.assertEqual(2, script.count("--spring.profiles.active=mtls"))
+        self.assertEqual(1, script.count("--spring.profiles.active=singleowner,mtls"))
         self.assertNotIn("--spring.profiles.active=agent-upstream-mtls-acceptance", script)
 
     def test_default_boot_remains_default_off(self):
