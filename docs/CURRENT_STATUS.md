@@ -36,7 +36,7 @@
 
 **PF-06 限定 DONE（2026-12-08，方案 B）：** 2023f0ef 8/8，Batch A #48018731715 3/3；三项授权缺口（新建组/Owner绑定、成员加入、跨组迁移）保留，不批准迁移。
 
-**PF-07 限定 DONE（2026-12-11，方案B）：** 38e8b767 9/9、[Batch A #48791270307](https://github.com/kunlong-luo/lanveriq/actions/runs/48791270307) 3/3、所有人四项4/4；本机HEAD 8910b7a7仅文档后续，未独立检查工作树。既有三入口及配置/性能成果见[固定前版](https://github.com/kunlong-luo/lanveriq/blob/a4a369ee3a0b252bdd4799fff75a57cd5bdfc626/docs/CURRENT_STATUS.md)；GPUI RSS221.96MB、真实在线/独立L3及PF06三项授权缺口保留。PF-07写入停止。
+**PF-07 限定 DONE（方案 B）。** 38e8b767 9/9、Batch A #48791270307 3/3、Owner 4/4；GPUI RSS 超标、独立 L3 及 PF-06 授权缺口保留。[前版完整证据](https://github.com/kunlong-luo/lanveriq/blob/c39d044943dee850dc7e6979c8127e6e300db4b0/docs/CURRENT_STATUS.md)。
 
 **PF-08 DONE（2026-12-12，限定开发）：** 647531cb最终9/9、#48955585783 3/3；1f2a7128最终3/3、[Batch A #48957100266](https://github.com/kunlong-luo/lanveriq/actions/runs/48957100266) 三jobs SUCCESS，固定指标mTLS/HTTPS/健康DOM/撤权重读、事件负测、库存/Flyway跨runner恢复及清理PASS。[13项FR](product/functional-closure.md)与[ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)已复评；真实采集/活动资源、独立L3及可选关联保留。默认target34不变，不开启Loop B/C，无本机迁移/采集授权。
 

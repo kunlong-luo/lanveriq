@@ -196,6 +196,10 @@ export function StagedEnrollmentPanel({principal,requireDevelopment=false}:{
           {requireDevelopment&&<p>SPKI SHA-256：{review.spkiSha256}</p>}
           <label htmlFor="pf01-public-csr">公有 CSR</label>
           <textarea id="pf01-public-csr" readOnly value={review.publicPem} rows={5}/>
+          {!selection.developmentApprovalRequired&&<>
+            <label htmlFor="so01-public-review">离线签发用公开 CSR 复核记录（JSON）</label>
+            <textarea id="so01-public-review" readOnly value={JSON.stringify(review)} rows={5} autoComplete="off"/>
+          </>}
           <label htmlFor="pf01-public-leaf">{selection.developmentApprovalRequired?'独立审核后签名的单张公有叶证书（不含私钥）':'独立审核后签名的公有证书链（不含私钥）'}</label>
           <textarea id="pf01-public-leaf" ref={pem} rows={5} maxLength={32768} autoComplete="off"/>
           <button type="button" className="primary-action" disabled={busy} onClick={register}>登记已审核证书</button></>}

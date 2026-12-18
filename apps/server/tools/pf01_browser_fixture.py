@@ -139,7 +139,9 @@ class BrowserEnrollment:
                              lambda: self.page.get_by_role("button", name="读取公有 CSR").click())
         expect(self.page.locator("#pf01-public-csr")).to_be_visible()
         assert self.page.locator("#pf01-public-csr").input_value() == result["publicPem"]
-        return result
+        public_review = json.loads(self.page.locator("#so01-public-review").input_value())
+        assert public_review == result
+        return public_review
 
     def reject_wrong_digest(self, device, digest, pem):
         # A deliberate negative request from the same real browser session,
