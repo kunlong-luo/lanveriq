@@ -9,7 +9,7 @@ import org.springframework.core.env.Environment;
 
 /** Ordinary environment selection is not a release or business capability grant. */
 @Configuration(proxyBeanMethods = false)
-@Profile({"dev", "prod", "mtls", "local", "local-test", "agent-upstream-mtls-acceptance", "db-runtime-separation-acceptance"})
+@Profile({"dev", "prod", "mtls", "singleowner", "local", "local-test", "agent-upstream-mtls-acceptance", "db-runtime-separation-acceptance"})
 class OrdinaryEnvironmentConfiguration {
     @Bean
     static BeanFactoryPostProcessor ordinaryEnvironmentGuard(Environment environment) {
@@ -24,7 +24,14 @@ class OrdinaryEnvironmentConfiguration {
             throw new IllegalStateException("prod profile is blocked until independent production approval");
         }
         String[] active = env.getActiveProfiles();
-        if (env.matchesProfiles("mtls")) {
+        if (env.matchesProfiles("singleowner")) {
+            if (!Arrays.equals(active, new String[]{"singleowner", "mtls"})
+                    || env.getProperty("lanveriq.enrollment.development-http-enabled", Boolean.class, false)
+                    || env.getProperty("lanveriq.bootstrap.enabled", Boolean.class, false)) {
+                throw new IllegalStateException("singleowner requires standalone mTLS without bootstrap or development enrollment");
+            }
+            requireMtls(env);
+        } else if (env.matchesProfiles("mtls")) {
             if (!Arrays.equals(active, new String[]{"mtls"})
                     && !Arrays.equals(active, new String[]{"dev", "mtls"})
                     && !Arrays.equals(active, new String[]{"test", "mtls"})) {

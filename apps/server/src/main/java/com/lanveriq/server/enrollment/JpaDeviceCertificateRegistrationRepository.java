@@ -109,6 +109,21 @@ class JpaDeviceCertificateRegistrationRepository
     }
 
     @Override
+    public void requireSessionVersion(UUID adminId, long sessionVersion) {
+        var rows = manager.createNativeQuery("""
+                SELECT id FROM users
+                WHERE id=:admin_id AND disabled_at IS NULL AND session_version=:session_version
+                FOR SHARE
+                """)
+                .setParameter("admin_id", adminId)
+                .setParameter("session_version", sessionVersion)
+                .getResultList();
+        if (rows.size() != 1) {
+            throw denied();
+        }
+    }
+
+    @Override
     public void registerReviewed(UUID adminId, UUID deviceId,
                                  ClientCertificateProfileValidator.VerifiedLeaf leaf) {
         Objects.requireNonNull(leaf);

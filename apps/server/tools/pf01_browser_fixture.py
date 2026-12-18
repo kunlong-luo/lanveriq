@@ -314,6 +314,20 @@ class BrowserEnrollment:
         assert restored == before
         print("PASS: browser pagination fixture cleanup restored original one-device scope", flush=True)
 
+    def expect_connectivity(self, device, status, label, *, heartbeat_received):
+        self.page.get_by_role("button", name="手动刷新").click()
+        expect(self.page.locator("main[data-candidate-status='ready']")).to_be_visible(timeout=30000)
+        result = self.page.evaluate("""async (id) => {
+            const r = await fetch('/api/v1/devices', {cache:'no-store', credentials:'same-origin'});
+            if (!r.ok) return null;
+            return (await r.json()).items.find(item => item.device_id === id);
+        }""", device)
+        assert result is not None and result["enrollment_state"] == "active"
+        assert result["connectivity_status"] == status
+        assert (result["heartbeat_received_at"] is not None) == heartbeat_received
+        row = self.page.get_by_role("row").filter(has=self.page.get_by_text(result["label"], exact=True))
+        expect(row.get_by_text(label, exact=True)).to_be_visible(timeout=30000)
+
     def finish(self, device):
         # This module is only the dedicated hosted probe's browser adapter.
         # Reuse its existing scoped database executor rather than adding a

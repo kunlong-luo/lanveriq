@@ -1,5 +1,6 @@
 """Disposable PF-01 real HTTP/TLS probe. No SQL fixture identities or CA secrets in output."""
 import atexit
+from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -595,21 +596,39 @@ if (bundle / "development-prepared.json").is_file():
     assert review["csrSha256"] == prepared["csr_sha256"]
     assert review["spkiSha256"] == prepared["spki_sha256"]
 print("PASS: real admin issue -> Rust TLS CSR -> one pending PG18 identity; replay denied")
-# The synthetic offline signer operates on the exact administrator-reviewed
-# public CSR. Private issuer material is never sent to Spring or the browser.
+# Run the Owner tool in its own process using only a disposable signer.
+# Spring/Chromium only receive the public certificate and Rust keeps its key.
+leaf = bundle / "client-leaf.pem"
+pki = root / "pki"
+issuer = pki / "approved-client-ca.crt"
+review_file = root / "so01-public-review.json"
+review_file.write_text(json.dumps(review))
+signer = ["/usr/bin/python3", str(Path(__file__).with_name("issue-single-owner-leaf.py")),
+          "--review", str(review_file), "--device", device, "--ca-cert", str(issuer),
+          "--ca-key", str(pki / "approved-client-ca.key"), "--issuer-sha256", leaf_fingerprint(issuer)]
+for overrides in ([], ["--approve-issuance", "--device", str(uuid.uuid4())],
+                  ["--approve-issuance", "--issuer-sha256", "0" * 64]):
+    denied = subprocess.run(signer + overrides, capture_output=True, check=False, timeout=10)
+    assert denied.returncode and not denied.stdout
+assert not list(pki.glob("issued-*.pem"))
+for field in ("csrSha256", "spkiSha256"):
+    review_file.write_text(json.dumps(dict(review, **{field: "0" * 64})))
+    denied = subprocess.run(signer + ["--approve-issuance"], capture_output=True, check=False, timeout=10)
+    assert denied.returncode and not denied.stdout
+review_file.write_text(json.dumps(review))
+signed = subprocess.run(signer + ["--approve-issuance"], capture_output=True, check=False, timeout=10)
+assert signed.returncode == 0
+signer_leaf = Path(signed.stdout.decode().strip())
+assert signer_leaf.parent == pki and signer_leaf.is_file()
+before_leaf = signer_leaf.read_bytes()
+duplicate = subprocess.run(signer + ["--approve-issuance"], capture_output=True, check=False, timeout=10)
+assert duplicate.returncode and not duplicate.stdout and signer_leaf.read_bytes() == before_leaf
+assert list(pki.glob("issued-*.pem")) == [signer_leaf]
+print("PASS: Owner signer requires explicit approval, exact device/issuer/CSR/SPKI and refuses duplicate issuance")
+# Retain the existing wrong-issuer leaf negative fixture.
 extensions = bundle / "client.ext"
 extensions.write_text("basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\n"
                       "extendedKeyUsage=clientAuth\nsubjectAltName=URI:urn:uuid:" + device + "\n")
-signer_leaf = root / "offline-reviewed-leaf.crt"
-leaf = bundle / "client-leaf.pem"
-pki = root / "pki"
-signed = subprocess.run(["openssl", "x509", "-req", "-in", str(csr),
-                         "-CA", str(pki / "approved-client-ca.crt"),
-                         "-CAkey", str(pki / "approved-client-ca.key"),
-                         "-set_serial", "0x" + os.urandom(16).hex(), "-out", str(signer_leaf),
-                         "-days", "1", "-sha256", "-extfile", str(extensions)],
-                        capture_output=True, check=False)
-assert signed.returncode == 0
 activation = {"schema_version": 1, "device_id": device, "agent_version": "0.1.0",
               "request_id": str(uuid.uuid4())}
 activation_path = f"/api/v1/devices/{device}/activate"
@@ -633,6 +652,9 @@ registered = (browser.register(device, signer_leaf.read_text()) if browser else
               http(console, cert_path, 201, {"csr_sha256": review["csrSha256"],
                                             "certificate_chain_pem": signer_leaf.read_text()}, csrf=True))
 assert registered["deviceId"] == device
+if not browser:
+    http(console, cert_path, 404, {"csr_sha256": review["csrSha256"],
+                                   "certificate_chain_pem": signer_leaf.read_text()}, csrf=True)
 fingerprint = registered["fingerprint"]
 wrong_fp = "0" * 64 if fingerprint != "0" * 64 else "1" * 64
 rust_leaf("--import-leaf", signer_leaf, wrong_fp, False)
@@ -1324,7 +1346,23 @@ if other_session is not None:
     print("PASS: actual TLS expired CSR/stale review denied with current grant; original active identity unchanged")
 
 if browser:
+    browser.expect_connectivity(device, "offline", "离线", heartbeat_received=False)
+    sent_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    heartbeat = subprocess.run([rust, str(parent), ca, "--heartbeat"],
+                               input=sent_at.encode(), capture_output=True, check=False, timeout=25)
+    assert heartbeat.returncode == 0, f"SO-01 Rust heartbeat failed ({heartbeat.returncode})"
+    assert b"PASS: exact mTLS heartbeat acknowledged and recorded in SQLite" in heartbeat.stdout
+    assert sql(f"SELECT count(*) FROM device_heartbeat_request_ids WHERE device_id='{device}'") == "1"
+    browser.expect_connectivity(device, "online", "在线", heartbeat_received=True)
+    assert sql(f"""
+        WITH aged AS (
+            UPDATE device_heartbeat_latest SET received_at=clock_timestamp()-interval '301 seconds'
+            WHERE device_id='{device}' RETURNING device_id
+        ) SELECT count(*) FROM aged
+    """) == "1"
+    browser.expect_connectivity(device, "offline", "离线", heartbeat_received=True)
     browser.finish(device)
+    print("PASS: one enrolled device, durable exact heartbeat and Chromium online/aged-offline state")
 else:
     http(console, "/api/v1/auth/logout", 204, csrf=True, extra=("-X", "POST"))
     http(console, "/api/v1/enrollments/selection", 401)

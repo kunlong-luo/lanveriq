@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/pf01-enrollment-tls.yml'
       - 'apps/server/tools/verify-pf01-pairing.py'
+      - 'apps/server/tools/issue-single-owner-leaf.py'
+      - 'apps/server/tools/test_issue_single_owner_leaf.py'
       - 'tools/verify-agent-upstream-tls.sh'
       - 'tools/verify-synthetic-console-session.sh'
       - 'apps/server/src/main/resources/application-mtls.yml'
@@ -44,6 +46,11 @@ jobs:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v6
+      - name: Install the isolated Owner signer dependency
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends python3-cryptography
+          /usr/bin/python3 -m unittest discover -s apps/server/tools -p test_issue_single_owner_leaf.py
       - name: Build isolated real Rust pairing example
         working-directory: apps/agent
         run: |

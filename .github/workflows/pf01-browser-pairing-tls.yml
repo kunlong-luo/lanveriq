@@ -9,6 +9,7 @@ on:
       - 'apps/web/tools/install-synthetic-pf01-fixture.mjs'
       - 'apps/server/tools/pf01_browser_fixture.py'
       - 'apps/server/tools/verify-pf01-pairing.py'
+      - 'apps/server/tools/issue-single-owner-leaf.py'
       - 'tools/verify-agent-upstream-tls.sh'
       - 'tools/check.py'
       - 'tools/verify-synthetic-console-session.sh'
@@ -74,7 +75,7 @@ jobs:
           "$RUNNER_TEMP/lanveriq-playwright/bin/python" -m pip install --disable-pip-version-check 'playwright==1.64.1'
           "$RUNNER_TEMP/lanveriq-playwright/bin/python" -m playwright install --with-deps chromium
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libnss3-tools
+          sudo apt-get install -y -qq libnss3-tools python3-cryptography
       - name: Real Chromium issue, Rust pairing, public leaf review and same-device activation
         env:
           LANVERIQ_BROWSER_PYTHON: ${{ runner.temp }}/lanveriq-playwright/bin/python

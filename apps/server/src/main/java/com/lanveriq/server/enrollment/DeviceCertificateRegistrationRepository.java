@@ -8,6 +8,8 @@ interface DeviceCertificateRegistrationRepository {
 
     PendingCsr readPendingCsrForScopedAdmin(UUID adminId, UUID deviceId);
 
+    void requireSessionVersion(UUID adminId, long sessionVersion);
+
     record PendingCsr(UUID deviceId, UUID groupId, String publicPem,
                       String csrSha256, String spkiSha256) {
         @Override

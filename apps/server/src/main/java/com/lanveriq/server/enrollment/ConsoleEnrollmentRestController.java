@@ -224,8 +224,9 @@ public final class ConsoleEnrollmentRestController {
                     .body(registration.registerApprovedDevelopment(deviceId,request.csrSha256(),request.certificateChainPem(),issuer));
         }
         return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
-                .body(registration.registerForReviewedCsr(deviceId, request.csrSha256(),
-                        request.certificateChainPem()));
+                .body(registration.registerForSingleOwnerCsr(
+                        SingleOwnerRegistrationHttpMode.requireOwner(environment, transport),
+                        deviceId, request.csrSha256(), request.certificateChainPem()));
     }
 
     // Uniform non-enumerating denial; do not echo request data or exception text.

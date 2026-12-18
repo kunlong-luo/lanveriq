@@ -72,6 +72,23 @@ public class ReviewedDeviceCertificateRegistrationService {
         return register(deviceId, signedPublicChainPem);
     }
 
+    @Transactional
+    public RegisteredCertificate registerForSingleOwnerCsr(UUID configuredOwner, UUID deviceId,
+            String expectedCsrSha256, String signedPublicChainPem) {
+        if (expectedCsrSha256 == null || !expectedCsrSha256.matches("[0-9a-f]{64}")) {
+            throw new IllegalArgumentException("Invalid CSR digest");
+        }
+        var principal = authenticatedAdmin();
+        // The existing audited CSR read holds the device, CSR, actor and exact grant locks.
+        // The epoch is read again under those locks before the registration can commit.
+        var review = prepareReview(deviceId);
+        if (!principal.userId().equals(configuredOwner) || !review.csrSha256().equals(expectedCsrSha256)) {
+            throw new AccessDeniedException("Single Owner registration binding mismatch");
+        }
+        repository.requireSessionVersion(principal.userId(), principal.sessionVersion());
+        return register(deviceId, signedPublicChainPem);
+    }
+
     /** Internal, audited public CSR handoff to the scoped offline reviewer. */
     @Transactional
     public ReviewRequest prepareReview(UUID deviceId) {
@@ -196,13 +213,17 @@ public class ReviewedDeviceCertificateRegistrationService {
     }
 
     private static UUID authenticatedAdminId() {
+        return authenticatedAdmin().userId();
+    }
+
+    private static AdminPrincipal authenticatedAdmin() {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !authentication.isAuthenticated()
                 || !(authentication.getPrincipal() instanceof AdminPrincipal principal)
                 || !principal.isEnabled()) {
             throw new AccessDeniedException("Authenticated security administrator required");
         }
-        return principal.userId();
+        return principal;
     }
 
     @Schema(name = "EnrollmentCertificateReceipt")

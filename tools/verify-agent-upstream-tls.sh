@@ -1447,20 +1447,27 @@ PY
         APP_PID=""
         ENROLL_PROXY_PIN="$(openssl x509 -in "$TMP/pki/enroll-proxy.crt" -outform DER | sha256sum | cut -d ' ' -f1)"
         [[ "$ENROLL_PROXY_PIN" != "$LANVERIQ_CADDY_UPSTREAM_CLIENT_DER_SHA256" ]] || exit 1
+        SINGLE_OWNER_ID="$(docker exec "$DB_CID" psql -U lanveriq -d lanveriq -XAtqc \
+            "SELECT id FROM users WHERE normalized_login='synthetic-owner'")"
+        [[ "$SINGLE_OWNER_ID" =~ ^[0-9a-f-]{36}$ ]] || exit 1
         java -jar "$ROOT/apps/server/build/libs/lanveriq-server-0.1.0-SNAPSHOT.jar" \
-            --spring.profiles.active=mtls \
+            --spring.profiles.active=singleowner,mtls \
             --lanveriq.console.auth.enabled="$CONSOLE_ENABLED" \
             --lanveriq.console.auth.origin=https://console.lanveriq.internal \
             --lanveriq.device-directory.enabled="$PAIRING_READ_ENABLED" \
             --lanveriq.device-directory.http-enabled="$PAIRING_READ_ENABLED" \
             --lanveriq.monitoring.overview-http-enabled="$PAIRING_READ_ENABLED" \
             --lanveriq.enrollment.console-http-enabled=true \
+            --lanveriq.enrollment.registration-http-enabled=true \
+            --lanveriq.enrollment.single-owner-id="$SINGLE_OWNER_ID" \
+            --lanveriq.enrollment.single-owner-console-peer-sha256="$LANVERIQ_CADDY_UPSTREAM_CLIENT_DER_SHA256" \
             --lanveriq.enrollment.pairing-http-enabled=true \
             --lanveriq.enrollment.notice-version=1 \
             --lanveriq.enrollment.expected-host=enroll.lanveriq.internal \
             --lanveriq.enrollment.trusted-proxy-cert-sha256="$ENROLL_PROXY_PIN" \
             --lanveriq.client-cert-registration.enabled=true \
             --lanveriq.client-cert-registration.trusted-ca-file="$TMP/pki/approved-client-ca.crt" \
+            --lanveriq.agent.heartbeat.http-enabled=true \
             --lanveriq.agent.activation.http-enabled=true \
             >"$TMP/spring-pairing.log" 2>&1 &
         APP_PID=$!

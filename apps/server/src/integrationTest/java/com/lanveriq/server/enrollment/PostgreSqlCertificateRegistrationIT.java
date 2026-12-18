@@ -3638,8 +3638,24 @@ class PostgreSqlCertificateRegistrationIT {
                     SELECT COUNT(*) FROM admin_access_log WHERE resource_id=:id
                       AND action='device_enrollment_csr.read' AND outcome='allowed'
                     """).setParameter("id", pending.deviceId()).getSingleResult()).longValue());
+            assertThrows(AccessDeniedException.class, () ->
+                    transaction().execute(ignored -> registrar.registerForSingleOwnerCsr(
+                            UUID.randomUUID(), pending.deviceId(), review.csrSha256(), validLeaf)));
+            var current = (AdminPrincipal) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+            Mockito.when(current.sessionVersion()).thenReturn(1L);
+            assertThrows(AccessDeniedException.class, () ->
+                    transaction().execute(ignored -> registrar.registerForSingleOwnerCsr(
+                            adminId, pending.deviceId(), review.csrSha256(), validLeaf)));
+            Mockito.when(current.sessionVersion()).thenReturn(0L);
+            assertEquals(0L, ((Number) manager.createNativeQuery("""
+                    SELECT COUNT(*) FROM device_credentials WHERE device_id=:id
+                    """).setParameter("id", pending.deviceId()).getSingleResult()).longValue());
+            assertEquals(1L, ((Number) manager.createNativeQuery("""
+                    SELECT COUNT(*) FROM admin_access_log WHERE resource_id=:id
+                      AND action='device_enrollment_csr.read' AND outcome='allowed'
+                    """).setParameter("id", pending.deviceId()).getSingleResult()).longValue());
             var registered = transaction().execute(ignored ->
-                    registrar.registerForReviewedCsr(pending.deviceId(), review.csrSha256(), validLeaf));
+                    registrar.registerForSingleOwnerCsr(adminId, pending.deviceId(), review.csrSha256(), validLeaf));
             assertThrows(AccessDeniedException.class, () ->
                     transaction().execute(ignored -> registrar.prepareReview(pending.deviceId())));
             assertNotNull(registered);

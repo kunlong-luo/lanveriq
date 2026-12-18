@@ -154,6 +154,21 @@ class OrdinaryEnvironmentConfigurationTest {
     }
 
     @Test
+    void singleOwnerRequiresStandaloneMtlsAndCannotMixApprovalModes() {
+        assertDoesNotThrow(() -> OrdinaryEnvironmentConfiguration
+                .requireAllowedEnvironment(mtls("singleowner", "mtls")));
+        for (String[] profiles : new String[][]{{"singleowner"}, {"mtls", "singleowner"},
+                {"dev", "singleowner", "mtls"}, {"singleowner", "mtls", "prod"}}) {
+            assertThrows(IllegalStateException.class,
+                    () -> OrdinaryEnvironmentConfiguration.requireAllowedEnvironment(mtls(profiles)));
+        }
+        for (String flag : new String[]{"lanveriq.enrollment.development-http-enabled", "lanveriq.bootstrap.enabled"}) {
+            assertThrows(IllegalStateException.class, () -> OrdinaryEnvironmentConfiguration
+                    .requireAllowedEnvironment(mtls("singleowner", "mtls").withProperty(flag, "true")));
+        }
+    }
+
+    @Test
     void mtlsCanOnlyBeExplicitlyLayeredLastAndRetainsTlsAndDatabaseGuards() {
         for (String[] profiles : new String[][]{{"mtls"}, {"dev", "mtls"}, {"test", "mtls"}}) {
             assertDoesNotThrow(() -> OrdinaryEnvironmentConfiguration.requireAllowedEnvironment(mtls(profiles)));

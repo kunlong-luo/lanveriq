@@ -24,6 +24,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -31,11 +32,18 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 @WebMvcTest(controllers = ConsoleEnrollmentRestController.class)
 @Import({ConsoleEnrollmentRestController.class, ConsoleEnrollmentHttpSecurityConfiguration.class,
         ConsoleEnrollmentSecurityWebMvcTest.Security.class})
+@ActiveProfiles({"singleowner", "mtls"})
 @TestPropertySource(properties = {"lanveriq.console.auth.enabled=true",
         "lanveriq.console.auth.origin=https://console.lanveriq.internal",
         "lanveriq.enrollment.console-http-enabled=true",
         "lanveriq.enrollment.notice-version=9",
-        "lanveriq.client-cert-registration.enabled=true"})
+        "lanveriq.client-cert-registration.enabled=true",
+        "lanveriq.enrollment.registration-http-enabled=true",
+        "lanveriq.enrollment.single-owner-id=00000000-0000-7000-8000-000000000001",
+        "lanveriq.enrollment.single-owner-console-peer-sha256=4bf5122f344554c53bde2ebb8cd2b7e3d1600ad631c385a5d7cce23c7785459a",
+        "lanveriq.device-directory.enabled=false", "lanveriq.device-directory.http-enabled=false",
+        "lanveriq.agent.ingress.assertions-enabled=false",
+        "server.ssl.enabled=true", "server.ssl.client-auth=need", "server.ssl.enabled-protocols=TLSv1.3"})
 class ConsoleEnrollmentSecurityWebMvcTest {
     @TestConfiguration(proxyBeanMethods = false)
     @EnableWebSecurity
@@ -48,8 +56,13 @@ class ConsoleEnrollmentSecurityWebMvcTest {
     @MockitoBean EnrollmentSelectionService selection;
     @MockitoBean ReviewedDeviceCertificateRegistrationService registration;
 
+    private static final UUID OWNER_ID = UUID.fromString("00000000-0000-7000-8000-000000000001");
+
     private UsernamePasswordAuthenticationToken admin() {
-        UUID id = UUID.randomUUID();
+        return admin(UUID.randomUUID());
+    }
+
+    private UsernamePasswordAuthenticationToken admin(UUID id) {
         AdminPrincipal principal = mock(AdminPrincipal.class);
         when(principal.isEnabled()).thenReturn(true);
         when(principal.userId()).thenReturn(id);
@@ -170,23 +183,34 @@ class ConsoleEnrollmentSecurityWebMvcTest {
 
     @Test void reviewAndRegistrationUseExactDeviceAndDigest() throws Exception {
         UUID device = UUID.randomUUID();
-        var auth = admin();
+        var auth = admin(OWNER_ID);
         String digest = "a".repeat(64);
         when(registration.prepareReview(device)).thenReturn(new ReviewedDeviceCertificateRegistrationService.ReviewRequest(
                 device, UUID.randomUUID(), "public-csr", digest, "b".repeat(64)));
         mvc.perform(get("/api/v1/devices/{id}/enrollment-csr", device).secure(true)
                 .header("Host", "console.lanveriq.internal").with(authentication(auth)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.csrSha256").value(digest));
-        when(registration.registerForReviewedCsr(device, digest, "public-leaf"))
+        when(registration.registerForSingleOwnerCsr(OWNER_ID, device, digest, "public-leaf"))
                 .thenReturn(new ReviewedDeviceCertificateRegistrationService.RegisteredCertificate(
                         device, "c".repeat(64), java.time.Instant.parse("2027-01-01T00:00:00Z")));
-        mvc.perform(post("/api/v1/devices/{id}/client-certificates", device).secure(true)
+        var registrationRequest = post("/api/v1/devices/{id}/client-certificates", device).secure(true)
+                .with(request -> {
+                    request.setScheme("https");
+                    return request;
+                })
                 .header("Host", "console.lanveriq.internal")
                 .header("Origin", "https://console.lanveriq.internal").with(authentication(auth)).with(csrf())
                 .contentType("application/json").content("{\"csr_sha256\":\"" + digest
-                        + "\",\"certificate_chain_pem\":\"public-leaf\"}"))
+                        + "\",\"certificate_chain_pem\":\"public-leaf\"}");
+        mvc.perform(registrationRequest).andExpect(status().isNotFound());
+        verify(registration, never()).registerForSingleOwnerCsr(any(), any(), any(), any());
+
+        var peer = mock(java.security.cert.X509Certificate.class);
+        when(peer.getEncoded()).thenReturn(new byte[]{1});
+        mvc.perform(registrationRequest.requestAttr("jakarta.servlet.request.X509Certificate",
+                        new java.security.cert.X509Certificate[]{peer}))
                 .andExpect(status().isCreated());
-        verify(registration).registerForReviewedCsr(device, digest, "public-leaf");
+        verify(registration).registerForSingleOwnerCsr(OWNER_ID, device, digest, "public-leaf");
     }
 
     @Test void insecureTransportAndOversizeBodyAreRejected() throws Exception {
