@@ -129,7 +129,7 @@ EQ01 冻结范围：A 复用既有同源受限前台会话，真实Release活动
 
 | ID | 优先级 | 可用产品交付及验收 | 状态 |
 | --- | --- | --- | --- |
-| SO-01 | P0 | 单 Owner 注册→激活→受控心跳→设备目录及在线状态完整闭环；合成 L1/L2 与独立获批 Linux 真机，Windows NOT RUN | IN PROGRESS（仅源码/隔离验收获批；真实 CA/设备操作 BLOCKED） |
+| SO-01 | P0 | 单 Owner 注册→激活→受控心跳→设备目录及在线状态完整闭环；合成 L1/L2 与独立获批 Linux 真机，Windows NOT RUN | IN PROGRESS（源码/隔离 PASS；Linux 单设备真机准备获批，具体信任与操作条件待核） |
 | M2 | P0 | 经授权只读实时屏幕观看；告知、可见采集状态、访问范围审计、撤权立即终止、真实 LAN 延迟/资源测量；无键鼠或执行通道 | TODO，待 SO-01 验收及独立批准 |
 | M3 | P0 | 经授权的录制、检索、受控回放、时间轴/缺口、容量及 7/30/90 天留存、删除审计；越权与保留到期负测 | TODO，待 M2 及独立批准 |
 | M4 | P1 | 最小必要范围应用使用、进程及授权文件事件；不采集密码、键盘、私信或剪贴板；权限/隐私/审计与缺口验收 | TODO，待 M3 及独立批准 |
@@ -144,15 +144,15 @@ EQ01 冻结范围：A 复用既有同源受限前台会话，真实Release活动
 | SO-01.2 | 显式 singleowner profile 与配置联锁；默认、错误 profile、非 Owner、跨组/过期/撤权、审计或事务失败均拒绝；不改变 bootstrap/三方审批/历史迁移 | 合成 PASS；Owner UUID、事务内会话版本与现有组范围复验 |
 | SO-01.3 | Owner 独立控制 Linux 管理电脑上的离线 CA 工具；复用 CSR/SPKI、PKIX、登记校验与审计；隔离临时合成密钥测试错误 CSR、错绑、过期、吊销、重复、非授权及清理；Java Server/Git/DB/Agent/CI 永不持有真实签发私钥 | 合成 PASS；签发工具 3/3，独立签发→登记及现有凭据负测 |
 | 联合验收 | 一次实际 disposable Rust/SQLite→mTLS→Spring/PG18→Web 联合注册、激活、心跳、目录与在线/失联状态及拒绝/清理；定向与全量受影响 L1/L2、exact SHA/实际 CI | 合成 PASS；同设备精确 SQLite ACK、Chromium 在线／老化离线、登出与清理 |
-| 真机退出 | 仅在隔离通过后提交一次 Linux 真实验收申请与命令，获批后实际 Owner 签发/注册/安装和端到端核实；Windows 独立 NOT RUN | BLOCKED（未授权） |
+| 真机退出 | 仅在隔离通过后提交一次 Linux 真实验收申请与命令，获批后实际 Owner 签发/注册/安装和端到端核实；Windows 独立 NOT RUN | IN PROGRESS（限定准备获批；具体签发/注册/安装条件待核，实际 NOT RUN） |
 
-单 Owner 是明确、可审计的限定通道，不是绕过现有三方审批的替代方案；不得赋予普通管理员、跨组织或独立目标注册 A1/A3 权限。禁止改 bootstrap、历史迁移、原三方审批及安全负测；所有新开关默认 OFF。保护原工作区三处凭据配置；逐文件 stage，不修改、提交、显示或复制凭据。真实 CA/注册/安装/办公数据采集无授权，G-05 FROZEN、A-03 BLOCKED、RD-2 OFF、G-01～10 OPEN、正式发行 NO-GO。SO-01 未完成真机不得标整体 DONE。不得提前实现 M2～M4 或恢复 PR-01。
+单 Owner 是明确、可审计的限定通道，不是绕过现有三方审批的替代方案；不得赋予普通管理员、跨组织或独立目标注册 A1/A3 权限。禁止改 bootstrap、历史迁移、原三方审批及安全负测；所有新开关默认 OFF。保护原工作区三处凭据配置；逐文件 stage，不修改、提交、显示或复制凭据。除下述单设备条件性真机验收外，真实 CA/注册/安装无授权；办公数据采集始终未授权，G-05 FROZEN、A-03 BLOCKED、RD-2 OFF、G-01～10 OPEN、正式发行 NO-GO。SO-01 未完成真机不得标整体 DONE。不得提前实现 M2～M4 或恢复 PR-01。
 
-**当前交接：** SO-01 源码及隔离联合通过，待单独批准 Linux 真机。功能 SHA [ae092e67](https://github.com/kunlong-luo/lanveriq/commit/ae092e67a2ba251f4f3c22222bda3c93f3c2a73c)，[Chromium 联合 #50241630117](https://github.com/kunlong-luo/lanveriq/actions/runs/50241630117) job 154955365285 SUCCESS。公开 CSR 复核记录、离线临时 CA、同 UUID 注册/激活、SQLite 精确心跳 ACK、PG18 目录到 Chromium 在线均实际通过。离线状态使用同一合成心跳的服务端时间老化验证；现有 PF-02 自然超时证据保留。登出和临时服务资源清理 PASS。产品常规 Web 构建继续断开业务，联合使用隔离入口。
+**当前交接：** SO-01 源码及隔离联合通过；2026-12-22 维护者批准限定 Linux 单设备真机验收准备，实际操作仍须核实具体授权与信任条件。功能 SHA [ae092e67](https://github.com/kunlong-luo/lanveriq/commit/ae092e67a2ba251f4f3c22222bda3c93f3c2a73c)，[Chromium 联合 #50241630117](https://github.com/kunlong-luo/lanveriq/actions/runs/50241630117) job 154955365285 SUCCESS。公开 CSR 复核记录、离线临时 CA、同 UUID 注册/激活、SQLite 精确心跳 ACK、PG18 目录到 Chromium 在线均实际通过。离线状态使用同一合成心跳的服务端时间老化验证；现有 PF-02 自然超时证据保留。登出和临时服务资源清理 PASS。产品常规 Web 构建继续断开业务，联合使用隔离入口。
 
 **回归与复评：** 同 SHA [Server #50241630047](https://github.com/kunlong-luo/lanveriq/actions/runs/50241630047)、[实际 Agent 注册 TLS #50241630190](https://github.com/kunlong-luo/lanveriq/actions/runs/50241630190)、[Agent #50241630127](https://github.com/kunlong-luo/lanveriq/actions/runs/50241630127) SUCCESS；Java 本地 439 PASS/4 skipped、PG18 注册定向 40 PASS、Rust 全目标 223 PASS/2 ignored、Web 190 PASS 和类型检查、Caddy 50 PASS、签发工具 3 PASS。[PG18 全量 #50240897195](https://github.com/kunlong-luo/lanveriq/actions/runs/50240897195) SUCCESS（后端功能源码与 ae092e67 相同）。c745bb45 的 [Batch A #50240432878](https://github.com/kunlong-luo/lanveriq/actions/runs/50240432878) 三 jobs SUCCESS，后续配置断言和 SO-01 浏览器夹具修复不改 Batch A 受测路径。初次 [Chromium #50240757745](https://github.com/kunlong-luo/lanveriq/actions/runs/50240757745) 心跳阶段 FAIL，补虚拟机回环 DNS 后复跑通过。文档体积及两项配置断言首轮失败保留于原 CI（#50240432891 / #50240432933 / #50240507105 / #50240507059 / #50240757762），修复后 [文档 #50241630105](https://github.com/kunlong-luo/lanveriq/actions/runs/50241630105) 通过。V2.1 83→83、性能 6→6，新增合成证据仍缺实际保管、物理设备与运行拓扑，不增分。
 
-**真机下一步：** 仅申请一台经批准的 Pop!_OS 24.04 KDE/X11 办公机、已有私有隔离入口与组 Owner、独立 Linux CA 管理电脑和限定健康心跳。批准后先确认发布包/试点入口与独立信任，由 Owner 执行一次签发和注册，完成激活、心跳、目录在线以及停止后状态；Windows NOT RUN。PR-01 PAUSED，V39 4ad0622e 已验，未完成事务与负测见 [固定原账本](https://github.com/kunlong-luo/lanveriq/blob/2e71e5e7bd85772b07ade8829ca9f7f49dfa196c/docs/planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。
+**真机下一步（2026-12-22 维护者限定批准）：** 仅一台明确授权的 Pop!_OS 24.04 KDE/X11 测试电脑；复用现有开发环境，保护数据库、原设备身份和三处凭据。先只读核对源码/监听器、目标设备及操作者授权、独立 Linux CA 保管、现有私有试点入口、组 Owner、可验证试点软件来源与回退条件。具体签发、安装、注册的授权与信任条件未核实前不得执行；实际健康心跳、目录在线、停止后自然离线及清理均 NOT RUN。禁止屏幕、录像、活动采集、远控、生产部署及自动恢复；Windows NOT RUN。工程评分 83/100、性能6/10不变，G-05 FROZEN、A1/A3 BLOCKED、RD-2 OFF，全部正式发行 Gate OPEN。PR-01 PAUSED，V39 4ad0622e 已验，未完成事务与负测见 [固定原账本](https://github.com/kunlong-luo/lanveriq/blob/2e71e5e7bd85772b07ade8829ca9f7f49dfa196c/docs/planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。
 
 ### 正式发行工作（暂缓，不豁免）
 

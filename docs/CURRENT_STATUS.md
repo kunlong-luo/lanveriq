@@ -1,6 +1,6 @@
 # Lanveriq 当前状态 / Current status
 
-**LIVE-FACT · 2026-12-17 · `main` · v0.1 NOT RELEASE READY。** 本页只保留**目前有效的项目事实与下一步决策**；每次 CI 的详细失败、修复、确切命令留在[有日期的验收报告](README.md)和 [GitHub Actions](https://github.com/kunlong-luo/lanveriq/actions)，不在此反复追加整段历史。
+**LIVE-FACT · 2026-12-22 · `main` · v0.1 NOT RELEASE READY。** 本页只保留**目前有效的项目事实与下一步决策**；每次 CI 的详细失败、修复、确切命令留在[有日期的验收报告](README.md)和 [GitHub Actions](https://github.com/kunlong-luo/lanveriq/actions)，不在此反复追加整段历史。
 
 > **未获批准的生产能力全部关闭：** 生产联网、设备/员工采集、自动恢复、远控、官方 FIDO 来源提升信任和 CA 证书签发均为 **OFF**。目前无正式签名的一键 Agent 安装包、有效的用户端 root 安装 broker、获许可 Pop!_OS 24.04 COSMIC 实机 L3、管理员 WebAuthn MFA、生产 CA、独立外部 WORM/可信时间与法务/SRE 签收。**G-01–G-10 OPEN。**
 
@@ -42,7 +42,7 @@
 
 **EQ-01～06 限定 DONE（EQ06 维护者批准方案A）。** 功能77a9299a 15/15、Batch A3/3；复评74025d56 4/4；结项1054047a 2/4 FAIL，修复ce3bb24f 4/4 SUCCESS。EQ02心跳超标/独立注册未验/队列首轮根因未知，GPUI RSS/冷缓存/物理GPU缺口保留；[授权矩阵](security/authorization-matrix.md) A1/A3权源及PF06三项缺口不变。13 FR/10 Gate复核非正式验收。全部原始指标、FAIL/取消/ignored/NOT RUN及交接见[ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。EQ06已停止。
 
-**SO-01 唯一授权开发（2026-12-17）：** 私有 Windows/Linux 终端管理与授权监控。注册→激活→心跳→目录/在线联合，后续申请 Linux 真机；Windows NOT RUN。`ae092e67` Chromium 隔离联合 #50241630117 PASS；Linux 真机待授权；M2～M4 待批准，RD-2 OFF。PR01 PAUSED：V39 4ad0622e 4/4、Batch A #49993677197 3/3，事务及负测未完成；A1/A3 BLOCKED、PR02～06 NOT STARTED。详见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。
+**SO-01 唯一授权开发（2026-12-17）：** 私有 Windows/Linux 终端管理与授权监控。注册→激活→心跳→目录/在线联合，Linux 单台测试机条件性验收已获批；Windows NOT RUN。`ae092e67` Chromium 隔离联合 #50241630117 PASS；签发/安装/注册具体授权及信任待核，真机 NOT RUN；M2～M4 待批准，RD-2 OFF。PR01 PAUSED：V39 4ad0622e 4/4、Batch A #49993677197 3/3，事务及负测未完成；A1/A3 BLOCKED、PR02～06 NOT STARTED。详见 [ACTIVE PLAN](planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。
 
 **工程评分（V2.1）：** [八维评分](planning/project-scorecard.md) 83/100（性能6/10）；质量13/15、性能6达标；总85、架构14、UI9未达，RSS220.87MB>100MB。历史评分及差值见评分权威。Gate 0/10，NO-GO；评分非发行许可。
 
