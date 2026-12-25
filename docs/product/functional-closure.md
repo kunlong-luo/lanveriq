@@ -1,4 +1,4 @@
-> **SO-01 当前证据（2026-12-17 本地）**：隔离 Chromium 已验证同一个设备的 Owner 注册、离线临时 CA、双 mTLS 激活、SQLite 精确心跳 ACK、目录在线和老化离线。真实 Linux 试点授权待定，Windows NOT RUN。确切 SHA、CI 和失败记录见 [ACTIVE PLAN](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。
+> **SO-01 当前证据**。功能提交 `aeaf4744` 在 Chromium 隔离联合验证同一设备的 Owner 注册、离线临时 CA、mTLS 激活及实际 Linux Agent 首次心跳。SQLite 精确 ACK、在线及老化离线 PASS。单台 Linux 测试机条件性准备获批，实际 Linux 与 Windows 实机 NOT RUN。详见 [ACTIVE PLAN](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。
 
 ## PF-08 Loop A FR 限定开发结项（2026-12-12）
 

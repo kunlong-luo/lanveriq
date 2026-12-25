@@ -38,6 +38,25 @@ For copyable development and synthetic-only commands, begin with the [Chinese RE
 
 **JDBC/IDE-compatible SQL bootstrap:** `apps/server/tools/provision-lanveriq-database.sql` contains only PostgreSQL SQL, no `psql` directives. Open it against the **`postgres`** maintenance database as the authorized administrator, set **Auto-commit** and **Stop on error**, and execute statements in sequence. **Do not** wrap `CREATE DATABASE` in a transaction. If using psql, pass `-v ON_ERROR_STOP=1` on the invocation rather than adding a backslash directive to the SQL file. Passwords are not in source: configure via a GUI credential editor or the interactive psql `\password` command, then separately enable LOGIN. Existence checks are deliberate; inspect partial states rather than rerunning.
 
+## SO-01 单台 Linux 真机准备
+
+范围见 [ACTIVE PLAN](../planning/linux-v01-reuse-first-delivery-path-2026-11-24.md)。先在已核验源码的项目根目录，以普通用户运行 Agent 的只读布局诊断。源码构建产物可直接用相对路径调用。
+
+```sh
+(cd apps/agent && cargo +1.100.0 build --locked --bin lanveriq-agent) &&
+  ./apps/agent/target/debug/lanveriq-agent enrollment-status --diagnose
+```
+
+如显示 `EXISTING_RUNTIME_PROTECTED`，保留既有身份和队列，转入该设备的独立核对。首次注册准备以确认为全新布局的获批测试机为目标。签发人收到控制台导出的公开 CSR 记录后，可以在独立管理电脑先执行以下公开材料检查。变量由签发人从批准的交接记录取得。
+
+```sh
+/usr/bin/python3 apps/server/tools/issue-single-owner-leaf.py \
+  --check-only --review "${SO01_REVIEW_JSON:?}" --device "${SO01_DEVICE_ID:?}" \
+  --ca-cert "${SO01_CA_CERT:?}" --issuer-sha256 "${SO01_ISSUER_SHA256:?}"
+```
+
+运行签发、登记和激活前，核对测试机及操作者授权、受信软件来源、独立 CA 保管、组 Owner、可用的私有入口和停止回退条件。常规 Web 构建仍使用断开式预览，验收应确认受限 Owner 页面能访问实际注册和设备目录。首次心跳 CLI 仅走固定回环，要求短时批准绑定实际凭据版本，使用精确 ACK 验证一次收包。隔离验证观察在线与老化离线，真机另需观察停止后的自然离线。正式安装包、长期运行、跨主机 TLS 路径及 Windows 实机仍需各自的证据。
+
 ## Linux 用户目录约定
 
 | XDG 根（未设置时的默认值） | Lanveriq 用途 |
