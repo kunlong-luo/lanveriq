@@ -105,11 +105,12 @@ export function createRouteOperationScope() {
   };
 }
 
-export function StagedConsoleRouteBoundary({view, localOwner = false, developmentEnrollment=false, monitoringRealtime=false, ownerMonitoring=false, ownerManagement=false}: Readonly<{
-  view: SyntheticRouteView | 'login' | 'enrollment'; localOwner?: boolean; developmentEnrollment?:boolean; monitoringRealtime?:boolean; ownerMonitoring?:boolean; ownerManagement?:boolean;
+export function StagedConsoleRouteBoundary({view, localOwner = false, developmentEnrollment=false, monitoringRealtime=false, ownerMonitoring=false, ownerManagement=false, singleOwnerEnrollment=false}: Readonly<{
+  view: SyntheticRouteView | 'login' | 'enrollment'; localOwner?: boolean; developmentEnrollment?:boolean; monitoringRealtime?:boolean; ownerMonitoring?:boolean; ownerManagement?:boolean; singleOwnerEnrollment?:boolean;
 }>) {
-  // Only the explicitly generated isolated owner build admits monitoring.
-  if (ownerManagement && (!localOwner || developmentEnrollment || view !== 'devices' || monitoringRealtime) ||
+  // Enrollment and realtime routes require their explicit build mounts.
+  if (singleOwnerEnrollment && (!localOwner || view !== 'devices' || developmentEnrollment || ownerManagement || monitoringRealtime) ||
+      ownerManagement && (!localOwner || developmentEnrollment || view !== 'devices' || monitoringRealtime) ||
       ownerMonitoring && (!localOwner || developmentEnrollment ||
           !['login','devices','monitoring'].includes(view)) ||
       monitoringRealtime && (view !== 'monitoring' || (localOwner && !ownerMonitoring)) ||
@@ -548,6 +549,8 @@ export function StagedConsoleRouteBoundary({view, localOwner = false, developmen
             {status === 'signed_out' && <a className="primary-action" href="/login">前往登录</a>}
           </div>
         </header>
+        {status === 'ready' && singleOwnerEnrollment &&
+          <StagedEnrollmentPanel key={principal} principal={principal} singleOwner/>}
         {status === 'ready' && <section className="owner-authorized-workspace" aria-label="当前已授权设备">
           <p>当前测试账号：{principal}</p>
           {ownerDetail ? <>

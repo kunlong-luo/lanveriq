@@ -58,7 +58,8 @@ jobs:
           cd "$work/apps/web"
           pnpm install --frozen-lockfile
           pnpm run verify:routes
-          node tools/install-local-owner-web.mjs --synthetic-build-only
+          node tools/install-local-owner-web.mjs --synthetic-build-only --single-owner-enrollment
+          grep -q "singleOwnerEnrollment" "src/app/(local-owner)/devices/page.tsx"
           node --input-type=module <<'EOF'
           import assert from 'node:assert/strict';
           import { acceptsLocalProbeEdge as accepts } from './src/local-console-probe-edge.ts';

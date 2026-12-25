@@ -365,6 +365,27 @@ class OwnerTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 owner.render_development_enrollment(changed,snippet)
 
+    def test_single_owner_edge_only_adds_four_explicit_method_routes(self):
+        ordinary = owner.render(HARDENED, SNIPPET)
+        active = owner.render(HARDENED, SNIPPET, single_owner=True)
+        self.assertNotIn(b"/api/v1/enrollments", ordinary)
+        for method, pattern in [
+            ("GET", "path /api/v1/enrollments/selection"),
+            ("POST", "path /api/v1/enrollments"),
+            ("GET", "/enrollment-csr$"),
+            ("POST", "/client-certificates$"),
+        ]:
+            blocks = active.decode().split("@ownerEnrollment")[1:]
+            self.assertTrue(any(f"method {method}\n" in block and pattern in block
+                                for block in blocks))
+        self.assertEqual(active.count(b"header_up -X-Lanveriq-Verified-Client-*"),
+                         ordinary.count(b"header_up -X-Lanveriq-Verified-Client-*") + 4)
+        self.assertNotIn(b"/api/v1/devices/enroll", active)
+        self.assertNotIn(b"/activate", active)
+        self.assertNotIn(b"/heartbeats", active)
+        with self.assertRaises(RuntimeError):
+            owner.render(HARDENED, SNIPPET, daily=True, single_owner=True)
+
     def test_exact_routes(self):
         out = owner.render(BASE, SNIPPET).decode()
         self.assertEqual(out.split("agent.lanveriq.internal")[1],

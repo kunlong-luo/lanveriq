@@ -189,7 +189,8 @@ def render_heartbeat(original, device):
     return ("".join(lines[:i]) + route + "".join(lines[i + 1:])).encode("utf-8")
 
 
-def render(original, snippet, daily=False):
+def render(original, snippet, daily=False, *, single_owner=False):
+    require(not (daily and single_owner), "Single Owner requires the temporary edge")
     pattern = (r"/data/lanveriq-owner-dev-[a-f0-9]{32}\.caddy" if daily
                else r"/tmp/lanveriq-owner-web-[a-f0-9]{32}\.caddy")
     require(re.fullmatch(pattern, snippet),
@@ -283,6 +284,26 @@ def render(original, snippet, daily=False):
         respond "Not found" 404
     }}
 """
+    if single_owner:
+        allowed = (
+            ("EnrollmentSelection", "GET", "path /api/v1/enrollments/selection"),
+            ("EnrollmentIssue", "POST", "path /api/v1/enrollments"),
+            ("EnrollmentCsr", "GET", f"path_regexp ownerEnrollmentCsr ^/api/v1/devices/{DEVELOPMENT_UUID}/enrollment-csr$"),
+            ("EnrollmentCertificate", "POST", f"path_regexp ownerEnrollmentCertificate ^/api/v1/devices/{DEVELOPMENT_UUID}/client-certificates$"),
+        )
+        enrollment = "".join(f"""
+    @owner{name} {{
+        method {method}
+        {path}
+    }}
+    handle @owner{name} {{
+        header Cache-Control "no-store"
+        reverse_proxy https://127.0.0.1:8443 {{
+{UPSTREAM}
+        }}
+    }}
+""" for name, method, path in allowed)
+        routes = enrollment + routes
     if daily:
         # HMR is development-only and same-origin. Do not proxy arbitrary
         # /_next endpoints or attach the private page proof to this socket.
@@ -550,6 +571,23 @@ def negative(context, *, next_ready=True):
             and https_status(context, DETAIL_PROBE, "POST") == 404)
 
 
+def single_owner_negative(context):
+    selection = "/api/v1/enrollments/selection"
+    csr = DETAIL_PROBE + "/enrollment-csr"
+    certificates = DETAIL_PROBE + "/client-certificates"
+    return (https_status(context, selection) == 401
+            and https_status(context, csr) == 401
+            and https_status(context, "/api/v1/enrollments", "POST") in (401, 403)
+            and https_status(context, certificates, "POST") in (401, 403)
+            and all(https_status(context, p, m) == 404 for p, m in (
+                (selection, "POST"), (csr, "POST"), (certificates, "GET"),
+                ("/api/v1/enrollments/prepare", "POST"),
+                ("/api/v1/devices/enroll", "POST"),
+                (DETAIL_PROBE + "/activate", "POST"),
+                (DETAIL_PROBE + "/heartbeats", "POST"),
+                ("/api/v1/devices/invalid/client-certificates", "POST"))))
+
+
 def ports(port, expected):
     rows = command("ss", "-H", "-ltn", f"( sport = :{port} )").decode().splitlines()
     addresses = [r.split()[3] for r in rows]
@@ -687,7 +725,11 @@ def main():
     parser.add_argument("--container")
     parser.add_argument("--ca", type=Path, help="Existing trusted Console CA, if not in system trust")
     parser.add_argument("--allow-online-install", action="store_true")
+    parser.add_argument("--single-owner-enrollment", action="store_true",
+                        help="Open the temporary SO-01 Console routes for an authorized local session")
     args = parser.parse_args()
+    require(not args.single_owner_enrollment or args.action == "serve",
+            "Single Owner Console requires interactive serve")
     require(os.getuid() != 0 and not os.environ.get("CI") and
             os.environ.get("GITHUB_ACTIONS") != "true", "Explicit non-root local owner only")
     os.umask(0o077)
@@ -750,7 +792,7 @@ def main():
     require(docker(args.container, "cat", "/etc/caddy/Caddyfile") == original,
             "Container config does not match host")
     snippet = "/tmp/lanveriq-owner-web-" + secrets.token_hex(16) + ".caddy"
-    updated = render(original, snippet)
+    updated = render(original, snippet, single_owner=args.single_owner_enrollment)
     docker(args.container, "sh", "-c",
            'test -w /tmp && test -r "$1/proxy.crt" && test -r "$1/proxy.key" && test -r "$1/backend-ca.crt"',
            "sh", TLS)
@@ -758,7 +800,7 @@ def main():
     require(baseline(context), "Trusted HTTPS baseline must be 503 before opening")
     print("PASS: Baseline, trusted HTTPS and Caddy preflight", flush=True)
     launch = ["bash", str(root / "apps/web/tools/run-local-console-probe.sh"),
-              "--accept-local-owner-web"]
+              "--accept-local-single-owner" if args.single_owner_enrollment else "--accept-local-owner-web"]
     if args.allow_online_install:
         launch.append("--allow-online-install")
     proc = subprocess.Popen(launch, cwd=root, start_new_session=True)
@@ -796,7 +838,9 @@ def main():
                 "Container config mismatch")
         validate(args.container)
         reload(args.container)
-        wait_for(lambda: negative(context), "HTTPS anonymous/route negative failed")
+        wait_for(lambda: negative(context) and
+                 (not args.single_owner_enrollment or single_owner_negative(context)),
+                 "HTTPS anonymous/route negative failed")
         print("PASS: HTTPS login shell, anonymous/forged/unsupported route denials")
         print("Open a private browser: https://" + HOST + "/login")
         print("Use the existing authorized test account; never enter it here.")

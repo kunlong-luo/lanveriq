@@ -3,7 +3,7 @@
 # No synthetic CI gate override, repository edits, DB writes or Caddy changes.
 set -euo pipefail
 umask 077
-if [[ ( "${1:-}" != "--accept-local-owner-test" && "${1:-}" != "--accept-local-owner-web" ) || "$#" -gt 2 ||
+if [[ ( "${1:-}" != "--accept-local-owner-test" && "${1:-}" != "--accept-local-owner-web" && "${1:-}" != "--accept-local-single-owner" ) || "$#" -gt 2 ||
       ( "$#" == 2 && "${2:-}" != "--allow-online-install" ) ||
       "${GITHUB_ACTIONS:-}" == true || -n "${CI:-}" || "$EUID" == 0 ]]; then
     echo "REFUSED: explicit non-root local-owner acceptance only" >&2
@@ -53,7 +53,9 @@ else
     }
 fi
 pnpm run verify:routes
-if [[ "$1" == "--accept-local-owner-web" ]]; then
+if [[ "$1" == "--accept-local-single-owner" ]]; then
+    node tools/install-local-owner-web.mjs --local-owner-archive --single-owner-enrollment
+elif [[ "$1" == "--accept-local-owner-web" ]]; then
     node tools/install-local-owner-web.mjs --local-owner-archive
 else
 mkdir -m 700 src/app/local-console-probe
@@ -320,7 +322,7 @@ LANVERIQ_LOCAL_PROBE_EDGE_SECRET="$(openssl rand -hex 32)"
 printf 'header_up X-Lanveriq-Local-Probe-Edge %s\n' \
     "$LANVERIQ_LOCAL_PROBE_EDGE_SECRET" > "$work/edge.caddy"
 echo "Private Caddy snippet ready: $work/edge.caddy (do not print its contents)"
-if [[ "$1" == "--accept-local-owner-web" ]]; then
+if [[ "$1" == "--accept-local-owner-web" || "$1" == "--accept-local-single-owner" ]]; then
     echo "Local owner Web: only /login and /devices through the approved canonical HTTPS edge."
 else
     echo "After installing the snippet and reloading Caddy, open the canonical HTTPS probe."

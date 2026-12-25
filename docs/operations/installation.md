@@ -55,7 +55,13 @@ For copyable development and synthetic-only commands, begin with the [Chinese RE
   --ca-cert "${SO01_CA_CERT:?}" --issuer-sha256 "${SO01_ISSUER_SHA256:?}"
 ```
 
-运行签发、登记和激活前，核对测试机及操作者授权、受信软件来源、独立 CA 保管、组 Owner、可用的私有入口和停止回退条件。常规 Web 构建仍使用断开式预览，验收应确认受限 Owner 页面能访问实际注册和设备目录。首次心跳 CLI 仅走固定回环，要求短时批准绑定实际凭据版本，使用精确 ACK 验证一次收包。隔离验证观察在线与老化离线，真机另需观察停止后的自然离线。正式安装包、长期运行、跨主机 TLS 路径及 Windows 实机仍需各自的证据。
+运行签发、登记和激活前，核对测试机及操作者授权、受信软件来源、独立 CA 保管、组 Owner、可用的私有入口和停止回退条件。常规 Web 构建仍使用断开式预览。受限 Owner 控制台复用现有 Web 连接配置。仅在回环 Caddy 已处于关闭基线、已批准并单独配置的 `singleowner,mtls` Spring 服务已监听、日常 Web 入口已退出时，从项目根目录启动临时会话。
+
+```sh
+python3 apps/web/tools/local-owner-web.py serve --single-owner-enrollment
+```
+
+通过临时会话的 HTTPS 登录页进入设备页，在已确认会话中载入授权设备组和待审设备。Ctrl+C 结束并核对关闭回执。该开关只开放 Console 的注册 API，后端权限和 Owner 钉扎由 Spring 执行。Agent 的配对、激活和心跳使用各自的已批准入口。首次心跳 CLI 仅走固定回环，要求短时批准绑定实际凭据版本，使用精确 ACK 验证一次收包。隔离验证观察在线与老化离线，真机另需观察停止后的自然离线。正式安装包、长期运行、跨主机 TLS 路径及 Windows 实机仍需各自的证据。
 
 ## Linux 用户目录约定
 

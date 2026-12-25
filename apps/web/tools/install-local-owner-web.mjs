@@ -14,7 +14,10 @@ const isolatedBuild = process.argv[2] === '--synthetic-build-only' &&
     process.env.GITHUB_ACTIONS === 'true' && process.env.CI === 'true' &&
     process.env.LANVERIQ_LOCAL_WEB_BUILD_TEST === '1' && runnerTemp?.startsWith('/') &&
     root === resolve(runnerTemp, 'lanveriq-local-web-build/apps/web');
-if (process.argv.length !== 3 || (!explicitLocal && !isolatedBuild) ||
+const singleOwner = process.argv[3] === '--single-owner-enrollment';
+if ((process.argv.length !== 3 && (process.argv.length !== 4 || !singleOwner)) ||
+    singleOwner && isolatedBuild && process.env.RUNNER_ENVIRONMENT !== 'github-hosted' ||
+    (!explicitLocal && !isolatedBuild) ||
     process.getuid?.() === 0 || process.env.LANVERIQ_PAGES_STATIC_EXPORT ||
     existsSync(join(root, '.git')) || statSync(resolve(root, '../..')).uid !== process.getuid?.()) {
   throw new Error('Refused: disposable owner archive or explicit synthetic build test only');
@@ -70,7 +73,7 @@ export default async function LocalOwnerPage() {
   const incoming = await headers();
   if (!acceptsLocalProbeEdge(incoming.get('x-lanveriq-local-probe-edge'),
       process.env.LANVERIQ_LOCAL_PROBE_EDGE_SECRET)) notFound();
-  return <StagedConsoleRouteBoundary view="${view}" localOwner${monitoring?' ownerMonitoring':''}${view==='monitoring'?' monitoringRealtime':''}/>;
+  return <StagedConsoleRouteBoundary view="${view}" localOwner${singleOwner&&view==='devices'?' singleOwnerEnrollment':''}${monitoring?' ownerMonitoring':''}${view==='monitoring'?' monitoringRealtime':''}/>;
 }
 `;
 // Remove preview layout from this one URL; other preview routes remain inert.

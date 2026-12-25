@@ -190,6 +190,7 @@ jobs:
           work = Path(sys.argv[1])
           (work / "Caddyfile").write_bytes(fixtures.owner.render(fixtures.FORMATTED, fixtures.SNIPPET))
           (work / "Caddyfile.hardened").write_bytes(fixtures.owner.render(fixtures.HARDENED, fixtures.SNIPPET))
+          (work / "Caddyfile.single-owner").write_bytes(fixtures.owner.render(fixtures.HARDENED, fixtures.SNIPPET, single_owner=True))
           (work / "Caddyfile.heartbeat").write_bytes(fixtures.owner.render_heartbeat(fixtures.HARDENED, "00000000-0000-7000-8000-000000000001"))
           internal = fixtures.HARDENED.replace(b"tls /etc/caddy/tls/lanveriq/console.crt /etc/caddy/tls/lanveriq/console.key {", b"tls internal {", 1)
           (work / "Caddyfile.internal").write_bytes(fixtures.owner.render(internal, fixtures.SNIPPET))
@@ -206,6 +207,9 @@ jobs:
           docker run --rm --network none -v "$work/Caddyfile.hardened:/etc/caddy/Caddyfile:ro" \
             -v "$work/lanveriq-owner-web-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.caddy:/tmp/lanveriq-owner-web-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.caddy:ro" \
             caddy:2.11.9-alpine caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile > "$work/hardened.json"
+          docker run --rm --network none -v "$work/Caddyfile.single-owner:/etc/caddy/Caddyfile:ro" \
+            -v "$work/lanveriq-owner-web-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.caddy:/tmp/lanveriq-owner-web-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.caddy:ro" \
+            caddy:2.11.9-alpine caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile > "$work/single-owner.json"
           docker run --rm --network none -v "$work/Caddyfile.internal:/etc/caddy/Caddyfile:ro" \
             -v "$work/lanveriq-owner-web-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.caddy:/tmp/lanveriq-owner-web-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.caddy:ro" \
             caddy:2.11.9-alpine caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile > "$work/internal.json"
@@ -217,7 +221,7 @@ jobs:
           docker run --rm --network none -v "$work/Caddyfile.independent:/etc/caddy/Caddyfile:ro" \
             -v "$work/lanveriq-owner-dev-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.caddy:/data/lanveriq-owner-dev-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.caddy:ro" \
             caddy:2.11.9-alpine caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile > "$work/independent.json"
-          python3 - "$work/adapted.json" "$work/hardened.json" "$work/internal.json" "$work/daily.json" "$work/heartbeat.json" "$work/independent.json" <<'PY'
+          python3 - "$work/adapted.json" "$work/hardened.json" "$work/internal.json" "$work/daily.json" "$work/heartbeat.json" "$work/independent.json" "$work/single-owner.json" <<'PY'
           import json
           from pathlib import Path
           import sys
@@ -239,6 +243,11 @@ jobs:
           assert "/api/v1/devices/enroll" in encoded and "/api/v1/enrollments/selection" in encoded
           for denied in ("/heartbeats", "/inventory", "/event-batches", "insecure_skip_verify"):
               assert denied not in encoded
+          single_owner = json.loads(Path(sys.argv[7]).read_text())
+          servers = single_owner["apps"]["http"]["servers"]
+          assert all(s["listen"] == ["127.0.0.1:443"] and s.get("strict_sni_host") is True for s in servers.values())
+          assert "/api/v1/enrollments/selection" in json.dumps(single_owner)
+          assert "/api/v1/devices/enroll" not in json.dumps(single_owner)
           print("PASS: actual Caddy adapter parsed independent and ordinary helper outputs; no TLS service started")
           PY
 

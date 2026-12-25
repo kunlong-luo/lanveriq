@@ -278,3 +278,14 @@ describe('PF-06 explicit isolated owner management mount',()=>{
     expect(()=>renderToStaticMarkup(<StagedConsoleRouteBoundary view="enrollment" localOwner developmentEnrollment ownerManagement/>)).toThrow();
   });
 });
+
+describe('SO-01 explicit temporary Owner device page', () => {
+  it('starts with an empty session and refuses enrollment on other mounts', () => {
+    const html=renderToStaticMarkup(<StagedConsoleRouteBoundary view="devices" localOwner singleOwnerEnrollment/>);
+    expect(html).toContain('data-local-owner-state="checking"');
+    expect(html).not.toContain('加载授权设备组与待审核设备');
+    expect(()=>renderToStaticMarkup(<StagedConsoleRouteBoundary view="devices" singleOwnerEnrollment/>)).toThrow();
+    expect(()=>renderToStaticMarkup(<StagedConsoleRouteBoundary view="devices" localOwner developmentEnrollment singleOwnerEnrollment/>)).toThrow();
+    expect(()=>renderToStaticMarkup(<StagedConsoleRouteBoundary view="login" localOwner singleOwnerEnrollment/>)).toThrow();
+  });
+});

@@ -10,8 +10,8 @@ const ORIGIN='https://console.lanveriq.internal';
 /** Mounted only by the explicitly authorized isolated or independent development
  * console. The ordinary disconnected preview and read-only console remain inert.
  */
-export function StagedEnrollmentPanel({principal,requireDevelopment=false}:{
-  principal:string;requireDevelopment?:boolean;
+export function StagedEnrollmentPanel({principal,requireDevelopment=false,singleOwner=false}:{
+  principal:string;requireDevelopment?:boolean;singleOwner?:boolean;
 }) {
   const [selection,setSelection]=useState<EnrollmentSelection|null>(null);
   const [cursor,setCursor]=useState<EnrollmentCursor>({});
@@ -91,7 +91,11 @@ export function StagedEnrollmentPanel({principal,requireDevelopment=false}:{
   function load(next:EnrollmentCursor={}){
     if(controller.current)return;
     clearReview();setSelection(null);setGroup('');setDevice('');
-    void run(c=>c.selection(next,requireDevelopment),data=>{
+    void run(async c=>{
+      const data=await c.selection(next,requireDevelopment);
+      if(singleOwner&&data.developmentApprovalRequired)throw new Error('Wrong enrollment session');
+      return data;
+    },data=>{
       setCursor(next);setSelection(data);
       setMessage(data.groups.length?'已获取当前授权分页。':
         next.groupsAfter?'本页已无授权设备组，可返回首页核对。':'没有可发起注册的授权设备组。');
@@ -133,7 +137,7 @@ export function StagedEnrollmentPanel({principal,requireDevelopment=false}:{
   function register(){
     if(controller.current||!review||!pem.current||(requireDevelopment&&!selection?.developmentApprovalRequired))return;
     const reviewed=review;const publicLeaf=pem.current.value.trim();
-    if(selection?.developmentApprovalRequired&&!isPublicLeafHandoffInput(publicLeaf)){
+    if((singleOwner||selection?.developmentApprovalRequired)&&!isPublicLeafHandoffInput(publicLeaf)){
       setMessage('需要单张规范编码的公有叶证书；不能包含证书链或私钥。未发送登记请求，请修正材料。');
       return;
     }
@@ -200,7 +204,7 @@ export function StagedEnrollmentPanel({principal,requireDevelopment=false}:{
             <label htmlFor="so01-public-review">离线签发用公开 CSR 复核记录（JSON）</label>
             <textarea id="so01-public-review" readOnly value={JSON.stringify(review)} rows={5} autoComplete="off"/>
           </>}
-          <label htmlFor="pf01-public-leaf">{selection.developmentApprovalRequired?'独立审核后签名的单张公有叶证书（不含私钥）':'独立审核后签名的公有证书链（不含私钥）'}</label>
+          <label htmlFor="pf01-public-leaf">{(singleOwner||selection.developmentApprovalRequired)?'独立审核后签名的单张公有叶证书（不含私钥）':'独立审核后签名的公有证书链（不含私钥）'}</label>
           <textarea id="pf01-public-leaf" ref={pem} rows={5} maxLength={32768} autoComplete="off"/>
           <button type="button" className="primary-action" disabled={busy} onClick={register}>登记已审核证书</button></>}
       </section>}
