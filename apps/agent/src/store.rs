@@ -259,6 +259,41 @@ impl OutboxStore {
         if owner.as_deref() != Some(device_id.to_string().as_str()) || counts != (0, 0, 0, 0) {
             return Err(StoreError::HeartbeatConflict);
         }
+        Self::idle_status(tx, device_id, policy_version).await
+    }
+
+    /// Exclusively reserved new enrollment store. Never fabricate an inventory
+    /// snapshot to satisfy the existing development session's ownership guard.
+    #[cfg(target_os = "linux")]
+    pub(crate) async fn first_enrollment_heartbeat(
+        &self,
+        device_id: Uuid,
+        policy_version: i64,
+    ) -> Result<crate::transport::Heartbeat, StoreError> {
+        let mut tx = self.pool.begin().await?;
+        let occupied: i64 = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM inventory_latest_state)
+             OR EXISTS(SELECT 1 FROM inventory_schedule_checkpoint)
+             OR EXISTS(SELECT 1 FROM inventory_pending)
+             OR EXISTS(SELECT 1 FROM outbox_events)
+             OR EXISTS(SELECT 1 FROM collection_gaps)
+             OR EXISTS(SELECT 1 FROM upload_batches)
+             OR EXISTS(SELECT 1 FROM heartbeat_schedule_checkpoint)
+             OR EXISTS(SELECT 1 FROM local_development_heartbeat)",
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        if device_id.is_nil() || policy_version <= 0 || occupied != 0 {
+            return Err(StoreError::HeartbeatConflict);
+        }
+        Self::idle_status(tx, device_id, policy_version).await
+    }
+
+    async fn idle_status(
+        mut tx: sqlx::Transaction<'_, sqlx::Sqlite>,
+        device_id: Uuid,
+        policy_version: i64,
+    ) -> Result<crate::transport::Heartbeat, StoreError> {
         let sent_at: String = sqlx::query_scalar("SELECT strftime('%Y-%m-%dT%H:%M:%SZ','now')")
             .fetch_one(&mut *tx)
             .await?;

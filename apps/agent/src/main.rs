@@ -57,7 +57,17 @@ enum AgentCommand {
         approve_host_metrics: bool,
     },
     /// Inspect the standard user-owned enrollment store, offline and read-only.
-    EnrollmentStatus,
+    EnrollmentStatus {
+        /// Check only layout metadata for first enrollment. Exit 2 on any blocker.
+        #[arg(long)]
+        diagnose: bool,
+    },
+    /// Send one independently approved first heartbeat after local activation.
+    EnrollmentHeartbeatLoopback {
+        /// Confirm this foreground attempt only. No inventory or metrics.
+        #[arg(long)]
+        confirm: bool,
+    },
     /// Observe only the public digests of the exact prepared enrollment identity.
     EnrollmentPreparedHandoff,
     /// Inspect reviewed enrollment with current independent approval; offline only.
@@ -152,14 +162,32 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 Ok(())
             }
-            AgentCommand::EnrollmentStatus => {
+            AgentCommand::EnrollmentStatus { diagnose } => {
                 let data_home = std::env::var_os("XDG_DATA_HOME");
                 let home = std::env::var_os("HOME");
+                if diagnose {
+                    match lanveriq_agent::enrollment_status::diagnose_local_layout(
+                        data_home.as_deref(),
+                        home.as_deref(),
+                    ) {
+                        Ok(()) => println!("EMPTY_PRIVATE_LAYOUT"),
+                        Err(reason) => {
+                            println!("{reason}");
+                            std::process::exit(2);
+                        }
+                    }
+                    return Ok(());
+                }
                 let status = lanveriq_agent::enrollment_status::inspect_local_enrollment_status(
                     data_home.as_deref(),
                     home.as_deref(),
                 );
                 println!("{}", status.code());
+                Ok(())
+            }
+            AgentCommand::EnrollmentHeartbeatLoopback { confirm } => {
+                lanveriq_agent::enrollment_local_heartbeat::send_first_heartbeat(confirm).await?;
+                println!("ACKNOWLEDGED");
                 Ok(())
             }
             AgentCommand::EnrollmentPreparedHandoff => {

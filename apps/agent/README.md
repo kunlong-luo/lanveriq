@@ -128,6 +128,10 @@ cargo build --release --locked -p lanveriq-agent
 
 PF-01 源码候选：实际 Linux Agent 新增显式 `enrollment-status` 只读子命令，按 `$XDG_DATA_HOME/lanveriq/enrollment/agent`（未设置则 `$HOME/.local/share/lanveriq/enrollment/agent`）固定定位；不接受路径/配置参数，不扫描旧身份、不建目录、不联网、不启动服务。仅输出 `NOT_PREPARED`、`AWAITING_REVIEW` 或 `RECONCILIATION_REQUIRED`；缺少可验证私有父目录、root、未独立审核的叶或中断记录一律需要核对。该布局尚未迁移任何真实身份，不是已获批产品注册入口；源码及真实二进制 CI 待验，无需本机运行。
 
+SO-01 首次上线诊断使用 `enrollment-status --diagnose`。它只检查固定 XDG 布局的文件元数据。返回 `EXISTING_RUNTIME_PROTECTED` 时停在原地并保留已有身份和队列。返回 `ENROLLMENT_PARENT_MISSING` 时需由获批的准备流程建立私有目录。`EMPTY_PRIVATE_LAYOUT` 只表示本次检查的布局为空。
+
+SO-01 首次心跳使用 `enrollment-heartbeat-loopback --confirm`。在原设备激活后，由普通用户在终端显式执行，并需要独立管理的短时批准和公有 TLS CA。批准绑定设备、证书、当前服务端凭据版本、标准 XDG 路径及策略版本。固定回环 mTLS 复验通过后，命令独占创建该设备的私有 SQLite，发送一次无资产及主机指标的心跳。收到精确 ACK 后显示 `ACKNOWLEDGED`。重复或状态不明确时保留数据库，交由核对流程处理。持续运行与跨主机试点需各自可验证的批准与入口。
+
 真实包发行、版本/依赖、受限 Polkit 安装和服务控制将按 [Tauri/Agent 安装 ADR](../../docs/architecture/adrs/0013-tauri-desktop-installer-idle-agent.md)、[发行阻塞 Gate](../../docs/planning/release-gap-register.md)、[Linux 实机 L3 计划](../../docs/testing/linux-popos24-agent-acceptance.md) 另行验收；不要自行执行 `dpkg -i` 或 `systemctl enable` 认为完成产品安装。[当前状态](../../docs/CURRENT_STATUS.md)。
 
 PF-07 synthetic outbox Release baseline candidate: existing Store tests and Agent CI measure three disposable databases, 1024 synthetic appends each, prepared ACK drain and clean reopen. No production runtime, schema, durability or authorization changes; final baseline and A/B CI PASS.  Idle f9a559a5 #48496188896 measured max RSS 6.701 MB, zero CPU tick delta and 3/3 normal stops.

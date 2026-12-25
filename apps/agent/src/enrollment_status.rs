@@ -47,7 +47,7 @@ pub struct ReviewedTrust<'a> {
     pub fingerprint: &'a str,
 }
 
-fn private_directory(path: &Path, owner: u32) -> bool {
+pub(crate) fn private_directory(path: &Path, owner: u32) -> bool {
     path.is_absolute()
         && fs::canonicalize(path).is_ok_and(|value| value == path)
         && fs::symlink_metadata(path)
@@ -124,6 +124,42 @@ fn inspect_ordinary_pairing_candidate(bundle: &Path) -> EnrollmentStatus {
     } else {
         status
     }
+}
+
+/// Metadata only, for a first enrollment. A successful result means only
+/// that the selected private layout is empty, never authority to prepare.
+pub fn diagnose_local_layout(
+    data_home: Option<&OsStr>,
+    home: Option<&OsStr>,
+) -> Result<(), &'static str> {
+    const UNSAFE: &str = "UNSAFE_ENROLLMENT_LAYOUT";
+    const MISSING: &str = "ENROLLMENT_PARENT_MISSING";
+    let owner = fs::metadata("/proc/self").map_err(|_| UNSAFE)?.uid();
+    if owner == 0 {
+        return Err("ORDINARY_USER_REQUIRED");
+    }
+    let bundle = local_bundle_path(data_home, home).ok_or(UNSAFE)?;
+    let parent = bundle.parent().ok_or(UNSAFE)?;
+    let root = parent.parent().ok_or(UNSAFE)?;
+    if !present(root).map_err(|_| UNSAFE)? {
+        return Err(MISSING);
+    }
+    if !private_directory(root, owner) {
+        return Err(UNSAFE);
+    }
+    if !existing_runtime_namespaces_absent(&bundle) {
+        return Err("EXISTING_RUNTIME_PROTECTED");
+    }
+    if !present(parent).map_err(|_| UNSAFE)? {
+        return Err(MISSING);
+    }
+    if !private_directory(parent, owner) {
+        return Err(UNSAFE);
+    }
+    if present(&bundle).map_err(|_| UNSAFE)? {
+        return Err("ENROLLMENT_MATERIAL_PROTECTED");
+    }
+    Ok(())
 }
 
 /// Explicit read-only CLI projection of the standard XDG enrollment store.

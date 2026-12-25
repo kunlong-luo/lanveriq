@@ -11,6 +11,8 @@ pub mod enrollment_linux;
 #[cfg(target_os = "linux")]
 pub mod enrollment_local_activate;
 #[cfg(target_os = "linux")]
+pub mod enrollment_local_heartbeat;
+#[cfg(target_os = "linux")]
 pub mod enrollment_local_pair;
 #[cfg(target_os = "linux")]
 pub mod enrollment_local_review;

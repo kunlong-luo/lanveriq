@@ -1,6 +1,5 @@
 """Disposable PF-01 real HTTP/TLS probe. No SQL fixture identities or CA secrets in output."""
 import atexit
-from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -603,9 +602,13 @@ pki = root / "pki"
 issuer = pki / "approved-client-ca.crt"
 review_file = root / "so01-public-review.json"
 review_file.write_text(json.dumps(review))
-signer = ["/usr/bin/python3", str(Path(__file__).with_name("issue-single-owner-leaf.py")),
-          "--review", str(review_file), "--device", device, "--ca-cert", str(issuer),
-          "--ca-key", str(pki / "approved-client-ca.key"), "--issuer-sha256", leaf_fingerprint(issuer)]
+public_review = ["/usr/bin/python3", str(Path(__file__).with_name("issue-single-owner-leaf.py")),
+                 "--review", str(review_file), "--device", device, "--ca-cert", str(issuer),
+                 "--issuer-sha256", leaf_fingerprint(issuer)]
+checked = subprocess.run(public_review + ["--check-only"], capture_output=True, timeout=10)
+assert checked.returncode == 0 and checked.stdout == b"PUBLIC_REVIEW_VALID_NO_ISSUANCE\n"
+assert not list(pki.glob("issued-*.pem"))
+signer = public_review + ["--ca-key", str(pki / "approved-client-ca.key")]
 for overrides in ([], ["--approve-issuance", "--device", str(uuid.uuid4())],
                   ["--approve-issuance", "--issuer-sha256", "0" * 64]):
     denied = subprocess.run(signer + overrides, capture_output=True, check=False, timeout=10)
@@ -1345,18 +1348,130 @@ if other_session is not None:
     http(console, "/api/v1/enrollments/selection", 401, session=other_session)
     print("PASS: actual TLS expired CSR/stale review denied with current grant; original active identity unchanged")
 
+def first_heartbeat():
+    # Only the disposable OCI filesystem receives an OS-protected grant.
+    # The Agent sees its original read-only bundle and public trust, never
+    # the signing key, SQL credentials or any writable enrollment material.
+    run = os.environ["GITHUB_RUN_ID"]
+    attempt = os.environ["GITHUB_RUN_ATTEMPT"]
+    assert run.isdecimal() and attempt.isdecimal() and os.getuid() != 0
+    kind = "ordinary" if native_mode == "1" else "pair"
+    image = f"lanveriq-pf01-{kind}-ci:{run}-{attempt}"
+    executable = Path(rust).resolve().parents[1] / "lanveriq-agent"
+    assert executable.is_file() and executable.stat().st_uid == os.getuid()
+    epoch = str(uuid.UUID(sql(f"SELECT credential_epoch_id FROM device_credentials "
+                              f"WHERE device_id='{device}' AND status='active'")))
+    assert sql(f"SELECT count(*) FROM device_heartbeat_request_ids WHERE device_id='{device}'") == "0"
+    now = int(time.time())
+    grant = {
+        "schema_version": 1, "purpose": "first-heartbeat-loopback", "uid": os.getuid(),
+        "device_id": device, "credential_epoch_id": epoch, "leaf_sha256": fingerprint,
+        "bundle_path_sha256": hashlib.sha256(b"/mnt/data/lanveriq/enrollment/agent").hexdigest(),
+        "issuer_pem_sha256": hashlib.sha256(issuer.read_bytes()).hexdigest(),
+        "server_ca_sha256": hashlib.sha256(Path(ca).read_bytes()).hexdigest(),
+        "policy_version": 1, "issued_unix": now, "expires_unix": now + 120,
+    }
+    driver = r"""
+import json, os, pathlib, pty, sqlite3, subprocess, sys
+assert os.getuid() == 0
+grant = json.load(sys.stdin)
+uid, gid = grant['uid'], int(sys.argv[1])
+assert uid > 0 and gid > 0
+root = pathlib.Path('/mnt/data/lanveriq')
+parent = root / 'enrollment'
+issuer = parent / 'reviewed-client-ca.pem'
+issuer.write_bytes(pathlib.Path('/mnt/issuer').read_bytes())
+for item, mode in [(root, 0o700), (parent, 0o700), (issuer, 0o600)]:
+    item.chmod(mode)
+    os.chown(item, uid, gid)
+etc = pathlib.Path('/etc/lanveriq-agent')
+etc.mkdir(mode=0o755, exist_ok=True)
+policy = etc / 'enrollment-heartbeat-loopback.json'
+ca = etc / 'enrollment-heartbeat-server-ca.pem'
+assert not policy.exists() and not ca.exists()
+ca.write_bytes(pathlib.Path('/mnt/ca').read_bytes())
+ca.chmod(0o644)
+cmd = ['/usr/bin/setpriv', '--reuid='+str(uid), '--regid='+str(gid), '--clear-groups',
+       '--no-new-privs', '/usr/bin/env', '-i', 'XDG_DATA_HOME=/mnt/data', '/mnt/agent',
+       'enrollment-heartbeat-loopback']
+master, terminal = pty.openpty()
+def pulse(confirm=True, tty=True):
+    return subprocess.run(cmd + (['--confirm'] if confirm else []), capture_output=True,
+                          stdin=terminal if tty else subprocess.DEVNULL, timeout=32)
+def refuse(**options):
+    result = pulse(**options)
+    assert result.returncode and not result.stdout and not (root / 'agent').exists()
+def provide(**changes):
+    policy.write_text(json.dumps(dict(grant, **changes)))
+    policy.chmod(0o644)
+refuse()
+provide()
+refuse(confirm=False)
+refuse(tty=False)
+policy.chmod(0o666)
+refuse()
+for field, value in [('purpose','historical-observation'), ('uid',uid+1),
+                     ('leaf_sha256','0'*64), ('issuer_pem_sha256','0'*64),
+                     ('bundle_path_sha256','0'*64), ('server_ca_sha256','0'*64),
+                     ('expires_unix',1), ('device_id','00000000-0000-7000-8000-000000000001')]:
+    provide(**{field:value})
+    refuse()
+provide(credential_epoch_id='00000000-0000-7000-8000-000000000002')
+denied = pulse()
+assert denied.returncode and b'CREDENTIAL_EPOCH_REJECTED' in denied.stderr
+assert not (root / 'agent').exists()
+provide()
+result = pulse()
+assert result.returncode == 0 and result.stdout == b'ACKNOWLEDGED\n'
+db = root / 'agent/outbox.sqlite'
+assert db.stat().st_uid == uid and db.stat().st_mode & 0o777 == 0o600
+before = db.read_bytes()
+again = pulse()
+assert again.returncode and not again.stdout and before == db.read_bytes()
+with sqlite3.connect(db.as_uri()+'?mode=ro&immutable=1',uri=True) as conn:
+    owner, checkpoint, generation = conn.execute(
+        'SELECT device_id,state_json,generation FROM heartbeat_schedule_checkpoint').fetchone()
+    record = json.loads(checkpoint)
+    assert generation == 2 and owner == record['device_id'] == grant['device_id']
+    assert record['last_acknowledged_at'] and record['pending_request_id'] is None
+    assert record['halted'] is None
+    for table in ('inventory_latest_state','inventory_pending','outbox_events'):
+        assert conn.execute('SELECT count(*) FROM '+table).fetchone() == (0,)
+print('FIRST_HEARTBEAT_VERIFIED')
+"""
+    name = f"lanveriq-so01-heartbeat-{run}-{attempt}"
+    try:
+        out = subprocess.run([
+            "docker", "run", "--rm", "-i", "--name", name, "--network", "host",
+            "--cap-drop", "ALL", "--cap-add", "SETUID", "--cap-add", "SETGID",
+            "--cap-add", "CHOWN", "--cap-add", "DAC_OVERRIDE", "--cap-add", "FOWNER",
+            "--security-opt", "no-new-privileges", "--pids-limit", "128", "--memory", "512m",
+            "--mount", f"type=bind,src={executable},dst=/mnt/agent,readonly",
+            "--mount", f"type=bind,src={bundle},dst=/mnt/data/lanveriq/enrollment/agent,readonly",
+            "--mount", f"type=bind,src={issuer},dst=/mnt/issuer,readonly",
+            "--mount", f"type=bind,src={Path(ca).resolve()},dst=/mnt/ca,readonly",
+            image, "/usr/bin/python3", "-c", driver, str(os.getgid()),
+        ], input=json.dumps(grant).encode(), capture_output=True, timeout=100)
+        if out.returncode or out.stdout != b"FIRST_HEARTBEAT_VERIFIED\n":
+            lines = re.findall(rb'File "<string>", line ([0-9]{1,5}), in ', out.stderr)
+            line = lines[-1].decode("ascii") if lines else "unknown"
+            raise SystemExit(f"FAIL: first heartbeat OCI exit={out.returncode} driver_line={line}")
+    finally:
+        subprocess.run(["docker", "rm", "-f", name], stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, check=False, timeout=15)
+    assert sql(f"SELECT count(*) FROM device_heartbeat_request_ids WHERE device_id='{device}'") == "1"
+    assert sql(f"SELECT count(*) FROM device_heartbeat_request_ids WHERE device_id='{device}' "
+               f"AND credential_epoch_id='{epoch}' AND client_cert_sha256_fingerprint='{fingerprint}'") == "1"
+    assert intent_path.read_bytes() == intent and accepted_path.read_bytes() == accepted
+    assert hashlib.sha256(key.read_bytes()).digest() == before_key
+    print("PASS: actual first heartbeat CLI, current mTLS epoch, exact SQLite ACK, no inventory or replay")
+
+
 if browser:
     browser.expect_connectivity(device, "offline", "离线", heartbeat_received=False)
-    sent_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    heartbeat = subprocess.run([rust, str(parent), ca, "--heartbeat"],
-                               input=sent_at.encode(), capture_output=True, check=False, timeout=25)
-    if heartbeat.returncode:
-        known = re.fullmatch(rb'Error: "(SO01 heartbeat [a-zA-Z ]{1,70})"\n', heartbeat.stderr)
-        if known:
-            print("FAIL: " + known[1].decode("ascii"), flush=True)
-        raise SystemExit("FAIL: SO-01 Rust heartbeat did not complete")
-    assert b"PASS: exact mTLS heartbeat acknowledged and recorded in SQLite" in heartbeat.stdout
-    assert sql(f"SELECT count(*) FROM device_heartbeat_request_ids WHERE device_id='{device}'") == "1"
+if browser or os.environ.get("LANVERIQ_SYNTHETIC_PF01_ACTUAL_AGENT") == "1":
+    first_heartbeat()
+if browser:
     browser.expect_connectivity(device, "online", "在线", heartbeat_received=True)
     assert sql(f"""
         WITH aged AS (

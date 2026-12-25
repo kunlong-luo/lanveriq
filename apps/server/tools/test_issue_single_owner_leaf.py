@@ -70,6 +70,43 @@ class OwnerSignerTest(unittest.TestCase):
                                "--issuer-sha256", self.issuer.fingerprint(hashes.SHA256()).hex(), *extra],
                               capture_output=True, text=True, timeout=10)
 
+    def check_public(self, *extra):
+        return subprocess.run([sys.executable, str(Path(__file__).with_name("issue-single-owner-leaf.py")),
+                               "--check-only", "--review", str(self.review), "--device", DEVICE,
+                               "--ca-cert", str(self.cert),
+                               "--issuer-sha256", self.issuer.fingerprint(hashes.SHA256()).hex(), *extra],
+                              capture_output=True, text=True, timeout=10)
+
+    def test_public_preflight_needs_no_private_key_and_cannot_sign(self):
+        self.key.unlink()
+        before = set(self.root.iterdir())
+        result = self.check_public()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual("PUBLIC_REVIEW_VALID_NO_ISSUANCE\n", result.stdout)
+        for args in [("--approve-issuance",), ("--encrypted-key",), ("--ca-key", str(self.key))]:
+            result = self.check_public(*args)
+            self.assertNotEqual(0, result.returncode)
+            self.assertEqual("", result.stdout)
+            self.assertNotIn(str(self.root), result.stderr)
+        self.assertEqual(before, set(self.root.iterdir()))
+
+    def test_public_preflight_rejects_bad_inputs_without_echoing_them(self):
+        for args, reason in [
+                (("--device", ""), "DEVICE_ID_INVALID"),
+                (("--issuer-sha256", "0" * 64), "ISSUER_CHECK_FAILED"),
+                (("--review", str(self.root / "missing")), "CSR_REVIEW_INVALID")]:
+            result = self.check_public(*args)
+            self.assertNotEqual(0, result.returncode)
+            self.assertEqual("", result.stdout)
+            self.assertIn(reason, result.stderr)
+            self.assertNotIn(str(self.root), result.stderr)
+        self.make_review(corrupt=True)
+        self.assertIn("CSR_REVIEW_INVALID", self.check_public().stderr)
+        self.make_review()
+        self.make_issuer(expired=True)
+        self.assertIn("ISSUER_CHECK_FAILED", self.check_public().stderr)
+        self.assertEqual([], list(self.root.glob("issued-*.pem")))
+
     def assert_refused(self, *extra):
         result = self.sign(*extra)
         self.assertNotEqual(0, result.returncode)

@@ -1468,6 +1468,7 @@ PY
             --lanveriq.client-cert-registration.enabled=true \
             --lanveriq.client-cert-registration.trusted-ca-file="$TMP/pki/approved-client-ca.crt" \
             --lanveriq.agent.heartbeat.http-enabled=true \
+            --lanveriq.agent.credential-epoch.http-enabled=true \
             --lanveriq.agent.activation.http-enabled=true \
             >"$TMP/spring-pairing.log" 2>&1 &
         APP_PID=$!

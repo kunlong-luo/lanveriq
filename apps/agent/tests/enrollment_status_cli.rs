@@ -21,6 +21,58 @@ fn cli(root: &Path, args: &[&str]) -> Output {
         .unwrap()
 }
 
+#[test]
+fn diagnosis_is_metadata_only_preserves_existing_identity_and_never_approves() {
+    let tmp = tempfile::tempdir().unwrap();
+    let base = tmp.path();
+    let root = base.join("lanveriq");
+    let parent = root.join("enrollment");
+    let check = |expected: &str| {
+        let result = cli(base, &["enrollment-status", "--diagnose"]);
+        assert_eq!(result.stdout, format!("{expected}\n").as_bytes());
+        assert_eq!(result.status.success(), expected == "EMPTY_PRIVATE_LAYOUT");
+        assert!(result.stderr.is_empty());
+    };
+    if fs::metadata("/proc/self").unwrap().uid() == 0 {
+        check("ORDINARY_USER_REQUIRED");
+        return;
+    }
+    check("ENROLLMENT_PARENT_MISSING");
+    assert!(!root.exists());
+    fs::create_dir(&root).unwrap();
+    fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
+    for existing in ["agent", "pki"] {
+        let path = root.join(existing);
+        symlink("unavailable", &path).unwrap();
+        check("EXISTING_RUNTIME_PROTECTED");
+        assert!(path.is_symlink());
+        fs::remove_file(path).unwrap();
+    }
+    symlink(base, &parent).unwrap();
+    check("UNSAFE_ENROLLMENT_LAYOUT");
+    fs::remove_file(&parent).unwrap();
+    fs::create_dir(&parent).unwrap();
+    fs::set_permissions(&parent, fs::Permissions::from_mode(0o755)).unwrap();
+    check("UNSAFE_ENROLLMENT_LAYOUT");
+    fs::set_permissions(&parent, fs::Permissions::from_mode(0o700)).unwrap();
+    check("EMPTY_PRIVATE_LAYOUT");
+    assert!(!parent.join("agent").exists());
+    fs::create_dir(parent.join("agent")).unwrap();
+    check("ENROLLMENT_MATERIAL_PROTECTED");
+    fs::create_dir(root.join("agent")).unwrap();
+    check("EXISTING_RUNTIME_PROTECTED");
+    assert_eq!(fs::read_dir(parent.join("agent")).unwrap().count(), 0);
+    for args in [
+        &["enrollment-status", "--diagnose", "--bundle", "/tmp/other"][..],
+        &["enrollment-heartbeat-loopback"][..],
+        &["enrollment-heartbeat-loopback", "--confirm"][..],
+    ] {
+        let out = cli(base, args);
+        assert!(!out.status.success() && out.stdout.is_empty());
+    }
+    assert_eq!(fs::read_dir(root.join("agent")).unwrap().count(), 0);
+}
+
 fn status(root: &Path, expected: &[u8]) {
     let out = cli(root, &["enrollment-status"]);
     assert!(out.status.success());

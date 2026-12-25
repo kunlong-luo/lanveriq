@@ -79,14 +79,7 @@ def read_review(path, device):
     return public_key, review["csrSha256"]
 
 
-def issue(args):
-    device = canonical_uuid(args.device, 7)
-    public_key, csr_digest = read_review(args.review, device)
-    directory = args.ca_key.parent
-    info = directory.lstat()
-    if (not args.ca_key.is_absolute() or not stat.S_ISDIR(info.st_mode)
-            or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o700):
-        raise ValueError("Private CA directory required")
+def checked_issuer(args):
     ca = x509.load_pem_x509_certificate(one_pem(read_file(args.ca_cert, 16384), b"CERTIFICATE"))
     issuer_digest = ca.fingerprint(hashes.SHA256()).hex()
     if issuer_digest != args.issuer_sha256:
@@ -100,6 +93,18 @@ def issue(args):
             or ca.not_valid_after.replace(tzinfo=timezone.utc) < expires):
         raise ValueError("Issuer cannot issue this leaf")
 
+    return ca, issuer_digest, now, expires
+
+
+def issue(args, device, public_key, csr_digest, issuer):
+    if not args.approve_issuance or args.check_only or args.ca_key is None:
+        raise ValueError("Explicit issuance approval required")
+    directory = args.ca_key.parent
+    info = directory.lstat()
+    if (not args.ca_key.is_absolute() or not stat.S_ISDIR(info.st_mode)
+            or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o700):
+        raise ValueError("Private CA directory required")
+    ca, issuer_digest, now, expires = issuer
     # Keep one output per issuer and CSR even across concurrent invocations.
     # Never copy CSR-provided subject, SAN or other extensions.
     output = directory / f"issued-{issuer_digest}-{csr_digest}.pem"
@@ -132,19 +137,36 @@ def issue(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--review", type=Path, required=True, help="Public console CSR review JSON")
     parser.add_argument("--device", required=True, help="Independently confirmed device UUID")
     parser.add_argument("--ca-cert", type=Path, required=True)
-    parser.add_argument("--ca-key", type=Path, required=True)
+    parser.add_argument("--ca-key", type=Path, help="Private key for approved issuance only")
     parser.add_argument("--issuer-sha256", required=True, help="Independently verified CA certificate DER digest")
     parser.add_argument("--encrypted-key", action="store_true")
-    parser.add_argument("--approve-issuance", action="store_true", required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--approve-issuance", action="store_true")
+    mode.add_argument("--check-only", action="store_true", help="Verify public inputs only. No signing or key access.")
+    args = parser.parse_args()
+    if args.check_only and (args.ca_key is not None or args.encrypted_key):
+        parser.error("Public review does not accept private key options")
+    if args.approve_issuance and args.ca_key is None:
+        parser.error("Approved issuance requires --ca-key")
+    reason = "DEVICE_ID_INVALID"
     try:
-        print(issue(parser.parse_args()))
+        device = canonical_uuid(args.device, 7)
+        reason = "CSR_REVIEW_INVALID"
+        public_key, csr_digest = read_review(args.review, device)
+        reason = "ISSUER_CHECK_FAILED"
+        issuer = checked_issuer(args)
+        if args.check_only:
+            print("PUBLIC_REVIEW_VALID_NO_ISSUANCE")
+            return
+        reason = "KEY_CUSTODY_OR_OUTPUT_REFUSED"
+        print(issue(args, device, public_key, csr_digest, issuer))
     except (OSError, ValueError, TypeError, AttributeError, KeyError, InvalidSignature,
-            UnsupportedAlgorithm, x509.ExtensionNotFound, x509.DuplicateExtension):
-        sys.exit("Issuance refused. Check the reviewed CSR, issuer, local custody and existing output.")
+            UnsupportedAlgorithm, x509.ExtensionNotFound, x509.DuplicateExtension, RecursionError):
+        sys.exit("Issuance refused. " + reason)
 
 
 if __name__ == "__main__":

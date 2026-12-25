@@ -7,7 +7,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     use std::{
         fs,
-        io::Read,
         os::unix::fs::{FileTypeExt, MetadataExt},
         path::PathBuf,
     };
@@ -22,7 +21,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let parent = PathBuf::from(args.next().ok_or("private parent required")?);
     let ca = PathBuf::from(args.next().ok_or("public trust root required")?);
     let mode = args.next();
-    let heartbeat = mode.as_deref() == Some(std::ffi::OsStr::new("--heartbeat"));
     let owner = fs::metadata("/proc/self")?.uid();
     if args.next().is_some()
         || owner == 0
@@ -66,45 +64,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("invalid fixture server trust path".into());
     }
     let bundle = parent.join("agent");
-    if heartbeat {
-        use lanveriq_agent::{
-            heartbeat_runtime::{HeartbeatAttemptOutcome, run_explicit_heartbeat_once},
-            store::OutboxStore,
-            transport::{AgentTlsTransport, Heartbeat},
-        };
-        use std::time::{SystemTime, UNIX_EPOCH};
-
-        let accepted: serde_json::Value =
-            serde_json::from_slice(&fs::read(bundle.join("activation-accepted.json"))?)?;
-        let device: uuid::Uuid = serde_json::from_value(accepted["device_id"].clone())?;
-        let mut sent_at = String::new();
-        std::io::stdin().take(32).read_to_string(&mut sent_at)?;
-        if sent_at.len() != 20 || !sent_at.ends_with('Z') {
-            return Err("bounded synthetic UTC time required".into());
-        }
-        let mut identity = fs::read(bundle.join("client-leaf.pem"))?;
-        identity.push(b'\n');
-        identity.extend_from_slice(&fs::read(bundle.join("device-p256-private.pem"))?);
-        let transport =
-            AgentTlsTransport::new("https://agent.lanveriq.internal", &fs::read(ca)?, &identity)
-                .map_err(|_| "SO01 heartbeat transport setup")?;
-        let store = OutboxStore::open(&root.join("so01-heartbeat.sqlite"))
-            .await
-            .map_err(|_| "SO01 heartbeat SQLite setup")?;
-        let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
-        let outcome = run_explicit_heartbeat_once(&store, device, true, now, 30, |id| {
-            let mut body = Heartbeat::synthetic(device, sent_at);
-            body.request_id = id;
-            async move { transport.send_heartbeat(&body).await }
-        })
-        .await
-        .map_err(|_| "SO01 heartbeat transport or durable checkpoint failure")?;
-        if outcome != HeartbeatAttemptOutcome::Accepted {
-            return Err("SO01 heartbeat exact ACK refused".into());
-        }
-        println!("PASS: exact mTLS heartbeat acknowledged and recorded in SQLite");
-        return Ok(());
-    }
     let operation = EnrollmentOperation::from_mode(mode.as_deref())?;
     let issuer = root.join("pki/approved-client-ca.crt");
     let session = EnrollmentSession::new(&bundle, operation, &issuer, &ca);

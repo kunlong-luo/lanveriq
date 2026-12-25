@@ -849,6 +849,25 @@ fn publish_activation_record(
     Ok(())
 }
 
+/// Use the original device key in memory only. Callers first verify the
+/// approved issuer, matching public leaf and the relevant custody records.
+pub(crate) fn local_identity_transport(
+    bundle: &Path,
+    owner: u32,
+    server_ca: &[u8],
+    expected_fingerprint: &str,
+) -> Result<AgentTlsTransport, PendingCustodyError> {
+    let mut identity = private_material(&bundle.join(LEAF_NAME), owner, 16384)?;
+    identity.push(b'\n');
+    identity.extend(private_material(
+        &bundle.join(KEY_NAME),
+        owner,
+        MAX_KEY_BYTES,
+    )?);
+    AgentTlsTransport::local_activation(server_ca, &identity, expected_fingerprint)
+        .map_err(|_| PendingCustodyError::UnsafeBundle)
+}
+
 /// An explicit isolated one-shot activation of the already reviewed leaf.
 /// Trust roots and the authenticated fingerprint are independently provided
 /// by the authorized caller. A durable intent is reserved BEFORE sending.
@@ -875,16 +894,7 @@ pub async fn activate_reviewed_identity_once(
     }
     let pending = reopen_pending_receipt(bundle)?;
     let request = ActivationRequest::synthetic(pending.device_id);
-    let mut identity = private_material(&bundle.join(LEAF_NAME), owner, 16384)?;
-    identity.push(b'\n');
-    identity.extend(private_material(
-        &bundle.join(KEY_NAME),
-        owner,
-        MAX_KEY_BYTES,
-    )?);
-    let transport = AgentTlsTransport::local_activation(server_ca, &identity, expected_fingerprint)
-        .map_err(|_| PendingCustodyError::UnsafeBundle)?;
-    drop(identity);
+    let transport = local_identity_transport(bundle, owner, server_ca, expected_fingerprint)?;
     let record = ActivationObservation {
         schema_version: 1,
         device_id: request.device_id,
